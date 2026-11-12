@@ -8,6 +8,9 @@ namespace StayBehind.CoreBridge;
 
 public partial class SimulationHost : Node
 {
+    [Signal]
+    public delegate void PauseChangedEventHandler(bool isPaused);
+
     [Export]
     public NodePath SensorServicePath { get; set; } = new("../SpatialSensorService");
 
@@ -18,6 +21,13 @@ public partial class SimulationHost : Node
     private SimulationState _state;
     private SpatialSensorService _sensorService;
     private ActorPresenter _actorPresenter;
+    private bool _isPaused;
+
+    public bool IsPaused => _isPaused;
+
+    public int PendingCommandCount => _pendingCommands.Count;
+
+    public float ElapsedSeconds => _state != null ? Interop.ToSnapshot(_state).ElapsedSeconds : 0.0f;
 
     public SimulationSnapshotDto CurrentSnapshot =>
         _state != null
@@ -33,9 +43,22 @@ public partial class SimulationHost : Node
         _actorPresenter.Present(Interop.ToSnapshot(_state), System.Array.Empty<SimEventDto>());
     }
 
+    public override void _UnhandledInput(InputEvent @event)
+    {
+        if (@event.IsActionPressed("toggle_pause", allowEcho: false) ||
+            (@event is InputEventKey keyEvent &&
+             keyEvent.Pressed &&
+             !keyEvent.Echo &&
+             (keyEvent.Keycode == Key.Space || keyEvent.PhysicalKeycode == Key.Space)))
+        {
+            TogglePause();
+            GetViewport()?.SetInputAsHandled();
+        }
+    }
+
     public override void _PhysicsProcess(double delta)
     {
-        if (_state == null)
+        if (_state == null || _isPaused)
         {
             return;
         }
@@ -47,6 +70,22 @@ public partial class SimulationHost : Node
         _state = result.State;
         _pendingCommands.Clear();
         _actorPresenter.Present(result.Snapshot, result.Events);
+    }
+
+    public void SetPaused(bool paused)
+    {
+        if (_isPaused == paused)
+        {
+            return;
+        }
+
+        _isPaused = paused;
+        EmitSignal(SignalName.PauseChanged, _isPaused);
+    }
+
+    public void TogglePause()
+    {
+        SetPaused(!_isPaused);
     }
 
     public void EnqueueCommand(PlayerCommandDto command)
