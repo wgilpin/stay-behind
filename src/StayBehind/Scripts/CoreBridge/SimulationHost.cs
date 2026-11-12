@@ -1,0 +1,56 @@
+using Godot;
+using StayBehind.Core;
+using StayBehind.Presentation;
+using StayBehind.Sensors;
+using System.Collections.Generic;
+
+namespace StayBehind.CoreBridge;
+
+public partial class SimulationHost : Node
+{
+    [Export]
+    public NodePath SensorServicePath { get; set; } = new("../SpatialSensorService");
+
+    [Export]
+    public NodePath ActorPresenterPath { get; set; } = new("../ActorPresenter");
+
+    private readonly List<PlayerCommandDto> _pendingCommands = new();
+    private SimulationState _state;
+    private SpatialSensorService _sensorService;
+    private ActorPresenter _actorPresenter;
+
+    public SimulationSnapshotDto CurrentSnapshot =>
+        _state != null
+            ? Interop.ToSnapshot(_state)
+            : new SimulationSnapshotDto(0.0f, System.Array.Empty<SoldierSnapshotDto>());
+
+    public override void _Ready()
+    {
+        _sensorService = GetNode<SpatialSensorService>(SensorServicePath);
+        _actorPresenter = GetNode<ActorPresenter>(ActorPresenterPath);
+
+        _state = Interop.CreateScenario(Interop.DefaultConfig());
+        _actorPresenter.Present(Interop.ToSnapshot(_state), System.Array.Empty<SimEventDto>());
+    }
+
+    public override void _PhysicsProcess(double delta)
+    {
+        if (_state == null)
+        {
+            return;
+        }
+
+        var snapshot = Interop.PreviewCommands(_state, _pendingCommands);
+        var sensors = _sensorService.Sample(snapshot);
+        var result = Interop.Step(_state, (float)delta, _pendingCommands, sensors);
+
+        _state = result.State;
+        _pendingCommands.Clear();
+        _actorPresenter.Present(result.Snapshot, result.Events);
+    }
+
+    public void EnqueueCommand(PlayerCommandDto command)
+    {
+        _pendingCommands.Add(command);
+    }
+}
