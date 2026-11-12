@@ -1,0 +1,142 @@
+using Godot;
+using StayBehind.Core;
+using System;
+
+namespace StayBehind.Camera;
+
+/// <summary>
+/// Orthogonal isometric camera rig supporting yaw-aligned XZ panning and clamped orthographic zoom.
+/// Runs in _Process so camera navigation remains responsive when simulation physics ticks are paused.
+/// </summary>
+public partial class IsometricCameraRig : Node3D
+{
+    [Export]
+    public NodePath CameraPath { get; set; } = new("Camera3D");
+
+    [Export]
+    public float YawDegrees { get; set; } = 45.0f;
+
+    [Export]
+    public float PanSpeed { get; set; } = 18.0f;
+
+    [Export]
+    public float ZoomStep { get; set; } = 2.0f;
+
+    [Export]
+    public float MinOrthoSize { get; set; } = 8.0f;
+
+    [Export]
+    public float MaxOrthoSize { get; set; } = 40.0f;
+
+    [Export]
+    public float InitialOrthoSize { get; set; } = 24.0f;
+
+    [Export]
+    public float BoundsMinX { get; set; } = -26.0f;
+
+    [Export]
+    public float BoundsMaxX { get; set; } = 26.0f;
+
+    [Export]
+    public float BoundsMinZ { get; set; } = -26.0f;
+
+    [Export]
+    public float BoundsMaxZ { get; set; } = 26.0f;
+
+    [Export]
+    public float Smoothing { get; set; } = 14.0f;
+
+    private Camera3D _camera;
+    private Vector3 _targetPosition;
+    private float _targetOrthoSize;
+
+    public Vector3 TargetPosition => _targetPosition;
+
+    public float TargetOrthoSize => _targetOrthoSize;
+
+    public Camera3D Camera => _camera;
+
+    public override void _Ready()
+    {
+        _camera = GetNode<Camera3D>(CameraPath);
+        _camera.Projection = Camera3D.ProjectionType.Orthogonal;
+
+        var clampedStart = Interop.CameraMath.StepPan(
+            ToVec3(Position),
+            new Vec2(0.0f, 0.0f),
+            YawDegrees,
+            PanSpeed,
+            0.0f,
+            GetMapBounds());
+        _targetPosition = ToVector3(clampedStart);
+        Position = _targetPosition;
+
+        _targetOrthoSize = Interop.CameraMath.StepZoom(InitialOrthoSize, 0.0f, MinOrthoSize, MaxOrthoSize);
+        _camera.Size = _targetOrthoSize;
+    }
+
+    public override void _UnhandledInput(InputEvent @event)
+    {
+        if (@event.IsActionPressed("camera_zoom_in", allowEcho: true))
+        {
+            ApplyZoomDelta(-ZoomStep);
+            GetViewport()?.SetInputAsHandled();
+        }
+        else if (@event.IsActionPressed("camera_zoom_out", allowEcho: true))
+        {
+            ApplyZoomDelta(ZoomStep);
+            GetViewport()?.SetInputAsHandled();
+        }
+    }
+
+    public override void _Process(double delta)
+    {
+        if (_camera == null)
+        {
+            return;
+        }
+
+        float dt = (float)delta;
+        float panX = Input.GetAxis("camera_pan_left", "camera_pan_right");
+        float panY = Input.GetAxis("camera_pan_down", "camera_pan_up");
+
+        var nextTarget = Interop.CameraMath.StepPan(
+            ToVec3(_targetPosition),
+            new Vec2(panX, panY),
+            YawDegrees,
+            PanSpeed,
+            dt,
+            GetMapBounds());
+        _targetPosition = ToVector3(nextTarget);
+
+        if (Smoothing <= 0.0f)
+        {
+            Position = _targetPosition;
+            _camera.Size = _targetOrthoSize;
+        }
+        else
+        {
+            float weight = 1.0f - MathF.Exp(-Smoothing * dt);
+            Position = Position.Lerp(_targetPosition, weight);
+            _camera.Size = Mathf.Lerp(_camera.Size, _targetOrthoSize, weight);
+        }
+    }
+
+    private void ApplyZoomDelta(float delta)
+    {
+        _targetOrthoSize = Interop.CameraMath.StepZoom(_targetOrthoSize, delta, MinOrthoSize, MaxOrthoSize);
+    }
+
+    private MapBounds GetMapBounds()
+    {
+        return new MapBounds(
+            MathF.Min(BoundsMinX, BoundsMaxX),
+            MathF.Max(BoundsMinX, BoundsMaxX),
+            MathF.Min(BoundsMinZ, BoundsMaxZ),
+            MathF.Max(BoundsMinZ, BoundsMaxZ));
+    }
+
+    private static Vec3 ToVec3(Vector3 v) => new(v.X, v.Y, v.Z);
+
+    private static Vector3 ToVector3(Vec3 v) => new(v.X, v.Y, v.Z);
+}
