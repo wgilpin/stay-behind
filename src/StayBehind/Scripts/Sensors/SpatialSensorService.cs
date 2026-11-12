@@ -51,12 +51,17 @@ public partial class SpatialSensorService : Node
                 continue;
             }
 
-            var delta = path[1] - from;
-            delta.Y = 0.0f;
-            if (delta.LengthSquared() < 1e-6f && path.Length >= 2)
+            Vector3 delta = Vector3.Zero;
+            for (int i = 1; i < path.Length; i++)
             {
-                delta = path[^1] - from;
-                delta.Y = 0.0f;
+                var candidate = path[i] - from;
+                candidate.Y = 0.0f;
+                bool isLast = i == path.Length - 1;
+                if (isLast || candidate.LengthSquared() > 0.0025f)
+                {
+                    delta = candidate;
+                    break;
+                }
             }
 
             Vec3 steer;

@@ -24,7 +24,7 @@ Updated: 2026-11-12
 - [ ] 01-movement-tracer — in progress
   - [x] epic-01-movement-tracer — merged 2026-11-12
   - [x] epic-02-isometric-camera — merged 2026-11-12
-  - [ ] epic-03-selection-and-orders — pending
+  - [x] epic-03-selection-and-orders — reviewed 2026-11-12
   - [ ] epic-04-spacebar-pause — pending
 - [ ] 02-cover-firefight — pending
 - [ ] 03-survival-extraction — pending

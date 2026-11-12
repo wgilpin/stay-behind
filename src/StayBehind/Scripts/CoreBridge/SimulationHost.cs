@@ -53,4 +53,18 @@ public partial class SimulationHost : Node
     {
         _pendingCommands.Add(command);
     }
+
+    public int GetSoldierOrderKind(string actorId)
+    {
+        var snapshot = CurrentSnapshot;
+        for (int i = 0; i < snapshot.Soldiers.Length; i++)
+        {
+            if (snapshot.Soldiers[i].Id == actorId)
+            {
+                return (int)snapshot.Soldiers[i].OrderKind;
+            }
+        }
+
+        return -1;
+    }
 }
