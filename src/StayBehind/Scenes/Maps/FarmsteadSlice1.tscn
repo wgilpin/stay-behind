@@ -6,6 +6,7 @@
 [ext_resource type="PackedScene" path="res://Scenes/Actors/SoldierActor.tscn" id="4_soldier"]
 [ext_resource type="Script" path="res://Scripts/Camera/IsometricCameraRig.cs" id="5_camrig"]
 [ext_resource type="Script" path="res://Scripts/Input/CommandController.cs" id="6_cmdctrl"]
+[ext_resource type="PackedScene" path="res://Scenes/Ui/TacticalHud.tscn" id="7_hud"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_uk"]
 sky_top_color = Color(0.42, 0.5, 0.58, 1)
@@ -187,3 +188,5 @@ script = ExtResource("1_simhost")
 
 [node name="CommandController" type="Node" parent="."]
 script = ExtResource("6_cmdctrl")
+
+[node name="TacticalHud" parent="." instance=ExtResource("7_hud")]
