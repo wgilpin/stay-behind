@@ -1,0 +1,169 @@
+[gd_scene load_steps=25 format=3 uid="uid://c8farmstead01"]
+
+[ext_resource type="Script" path="res://Scripts/CoreBridge/SimulationHost.cs" id="1_simhost"]
+[ext_resource type="Script" path="res://Scripts/Sensors/SpatialSensorService.cs" id="2_sensors"]
+[ext_resource type="Script" path="res://Scripts/Presentation/ActorPresenter.cs" id="3_presenter"]
+[ext_resource type="PackedScene" path="res://Scenes/Actors/SoldierActor.tscn" id="4_soldier"]
+
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_uk"]
+sky_top_color = Color(0.42, 0.5, 0.58, 1)
+sky_horizon_color = Color(0.65, 0.7, 0.74, 1)
+ground_bottom_color = Color(0.22, 0.24, 0.21, 1)
+ground_horizon_color = Color(0.55, 0.58, 0.56, 1)
+
+[sub_resource type="Sky" id="Sky_uk"]
+sky_material = SubResource("ProceduralSkyMaterial_uk")
+
+[sub_resource type="Environment" id="Environment_uk"]
+background_mode = 2
+sky = SubResource("Sky_uk")
+ambient_light_source = 3
+ambient_light_energy = 0.6
+
+[sub_resource type="NavigationMesh" id="NavigationMesh_farmstead"]
+vertices = PackedVector3Array(-9.25, 0.5, 1, -9.25, 0.5, -0.5, -11.5, 0.5, -0.75, -14.25, 0.5, 1, -11.25, 0.5, -3.25, -6.5, 0.5, -12.5, -5, 0.5, -29.5, -29.5, 0.5, -29.5, -29.5, 0.5, 2, -5, 0.5, -3.25, -4.75, 0.5, -7, -6.5, 0.5, -7.25, -4.75, 0.5, -12.75, -14.5, 0.5, 2, -1, 0.5, -12.75, -0.75, 0.5, -29.5, 0.75, 0.5, -12.5, 0.75, 0.5, -8, 8.5, 0.5, -8, 8.75, 0.5, -6.5, 29.5, 0.5, -6.5, 29.5, 0.5, -29.5, -5.5, 3.5, -11.75, -5.5, 3.5, -8.25, -0.5, 3.5, -8.25, -0.5, 3.5, -11.75, -5.25, 0.5, -11.5, -5.25, 0.5, -8.25, -0.5, 0.5, -8.25, -0.5, 0.5, -11.5, 3.5, 0.5, -3.25, 3.75, 0.5, -2, 5.75, 0.5, -2, 5.75, 0.5, -6, -0.25, 0.5, -6, -0.5, 0.5, -7, 6.75, 2, 4, 7.25, 2, 4, 7.5, 2, -6.75, 6.75, 2, -7, 29.5, 0.5, 2.75, 8.5, 0.5, 2.75, -10.5, 2, -2.25, -10.5, 2, -1.75, 2.5, 2, -1.75, 2.5, 2, -2.25, 3.25, 0.5, -0.5, 5.75, 0.5, 5, 7, 0.5, 5.25, -5.5, 0.5, 3, -5.5, 0.5, 29.5, 7, 0.5, 29.5, -3.25, 0.5, 1.25, -3.5, 0.5, 3, -14.25, 0.5, 3, -29.5, 0.5, 29.5, -12.25, 0.5, 29.5, -12.25, 0.5, 3, 8.5, 0.5, 4.75, 29.5, 0.5, 29.5)
+polygons = [PackedInt32Array(1, 0, 2), PackedInt32Array(2, 0, 3), PackedInt32Array(4, 3, 5), PackedInt32Array(5, 3, 8), PackedInt32Array(5, 8, 6), PackedInt32Array(6, 8, 7), PackedInt32Array(10, 9, 11), PackedInt32Array(11, 9, 4), PackedInt32Array(4, 2, 3), PackedInt32Array(6, 12, 5), PackedInt32Array(5, 11, 4), PackedInt32Array(3, 13, 8), PackedInt32Array(12, 6, 14), PackedInt32Array(14, 6, 15), PackedInt32Array(18, 17, 16), PackedInt32Array(16, 14, 15), PackedInt32Array(20, 19, 18), PackedInt32Array(16, 15, 18), PackedInt32Array(18, 15, 20), PackedInt32Array(20, 15, 21), PackedInt32Array(25, 24, 22), PackedInt32Array(22, 24, 23), PackedInt32Array(29, 28, 26), PackedInt32Array(26, 28, 27), PackedInt32Array(30, 32, 31), PackedInt32Array(32, 30, 33), PackedInt32Array(33, 30, 34), PackedInt32Array(10, 35, 34), PackedInt32Array(10, 34, 9), PackedInt32Array(9, 34, 30), PackedInt32Array(37, 36, 38), PackedInt32Array(38, 36, 39), PackedInt32Array(20, 40, 19), PackedInt32Array(19, 40, 41), PackedInt32Array(45, 44, 42), PackedInt32Array(42, 44, 43), PackedInt32Array(31, 32, 46), PackedInt32Array(46, 32, 47), PackedInt32Array(47, 48, 49), PackedInt32Array(49, 48, 51), PackedInt32Array(49, 51, 50), PackedInt32Array(0, 1, 52), PackedInt32Array(52, 1, 46), PackedInt32Array(49, 53, 47), PackedInt32Array(52, 46, 53), PackedInt32Array(53, 46, 47), PackedInt32Array(13, 54, 8), PackedInt32Array(8, 54, 55), PackedInt32Array(55, 54, 56), PackedInt32Array(54, 57, 56), PackedInt32Array(58, 41, 40), PackedInt32Array(58, 40, 48), PackedInt32Array(48, 40, 51), PackedInt32Array(51, 40, 59), PackedInt32Array(57, 49, 56), PackedInt32Array(56, 49, 50)]
+geometry_parsed_geometry_type = 1
+cell_size = 0.25
+cell_height = 0.25
+agent_height = 2.0
+agent_radius = 0.5
+agent_max_climb = 0.25
+
+[sub_resource type="StandardMaterial3D" id="Mat_ground"]
+albedo_color = Color(0.32, 0.39, 0.27, 1)
+
+[sub_resource type="BoxMesh" id="Mesh_ground"]
+material = SubResource("Mat_ground")
+size = Vector3(60, 0.5, 60)
+
+[sub_resource type="BoxShape3D" id="Shape_ground"]
+size = Vector3(60, 0.5, 60)
+
+[sub_resource type="StandardMaterial3D" id="Mat_hedgerow"]
+albedo_color = Color(0.18, 0.29, 0.16, 1)
+
+[sub_resource type="BoxMesh" id="Mesh_hedgerow_n"]
+material = SubResource("Mat_hedgerow")
+size = Vector3(14, 1.6, 1.5)
+
+[sub_resource type="BoxShape3D" id="Shape_hedgerow_n"]
+size = Vector3(14, 1.6, 1.5)
+
+[sub_resource type="BoxMesh" id="Mesh_hedgerow_e"]
+material = SubResource("Mat_hedgerow")
+size = Vector3(1.5, 1.6, 12)
+
+[sub_resource type="BoxShape3D" id="Shape_hedgerow_e"]
+size = Vector3(1.5, 1.6, 12)
+
+[sub_resource type="StandardMaterial3D" id="Mat_stonewall"]
+albedo_color = Color(0.48, 0.47, 0.44, 1)
+
+[sub_resource type="BoxMesh" id="Mesh_wall_w"]
+material = SubResource("Mat_stonewall")
+size = Vector3(10, 1.2, 0.8)
+
+[sub_resource type="BoxShape3D" id="Shape_wall_w"]
+size = Vector3(10, 1.2, 0.8)
+
+[sub_resource type="BoxMesh" id="Mesh_wall_s"]
+material = SubResource("Mat_stonewall")
+size = Vector3(8, 1.2, 0.8)
+
+[sub_resource type="BoxShape3D" id="Shape_wall_s"]
+size = Vector3(8, 1.2, 0.8)
+
+[sub_resource type="StandardMaterial3D" id="Mat_shed"]
+albedo_color = Color(0.42, 0.36, 0.31, 1)
+
+[sub_resource type="BoxMesh" id="Mesh_shed"]
+material = SubResource("Mat_shed")
+size = Vector3(6, 3.2, 4.5)
+
+[sub_resource type="BoxShape3D" id="Shape_shed"]
+size = Vector3(6, 3.2, 4.5)
+
+[node name="FarmsteadSlice1" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_uk")
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866025, -0.353553, 0.353553, 0, 0.707107, 0.707107, -0.5, -0.612372, 0.612372, 12, 20, 12)
+shadow_enabled = true
+
+[node name="Camera3D" type="Camera3D" parent="."]
+transform = Transform3D(0.707107, -0.408248, 0.57735, 0, 0.816497, 0.57735, -0.707107, -0.408248, 0.57735, 18, 18, 18)
+projection = 1
+current = true
+size = 24.0
+near = 0.1
+far = 150.0
+
+[node name="NavigationRegion3D" type="NavigationRegion3D" parent="."]
+navigation_mesh = SubResource("NavigationMesh_farmstead")
+
+[node name="Ground" type="StaticBody3D" parent="NavigationRegion3D"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.25, 0)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="NavigationRegion3D/Ground"]
+mesh = SubResource("Mesh_ground")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="NavigationRegion3D/Ground"]
+shape = SubResource("Shape_ground")
+
+[node name="HedgerowNorth" type="StaticBody3D" parent="NavigationRegion3D"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4, 0.8, -2)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="NavigationRegion3D/HedgerowNorth"]
+mesh = SubResource("Mesh_hedgerow_n")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="NavigationRegion3D/HedgerowNorth"]
+shape = SubResource("Shape_hedgerow_n")
+
+[node name="HedgerowEast" type="StaticBody3D" parent="NavigationRegion3D"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0.8, -1.5)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="NavigationRegion3D/HedgerowEast"]
+mesh = SubResource("Mesh_hedgerow_e")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="NavigationRegion3D/HedgerowEast"]
+shape = SubResource("Shape_hedgerow_e")
+
+[node name="StoneWallWest" type="StaticBody3D" parent="NavigationRegion3D"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -9, 0.6, 2)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="NavigationRegion3D/StoneWallWest"]
+mesh = SubResource("Mesh_wall_w")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="NavigationRegion3D/StoneWallWest"]
+shape = SubResource("Shape_wall_w")
+
+[node name="StoneWallSouth" type="StaticBody3D" parent="NavigationRegion3D"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 0.6, -7)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="NavigationRegion3D/StoneWallSouth"]
+mesh = SubResource("Mesh_wall_s")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="NavigationRegion3D/StoneWallSouth"]
+shape = SubResource("Shape_wall_s")
+
+[node name="FarmShed" type="StaticBody3D" parent="NavigationRegion3D"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3, 1.6, -10)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="NavigationRegion3D/FarmShed"]
+mesh = SubResource("Mesh_shed")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="NavigationRegion3D/FarmShed"]
+shape = SubResource("Shape_shed")
+
+[node name="SpatialSensorService" type="Node" parent="."]
+script = ExtResource("2_sensors")
+
+[node name="ActorPresenter" type="Node3D" parent="."]
+script = ExtResource("3_presenter")
+SoldierScene = ExtResource("4_soldier")
+
+[node name="SimulationHost" type="Node" parent="."]
+script = ExtResource("1_simhost")

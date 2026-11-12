@@ -1,0 +1,83 @@
+namespace StayBehind.Core
+
+type WeatherCondition =
+    | Clear
+    | Rain
+    | Fog
+    | Snow
+
+type ActiveOrder =
+    | Hold
+    | MoveTo of destination: Vec3
+    | AttackTarget of targetId: ActorId
+    | ReviveAlly of allyId: ActorId
+    | CacheBergens
+    | PilotDrone of destination: Vec3
+    | Extract
+
+type SoldierState =
+    { Id: ActorId
+      Position: Vec3
+      Hp: int
+      RevivedCap: int
+      CarryingBergen: bool
+      ActiveOrder: ActiveOrder }
+
+type PatrolMemberState =
+    { Id: ActorId
+      Position: Vec3
+      Hp: int }
+
+type DroneFlightMode =
+    | Piloted
+    | HoverLocked
+    | Grounded
+
+type DroneState =
+    { OperatorId: ActorId
+      Position: Vec3
+      Battery: float32
+      FlightMode: DroneFlightMode }
+
+type BergenCacheState =
+    | Uncached
+    | CachedAt of position: Vec3
+
+type MissionOutcome =
+    | InProgress
+    | Victory of extracted: ActorId list * lost: ActorId list
+    | Defeat
+
+type SimulationState =
+    { ElapsedSeconds: float32
+      BaseMoveSpeed: float32
+      ArrivalRadius: float32
+      Weather: WeatherCondition
+      Soldiers: Map<ActorId, SoldierState>
+      Patrol: Map<ActorId, PatrolMemberState>
+      Drone: DroneState option
+      BergenCache: BergenCacheState
+      Outcome: MissionOutcome }
+
+type PlayerCommand =
+    | MoveSoldier of actorId: ActorId * destination: Vec3
+
+type SensorSnapshot =
+    { NavSteer: Map<ActorId, Vec3> }
+
+type StepInput =
+    { DeltaSeconds: float32
+      Commands: PlayerCommand list
+      Sensors: SensorSnapshot }
+
+type SimEvent =
+    | SoldierArrived of actorId: ActorId * position: Vec3
+
+type SoldierSpawnConfig =
+    { Id: ActorId
+      SpawnPosition: Vec3 }
+
+type ScenarioConfig =
+    { BaseMoveSpeed: float32
+      ArrivalRadius: float32
+      Spawns: SoldierSpawnConfig list }

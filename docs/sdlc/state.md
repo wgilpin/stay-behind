@@ -5,16 +5,31 @@ Updated: 2026-11-12
 
 ## Stack
 
+- Language: F# 9 + C# 14 on .NET 10 (`net10.0` pinned via `global.json`)
+- Framework: Godot 4.7.2-stable (.NET edition, macOS Arm64, Jolt Physics 3D)
+- Database: None (in-memory immutable F# state seeded from scenario config)
+- Tests: xUnit via .NET CLI, run with `dotnet test tests/StayBehind.Core.Tests`
+- Deploy: Local macOS Arm64 desktop run (`godot --path src/StayBehind`)
+
 ## Stages
 
 - concept: approved 2026-11-12
-- explore: pending
-- architecture: pending
+- explore: skipped
+- architecture: approved 2026-11-12
 - design: pending
-- phases: pending
+- phases: approved 2026-11-12
 
 ## Phases
 
+- [ ] 01-movement-tracer — in progress
+  - [x] epic-01-movement-tracer — reviewed 2026-11-12
+  - [ ] epic-02-isometric-camera — pending
+  - [ ] epic-03-selection-and-orders — pending
+  - [ ] epic-04-spacebar-pause — pending
+- [ ] 02-cover-firefight — pending
+- [ ] 03-survival-extraction — pending
+- [ ] 04-drone-weather — pending
+
 ## Notes for a fresh session
 
-- Source exploration notes live in `docs/Stay-behind concept slice 1.md`.
+- Source exploration notes live in `docs/Stay-behind concept slice 1.md` and `docs/architecture.md`.
