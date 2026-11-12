@@ -16,6 +16,7 @@
     <Compile Include="InteropSeamTests.fs" />
     <Compile Include="MovementTracerTests.fs" />
     <Compile Include="CameraRigMathTests.fs" />
+    <Compile Include="SquadOrderTests.fs" />
   </ItemGroup>
 
   <ItemGroup>

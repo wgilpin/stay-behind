@@ -10,6 +10,9 @@ public partial class ActorPresenter : Node3D
     public PackedScene SoldierScene { get; set; }
 
     private readonly Dictionary<string, Node3D> _soldierNodes = new();
+    private string _selectedSoldierId;
+
+    public string SelectedSoldierId => _selectedSoldierId;
 
     private static readonly Color[] SquadColors =
     {
@@ -18,6 +21,19 @@ public partial class ActorPresenter : Node3D
         new Color(0.72f, 0.55f, 0.24f),
         new Color(0.62f, 0.31f, 0.42f)
     };
+
+    public void SetSelectedSoldier(string selectedSoldierId)
+    {
+        _selectedSoldierId = string.IsNullOrEmpty(selectedSoldierId) ? null : selectedSoldierId;
+        UpdateSelectionRings();
+    }
+
+    public Node3D GetSoldierNode(string id)
+    {
+        return !string.IsNullOrEmpty(id) && _soldierNodes.TryGetValue(id, out var node)
+            ? node
+            : null;
+    }
 
     public void Present(SimulationSnapshotDto snapshot, SimEventDto[] events)
     {
@@ -32,6 +48,8 @@ public partial class ActorPresenter : Node3D
 
             node.GlobalPosition = new Vector3(soldier.Position.X, soldier.Position.Y, soldier.Position.Z);
         }
+
+        UpdateSelectionRings();
     }
 
     private Node3D SpawnSoldierNode(string id, int index)
@@ -42,6 +60,11 @@ public partial class ActorPresenter : Node3D
 
         node.Name = id;
         AddChild(node);
+
+        if (node.GetNodeOrNull<StaticBody3D>("SelectionBody") is StaticBody3D selectionBody)
+        {
+            selectionBody.SetMeta("actor_id", id);
+        }
 
         if (node.GetNodeOrNull<Label3D>("Label3D") is Label3D label)
         {
@@ -58,5 +81,16 @@ public partial class ActorPresenter : Node3D
         }
 
         return node;
+    }
+
+    private void UpdateSelectionRings()
+    {
+        foreach (var (id, node) in _soldierNodes)
+        {
+            if (node.GetNodeOrNull<Node3D>("SelectionRing") is Node3D ring)
+            {
+                ring.Visible = id == _selectedSoldierId;
+            }
+        }
     }
 }

@@ -1,0 +1,183 @@
+using Godot;
+using StayBehind.Core;
+using StayBehind.CoreBridge;
+using StayBehind.Presentation;
+
+namespace StayBehind.PlayerInput;
+
+/// <summary>
+/// Translates left-click soldier selection, Escape/empty-ground deselection, and right-click
+/// walkable-ground movement orders into PlayerCommandDto entries on SimulationHost.
+/// </summary>
+public partial class CommandController : Node
+{
+    public const uint TerrainCollisionLayer = 1u;
+    public const uint SoldierCollisionLayer = 2u;
+    public const uint ObstacleCollisionLayer = 4u;
+
+    [Export]
+    public NodePath SimulationHostPath { get; set; } = new("../SimulationHost");
+
+    [Export]
+    public NodePath ActorPresenterPath { get; set; } = new("../ActorPresenter");
+
+    [Export]
+    public NodePath NavigationRegionPath { get; set; } = new("../NavigationRegion3D");
+
+    [Export]
+    public float RayLength { get; set; } = 200.0f;
+
+    private SimulationHost _simulationHost;
+    private ActorPresenter _actorPresenter;
+    private NavigationRegion3D _navigationRegion;
+    private string _selectedSoldierId;
+
+    public string SelectedSoldierId => _selectedSoldierId;
+
+    public override void _Ready()
+    {
+        _simulationHost = GetNodeOrNull<SimulationHost>(SimulationHostPath);
+        _actorPresenter = GetNodeOrNull<ActorPresenter>(ActorPresenterPath);
+        _navigationRegion = GetNodeOrNull<NavigationRegion3D>(NavigationRegionPath);
+    }
+
+    public override void _UnhandledInput(InputEvent @event)
+    {
+        if (@event.IsActionPressed("clear_selection") ||
+            (@event is InputEventKey keyEvent && keyEvent.Pressed && !keyEvent.Echo && keyEvent.Keycode == Key.Escape))
+        {
+            ClearSelection();
+            GetViewport()?.SetInputAsHandled();
+            return;
+        }
+
+        if (@event is InputEventMouseButton mouseEvent && mouseEvent.Pressed)
+        {
+            if (mouseEvent.ButtonIndex == MouseButton.Left)
+            {
+                HandleLeftClickAt(mouseEvent.Position);
+                GetViewport()?.SetInputAsHandled();
+            }
+            else if (mouseEvent.ButtonIndex == MouseButton.Right)
+            {
+                if (HandleRightClickAt(mouseEvent.Position))
+                {
+                    GetViewport()?.SetInputAsHandled();
+                }
+            }
+        }
+    }
+
+    public void SelectSoldier(string actorId)
+    {
+        _selectedSoldierId = string.IsNullOrEmpty(actorId) ? null : actorId;
+        _actorPresenter?.SetSelectedSoldier(_selectedSoldierId);
+    }
+
+    public void ClearSelection()
+    {
+        _selectedSoldierId = null;
+        _actorPresenter?.SetSelectedSoldier(null);
+    }
+
+    public bool HandleLeftClickAt(Vector2 screenPosition)
+    {
+        var hit = RaycastFromScreen(
+            screenPosition,
+            TerrainCollisionLayer | SoldierCollisionLayer | ObstacleCollisionLayer);
+
+        if (hit.Count > 0 &&
+            hit.TryGetValue("collider", out var colliderVariant) &&
+            colliderVariant.AsGodotObject() is CollisionObject3D collider &&
+            (collider.CollisionLayer & SoldierCollisionLayer) != 0)
+        {
+            string actorId = ExtractActorId(collider);
+            if (!string.IsNullOrEmpty(actorId))
+            {
+                SelectSoldier(actorId);
+                return true;
+            }
+        }
+
+        ClearSelection();
+        return false;
+    }
+
+    public bool HandleRightClickAt(Vector2 screenPosition)
+    {
+        if (string.IsNullOrEmpty(_selectedSoldierId) || _simulationHost == null)
+        {
+            return false;
+        }
+
+        var hit = RaycastFromScreen(
+            screenPosition,
+            TerrainCollisionLayer | ObstacleCollisionLayer);
+
+        if (hit.Count == 0 ||
+            !hit.TryGetValue("collider", out var colliderVariant) ||
+            colliderVariant.AsGodotObject() is not CollisionObject3D collider ||
+            (collider.CollisionLayer & TerrainCollisionLayer) == 0)
+        {
+            return false;
+        }
+
+        var hitPos = hit["position"].AsVector3();
+        var destination = ProjectOntoNavMesh(hitPos);
+
+        _simulationHost.EnqueueCommand(
+            new PlayerCommandDto(
+                PlayerCommandKind.MoveSoldier,
+                _selectedSoldierId,
+                new Vec3(destination.X, destination.Y, destination.Z)));
+
+        return true;
+    }
+
+    private Godot.Collections.Dictionary RaycastFromScreen(Vector2 screenPosition, uint collisionMask)
+    {
+        var camera = GetViewport()?.GetCamera3D();
+        if (camera == null)
+        {
+            return new Godot.Collections.Dictionary();
+        }
+
+        var world3d = camera.GetWorld3D();
+        if (world3d == null)
+        {
+            return new Godot.Collections.Dictionary();
+        }
+
+        var rayOrigin = camera.ProjectRayOrigin(screenPosition);
+        var rayEnd = rayOrigin + camera.ProjectRayNormal(screenPosition) * RayLength;
+        var query = PhysicsRayQueryParameters3D.Create(rayOrigin, rayEnd, collisionMask);
+        return world3d.DirectSpaceState.IntersectRay(query);
+    }
+
+    private Vector3 ProjectOntoNavMesh(Vector3 hitPos)
+    {
+        if (_navigationRegion == null)
+        {
+            return hitPos;
+        }
+
+        var mapRid = _navigationRegion.GetNavigationMap();
+        if (!mapRid.IsValid || NavigationServer3D.MapGetIterationId(mapRid) == 0)
+        {
+            return hitPos;
+        }
+
+        var closest = NavigationServer3D.MapGetClosestPoint(mapRid, hitPos);
+        return new Vector3(closest.X, hitPos.Y, closest.Z);
+    }
+
+    private static string ExtractActorId(Node collider)
+    {
+        if (collider.HasMeta("actor_id"))
+        {
+            return collider.GetMeta("actor_id").AsString();
+        }
+
+        return collider.GetParent()?.Name.ToString();
+    }
+}

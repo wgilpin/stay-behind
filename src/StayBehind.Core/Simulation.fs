@@ -35,11 +35,15 @@ module Simulation =
           BergenCache = Uncached
           Outcome = InProgress }
 
-    let private applyCommand (soldiers: Map<ActorId, SoldierState>) (command: PlayerCommand) =
+    let private applyCommand (arrivalRadius: float32) (soldiers: Map<ActorId, SoldierState>) (command: PlayerCommand) =
         match command with
         | MoveSoldier(actorId, destination) ->
             match Map.tryFind actorId soldiers with
-            | Some soldier -> Map.add actorId { soldier with ActiveOrder = MoveTo destination } soldiers
+            | Some soldier ->
+                if Vec3.distance soldier.Position destination <= arrivalRadius then
+                    Map.add actorId { soldier with ActiveOrder = Hold } soldiers
+                else
+                    Map.add actorId { soldier with ActiveOrder = MoveTo destination } soldiers
             | None -> soldiers
 
     let private stepSoldier
@@ -80,7 +84,7 @@ module Simulation =
 
     let step (state: SimulationState) (input: StepInput) : SimulationState * SimEvent list =
         let soldiersWithCommands =
-            input.Commands |> List.fold applyCommand state.Soldiers
+            input.Commands |> List.fold (applyCommand state.ArrivalRadius) state.Soldiers
 
         if input.DeltaSeconds <= 0.0f then
             { state with Soldiers = soldiersWithCommands }, []
