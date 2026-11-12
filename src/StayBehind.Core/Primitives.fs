@@ -51,3 +51,52 @@ module Vec3 =
             scale (1.0f / len) v
         else
             zero
+
+[<Struct>]
+type Vec2 =
+    { X: float32
+      Y: float32 }
+
+module Vec2 =
+    let zero = { X = 0.0f; Y = 0.0f }
+
+    let create x y = { X = x; Y = y }
+
+    let scale (s: float32) (v: Vec2) =
+        { X = v.X * s; Y = v.Y * s }
+
+    let lengthSq (v: Vec2) =
+        v.X * v.X + v.Y * v.Y
+
+    let length (v: Vec2) =
+        MathF.Sqrt(lengthSq v)
+
+    let normalize (v: Vec2) =
+        let len = length v
+        if len > 1e-6f then
+            scale (1.0f / len) v
+        else
+            zero
+
+[<Struct>]
+type MapBounds =
+    { MinX: float32
+      MaxX: float32
+      MinZ: float32
+      MaxZ: float32 }
+
+module MapBounds =
+    let create minX maxX minZ maxZ =
+        { MinX = MathF.Min(minX, maxX)
+          MaxX = MathF.Max(minX, maxX)
+          MinZ = MathF.Min(minZ, maxZ)
+          MaxZ = MathF.Max(minZ, maxZ) }
+
+    let clampXZ (bounds: MapBounds) (v: Vec3) =
+        let loX = MathF.Min(bounds.MinX, bounds.MaxX)
+        let hiX = MathF.Max(bounds.MinX, bounds.MaxX)
+        let loZ = MathF.Min(bounds.MinZ, bounds.MaxZ)
+        let hiZ = MathF.Max(bounds.MinZ, bounds.MaxZ)
+        { X = Math.Clamp(v.X, loX, hiX)
+          Y = v.Y
+          Z = Math.Clamp(v.Z, loZ, hiZ) }

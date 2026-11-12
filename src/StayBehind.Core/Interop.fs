@@ -67,7 +67,55 @@ type StepResultDto(state: SimulationState, snapshot: SimulationSnapshotDto, even
     member _.Snapshot = snapshot
     member _.Events = events
 
+[<Struct>]
+type CameraRigConfigDto =
+    { YawDegrees: float32
+      PanSpeed: float32
+      ZoomStep: float32
+      MinOrthoSize: float32
+      MaxOrthoSize: float32
+      Bounds: MapBounds }
+
 module Interop =
+    module CameraMath =
+        let DefaultConfig () : CameraRigConfigDto =
+            { YawDegrees = 45.0f
+              PanSpeed = 18.0f
+              ZoomStep = 2.0f
+              MinOrthoSize = 8.0f
+              MaxOrthoSize = 40.0f
+              Bounds = MapBounds.create -26.0f 26.0f -26.0f 26.0f }
+
+        let StepPan
+            (target: Vec3)
+            (screenInput: Vec2)
+            (yawDegrees: float32)
+            (panSpeed: float32)
+            (deltaSeconds: float32)
+            (bounds: MapBounds)
+            : Vec3 =
+            let clamped = MapBounds.clampXZ bounds target
+            if deltaSeconds <= 0.0f || panSpeed <= 0.0f || Vec2.lengthSq screenInput <= 1e-6f then
+                clamped
+            else
+                let dir = Vec2.normalize screenInput
+                let yawRad = yawDegrees * (MathF.PI / 180.0f)
+                let cosY = MathF.Cos(yawRad)
+                let sinY = MathF.Sin(yawRad)
+                let deltaX = (dir.X * cosY - dir.Y * sinY) * panSpeed * deltaSeconds
+                let deltaZ = (-dir.X * sinY - dir.Y * cosY) * panSpeed * deltaSeconds
+                let next = Vec3.create (clamped.X + deltaX) target.Y (clamped.Z + deltaZ)
+                MapBounds.clampXZ bounds next
+
+        let StepZoom
+            (currentOrthoSize: float32)
+            (zoomDelta: float32)
+            (minOrthoSize: float32)
+            (maxOrthoSize: float32)
+            : float32 =
+            let lo = MathF.Min(minOrthoSize, maxOrthoSize)
+            let hi = MathF.Max(minOrthoSize, maxOrthoSize)
+            Math.Clamp(currentOrthoSize + zoomDelta, lo, hi)
     let DefaultConfig () : ScenarioConfigDto =
         { BaseMoveSpeed = Simulation.DefaultBaseMoveSpeed
           ArrivalRadius = Simulation.DefaultArrivalRadius

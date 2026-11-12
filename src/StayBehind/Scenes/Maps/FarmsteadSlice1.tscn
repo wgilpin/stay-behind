@@ -1,9 +1,10 @@
-[gd_scene load_steps=25 format=3 uid="uid://c8farmstead01"]
+[gd_scene load_steps=26 format=3 uid="uid://c8farmstead01"]
 
 [ext_resource type="Script" path="res://Scripts/CoreBridge/SimulationHost.cs" id="1_simhost"]
 [ext_resource type="Script" path="res://Scripts/Sensors/SpatialSensorService.cs" id="2_sensors"]
 [ext_resource type="Script" path="res://Scripts/Presentation/ActorPresenter.cs" id="3_presenter"]
 [ext_resource type="PackedScene" path="res://Scenes/Actors/SoldierActor.tscn" id="4_soldier"]
+[ext_resource type="Script" path="res://Scripts/Camera/IsometricCameraRig.cs" id="5_camrig"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_uk"]
 sky_top_color = Color(0.42, 0.5, 0.58, 1)
@@ -93,7 +94,10 @@ environment = SubResource("Environment_uk")
 transform = Transform3D(0.866025, -0.353553, 0.353553, 0, 0.707107, 0.707107, -0.5, -0.612372, 0.612372, 12, 20, 12)
 shadow_enabled = true
 
-[node name="Camera3D" type="Camera3D" parent="."]
+[node name="IsometricCameraRig" type="Node3D" parent="."]
+script = ExtResource("5_camrig")
+
+[node name="Camera3D" type="Camera3D" parent="IsometricCameraRig"]
 transform = Transform3D(0.707107, -0.408248, 0.57735, 0, 0.816497, 0.57735, -0.707107, -0.408248, 0.57735, 18, 18, 18)
 projection = 1
 current = true
