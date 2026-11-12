@@ -21,11 +21,11 @@ Updated: 2026-11-12
 
 ## Phases
 
-- [ ] 01-movement-tracer — in progress
+- [x] 01-movement-tracer — done
   - [x] epic-01-movement-tracer — merged 2026-11-12
   - [x] epic-02-isometric-camera — merged 2026-11-12
   - [x] epic-03-selection-and-orders — merged 2026-11-12
-  - [x] epic-04-spacebar-pause — reviewed 2026-11-12
+  - [x] epic-04-spacebar-pause — merged 2026-11-12
 - [ ] 02-cover-firefight — pending
 - [ ] 03-survival-extraction — pending
 - [ ] 04-drone-weather — pending
