@@ -26,6 +26,15 @@ public partial class TacticalHud : CanvasLayer
     public NodePath SquadWipedBannerPath { get; set; } = new("TopCenter/BannerStack/SquadWipedBanner");
 
     [Export]
+    public NodePath MissionCompleteBannerPath { get; set; } = new("TopCenter/BannerStack/MissionCompleteBanner");
+
+    [Export]
+    public NodePath MissionCompleteLabelPath { get; set; } = new("TopCenter/BannerStack/MissionCompleteBanner/MarginContainer/BannerContent/MissionCompleteLabel");
+
+    [Export]
+    public NodePath ExtractionSummaryLabelPath { get; set; } = new("TopCenter/BannerStack/MissionCompleteBanner/MarginContainer/BannerContent/ExtractionSummaryLabel");
+
+    [Export]
     public NodePath BergenStatusLabelPath { get; set; } = new("TopLeft/SquadStatusPanel/MarginContainer/StatusStack/BergenStatusLabel");
 
     [Export]
@@ -60,6 +69,9 @@ public partial class TacticalHud : CanvasLayer
     private Control _pauseBanner;
     private Control _patrolRoutedBanner;
     private Control _squadWipedBanner;
+    private Control _missionCompleteBanner;
+    private Label _missionCompleteLabel;
+    private Label _extractionSummaryLabel;
     private Label _bergenStatusLabel;
     private Label _firstAidLabel;
     private Control _selectedSoldierCard;
@@ -75,6 +87,9 @@ public partial class TacticalHud : CanvasLayer
     public bool IsPauseBannerVisible => _pauseBanner != null && _pauseBanner.Visible;
     public bool IsPatrolRoutedBannerVisible => _patrolRoutedBanner != null && _patrolRoutedBanner.Visible;
     public bool IsSquadWipedBannerVisible => _squadWipedBanner != null && _squadWipedBanner.Visible;
+    public bool IsMissionCompleteBannerVisible => _missionCompleteBanner != null && _missionCompleteBanner.Visible;
+    public string MissionCompleteText => _missionCompleteLabel != null ? _missionCompleteLabel.Text : "";
+    public string ExtractionSummaryText => _extractionSummaryLabel != null ? _extractionSummaryLabel.Text : "";
     public bool IsSelectedCardVisible => _selectedSoldierCard != null && _selectedSoldierCard.Visible;
     public string BergenStatusText => _bergenStatusLabel != null ? _bergenStatusLabel.Text : "";
     public string FirstAidText => _firstAidLabel != null ? _firstAidLabel.Text : "";
@@ -92,6 +107,9 @@ public partial class TacticalHud : CanvasLayer
         _pauseBanner = GetNodeOrNull<Control>(PauseBannerPath);
         _patrolRoutedBanner = GetNodeOrNull<Control>(PatrolRoutedBannerPath);
         _squadWipedBanner = GetNodeOrNull<Control>(SquadWipedBannerPath);
+        _missionCompleteBanner = GetNodeOrNull<Control>(MissionCompleteBannerPath);
+        _missionCompleteLabel = GetNodeOrNull<Label>(MissionCompleteLabelPath);
+        _extractionSummaryLabel = GetNodeOrNull<Label>(ExtractionSummaryLabelPath);
         _bergenStatusLabel = GetNodeOrNull<Label>(BergenStatusLabelPath);
         _firstAidLabel = GetNodeOrNull<Label>(FirstAidLabelPath);
         _selectedSoldierCard = GetNodeOrNull<Control>(SelectedSoldierCardPath);
@@ -117,6 +135,7 @@ public partial class TacticalHud : CanvasLayer
             _simulationHost.PauseChanged += OnPauseChanged;
             _simulationHost.PatrolRouted += OnPatrolRouted;
             _simulationHost.SquadDefeated += OnSquadDefeated;
+            _simulationHost.SquadExtracted += OnSquadExtracted;
             _simulationHost.SnapshotChanged += OnSnapshotChanged;
             UpdatePauseBanner(_simulationHost.IsPaused);
             ApplySnapshot(_simulationHost.CurrentSnapshot);
@@ -126,6 +145,7 @@ public partial class TacticalHud : CanvasLayer
             UpdatePauseBanner(false);
             UpdateBanner(_patrolRoutedBanner, false);
             UpdateBanner(_squadWipedBanner, false);
+            UpdateBanner(_missionCompleteBanner, false);
             UpdateBergenStatus(false);
             UpdateFirstAidStatus(StayBehind.Core.Combat.DefaultFirstAidKits);
             UpdateSelectedSoldierCard(null);
@@ -144,6 +164,7 @@ public partial class TacticalHud : CanvasLayer
             _simulationHost.PauseChanged -= OnPauseChanged;
             _simulationHost.PatrolRouted -= OnPatrolRouted;
             _simulationHost.SquadDefeated -= OnSquadDefeated;
+            _simulationHost.SquadExtracted -= OnSquadExtracted;
             _simulationHost.SnapshotChanged -= OnSnapshotChanged;
         }
     }
@@ -161,6 +182,12 @@ public partial class TacticalHud : CanvasLayer
     private void OnSquadDefeated()
     {
         UpdateBanner(_squadWipedBanner, true);
+    }
+
+    private void OnSquadExtracted(int extractedCount, int lostCount)
+    {
+        UpdateBanner(_patrolRoutedBanner, false);
+        UpdateMissionCompleteBanner(true, extractedCount, lostCount);
     }
 
     private void OnSelectionChanged(string actorId)
@@ -182,11 +209,26 @@ public partial class TacticalHud : CanvasLayer
 
     private void ApplySnapshot(StayBehind.Core.SimulationSnapshotDto snapshot)
     {
-        UpdateBanner(_patrolRoutedBanner, snapshot.IsPatrolRouted);
+        bool inProgress = snapshot.Outcome == StayBehind.Core.MissionOutcomeKind.InProgress;
+        bool isVictory = snapshot.Outcome == StayBehind.Core.MissionOutcomeKind.Victory;
+        UpdateBanner(_patrolRoutedBanner, snapshot.IsPatrolRouted && inProgress);
         UpdateBanner(_squadWipedBanner, snapshot.Outcome == StayBehind.Core.MissionOutcomeKind.Defeat);
+        UpdateMissionCompleteBanner(
+            isVictory,
+            snapshot.ExtractedSoldierIds.Length,
+            snapshot.LostSoldierIds.Length);
         UpdateBergenStatus(snapshot.HasBergenCache);
         UpdateFirstAidStatus(snapshot.FirstAidKits);
         UpdateSelectedSoldierCard(snapshot);
+    }
+
+    private void UpdateMissionCompleteBanner(bool visible, int extractedCount, int lostCount)
+    {
+        UpdateBanner(_missionCompleteBanner, visible);
+        if (visible && _extractionSummaryLabel != null)
+        {
+            _extractionSummaryLabel.Text = $"EXTRACTED: {extractedCount} | LOST: {lostCount}";
+        }
     }
 
     private void UpdateBergenStatus(bool hasBergenCache)

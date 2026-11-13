@@ -7,6 +7,7 @@ module Simulation =
     let DefaultPatrolRetreatExit = Vec3.create 0.0f 0.0f -26.0f
     let BergenMoveSpeedMultiplier = 0.75f
     let DefaultRevivalRange = 1.25f
+    let DefaultExtractionRadius = 1.75f
 
     let createScenario (config: ScenarioConfig) : SimulationState =
         let soldiers =
@@ -93,6 +94,7 @@ module Simulation =
         (arrivalRadius: float32)
         (patrol: Map<ActorId, PatrolMemberState>)
         (firstAidKits: int)
+        (isPatrolRouted: bool)
         ((soldiers, bergenCache, revEvents): Map<ActorId, SoldierState> * BergenCacheState * SimEvent list)
         (command: PlayerCommand)
         : Map<ActorId, SoldierState> * BergenCacheState * SimEvent list =
@@ -194,6 +196,32 @@ module Simulation =
                                 IsSprinting = true }
                             soldiers
                 | None -> soldiers
+            nextSoldiers, bergenCache, revEvents
+        | OrderExtract actorId ->
+            let nextSoldiers =
+                match bergenCache, isPatrolRouted, Map.tryFind actorId soldiers with
+                | CachedAt _, true, Some soldier when soldier.Hp > 0 ->
+                    Map.add
+                        actorId
+                        { soldier with
+                            ActiveOrder = Extract
+                            Cover = None }
+                        soldiers
+                | _ -> soldiers
+            nextSoldiers, bergenCache, revEvents
+        | OrderExtractSquad ->
+            let nextSoldiers =
+                match bergenCache, isPatrolRouted with
+                | CachedAt _, true ->
+                    soldiers
+                    |> Map.map (fun _ soldier ->
+                        if soldier.Hp > 0 then
+                            { soldier with
+                                ActiveOrder = Extract
+                                Cover = None }
+                        else
+                            soldier)
+                | _ -> soldiers
             nextSoldiers, bergenCache, revEvents
 
     let private normalizeSoldierPostCommand (soldier: SoldierState) : SoldierState =
@@ -415,6 +443,51 @@ module Simulation =
                             IsSprinting = false
                             ActiveOrder = Hold },
                         None
+            | Extract ->
+                match state.BergenCache with
+                | CachedAt cachePos ->
+                    let dist = Vec3.distance soldier.Position cachePos
+                    if dist <= DefaultExtractionRadius then
+                        { soldier with
+                            Readiness = nextReadiness
+                            Stamina = Readiness.regenerateStamina dt maxStam availStamina
+                            IsSprinting = false },
+                        None
+                    elif hasSteer then
+                        let sprintFactor, nextStamina, stillSprinting =
+                            stepMovementStamina dt soldier.IsSprinting maxStam availStamina
+                        let stepDistance = baseEffectiveMoveSpeed * sprintFactor * dt
+                        let dirToCache = Vec3.normalize (Vec3.sub cachePos soldier.Position)
+                        let steerAligns = Vec3.dot steer dirToCache > 0.7f
+                        let candidatePos = Vec3.add soldier.Position (Vec3.scale stepDistance steer)
+                        let nextPos =
+                            if Vec3.distance candidatePos cachePos <= DefaultExtractionRadius then
+                                candidatePos
+                            elif steerAligns && stepDistance >= dist then
+                                let moveDist = max 0.0f (dist - DefaultExtractionRadius * 0.5f)
+                                Vec3.add soldier.Position (Vec3.scale moveDist steer)
+                            else
+                                candidatePos
+                        let insideNow = Vec3.distance nextPos cachePos <= DefaultExtractionRadius
+                        { soldier with
+                            Position = nextPos
+                            Readiness = nextReadiness
+                            Stamina = nextStamina
+                            IsSprinting = if insideNow then false else stillSprinting },
+                        None
+                    else
+                        { soldier with
+                            Readiness = nextReadiness
+                            Stamina = Readiness.regenerateStamina dt maxStam availStamina
+                            IsSprinting = false },
+                        None
+                | Uncached ->
+                    { soldier with
+                        Readiness = nextReadiness
+                        Stamina = Readiness.regenerateStamina dt maxStam availStamina
+                        IsSprinting = false
+                        ActiveOrder = Hold },
+                    None
             | _ ->
                 { soldier with
                     Readiness = nextReadiness
@@ -664,11 +737,11 @@ module Simulation =
         let updatedPatrolMember = { memberState with WeaponCooldown = state.WeaponCooldownSeconds }
         updatedPatrolMember, nextSoldiers, rngAfterShot, eventsAfterHit
 
-    let step (state: SimulationState) (input: StepInput) : SimulationState * SimEvent list =
+    let private stepInProgress (state: SimulationState) (input: StepInput) : SimulationState * SimEvent list =
         let rawSoldiersWithCommands, bergenCacheAfterCommands, revCommandEvents =
             input.Commands
             |> List.fold
-                (applyCommand state.ArrivalRadius state.Patrol state.FirstAidKits)
+                (applyCommand state.ArrivalRadius state.Patrol state.FirstAidKits state.IsPatrolRouted)
                 (state.Soldiers, state.BergenCache, [])
 
         let soldiersWithCommands =
@@ -680,12 +753,13 @@ module Simulation =
                 BergenCache = bergenCacheAfterCommands },
             []
         else
+            let stateAfterCommands = { state with BergenCache = bergenCacheAfterCommands }
             let rawMovedSoldiers, revMoveEvents =
                 soldiersWithCommands
                 |> Map.fold
                     (fun (accSoldiers, accEvents) id soldier ->
                         let updated, maybeEvent =
-                            stepSoldier state soldiersWithCommands input.DeltaSeconds input.Sensors soldier
+                            stepSoldier stateAfterCommands soldiersWithCommands input.DeltaSeconds input.Sensors soldier
 
                         let nextEvents =
                             match maybeEvent with
@@ -829,6 +903,29 @@ module Simulation =
             let outcome, revAllEvents =
                 if state.Outcome = InProgress && allSoldiersDowned then
                     Defeat, SquadDefeated :: revEventsAfterPatrolFire
+                elif state.Outcome = InProgress && isPatrolRouted then
+                    match bergenCacheAfterCommands with
+                    | CachedAt cachePos ->
+                        let livingSoldiers =
+                            finalSoldiers
+                            |> Map.toList
+                            |> List.choose (fun (id, s) -> if s.Hp > 0 then Some(id, s) else None)
+                        let hasExtractingSoldier =
+                            livingSoldiers |> List.exists (fun (_, s) -> s.ActiveOrder = Extract)
+                        let allLivingInRadius =
+                            not (List.isEmpty livingSoldiers)
+                            && (livingSoldiers
+                                |> List.forall (fun (_, s) -> Vec3.distance s.Position cachePos <= DefaultExtractionRadius))
+                        if hasExtractingSoldier && allLivingInRadius then
+                            let extracted = livingSoldiers |> List.map fst
+                            let lost =
+                                finalSoldiers
+                                |> Map.toList
+                                |> List.choose (fun (id, s) -> if s.Hp <= 0 then Some id else None)
+                            Victory(extracted, lost), SquadExtracted(extracted, lost) :: revEventsAfterPatrolFire
+                        else
+                            state.Outcome, revEventsAfterPatrolFire
+                    | Uncached -> state.Outcome, revEventsAfterPatrolFire
                 else
                     state.Outcome, revEventsAfterPatrolFire
 
@@ -842,3 +939,9 @@ module Simulation =
                 FirstAidKits = kitsAfterRevival
                 Outcome = outcome },
             List.rev revAllEvents
+
+    let step (state: SimulationState) (input: StepInput) : SimulationState * SimEvent list =
+        if state.Outcome <> InProgress then
+            state, []
+        else
+            stepInProgress state input

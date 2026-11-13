@@ -24,6 +24,9 @@ public partial class SimulationHost : Node
     public delegate void AllyRevivedEventHandler(string rescuerId, string allyId, int restoredHp);
 
     [Signal]
+    public delegate void SquadExtractedEventHandler(int extractedCount, int lostCount);
+
+    [Signal]
     public delegate void SnapshotChangedEventHandler();
 
     [Export]
@@ -51,6 +54,10 @@ public partial class SimulationHost : Node
     public bool HasBergenCache => _state != null && CurrentSnapshot.HasBergenCache;
 
     public int FirstAidKits => _state != null ? CurrentSnapshot.FirstAidKits : 0;
+
+    public int ExtractedCount => _state != null ? CurrentSnapshot.ExtractedSoldierIds.Length : 0;
+
+    public int LostCount => _state != null ? CurrentSnapshot.LostSoldierIds.Length : 0;
 
     public SimulationSnapshotDto CurrentSnapshot =>
         _state != null
@@ -87,7 +94,7 @@ public partial class SimulationHost : Node
 
     public override void _PhysicsProcess(double delta)
     {
-        if (_state == null || _isPaused)
+        if (_state == null || _isPaused || MissionOutcome != (int)MissionOutcomeKind.InProgress)
         {
             return;
         }
@@ -123,6 +130,13 @@ public partial class SimulationHost : Node
                     result.Events[i].ActorId,
                     result.Events[i].TargetId,
                     result.Events[i].RemainingHp);
+            }
+            else if (result.Events[i].Kind == SimEventKind.SquadExtracted)
+            {
+                EmitSignal(
+                    SignalName.SquadExtracted,
+                    result.Snapshot.ExtractedSoldierIds.Length,
+                    result.Snapshot.LostSoldierIds.Length);
             }
         }
     }

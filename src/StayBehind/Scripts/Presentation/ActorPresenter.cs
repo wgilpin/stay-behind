@@ -206,6 +206,22 @@ public partial class ActorPresenter : Node3D
         var cachePos = snapshot.BergenCachePosition;
         _bergenStashNode.GlobalPosition = new Vector3(cachePos.X, cachePos.Y, cachePos.Z);
         _bergenStashNode.Visible = true;
+
+        if (_bergenStashNode.GetNodeOrNull<Label3D>("Label3D") is Label3D stashLabel)
+        {
+            if (snapshot.Outcome == MissionOutcomeKind.Victory)
+            {
+                stashLabel.Text = "BERGENS [EXTRACTED]";
+            }
+            else if (snapshot.IsPatrolRouted)
+            {
+                stashLabel.Text = "EXTRACT [E / RMB]";
+            }
+            else
+            {
+                stashLabel.Text = "BERGENS [CACHED]";
+            }
+        }
     }
 
     private Node3D SpawnActorNode(PackedScene scene, string id, Color color, bool initiallyVisible)

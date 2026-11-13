@@ -25,6 +25,7 @@
     <Compile Include="BergenCachingTests.fs" />
     <Compile Include="WoundsAndRevivalTests.fs" />
     <Compile Include="ReadinessSprintTests.fs" />
+    <Compile Include="ExtractionVictoryTests.fs" />
   </ItemGroup>
 
   <ItemGroup>
