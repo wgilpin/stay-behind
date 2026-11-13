@@ -99,6 +99,7 @@ type SimulationState =
 type PlayerCommand =
     | MoveSoldier of actorId: ActorId * destination: Vec3
     | OrderAttackTarget of actorId: ActorId * targetId: ActorId
+    | OrderCacheBergens of actorId: ActorId
 
 type SensorSnapshot =
     { NavSteer: Map<ActorId, Vec3>
@@ -117,6 +118,7 @@ type SimEvent =
     | ActorDowned of actorId: ActorId * position: Vec3
     | PatrolRouted
     | SquadDefeated
+    | BergensCached of actorId: ActorId * position: Vec3
 
 type SoldierSpawnConfig =
     { Id: ActorId
@@ -135,6 +137,7 @@ type ScenarioConfig =
       WeaponCooldownSeconds: float32
       WeaponDamage: int
       Seed: uint32
+      StartCarryingBergens: bool
       Spawns: SoldierSpawnConfig list
       PatrolSpawns: PatrolSpawnConfig list
       PatrolRetreatExit: Vec3 }

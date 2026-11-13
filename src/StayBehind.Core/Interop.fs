@@ -58,6 +58,20 @@ type PatrolAiScenarioConfigDto =
       Soldiers: SoldierSpawnDto[]
       Patrol: PatrolAiSpawnDto[] }
 
+[<Struct>]
+type SurvivalScenarioConfigDto =
+    { BaseMoveSpeed: float32
+      ArrivalRadius: float32
+      MaxSightRange: float32
+      WeaponRange: float32
+      WeaponCooldownSeconds: float32
+      WeaponDamage: int
+      Seed: uint32
+      PatrolRetreatExit: Vec3
+      StartCarryingBergens: bool
+      Soldiers: SoldierSpawnDto[]
+      Patrol: PatrolAiSpawnDto[] }
+
 type PatrolPostureKind =
     | Patrolling = 0
     | Engaging = 1
@@ -82,6 +96,7 @@ type SoldierSnapshotDto =
     { Id: string
       Position: Vec3
       Hp: int
+      CarryingBergen: bool
       OrderKind: OrderKind
       MoveTarget: Vec3
       AttackTargetId: string
@@ -146,6 +161,7 @@ type SensorSnapshotDto
 type PlayerCommandKind =
     | MoveSoldier = 0
     | AttackTarget = 1
+    | CacheBergens = 2
 
 [<Struct>]
 type PlayerCommandDto =
@@ -165,6 +181,12 @@ type PlayerCommandDto =
           Destination = Vec3.zero
           TargetId = targetId }
 
+    static member CacheBergens(actorId: string) : PlayerCommandDto =
+        { Kind = PlayerCommandKind.CacheBergens
+          ActorId = actorId
+          Destination = Vec3.zero
+          TargetId = "" }
+
 type SimEventKind =
     | SoldierArrived = 0
     | ShotFired = 1
@@ -172,6 +194,7 @@ type SimEventKind =
     | ActorDowned = 3
     | PatrolRouted = 4
     | SquadDefeated = 5
+    | BergensCached = 6
 
 [<Struct>]
 type SimEventDto =
@@ -191,13 +214,50 @@ type SimulationSnapshotDto
         patrol: PatrolMemberSnapshotDto[],
         isPatrolRouted: bool,
         outcome: MissionOutcomeKind,
-        patrolRetreatExit: Vec3
+        patrolRetreatExit: Vec3,
+        hasBergenCache: bool,
+        bergenCachePosition: Vec3
     ) =
+    new
+        (
+            elapsedSeconds: float32,
+            soldiers: SoldierSnapshotDto[],
+            patrol: PatrolMemberSnapshotDto[],
+            isPatrolRouted: bool,
+            outcome: MissionOutcomeKind,
+            patrolRetreatExit: Vec3
+        ) =
+        SimulationSnapshotDto(
+            elapsedSeconds,
+            soldiers,
+            patrol,
+            isPatrolRouted,
+            outcome,
+            patrolRetreatExit,
+            false,
+            Vec3.zero)
+
     new(elapsedSeconds: float32, soldiers: SoldierSnapshotDto[], patrol: PatrolMemberSnapshotDto[]) =
-        SimulationSnapshotDto(elapsedSeconds, soldiers, patrol, false, MissionOutcomeKind.InProgress, Vec3.zero)
+        SimulationSnapshotDto(
+            elapsedSeconds,
+            soldiers,
+            patrol,
+            false,
+            MissionOutcomeKind.InProgress,
+            Vec3.zero,
+            false,
+            Vec3.zero)
 
     new(elapsedSeconds: float32, soldiers: SoldierSnapshotDto[]) =
-        SimulationSnapshotDto(elapsedSeconds, soldiers, Array.empty, false, MissionOutcomeKind.InProgress, Vec3.zero)
+        SimulationSnapshotDto(
+            elapsedSeconds,
+            soldiers,
+            Array.empty,
+            false,
+            MissionOutcomeKind.InProgress,
+            Vec3.zero,
+            false,
+            Vec3.zero)
 
     member _.ElapsedSeconds = elapsedSeconds
     member _.Soldiers = soldiers
@@ -208,6 +268,8 @@ type SimulationSnapshotDto
     member _.IsPatrolRouted = isPatrolRouted
     member _.Outcome = outcome
     member _.PatrolRetreatExit = patrolRetreatExit
+    member _.HasBergenCache = hasBergenCache
+    member _.BergenCachePosition = bergenCachePosition
 
 type StepResultDto(state: SimulationState, snapshot: SimulationSnapshotDto, events: SimEventDto[]) =
     member _.State = state
@@ -347,6 +409,20 @@ module Interop =
                        Vec3.create -3.0f 0.0f -18.5f
                        Vec3.create -2.0f 0.0f -14.5f |] } |] }
 
+    let DefaultSurvivalConfig () : SurvivalScenarioConfigDto =
+        let patrolAiConfig = DefaultPatrolAiConfig()
+        { BaseMoveSpeed = patrolAiConfig.BaseMoveSpeed
+          ArrivalRadius = patrolAiConfig.ArrivalRadius
+          MaxSightRange = patrolAiConfig.MaxSightRange
+          WeaponRange = patrolAiConfig.WeaponRange
+          WeaponCooldownSeconds = patrolAiConfig.WeaponCooldownSeconds
+          WeaponDamage = patrolAiConfig.WeaponDamage
+          Seed = patrolAiConfig.Seed
+          PatrolRetreatExit = patrolAiConfig.PatrolRetreatExit
+          StartCarryingBergens = true
+          Soldiers = patrolAiConfig.Soldiers
+          Patrol = patrolAiConfig.Patrol }
+
     let ToSnapshot (state: SimulationState) : SimulationSnapshotDto =
         let soldiers =
             state.Soldiers
@@ -370,6 +446,7 @@ module Interop =
                 { Id = ActorId.value soldier.Id
                   Position = soldier.Position
                   Hp = soldier.Hp
+                  CarryingBergen = soldier.CarryingBergen
                   OrderKind = orderKind
                   MoveTarget = moveTarget
                   AttackTargetId = attackTargetId
@@ -423,13 +500,20 @@ module Interop =
             | Victory _ -> MissionOutcomeKind.Victory
             | Defeat -> MissionOutcomeKind.Defeat
 
+        let hasBergenCache, bergenCachePosition =
+            match state.BergenCache with
+            | Uncached -> false, Vec3.zero
+            | CachedAt pos -> true, pos
+
         SimulationSnapshotDto(
             state.ElapsedSeconds,
             soldiers,
             patrol,
             state.IsPatrolRouted,
             outcomeKind,
-            state.PatrolRetreatExit)
+            state.PatrolRetreatExit,
+            hasBergenCache,
+            bergenCachePosition)
 
     let private toCommandList (commands: IReadOnlyList<PlayerCommandDto>) : PlayerCommand list =
         if isNull commands then
@@ -442,6 +526,8 @@ module Interop =
                       yield MoveSoldier(ActorId c.ActorId, c.Destination)
                   | PlayerCommandKind.AttackTarget when not (String.IsNullOrWhiteSpace c.TargetId) ->
                       yield OrderAttackTarget(ActorId c.ActorId, ActorId c.TargetId)
+                  | PlayerCommandKind.CacheBergens when not (String.IsNullOrWhiteSpace c.ActorId) ->
+                      yield OrderCacheBergens(ActorId c.ActorId)
                   | _ -> () ]
 
     let PreviewCommands (state: SimulationState) (commands: IReadOnlyList<PlayerCommandDto>) : SimulationSnapshotDto =
@@ -458,15 +544,28 @@ module Interop =
 
         ToSnapshot nextState
 
-    let CreateScenario (config: ScenarioConfigDto) : SimulationState =
-        let spawns : SoldierSpawnConfig list =
-            if isNull (box config.Spawns) then
-                []
-            else
-                config.Spawns
-                |> Array.map (fun s -> { SoldierSpawnConfig.Id = ActorId s.Id; SpawnPosition = s.Position })
-                |> Array.toList
+    let private toSoldierSpawns (soldiers: SoldierSpawnDto[]) : SoldierSpawnConfig list =
+        if isNull (box soldiers) then
+            []
+        else
+            soldiers
+            |> Array.map (fun s -> { SoldierSpawnConfig.Id = ActorId s.Id; SpawnPosition = s.Position })
+            |> Array.toList
 
+    let private toPatrolAiSpawns (patrol: PatrolAiSpawnDto[]) : PatrolSpawnConfig list =
+        if isNull (box patrol) then
+            []
+        else
+            patrol
+            |> Array.map (fun p ->
+                let waypoints =
+                    if isNull (box p.Waypoints) then [] else Array.toList p.Waypoints
+                { PatrolSpawnConfig.Id = ActorId p.Id
+                  SpawnPosition = p.Position
+                  Waypoints = waypoints })
+            |> Array.toList
+
+    let CreateScenario (config: ScenarioConfigDto) : SimulationState =
         Simulation.createScenario
             { BaseMoveSpeed = config.BaseMoveSpeed
               ArrivalRadius = config.ArrivalRadius
@@ -475,19 +574,12 @@ module Interop =
               WeaponCooldownSeconds = Combat.DefaultWeaponCooldownSeconds
               WeaponDamage = Combat.DefaultWeaponDamage
               Seed = DeterministicRng.DefaultSeed
-              Spawns = spawns
+              StartCarryingBergens = false
+              Spawns = toSoldierSpawns config.Spawns
               PatrolSpawns = []
               PatrolRetreatExit = Simulation.DefaultPatrolRetreatExit }
 
     let CreatePatrolScenario (config: PatrolScenarioConfigDto) : SimulationState =
-        let soldierSpawns : SoldierSpawnConfig list =
-            if isNull (box config.Soldiers) then
-                []
-            else
-                config.Soldiers
-                |> Array.map (fun s -> { SoldierSpawnConfig.Id = ActorId s.Id; SpawnPosition = s.Position })
-                |> Array.toList
-
         let patrolSpawns : PatrolSpawnConfig list =
             if isNull (box config.Patrol) then
                 []
@@ -507,19 +599,12 @@ module Interop =
               WeaponCooldownSeconds = Combat.DefaultWeaponCooldownSeconds
               WeaponDamage = Combat.DefaultWeaponDamage
               Seed = DeterministicRng.DefaultSeed
-              Spawns = soldierSpawns
+              StartCarryingBergens = false
+              Spawns = toSoldierSpawns config.Soldiers
               PatrolSpawns = patrolSpawns
               PatrolRetreatExit = Simulation.DefaultPatrolRetreatExit }
 
     let CreateCombatScenario (config: CombatScenarioConfigDto) : SimulationState =
-        let soldierSpawns : SoldierSpawnConfig list =
-            if isNull (box config.Soldiers) then
-                []
-            else
-                config.Soldiers
-                |> Array.map (fun s -> { SoldierSpawnConfig.Id = ActorId s.Id; SpawnPosition = s.Position })
-                |> Array.toList
-
         let patrolSpawns : PatrolSpawnConfig list =
             if isNull (box config.Patrol) then
                 []
@@ -539,32 +624,12 @@ module Interop =
               WeaponCooldownSeconds = config.WeaponCooldownSeconds
               WeaponDamage = config.WeaponDamage
               Seed = config.Seed
-              Spawns = soldierSpawns
+              StartCarryingBergens = false
+              Spawns = toSoldierSpawns config.Soldiers
               PatrolSpawns = patrolSpawns
               PatrolRetreatExit = Simulation.DefaultPatrolRetreatExit }
 
     let CreatePatrolAiScenario (config: PatrolAiScenarioConfigDto) : SimulationState =
-        let soldierSpawns : SoldierSpawnConfig list =
-            if isNull (box config.Soldiers) then
-                []
-            else
-                config.Soldiers
-                |> Array.map (fun s -> { SoldierSpawnConfig.Id = ActorId s.Id; SpawnPosition = s.Position })
-                |> Array.toList
-
-        let patrolSpawns : PatrolSpawnConfig list =
-            if isNull (box config.Patrol) then
-                []
-            else
-                config.Patrol
-                |> Array.map (fun p ->
-                    let waypoints =
-                        if isNull (box p.Waypoints) then [] else Array.toList p.Waypoints
-                    { PatrolSpawnConfig.Id = ActorId p.Id
-                      SpawnPosition = p.Position
-                      Waypoints = waypoints })
-                |> Array.toList
-
         Simulation.createScenario
             { BaseMoveSpeed = config.BaseMoveSpeed
               ArrivalRadius = config.ArrivalRadius
@@ -573,8 +638,23 @@ module Interop =
               WeaponCooldownSeconds = config.WeaponCooldownSeconds
               WeaponDamage = config.WeaponDamage
               Seed = config.Seed
-              Spawns = soldierSpawns
-              PatrolSpawns = patrolSpawns
+              StartCarryingBergens = false
+              Spawns = toSoldierSpawns config.Soldiers
+              PatrolSpawns = toPatrolAiSpawns config.Patrol
+              PatrolRetreatExit = config.PatrolRetreatExit }
+
+    let CreateSurvivalScenario (config: SurvivalScenarioConfigDto) : SimulationState =
+        Simulation.createScenario
+            { BaseMoveSpeed = config.BaseMoveSpeed
+              ArrivalRadius = config.ArrivalRadius
+              MaxSightRange = config.MaxSightRange
+              WeaponRange = config.WeaponRange
+              WeaponCooldownSeconds = config.WeaponCooldownSeconds
+              WeaponDamage = config.WeaponDamage
+              Seed = config.Seed
+              StartCarryingBergens = config.StartCarryingBergens
+              Spawns = toSoldierSpawns config.Soldiers
+              PatrolSpawns = toPatrolAiSpawns config.Patrol
               PatrolRetreatExit = config.PatrolRetreatExit }
 
     let Step
@@ -688,6 +768,15 @@ module Interop =
                       ActorId = ""
                       TargetId = ""
                       Position = Vec3.zero
+                      TargetPosition = Vec3.zero
+                      Hit = false
+                      Damage = 0
+                      RemainingHp = 0 }
+                | BergensCached(actorId, pos) ->
+                    { Kind = SimEventKind.BergensCached
+                      ActorId = ActorId.value actorId
+                      TargetId = ""
+                      Position = pos
                       TargetPosition = Vec3.zero
                       Hit = false
                       Damage = 0

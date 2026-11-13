@@ -5,6 +5,7 @@ module Simulation =
     let DefaultArrivalRadius = 0.25f
     let DefaultMaxSightRange = 28.0f
     let DefaultPatrolRetreatExit = Vec3.create 0.0f 0.0f -26.0f
+    let BergenMoveSpeedMultiplier = 0.75f
 
     let createScenario (config: ScenarioConfig) : SimulationState =
         let soldiers =
@@ -15,7 +16,7 @@ module Simulation =
                   Position = spawn.SpawnPosition
                   Hp = 100
                   RevivedCap = 100
-                  CarryingBergen = false
+                  CarryingBergen = config.StartCarryingBergens
                   ActiveOrder = Hold
                   Cover = None
                   WeaponCooldown = 0.0f })
@@ -86,45 +87,56 @@ module Simulation =
     let private applyCommand
         (arrivalRadius: float32)
         (patrol: Map<ActorId, PatrolMemberState>)
-        (soldiers: Map<ActorId, SoldierState>)
+        ((soldiers, bergenCache, revEvents): Map<ActorId, SoldierState> * BergenCacheState * SimEvent list)
         (command: PlayerCommand)
-        =
+        : Map<ActorId, SoldierState> * BergenCacheState * SimEvent list =
         match command with
         | MoveSoldier(actorId, destination) ->
-            match Map.tryFind actorId soldiers with
-            | Some soldier ->
-                if soldier.Hp <= 0 then
-                    Map.add
-                        actorId
-                        { soldier with
-                            ActiveOrder = Hold
-                            Cover = None }
-                        soldiers
-                elif Vec3.distance soldier.Position destination <= arrivalRadius then
-                    Map.add actorId { soldier with ActiveOrder = Hold } soldiers
-                else
-                    Map.add
-                        actorId
-                        { soldier with
-                            ActiveOrder = MoveTo destination
-                            Cover = None }
-                        soldiers
-            | None -> soldiers
+            let nextSoldiers =
+                match Map.tryFind actorId soldiers with
+                | Some soldier ->
+                    if soldier.Hp <= 0 then
+                        Map.add
+                            actorId
+                            { soldier with
+                                ActiveOrder = Hold
+                                Cover = None }
+                            soldiers
+                    elif Vec3.distance soldier.Position destination <= arrivalRadius then
+                        Map.add actorId { soldier with ActiveOrder = Hold } soldiers
+                    else
+                        Map.add
+                            actorId
+                            { soldier with
+                                ActiveOrder = MoveTo destination
+                                Cover = None }
+                            soldiers
+                | None -> soldiers
+            nextSoldiers, bergenCache, revEvents
         | OrderAttackTarget(actorId, targetId) ->
-            match Map.tryFind actorId soldiers with
-            | Some soldier ->
-                if soldier.Hp <= 0 then
-                    Map.add
-                        actorId
-                        { soldier with
-                            ActiveOrder = Hold
-                            Cover = None }
+            let nextSoldiers =
+                match Map.tryFind actorId soldiers with
+                | Some soldier ->
+                    if soldier.Hp <= 0 then
+                        Map.add
+                            actorId
+                            { soldier with
+                                ActiveOrder = Hold
+                                Cover = None }
+                            soldiers
+                    elif isLivingPatrolTarget patrol targetId then
+                        Map.add actorId { soldier with ActiveOrder = AttackTarget targetId } soldiers
+                    else
                         soldiers
-                elif isLivingPatrolTarget patrol targetId then
-                    Map.add actorId { soldier with ActiveOrder = AttackTarget targetId } soldiers
-                else
-                    soldiers
-            | None -> soldiers
+                | None -> soldiers
+            nextSoldiers, bergenCache, revEvents
+        | OrderCacheBergens actorId ->
+            match bergenCache, Map.tryFind actorId soldiers with
+            | Uncached, Some soldier when soldier.Hp > 0 ->
+                let clearedSoldiers = soldiers |> Map.map (fun _ s -> { s with CarryingBergen = false })
+                let cachePos = soldier.Position
+                clearedSoldiers, CachedAt cachePos, BergensCached(actorId, cachePos) :: revEvents
+            | _ -> soldiers, bergenCache, revEvents
 
     let private canEngageTarget
         (state: SimulationState)
@@ -176,7 +188,12 @@ module Simulation =
                 Cover = None },
             None
         else
-            let stepDistance = state.BaseMoveSpeed * dt
+            let effectiveMoveSpeed =
+                if soldier.CarryingBergen then
+                    state.BaseMoveSpeed * BergenMoveSpeedMultiplier
+                else
+                    state.BaseMoveSpeed
+            let stepDistance = effectiveMoveSpeed * dt
             let steer, hasSteer = normalizedSteer sensors.NavSteer soldier.Id
 
             match soldier.ActiveOrder with
@@ -409,11 +426,17 @@ module Simulation =
         updatedPatrolMember, nextSoldiers, rngAfterShot, eventsAfterHit
 
     let step (state: SimulationState) (input: StepInput) : SimulationState * SimEvent list =
-        let soldiersWithCommands =
-            input.Commands |> List.fold (applyCommand state.ArrivalRadius state.Patrol) state.Soldiers
+        let soldiersWithCommands, bergenCacheAfterCommands, revCommandEvents =
+            input.Commands
+            |> List.fold
+                (applyCommand state.ArrivalRadius state.Patrol)
+                (state.Soldiers, state.BergenCache, [])
 
         if input.DeltaSeconds <= 0.0f then
-            { state with Soldiers = soldiersWithCommands }, []
+            { state with
+                Soldiers = soldiersWithCommands
+                BergenCache = bergenCacheAfterCommands },
+            []
         else
             let movedSoldiers, revMoveEvents =
                 soldiersWithCommands
@@ -435,7 +458,7 @@ module Simulation =
                             | None -> accEvents
 
                         Map.add id snapped accSoldiers, nextEvents)
-                    (Map.empty, [])
+                    (Map.empty, revCommandEvents)
 
             let spottedPatrol =
                 state.Patrol
@@ -566,5 +589,6 @@ module Simulation =
                 Soldiers = finalSoldiers
                 Patrol = finalPatrol
                 IsPatrolRouted = isPatrolRouted
+                BergenCache = bergenCacheAfterCommands
                 Outcome = outcome },
             List.rev revAllEvents

@@ -60,6 +60,19 @@ public partial class CommandController : Node
             return;
         }
 
+        if (@event.IsActionPressed("cache_bergens", allowEcho: false) ||
+            (@event is InputEventKey cacheKey &&
+             cacheKey.Pressed &&
+             !cacheKey.Echo &&
+             (cacheKey.Keycode == Key.B || cacheKey.PhysicalKeycode == Key.B)))
+        {
+            if (HandleCacheBergens())
+            {
+                GetViewport()?.SetInputAsHandled();
+                return;
+            }
+        }
+
         if (@event is InputEventMouseButton mouseEvent && mouseEvent.Pressed)
         {
             if (mouseEvent.ButtonIndex == MouseButton.Left)
@@ -87,6 +100,28 @@ public partial class CommandController : Node
     {
         _selectedSoldierId = null;
         _actorPresenter?.SetSelectedSoldier(null);
+    }
+
+    public bool HandleCacheBergens()
+    {
+        if (string.IsNullOrEmpty(_selectedSoldierId) || _simulationHost == null)
+        {
+            return false;
+        }
+
+        if (!IsSoldierAlive(_selectedSoldierId))
+        {
+            ClearSelection();
+            return false;
+        }
+
+        if (_simulationHost.HasBergenCache)
+        {
+            return false;
+        }
+
+        _simulationHost.EnqueueCommand(PlayerCommandDto.CacheBergens(_selectedSoldierId));
+        return true;
     }
 
     public bool HandleLeftClickAt(Vector2 screenPosition)
