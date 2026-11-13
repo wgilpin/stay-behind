@@ -42,11 +42,11 @@ Updated: 2026-11-13
   - [x] epic-03-uk-weather-modifiers — merged 2026-11-13
   - [x] epic-04-farmstead-layout-hud — merged 2026-11-13
   - [x] epic-05-stance-toggle — merged 2026-11-13
-- [ ] 05-uk-rural-environment — in progress
+- [x] 05-uk-rural-environment — done
   - [x] epic-01-sculpted-uk-terrain — merged 2026-11-13
   - [x] epic-02-gridmap-hedgerows-walls — merged 2026-11-13
   - [x] epic-03-cutaway-farm-outbuilding — merged 2026-11-13
-  - [x] epic-04-rural-farmstead-polish — reviewed 2026-11-13
+  - [x] epic-04-rural-farmstead-polish — merged 2026-11-13
 - [ ] 06-rigged-soldiers-gear — pending
 - [ ] 07-shaders-and-atmosphere — pending
 
