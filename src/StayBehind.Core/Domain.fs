@@ -25,6 +25,10 @@ type CoverSlot =
     { Grade: CoverGrade
       Normal: Vec3 }
 
+type SoldierStance =
+    | Standing = 0
+    | Kneeling = 1
+
 [<Struct>]
 type ReadinessState =
     { Food: float32
@@ -41,6 +45,7 @@ type SoldierState =
       Readiness: ReadinessState
       Stamina: float32
       IsSprinting: bool
+      Stance: SoldierStance
       ActiveOrder: ActiveOrder
       Cover: CoverSlot option
       WeaponCooldown: float32 }
@@ -68,13 +73,14 @@ type SightlineSample =
       Distance: float32 }
 
 type DroneFlightMode =
-    | Piloted
-    | HoverLocked
-    | Grounded
+    | Grounded = 0
+    | Piloted = 1
+    | HoverLocked = 2
 
 type DroneState =
     { OperatorId: ActorId
       Position: Vec3
+      TargetPosition: Vec3
       Battery: float32
       FlightMode: DroneFlightMode }
 
@@ -113,6 +119,7 @@ type PlayerCommand =
     | OrderCacheBergens of actorId: ActorId
     | OrderReviveAlly of actorId: ActorId * allyId: ActorId
     | SetSprint of actorId: ActorId * isSprinting: bool
+    | OrderPilotDrone of actorId: ActorId * destination: Vec3
     | OrderExtract of actorId: ActorId
     | OrderExtractSquad
 
@@ -156,6 +163,7 @@ type ScenarioConfig =
       Seed: uint32
       StartCarryingBergens: bool
       FirstAidKits: int
+      DroneOperatorId: ActorId option
       Spawns: SoldierSpawnConfig list
       PatrolSpawns: PatrolSpawnConfig list
       PatrolRetreatExit: Vec3 }

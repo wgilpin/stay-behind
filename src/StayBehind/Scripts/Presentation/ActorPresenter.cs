@@ -1,5 +1,6 @@
 using Godot;
 using StayBehind.Core;
+using StayBehind.Sensors;
 using System.Collections.Generic;
 
 namespace StayBehind.Presentation;
@@ -16,6 +17,9 @@ public partial class ActorPresenter : Node3D
     public PackedScene BergenStashScene { get; set; }
 
     [Export]
+    public PackedScene DroneScene { get; set; }
+
+    [Export]
     public NodePath FogOfWarRendererPath { get; set; } = new("../FogOfWarRenderer");
 
     private readonly Dictionary<string, Node3D> _soldierNodes = new();
@@ -24,6 +28,7 @@ public partial class ActorPresenter : Node3D
     private readonly List<ActiveTracer> _activeTracers = new();
     private FogOfWarRenderer _fogOfWarRenderer;
     private Node3D _bergenStashNode;
+    private Node3D _droneNode;
     private string _selectedSoldierId;
 
     private sealed class ActiveTracer
@@ -97,9 +102,15 @@ public partial class ActorPresenter : Node3D
         return _bergenStashNode;
     }
 
+    public Node3D GetDroneNode()
+    {
+        return _droneNode;
+    }
+
     public void Present(SimulationSnapshotDto snapshot, SimEventDto[] events)
     {
         PresentBergenStash(snapshot);
+        PresentDrone(snapshot);
 
         for (int i = 0; i < snapshot.Soldiers.Length; i++)
         {
@@ -117,8 +128,10 @@ public partial class ActorPresenter : Node3D
                 soldier.Hp,
                 soldier.InCover,
                 soldier.CoverNormal,
+                soldier.OrderKind == OrderKind.PilotDrone ? " [PILOT]" : "",
                 revivedCap: soldier.RevivedCap,
-                disableColliderWhenDowned: false);
+                disableColliderWhenDowned: false,
+                stance: soldier.Stance);
         }
 
         for (int i = 0; i < snapshot.Patrol.Length; i++)
@@ -172,6 +185,44 @@ public partial class ActorPresenter : Node3D
 
         UpdateSelectionRings(snapshot);
         UpdateFocusReticles(snapshot);
+    }
+
+    private void PresentDrone(SimulationSnapshotDto snapshot)
+    {
+        if (snapshot == null || !snapshot.HasDrone)
+        {
+            if (_droneNode != null)
+            {
+                _droneNode.Visible = false;
+            }
+            return;
+        }
+
+        if (_droneNode == null)
+        {
+            var scene = DroneScene ?? ResourceLoader.Load<PackedScene>("res://Scenes/Actors/DroneActor.tscn");
+            _droneNode = scene != null ? scene.Instantiate<Node3D>() : new Node3D();
+            _droneNode.Name = "DroneActor";
+            AddChild(_droneNode);
+        }
+
+        var drone = snapshot.Drone;
+        if (drone.FlightMode == DroneFlightMode.Grounded)
+        {
+            _droneNode.GlobalPosition = new Vector3(drone.Position.X, 0.8f, drone.Position.Z);
+            _droneNode.Visible = false;
+            return;
+        }
+
+        _droneNode.GlobalPosition = new Vector3(drone.Position.X, SpatialSensorService.DroneAltitude, drone.Position.Z);
+        _droneNode.Visible = true;
+
+        if (_droneNode.GetNodeOrNull<Label3D>("Label3D") is Label3D droneLabel)
+        {
+            string modeLabel = drone.FlightMode == DroneFlightMode.Piloted ? "PILOTED" : "HOVER";
+            int batteryPct = Mathf.RoundToInt(drone.Battery * 100.0f);
+            droneLabel.Text = $"DRONE [{modeLabel}] {batteryPct}%";
+        }
     }
 
     private void PresentBergenStash(SimulationSnapshotDto snapshot)
@@ -262,7 +313,8 @@ public partial class ActorPresenter : Node3D
         Vec3 coverNormal,
         string statusSuffix = "",
         int revivedCap = 100,
-        bool disableColliderWhenDowned = true)
+        bool disableColliderWhenDowned = true,
+        SoldierStance stance = SoldierStance.Standing)
     {
         bool isDowned = hp <= 0;
         var baseColor = _actorBaseColors.TryGetValue(id, out var color) ? color : Colors.White;
@@ -275,7 +327,7 @@ public partial class ActorPresenter : Node3D
                 mesh.RotationDegrees = new Vector3(0.0f, 0.0f, 90.0f);
                 mesh.Scale = Vector3.One;
             }
-            else if (inCover)
+            else if (inCover || stance == SoldierStance.Kneeling)
             {
                 mesh.Position = new Vector3(0.0f, 0.58f, 0.0f);
                 mesh.RotationDegrees = Vector3.Zero;

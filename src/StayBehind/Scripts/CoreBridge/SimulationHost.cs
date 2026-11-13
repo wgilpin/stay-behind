@@ -59,6 +59,29 @@ public partial class SimulationHost : Node
 
     public int LostCount => _state != null ? CurrentSnapshot.LostSoldierIds.Length : 0;
 
+    public bool HasDrone => _state != null && CurrentSnapshot.HasDrone;
+
+    public int DroneFlightMode =>
+        _state != null && CurrentSnapshot.HasDrone
+            ? (int)CurrentSnapshot.Drone.FlightMode
+            : (int)StayBehind.Core.DroneFlightMode.Grounded;
+
+    public float DroneBattery => _state != null && CurrentSnapshot.HasDrone ? CurrentSnapshot.Drone.Battery : 0.0f;
+
+    public Vector3 DronePosition
+    {
+        get
+        {
+            if (_state == null || !CurrentSnapshot.HasDrone)
+            {
+                return Vector3.Zero;
+            }
+
+            var pos = CurrentSnapshot.Drone.Position;
+            return new Vector3(pos.X, pos.Y, pos.Z);
+        }
+    }
+
     public SimulationSnapshotDto CurrentSnapshot =>
         _state != null
             ? (_pendingCommands.Count > 0
@@ -191,6 +214,20 @@ public partial class SimulationHost : Node
             if (snapshot.Soldiers[i].Id == actorId)
             {
                 return (int)snapshot.Soldiers[i].OrderKind;
+            }
+        }
+
+        return -1;
+    }
+
+    public int GetSoldierStance(string actorId)
+    {
+        var snapshot = CurrentSnapshot;
+        for (int i = 0; i < snapshot.Soldiers.Length; i++)
+        {
+            if (snapshot.Soldiers[i].Id == actorId)
+            {
+                return (int)snapshot.Soldiers[i].Stance;
             }
         }
 

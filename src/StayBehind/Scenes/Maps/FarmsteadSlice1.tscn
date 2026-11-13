@@ -1,4 +1,4 @@
-[gd_scene load_steps=29 format=3 uid="uid://c8farmstead01"]
+[gd_scene load_steps=30 format=3 uid="uid://c8farmstead01"]
 
 [ext_resource type="Script" path="res://Scripts/CoreBridge/SimulationHost.cs" id="1_simhost"]
 [ext_resource type="Script" path="res://Scripts/Sensors/SpatialSensorService.cs" id="2_sensors"]
@@ -9,6 +9,7 @@
 [ext_resource type="PackedScene" path="res://Scenes/Ui/TacticalHud.tscn" id="7_hud"]
 [ext_resource type="PackedScene" path="res://Scenes/Actors/PatrolActor.tscn" id="8_patrol"]
 [ext_resource type="Script" path="res://Scripts/Presentation/FogOfWarRenderer.cs" id="9_fog"]
+[ext_resource type="PackedScene" path="res://Scenes/Actors/DroneActor.tscn" id="10_drone"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_uk"]
 sky_top_color = Color(0.42, 0.5, 0.58, 1)
@@ -188,6 +189,7 @@ script = ExtResource("9_fog")
 script = ExtResource("3_presenter")
 SoldierScene = ExtResource("4_soldier")
 PatrolScene = ExtResource("8_patrol")
+DroneScene = ExtResource("10_drone")
 FogOfWarRendererPath = NodePath("../FogOfWarRenderer")
 
 [node name="SimulationHost" type="Node" parent="."]

@@ -1,0 +1,61 @@
+[gd_scene load_steps=6 format=3 uid="uid://c8droneactor01"]
+
+[sub_resource type="StandardMaterial3D" id="Mat_drone_body"]
+albedo_color = Color(0.18, 0.78, 0.92, 1)
+emission_enabled = true
+emission = Color(0.12, 0.55, 0.72, 1)
+emission_energy_multiplier = 0.7
+
+[sub_resource type="BoxMesh" id="BoxMesh_drone_body"]
+material = SubResource("Mat_drone_body")
+size = Vector3(0.5, 0.16, 0.5)
+
+[sub_resource type="StandardMaterial3D" id="Mat_drone_arm"]
+albedo_color = Color(0.15, 0.18, 0.22, 1)
+
+[sub_resource type="BoxMesh" id="BoxMesh_drone_arm"]
+material = SubResource("Mat_drone_arm")
+size = Vector3(1.15, 0.06, 0.1)
+
+[sub_resource type="TorusMesh" id="TorusMesh_drone_rotor"]
+material = SubResource("Mat_drone_body")
+inner_radius = 0.14
+outer_radius = 0.22
+rings = 16
+ring_segments = 8
+
+[node name="DroneActor" type="Node3D"]
+
+[node name="BodyMesh" type="MeshInstance3D" parent="."]
+mesh = SubResource("BoxMesh_drone_body")
+
+[node name="ArmA" type="MeshInstance3D" parent="."]
+transform = Transform3D(0.707107, 0, 0.707107, 0, 1, 0, -0.707107, 0, 0.707107, 0, 0, 0)
+mesh = SubResource("BoxMesh_drone_arm")
+
+[node name="ArmB" type="MeshInstance3D" parent="."]
+transform = Transform3D(0.707107, 0, -0.707107, 0, 1, 0, 0.707107, 0, 0.707107, 0, 0, 0)
+mesh = SubResource("BoxMesh_drone_arm")
+
+[node name="RotorFL" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.42, 0.05, -0.42)
+mesh = SubResource("TorusMesh_drone_rotor")
+
+[node name="RotorFR" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.42, 0.05, -0.42)
+mesh = SubResource("TorusMesh_drone_rotor")
+
+[node name="RotorBL" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.42, 0.05, 0.42)
+mesh = SubResource("TorusMesh_drone_rotor")
+
+[node name="RotorBR" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.42, 0.05, 0.42)
+mesh = SubResource("TorusMesh_drone_rotor")
+
+[node name="Label3D" type="Label3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.75, 0)
+billboard = 1
+text = "DRONE"
+font_size = 36
+outline_size = 8
