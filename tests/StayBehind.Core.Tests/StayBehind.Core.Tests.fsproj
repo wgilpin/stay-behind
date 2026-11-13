@@ -29,6 +29,7 @@
     <Compile Include="DroneReconTests.fs" />
     <Compile Include="DroneHoverBatteryTests.fs" />
     <Compile Include="WeatherModifierTests.fs" />
+    <Compile Include="Slice1ScenarioTests.fs" />
   </ItemGroup>
 
   <ItemGroup>

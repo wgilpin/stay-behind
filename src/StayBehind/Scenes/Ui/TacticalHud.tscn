@@ -70,8 +70,8 @@ script = ExtResource("1_hud")
 [node name="TopLeft" type="MarginContainer" parent="."]
 offset_left = 20.0
 offset_top = 20.0
-offset_right = 330.0
-offset_bottom = 210.0
+offset_right = 380.0
+offset_bottom = 240.0
 mouse_filter = 2
 
 [node name="SquadStatusPanel" type="PanelContainer" parent="TopLeft"]
@@ -125,7 +125,78 @@ layout_mode = 2
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.86, 0.9, 0.82, 1)
 theme_override_font_sizes/font_size = 16
-text = "WEATHER: CLEAR"
+text = "WEATHER: CLEAR | LOS: 28m"
+
+[node name="PatrolStatusLabel" type="Label" parent="TopLeft/SquadStatusPanel/MarginContainer/StatusStack"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.94, 0.72, 0.66, 1)
+theme_override_font_sizes/font_size = 16
+text = "PATROL: 0 SPOTTED | 0/6 DOWN"
+
+[node name="TopRight" type="MarginContainer" parent="."]
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -410.0
+offset_top = 20.0
+offset_right = -20.0
+offset_bottom = 190.0
+grow_horizontal = 0
+mouse_filter = 2
+
+[node name="SquadRosterPanel" type="PanelContainer" parent="TopRight"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_status_panel")
+
+[node name="MarginContainer" type="MarginContainer" parent="TopRight/SquadRosterPanel"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 8
+
+[node name="RosterStack" type="VBoxContainer" parent="TopRight/SquadRosterPanel/MarginContainer"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="RosterHeaderLabel" type="Label" parent="TopRight/SquadRosterPanel/MarginContainer/RosterStack"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.78, 0.86, 0.76, 1)
+theme_override_font_sizes/font_size = 15
+text = "SQUAD ROSTER"
+
+[node name="SquadRow0" type="Label" parent="TopRight/SquadRosterPanel/MarginContainer/RosterStack"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.9, 0.94, 0.86, 1)
+theme_override_font_sizes/font_size = 14
+text = "  soldier-1 [DRONE] | HP 100 | HOLD"
+
+[node name="SquadRow1" type="Label" parent="TopRight/SquadRosterPanel/MarginContainer/RosterStack"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.9, 0.94, 0.86, 1)
+theme_override_font_sizes/font_size = 14
+text = "  soldier-2 | HP 100 | HOLD"
+
+[node name="SquadRow2" type="Label" parent="TopRight/SquadRosterPanel/MarginContainer/RosterStack"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.9, 0.94, 0.86, 1)
+theme_override_font_sizes/font_size = 14
+text = "  soldier-3 | HP 100 | HOLD"
+
+[node name="SquadRow3" type="Label" parent="TopRight/SquadRosterPanel/MarginContainer/RosterStack"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.9, 0.94, 0.86, 1)
+theme_override_font_sizes/font_size = 14
+text = "  soldier-4 | HP 100 | HOLD"
 
 [node name="TopCenter" type="CenterContainer" parent="."]
 anchors_preset = 10
@@ -327,3 +398,38 @@ mouse_filter = 2
 theme_override_colors/font_color = Color(0.88, 0.92, 0.85, 1)
 theme_override_font_sizes/font_size = 16
 text = "FIRST AID: 2"
+
+[node name="BottomRight" type="MarginContainer" parent="."]
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -790.0
+offset_top = -56.0
+offset_right = -20.0
+offset_bottom = -20.0
+grow_horizontal = 0
+grow_vertical = 0
+mouse_filter = 2
+
+[node name="ControlLegendPanel" type="PanelContainer" parent="BottomRight"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_status_panel")
+
+[node name="MarginContainer" type="MarginContainer" parent="BottomRight/ControlLegendPanel"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 6
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 6
+
+[node name="ControlLegendLabel" type="Label" parent="BottomRight/ControlLegendPanel/MarginContainer"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.86, 0.9, 0.84, 1)
+theme_override_font_sizes/font_size = 14
+text = "LMB Select | RMB Order | SPACE Pause | B Bergens | SHIFT Sprint | Q/G Drone | V Weather | E Extract"
+horizontal_alignment = 2

@@ -109,7 +109,7 @@ public partial class SimulationHost : Node
         _sensorService = GetNode<SpatialSensorService>(SensorServicePath);
         _actorPresenter = GetNode<ActorPresenter>(ActorPresenterPath);
 
-        _state = Interop.CreateSurvivalScenario(Interop.DefaultSurvivalConfig());
+        _state = Interop.CreateSlice1Scenario(Interop.DefaultSlice1Config());
         _actorPresenter.Present(Interop.ToSnapshot(_state), System.Array.Empty<SimEventDto>());
         EmitSignal(SignalName.SnapshotChanged);
     }

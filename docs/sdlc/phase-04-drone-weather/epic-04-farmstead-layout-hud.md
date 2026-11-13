@@ -44,3 +44,41 @@ Low-poly `.glb` terrain/building/hedgerow meshes and `Area3D` roof cutaways (Pha
 - Keep all `FarmsteadSlice1.tscn` greybox nodes cleanly named under `NavigationRegion3D` (`Ground`, `SunkenLaneBankWest`, `SunkenLaneBankEast`, `HedgerowNorth`, `HedgerowEast`, `HedgerowWest`, `StoneWallWest`, `StoneWallSouth`, `StoneWallYardEast`, `FarmShed`, `BarnOutbuilding`) with strict physics layer conventions (`Terrain = 1`, `Obstacles = 4`, `Cover = 16`) so Phase 05 can swap meshes in place without changing gameplay coordinates or `StayBehind.Core`.
 - Widen `IsometricCameraRig` / `CameraMath.DefaultConfig` pan bounds slightly if needed (e.g. `±28m`) so the camera frames both the southern sunken lane and northern farmyard retreat exit comfortably, updating or preserving `CameraRigMathTests` accordingly.
 - Ensure all new `TacticalHud` panels and labels set `mouse_filter = 2` (`Ignore`) so left-click selection and right-click terrain/actor raycasts never get swallowed by HUD overlays.
+
+## Build note — 2026-11-13
+
+- **Tasks done:**
+  - Added `Slice1ScenarioConfigDto`, `Interop.DefaultSlice1Config()`, and `Interop.CreateSlice1Scenario` in `src/StayBehind.Core/Interop.fs` (seeding 4 squadmates in the southern sunken lane with bergens, `FirstAidKits = 2`, `soldier-1` as `Grounded` `100%`-battery drone operator, `Weather = Clear`, and 6 Russian patrol members with farmstead waypoint loops) while leaving Phase 01–03 `Default*Config` helpers unchanged.
+  - Widened map/drone/camera bounds to `±28m` in `Simulation.DefaultDroneMapBounds` (`src/StayBehind.Core/Simulation.fs`), `Interop.CameraMath.DefaultConfig` (`src/StayBehind.Core/Interop.fs`), and `IsometricCameraRig` (`src/StayBehind/Scripts/Camera/IsometricCameraRig.cs`).
+  - Wired `SimulationHost._Ready()` (`src/StayBehind/Scripts/CoreBridge/SimulationHost.cs`) to boot `Interop.CreateSlice1Scenario(Interop.DefaultSlice1Config())`.
+  - Authored `src/StayBehind/Scenes/Maps/FarmsteadSlice1.tscn` greybox layout with all 11 named nodes under `NavigationRegion3D` (`Ground` layer `1`; `SunkenLaneBankWest`, `SunkenLaneBankEast`, `HedgerowNorth`, `HedgerowEast`, `HedgerowWest`, `StoneWallWest`, `StoneWallSouth`, `StoneWallYardEast` on `Cover` layer `16`; `FarmShed`, `BarnOutbuilding` on `Obstacles` layer `4`) and baked `NavigationMesh` (`NavigationMesh_farmstead`, 131 vertices, 127 polygons).
+  - Updated `src/StayBehind/Scenes/Ui/TacticalHud.tscn` and `src/StayBehind/Scripts/Presentation/TacticalHud.cs` with `WeatherStatusLabel` LOS readout, `PatrolStatusLabel`, `TopRight/SquadRosterPanel` (`SquadRow0..3`, `[COV]` cover indicator), and `BottomRight/ControlLegendPanel` (`SPACE Pause | B Bergens | SHIFT Sprint | Q/G Drone | V Weather | E Extract`), all with `mouse_filter = 2` (`Ignore`).
+- **Tests added:**
+  - `Slice1ScenarioTests.DefaultSlice1Config_seeds_sunken_lane_squad_drone_operator_and_six_farmstead_patrol_routes` (`tests/StayBehind.Core.Tests/Slice1ScenarioTests.fs`)
+  - `Slice1ScenarioTests.Slice1_scenario_completes_cache_drone_recon_weather_rout_and_extraction_loop` (`tests/StayBehind.Core.Tests/Slice1ScenarioTests.fs`)
+  - Headless Godot verification script `/Users/will/.gemini/antigravity/brain/09c1d8d6-c81d-49a9-8983-d54e0afee8c7/scratch/verify_epic04_farmstead_hud.gd` covering AC-3 (all 11 layout nodes, physics layers, navmesh reachability/clearance for squad spawns, patrol spawns/waypoints, and `PatrolRetreatExit`, ground-eye dead ground vs overhead `"drone"` LOS behind `FarmShed` and `BarnOutbuilding`, `±28m` camera bounds) and AC-4 (`TacticalHud` `mouse_filter = 2` check, initial/live readouts, bergen cache, drone recon, weather cycling, squad bounding/cover combat rout, and extraction through `MISSION COMPLETE — EXTRACTED`).
+- **Suite result:**
+  - `/usr/local/share/dotnet/dotnet build --no-restore /Users/will/projects/stay-behind/StayBehind.sln`: `Build succeeded. 0 Warning(s), 0 Error(s)`
+  - `/usr/local/share/dotnet/dotnet test --no-build /Users/will/projects/stay-behind/tests/StayBehind.Core.Tests`: `Passed! - Failed: 0, Passed: 51, Skipped: 0, Total: 51`
+  - `/Applications/Godot_mono.app/Contents/MacOS/Godot --headless --path /Users/will/projects/stay-behind/src/StayBehind --script /Users/will/.gemini/antigravity/brain/09c1d8d6-c81d-49a9-8983-d54e0afee8c7/scratch/verify_epic04_farmstead_hud.gd`: `PASS: All Epic 04 FarmsteadSlice1 + TacticalHud verification checks passed!` (exit code 0)
+- **Deviations from plan:**
+  - `src/StayBehind.Core/Domain.fs` required no changes (`Simulation.fs`, `Interop.fs`, `tests/StayBehind.Core.Tests/StayBehind.Core.Tests.fsproj`, and `tests/StayBehind.Core.Tests/Slice1ScenarioTests.fs` held all Core/test updates cleanly within Phase 04's F# freeze boundary).
+  - Manual interactive GUI walkthrough (`godot --path src/StayBehind`) remains to be visually inspected during review if desired; end-to-end scene/HUD/navmesh/combat/extraction flow was verified automatically via headless Godot.
+
+## Review — 2026-11-13
+
+**Verdict:** pass with follow-ups
+
+| Criterion | Covered by test | Status |
+|---|---|---|
+| AC-1 | `Slice1ScenarioTests.DefaultSlice1Config_seeds_sunken_lane_squad_drone_operator_and_six_farmstead_patrol_routes` | yes |
+| AC-2 | `Slice1ScenarioTests.Slice1_scenario_completes_cache_drone_recon_weather_rout_and_extraction_loop` | yes |
+| AC-3 | `verify_epic04_farmstead_hud.gd` (headless Godot NavMesh, layers `1`/`4`/`16`, LOS/cover, `±28m` bounds) | yes |
+| AC-4 | Manual: `DC-8` walkthrough (`test-plan.md`); `mouse_filter = 2`, live HUD strings, and loop verified headlessly via `verify_epic04_farmstead_hud.gd` | partial (manual GUI check deferred) |
+
+**Drift:** None.
+
+**Findings:** None.
+
+**Follow-ups:**
+1. Run one desktop Godot walkthrough (`/Applications/Godot_mono.app/Contents/MacOS/Godot --path src/StayBehind`) to visually verify `TopLeft`, `TopRight`, `BottomLeft`, and `BottomRight` HUD panel legibility and non-overlap in a live window before Phase 05 visual polish.

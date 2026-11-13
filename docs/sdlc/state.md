@@ -40,7 +40,7 @@ Updated: 2026-11-13
   - [x] epic-01-quadcopter-recon — merged 2026-11-13
   - [x] epic-02-hover-lock-battery — merged 2026-11-13
   - [x] epic-03-uk-weather-modifiers — merged 2026-11-13
-  - [ ] epic-04-farmstead-layout-hud — pending
+  - [x] epic-04-farmstead-layout-hud — reviewed 2026-11-13
 - [ ] 05-uk-rural-environment — pending
 - [ ] 06-rigged-soldiers-gear — pending
 - [ ] 07-shaders-and-atmosphere — pending

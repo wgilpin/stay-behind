@@ -50,6 +50,15 @@ public partial class TacticalHud : CanvasLayer
     public NodePath WeatherStatusLabelPath { get; set; } = new("TopLeft/SquadStatusPanel/MarginContainer/StatusStack/WeatherStatusLabel");
 
     [Export]
+    public NodePath PatrolStatusLabelPath { get; set; } = new("TopLeft/SquadStatusPanel/MarginContainer/StatusStack/PatrolStatusLabel");
+
+    [Export]
+    public NodePath RosterStackPath { get; set; } = new("TopRight/SquadRosterPanel/MarginContainer/RosterStack");
+
+    [Export]
+    public NodePath ControlLegendLabelPath { get; set; } = new("BottomRight/ControlLegendPanel/MarginContainer/ControlLegendLabel");
+
+    [Export]
     public NodePath SelectedSoldierCardPath { get; set; } = new("BottomLeft/SelectedSoldierCard");
 
     [Export]
@@ -86,6 +95,9 @@ public partial class TacticalHud : CanvasLayer
     private Label _droneStatusLabel;
     private Label _droneTelemetryLabel;
     private Label _weatherStatusLabel;
+    private Label _patrolStatusLabel;
+    private readonly Label[] _squadRosterRows = new Label[4];
+    private Label _controlLegendLabel;
     private Control _selectedSoldierCard;
     private Label _selectedNameLabel;
     private Label _selectedHpLabel;
@@ -108,6 +120,38 @@ public partial class TacticalHud : CanvasLayer
     public string DroneStatusText => _droneStatusLabel != null ? _droneStatusLabel.Text : "";
     public string DroneTelemetryText => _droneTelemetryLabel != null ? _droneTelemetryLabel.Text : "";
     public string WeatherStatusText => _weatherStatusLabel != null ? _weatherStatusLabel.Text : "";
+    public string PatrolStatusText => _patrolStatusLabel != null ? _patrolStatusLabel.Text : "";
+    public string ControlLegendText => _controlLegendLabel != null ? _controlLegendLabel.Text : "";
+    public string SquadRosterText
+    {
+        get
+        {
+            var sb = new System.Text.StringBuilder();
+            for (int i = 0; i < _squadRosterRows.Length; i++)
+            {
+                if (_squadRosterRows[i] != null && _squadRosterRows[i].Visible)
+                {
+                    if (sb.Length > 0)
+                    {
+                        sb.Append('\n');
+                    }
+                    sb.Append(_squadRosterRows[i].Text);
+                }
+            }
+
+            return sb.ToString();
+        }
+    }
+
+    public string GetSquadRosterRowText(int index)
+    {
+        if (index < 0 || index >= _squadRosterRows.Length || _squadRosterRows[index] == null)
+        {
+            return "";
+        }
+
+        return _squadRosterRows[index].Text;
+    }
     public string SelectedSoldierNameText => _selectedNameLabel != null ? _selectedNameLabel.Text : "";
     public string SelectedHpText => _selectedHpLabel != null ? _selectedHpLabel.Text : "";
     public string SelectedStaminaText => _selectedStaminaLabel != null ? _selectedStaminaLabel.Text : "";
@@ -130,6 +174,14 @@ public partial class TacticalHud : CanvasLayer
         _droneStatusLabel = GetNodeOrNull<Label>(DroneStatusLabelPath);
         _droneTelemetryLabel = GetNodeOrNull<Label>(DroneTelemetryLabelPath);
         _weatherStatusLabel = GetNodeOrNull<Label>(WeatherStatusLabelPath);
+        _patrolStatusLabel = GetNodeOrNull<Label>(PatrolStatusLabelPath);
+        var rosterStack = GetNodeOrNull<Node>(RosterStackPath);
+        for (int i = 0; i < _squadRosterRows.Length; i++)
+        {
+            _squadRosterRows[i] = rosterStack?.GetNodeOrNull<Label>($"SquadRow{i}");
+        }
+
+        _controlLegendLabel = GetNodeOrNull<Label>(ControlLegendLabelPath);
         _selectedSoldierCard = GetNodeOrNull<Control>(SelectedSoldierCardPath);
         _selectedNameLabel = GetNodeOrNull<Label>(SelectedNameLabelPath);
         _selectedHpLabel = GetNodeOrNull<Label>(SelectedHpLabelPath);
@@ -167,7 +219,9 @@ public partial class TacticalHud : CanvasLayer
             UpdateBergenStatus(false);
             UpdateFirstAidStatus(StayBehind.Core.Combat.DefaultFirstAidKits);
             UpdateDroneStatus(null);
-            UpdateWeatherStatus(StayBehind.Core.WeatherCondition.Clear);
+            UpdateWeatherStatus(StayBehind.Core.WeatherCondition.Clear, StayBehind.Core.Simulation.DefaultMaxSightRange);
+            UpdatePatrolStatus(null);
+            UpdateSquadRoster(null);
             UpdateSelectedSoldierCard(null);
         }
     }
@@ -215,7 +269,9 @@ public partial class TacticalHud : CanvasLayer
         _selectedSoldierId = string.IsNullOrEmpty(actorId) ? null : actorId;
         if (_simulationHost != null)
         {
-            UpdateSelectedSoldierCard(_simulationHost.CurrentSnapshot);
+            var snapshot = _simulationHost.CurrentSnapshot;
+            UpdateSquadRoster(snapshot);
+            UpdateSelectedSoldierCard(snapshot);
         }
     }
 
@@ -240,24 +296,126 @@ public partial class TacticalHud : CanvasLayer
         UpdateBergenStatus(snapshot.HasBergenCache);
         UpdateFirstAidStatus(snapshot.FirstAidKits);
         UpdateDroneStatus(snapshot);
-        UpdateWeatherStatus(snapshot.Weather);
+        UpdateWeatherStatus(snapshot.Weather, snapshot.EffectiveSightRange);
+        UpdatePatrolStatus(snapshot);
+        UpdateSquadRoster(snapshot);
         UpdateSelectedSoldierCard(snapshot);
     }
 
-    private void UpdateWeatherStatus(StayBehind.Core.WeatherCondition weather)
+    private void UpdateWeatherStatus(StayBehind.Core.WeatherCondition weather, float effectiveSightRange)
     {
         if (_weatherStatusLabel == null)
         {
             return;
         }
 
-        _weatherStatusLabel.Text = weather switch
+        string label = weather switch
         {
             StayBehind.Core.WeatherCondition.Rain => "WEATHER: RAIN",
             StayBehind.Core.WeatherCondition.Fog => "WEATHER: FOG",
             StayBehind.Core.WeatherCondition.Snow => "WEATHER: SNOW",
             _ => "WEATHER: CLEAR"
         };
+        _weatherStatusLabel.Text = $"{label} | LOS: {effectiveSightRange:0.#}m";
+    }
+
+    private void UpdatePatrolStatus(StayBehind.Core.SimulationSnapshotDto snapshot)
+    {
+        if (_patrolStatusLabel == null)
+        {
+            return;
+        }
+
+        if (snapshot == null)
+        {
+            _patrolStatusLabel.Text = "PATROL: 0 SPOTTED | 0/0 DOWN";
+            return;
+        }
+
+        int total = snapshot.Patrol.Length;
+        int spotted = 0;
+        int downed = 0;
+        for (int i = 0; i < total; i++)
+        {
+            var p = snapshot.Patrol[i];
+            if (p.Hp <= 0)
+            {
+                downed++;
+            }
+            else if (p.IsSpotted)
+            {
+                spotted++;
+            }
+        }
+
+        _patrolStatusLabel.Text = snapshot.IsPatrolRouted
+            ? $"PATROL: {spotted} SPOTTED | {downed}/{total} DOWN [ROUTED]"
+            : $"PATROL: {spotted} SPOTTED | {downed}/{total} DOWN";
+    }
+
+    private void UpdateSquadRoster(StayBehind.Core.SimulationSnapshotDto snapshot)
+    {
+        if (snapshot == null)
+        {
+            for (int i = 0; i < _squadRosterRows.Length; i++)
+            {
+                if (_squadRosterRows[i] != null)
+                {
+                    _squadRosterRows[i].Visible = false;
+                }
+            }
+            return;
+        }
+
+        string droneOp = snapshot.HasDrone ? snapshot.Drone.OperatorId : "";
+        for (int i = 0; i < _squadRosterRows.Length; i++)
+        {
+            var row = _squadRosterRows[i];
+            if (row == null)
+            {
+                continue;
+            }
+
+            if (i >= snapshot.Soldiers.Length)
+            {
+                row.Visible = false;
+                continue;
+            }
+
+            var s = snapshot.Soldiers[i];
+            bool isSelected = !string.IsNullOrEmpty(_selectedSoldierId) && s.Id == _selectedSoldierId;
+            string marker = isSelected ? ">" : " ";
+            string droneTag = !string.IsNullOrEmpty(droneOp) && s.Id == droneOp ? " [DRONE]" : "";
+
+            if (s.Hp <= 0)
+            {
+                row.Text = $"{marker} {s.Id}{droneTag} | DOWN";
+                row.AddThemeColorOverride("font_color", new Color(0.86f, 0.42f, 0.40f));
+            }
+            else
+            {
+                string orderTag = s.OrderKind switch
+                {
+                    StayBehind.Core.OrderKind.PilotDrone => "PILOT",
+                    StayBehind.Core.OrderKind.MoveTo => "MOVE",
+                    StayBehind.Core.OrderKind.AttackTarget => "ATK",
+                    StayBehind.Core.OrderKind.ReviveAlly => "REV",
+                    StayBehind.Core.OrderKind.Extract => "EXT",
+                    _ => "HOLD"
+                };
+                string flags = "";
+                if (s.IsSprinting) flags += " [SPR]";
+                if (s.InCover) flags += " [COV]";
+                if (s.CarryingBergen) flags += " [B]";
+
+                row.Text = $"{marker} {s.Id}{droneTag} | HP {s.Hp}/{s.RevivedCap} | {orderTag}{flags}";
+                row.AddThemeColorOverride(
+                    "font_color",
+                    isSelected ? new Color(0.98f, 0.92f, 0.46f) : new Color(0.88f, 0.92f, 0.85f));
+            }
+
+            row.Visible = true;
+        }
     }
 
     private void UpdateMissionCompleteBanner(bool visible, int extractedCount, int lostCount)

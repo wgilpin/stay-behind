@@ -73,6 +73,23 @@ type SurvivalScenarioConfigDto =
       Soldiers: SoldierSpawnDto[]
       Patrol: PatrolAiSpawnDto[] }
 
+[<Struct>]
+type Slice1ScenarioConfigDto =
+    { BaseMoveSpeed: float32
+      ArrivalRadius: float32
+      MaxSightRange: float32
+      WeaponRange: float32
+      WeaponCooldownSeconds: float32
+      WeaponDamage: int
+      Seed: uint32
+      PatrolRetreatExit: Vec3
+      StartCarryingBergens: bool
+      FirstAidKits: int
+      DroneOperatorId: string
+      InitialWeather: WeatherCondition
+      Soldiers: SoldierSpawnDto[]
+      Patrol: PatrolAiSpawnDto[] }
+
 type PatrolPostureKind =
     | Patrolling = 0
     | Engaging = 1
@@ -516,7 +533,7 @@ module Interop =
               ZoomStep = 2.0f
               MinOrthoSize = 8.0f
               MaxOrthoSize = 40.0f
-              Bounds = MapBounds.create -26.0f 26.0f -26.0f 26.0f }
+              Bounds = MapBounds.create -28.0f 28.0f -28.0f 28.0f }
 
         let StepPan
             (target: Vec3)
@@ -646,6 +663,62 @@ module Interop =
           FirstAidKits = Combat.DefaultFirstAidKits
           Soldiers = patrolAiConfig.Soldiers
           Patrol = patrolAiConfig.Patrol }
+
+    let DefaultSlice1Config () : Slice1ScenarioConfigDto =
+        { BaseMoveSpeed = Simulation.DefaultBaseMoveSpeed
+          ArrivalRadius = Simulation.DefaultArrivalRadius
+          MaxSightRange = Simulation.DefaultMaxSightRange
+          WeaponRange = Combat.DefaultWeaponRange
+          WeaponCooldownSeconds = Combat.DefaultWeaponCooldownSeconds
+          WeaponDamage = Combat.DefaultWeaponDamage
+          Seed = DeterministicRng.DefaultSeed
+          PatrolRetreatExit = Simulation.DefaultPatrolRetreatExit
+          StartCarryingBergens = true
+          FirstAidKits = Combat.DefaultFirstAidKits
+          DroneOperatorId = "soldier-1"
+          InitialWeather = WeatherCondition.Clear
+          Soldiers =
+            [| { Id = "soldier-1"; Position = Vec3.create -4.8f 0.0f 19.5f }
+               { Id = "soldier-2"; Position = Vec3.create -1.6f 0.0f 20.0f }
+               { Id = "soldier-3"; Position = Vec3.create 1.6f 0.0f 20.0f }
+               { Id = "soldier-4"; Position = Vec3.create 4.8f 0.0f 19.5f } |]
+          Patrol =
+            [| { Id = "patrol-1"
+                 Position = Vec3.create 2.5f 0.0f -16.0f
+                 Waypoints =
+                    [| Vec3.create 3.0f 0.0f -10.5f
+                       Vec3.create 11.5f 0.0f -10.5f
+                       Vec3.create 2.5f 0.0f -16.0f |] }
+               { Id = "patrol-2"
+                 Position = Vec3.create 13.5f 0.0f -17.5f
+                 Waypoints =
+                    [| Vec3.create 11.5f 0.0f -8.5f
+                       Vec3.create 13.5f 0.0f -19.5f
+                       Vec3.create 13.5f 0.0f -17.5f |] }
+               { Id = "patrol-3"
+                 Position = Vec3.create -11.5f 0.0f -16.5f
+                 Waypoints =
+                    [| Vec3.create -9.0f 0.0f -9.5f
+                       Vec3.create -11.5f 0.0f -18.5f
+                       Vec3.create -11.5f 0.0f -16.5f |] }
+               { Id = "patrol-4"
+                 Position = Vec3.create -3.5f 0.0f -15.5f
+                 Waypoints =
+                    [| Vec3.create -5.0f 0.0f -19.5f
+                       Vec3.create -1.0f 0.0f -19.5f
+                       Vec3.create -3.5f 0.0f -15.5f |] }
+               { Id = "patrol-5"
+                 Position = Vec3.create 1.5f 0.0f -18.0f
+                 Waypoints =
+                    [| Vec3.create 2.5f 0.0f -21.5f
+                       Vec3.create -1.5f 0.0f -21.0f
+                       Vec3.create 1.5f 0.0f -18.0f |] }
+               { Id = "patrol-6"
+                 Position = Vec3.create 8.5f 0.0f -20.5f
+                 Waypoints =
+                    [| Vec3.create 5.5f 0.0f -22.0f
+                       Vec3.create 11.5f 0.0f -21.5f
+                       Vec3.create 8.5f 0.0f -20.5f |] } |] }
 
     let ToSnapshot (state: SimulationState) : SimulationSnapshotDto =
         let soldiers =
@@ -963,6 +1036,34 @@ module Interop =
               Spawns = toSoldierSpawns config.Soldiers
               PatrolSpawns = toPatrolAiSpawns config.Patrol
               PatrolRetreatExit = config.PatrolRetreatExit }
+
+    let CreateSlice1Scenario (config: Slice1ScenarioConfigDto) : SimulationState =
+        let droneOp =
+            if String.IsNullOrWhiteSpace config.DroneOperatorId then
+                None
+            else
+                Some(ActorId config.DroneOperatorId)
+        let weather =
+            if Enum.IsDefined(typeof<WeatherCondition>, config.InitialWeather) then
+                config.InitialWeather
+            else
+                WeatherCondition.Clear
+        let state =
+            Simulation.createScenario
+                { BaseMoveSpeed = config.BaseMoveSpeed
+                  ArrivalRadius = config.ArrivalRadius
+                  MaxSightRange = config.MaxSightRange
+                  WeaponRange = config.WeaponRange
+                  WeaponCooldownSeconds = config.WeaponCooldownSeconds
+                  WeaponDamage = config.WeaponDamage
+                  Seed = config.Seed
+                  StartCarryingBergens = config.StartCarryingBergens
+                  FirstAidKits = max 0 config.FirstAidKits
+                  DroneOperatorId = droneOp
+                  Spawns = toSoldierSpawns config.Soldiers
+                  PatrolSpawns = toPatrolAiSpawns config.Patrol
+                  PatrolRetreatExit = config.PatrolRetreatExit }
+        { state with Weather = weather }
 
     let Step
         (state: SimulationState)
