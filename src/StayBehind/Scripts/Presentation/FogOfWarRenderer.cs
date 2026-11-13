@@ -24,7 +24,7 @@ public partial class FogOfWarRenderer : Node
             node.Visible = member.IsSpotted;
             if (node.GetNodeOrNull<CollisionShape3D>("SelectionBody/CollisionShape3D") is CollisionShape3D shape)
             {
-                shape.Disabled = !member.IsSpotted;
+                shape.Disabled = !member.IsSpotted || member.Hp <= 0;
             }
         }
     }

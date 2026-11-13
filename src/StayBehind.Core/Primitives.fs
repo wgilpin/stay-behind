@@ -52,6 +52,31 @@ module Vec3 =
         else
             zero
 
+    let flattenXZ (v: Vec3) =
+        { X = v.X; Y = 0.0f; Z = v.Z }
+
+[<Struct>]
+type DeterministicRng =
+    { State: uint32 }
+
+module DeterministicRng =
+    let DefaultSeed = 0x9E3779B9u
+
+    let create (seed: uint32) : DeterministicRng =
+        { State = if seed = 0u then 0x6D2B79F5u else seed }
+
+    let nextUInt32 (rng: DeterministicRng) : uint32 * DeterministicRng =
+        let mutable x = if rng.State = 0u then 0x6D2B79F5u else rng.State
+        x <- x ^^^ (x <<< 13)
+        x <- x ^^^ (x >>> 17)
+        x <- x ^^^ (x <<< 5)
+        x, { State = x }
+
+    let nextFloat01 (rng: DeterministicRng) : float32 * DeterministicRng =
+        let value, nextRng = nextUInt32 rng
+        let unit = float32 (value >>> 8) / 16777216.0f
+        unit, nextRng
+
 [<Struct>]
 type Vec2 =
     { X: float32

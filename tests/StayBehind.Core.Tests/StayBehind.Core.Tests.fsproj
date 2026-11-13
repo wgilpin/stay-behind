@@ -19,6 +19,7 @@
     <Compile Include="SquadOrderTests.fs" />
     <Compile Include="PauseQueueTests.fs" />
     <Compile Include="SightlineFogTests.fs" />
+    <Compile Include="CoverCombatTests.fs" />
   </ItemGroup>
 
   <ItemGroup>

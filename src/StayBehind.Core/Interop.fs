@@ -27,6 +27,18 @@ type PatrolScenarioConfigDto =
       Soldiers: SoldierSpawnDto[]
       Patrol: PatrolSpawnDto[] }
 
+[<Struct>]
+type CombatScenarioConfigDto =
+    { BaseMoveSpeed: float32
+      ArrivalRadius: float32
+      MaxSightRange: float32
+      WeaponRange: float32
+      WeaponCooldownSeconds: float32
+      WeaponDamage: int
+      Seed: uint32
+      Soldiers: SoldierSpawnDto[]
+      Patrol: PatrolSpawnDto[] }
+
 type OrderKind =
     | Hold = 0
     | MoveTo = 1
@@ -42,14 +54,20 @@ type SoldierSnapshotDto =
       Position: Vec3
       Hp: int
       OrderKind: OrderKind
-      MoveTarget: Vec3 }
+      MoveTarget: Vec3
+      InCover: bool
+      CoverGrade: CoverGrade
+      CoverNormal: Vec3
+      WeaponCooldown: float32 }
 
 [<Struct>]
 type PatrolMemberSnapshotDto =
     { Id: string
       Position: Vec3
       Hp: int
-      IsSpotted: bool }
+      IsSpotted: bool
+      CoverGrade: CoverGrade
+      CoverNormal: Vec3 }
 
 [<Struct>]
 type NavSteerEntryDto =
@@ -64,14 +82,32 @@ type SightlineEntryDto =
       TargetCover: CoverGrade
       Distance: float32 }
 
-type SensorSnapshotDto(navSteers: NavSteerEntryDto[], sightlines: SightlineEntryDto[]) =
-    new(navSteers: NavSteerEntryDto[]) = SensorSnapshotDto(navSteers, Array.empty)
+[<Struct>]
+type AdjacentCoverEntryDto =
+    { ActorId: string
+      Grade: CoverGrade
+      Normal: Vec3 }
+
+type SensorSnapshotDto
+    (
+        navSteers: NavSteerEntryDto[],
+        sightlines: SightlineEntryDto[],
+        adjacentCover: AdjacentCoverEntryDto[]
+    ) =
+    new(navSteers: NavSteerEntryDto[], sightlines: SightlineEntryDto[]) =
+        SensorSnapshotDto(navSteers, sightlines, Array.empty)
+
+    new(navSteers: NavSteerEntryDto[]) =
+        SensorSnapshotDto(navSteers, Array.empty, Array.empty)
 
     member _.NavSteers =
         if isNull (box navSteers) then Array.empty else navSteers
 
     member _.Sightlines =
         if isNull (box sightlines) then Array.empty else sightlines
+
+    member _.AdjacentCover =
+        if isNull (box adjacentCover) then Array.empty else adjacentCover
 
 type PlayerCommandKind =
     | MoveSoldier = 0
@@ -84,12 +120,20 @@ type PlayerCommandDto =
 
 type SimEventKind =
     | SoldierArrived = 0
+    | ShotFired = 1
+    | ActorDamaged = 2
+    | ActorDowned = 3
 
 [<Struct>]
 type SimEventDto =
     { Kind: SimEventKind
       ActorId: string
-      Position: Vec3 }
+      TargetId: string
+      Position: Vec3
+      TargetPosition: Vec3
+      Hit: bool
+      Damage: int
+      RemainingHp: int }
 
 type SimulationSnapshotDto(elapsedSeconds: float32, soldiers: SoldierSnapshotDto[], patrol: PatrolMemberSnapshotDto[]) =
     new(elapsedSeconds: float32, soldiers: SoldierSnapshotDto[]) =
@@ -178,6 +222,18 @@ module Interop =
                { Id = "patrol-5"; Position = Vec3.create -3.0f 0.0f -15.0f }
                { Id = "patrol-6"; Position = Vec3.create -1.8f 0.0f -14.5f } |] }
 
+    let DefaultCombatConfig () : CombatScenarioConfigDto =
+        let patrolConfig = DefaultPatrolConfig()
+        { BaseMoveSpeed = patrolConfig.BaseMoveSpeed
+          ArrivalRadius = patrolConfig.ArrivalRadius
+          MaxSightRange = patrolConfig.MaxSightRange
+          WeaponRange = Combat.DefaultWeaponRange
+          WeaponCooldownSeconds = Combat.DefaultWeaponCooldownSeconds
+          WeaponDamage = Combat.DefaultWeaponDamage
+          Seed = DeterministicRng.DefaultSeed
+          Soldiers = patrolConfig.Soldiers
+          Patrol = patrolConfig.Patrol }
+
     let ToSnapshot (state: SimulationState) : SimulationSnapshotDto =
         let soldiers =
             state.Soldiers
@@ -193,21 +249,37 @@ module Interop =
                     | PilotDrone dest -> OrderKind.PilotDrone, dest
                     | Extract -> OrderKind.Extract, Vec3.zero
 
+                let coverGrade, coverNormal =
+                    match soldier.Cover with
+                    | Some slot when slot.Grade <> CoverGrade.None -> slot.Grade, slot.Normal
+                    | _ -> CoverGrade.None, Vec3.zero
+
                 { Id = ActorId.value soldier.Id
                   Position = soldier.Position
                   Hp = soldier.Hp
                   OrderKind = orderKind
-                  MoveTarget = moveTarget })
+                  MoveTarget = moveTarget
+                  InCover = coverGrade <> CoverGrade.None
+                  CoverGrade = coverGrade
+                  CoverNormal = coverNormal
+                  WeaponCooldown = soldier.WeaponCooldown })
             |> Seq.toArray
 
         let patrol =
             state.Patrol
             |> Map.toSeq
             |> Seq.map (fun (_, memberState) ->
+                let coverGrade, coverNormal =
+                    match memberState.Cover with
+                    | Some slot when slot.Grade <> CoverGrade.None -> slot.Grade, slot.Normal
+                    | _ -> CoverGrade.None, Vec3.zero
+
                 { Id = ActorId.value memberState.Id
                   Position = memberState.Position
                   Hp = memberState.Hp
-                  IsSpotted = memberState.IsSpotted })
+                  IsSpotted = memberState.IsSpotted
+                  CoverGrade = coverGrade
+                  CoverNormal = coverNormal })
             |> Seq.toArray
 
         SimulationSnapshotDto(state.ElapsedSeconds, soldiers, patrol)
@@ -232,7 +304,8 @@ module Interop =
                   Commands = cmdList
                   Sensors =
                     { NavSteer = Map.empty
-                      Sightlines = Map.empty } }
+                      Sightlines = Map.empty
+                      AdjacentCover = Map.empty } }
 
         ToSnapshot nextState
 
@@ -249,6 +322,10 @@ module Interop =
             { BaseMoveSpeed = config.BaseMoveSpeed
               ArrivalRadius = config.ArrivalRadius
               MaxSightRange = Simulation.DefaultMaxSightRange
+              WeaponRange = Combat.DefaultWeaponRange
+              WeaponCooldownSeconds = Combat.DefaultWeaponCooldownSeconds
+              WeaponDamage = Combat.DefaultWeaponDamage
+              Seed = DeterministicRng.DefaultSeed
               Spawns = spawns
               PatrolSpawns = [] }
 
@@ -273,6 +350,38 @@ module Interop =
             { BaseMoveSpeed = config.BaseMoveSpeed
               ArrivalRadius = config.ArrivalRadius
               MaxSightRange = config.MaxSightRange
+              WeaponRange = Combat.DefaultWeaponRange
+              WeaponCooldownSeconds = Combat.DefaultWeaponCooldownSeconds
+              WeaponDamage = Combat.DefaultWeaponDamage
+              Seed = DeterministicRng.DefaultSeed
+              Spawns = soldierSpawns
+              PatrolSpawns = patrolSpawns }
+
+    let CreateCombatScenario (config: CombatScenarioConfigDto) : SimulationState =
+        let soldierSpawns : SoldierSpawnConfig list =
+            if isNull (box config.Soldiers) then
+                []
+            else
+                config.Soldiers
+                |> Array.map (fun s -> { SoldierSpawnConfig.Id = ActorId s.Id; SpawnPosition = s.Position })
+                |> Array.toList
+
+        let patrolSpawns : PatrolSpawnConfig list =
+            if isNull (box config.Patrol) then
+                []
+            else
+                config.Patrol
+                |> Array.map (fun p -> { PatrolSpawnConfig.Id = ActorId p.Id; SpawnPosition = p.Position })
+                |> Array.toList
+
+        Simulation.createScenario
+            { BaseMoveSpeed = config.BaseMoveSpeed
+              ArrivalRadius = config.ArrivalRadius
+              MaxSightRange = config.MaxSightRange
+              WeaponRange = config.WeaponRange
+              WeaponCooldownSeconds = config.WeaponCooldownSeconds
+              WeaponDamage = config.WeaponDamage
+              Seed = config.Seed
               Spawns = soldierSpawns
               PatrolSpawns = patrolSpawns }
 
@@ -306,6 +415,23 @@ module Interop =
                             acc)
                     Map.empty
 
+        let coverMap =
+            if isNull (box sensors) then
+                Map.empty
+            else
+                sensors.AdjacentCover
+                |> Array.fold
+                    (fun acc entry ->
+                        if entry.Grade = CoverGrade.None then
+                            acc
+                        else
+                            Map.add
+                                (ActorId entry.ActorId)
+                                { Grade = entry.Grade
+                                  Normal = Vec3.normalize (Vec3.flattenXZ entry.Normal) }
+                                acc)
+                    Map.empty
+
         let nextState, events =
             Simulation.step
                 state
@@ -313,7 +439,8 @@ module Interop =
                   Commands = cmdList
                   Sensors =
                     { NavSteer = navMap
-                      Sightlines = sightlineMap } }
+                      Sightlines = sightlineMap
+                      AdjacentCover = coverMap } }
 
         let eventDtos =
             events
@@ -322,7 +449,39 @@ module Interop =
                 | SoldierArrived(actorId, pos) ->
                     { Kind = SimEventKind.SoldierArrived
                       ActorId = ActorId.value actorId
-                      Position = pos })
+                      TargetId = ""
+                      Position = pos
+                      TargetPosition = Vec3.zero
+                      Hit = false
+                      Damage = 0
+                      RemainingHp = 0 }
+                | ShotFired(shooterId, targetId, shooterPos, targetPos, hit) ->
+                    { Kind = SimEventKind.ShotFired
+                      ActorId = ActorId.value shooterId
+                      TargetId = ActorId.value targetId
+                      Position = shooterPos
+                      TargetPosition = targetPos
+                      Hit = hit
+                      Damage = 0
+                      RemainingHp = 0 }
+                | ActorDamaged(targetId, attackerId, damage, remainingHp, pos) ->
+                    { Kind = SimEventKind.ActorDamaged
+                      ActorId = ActorId.value targetId
+                      TargetId = ActorId.value attackerId
+                      Position = pos
+                      TargetPosition = Vec3.zero
+                      Hit = true
+                      Damage = damage
+                      RemainingHp = remainingHp }
+                | ActorDowned(actorId, pos) ->
+                    { Kind = SimEventKind.ActorDowned
+                      ActorId = ActorId.value actorId
+                      TargetId = ""
+                      Position = pos
+                      TargetPosition = Vec3.zero
+                      Hit = false
+                      Damage = 0
+                      RemainingHp = 0 })
             |> List.toArray
 
         StepResultDto(nextState, ToSnapshot nextState, eventDtos)

@@ -17,10 +17,19 @@ public partial class ActorPresenter : Node3D
 
     private readonly Dictionary<string, Node3D> _soldierNodes = new();
     private readonly Dictionary<string, Node3D> _patrolNodes = new();
+    private readonly Dictionary<string, Color> _actorBaseColors = new();
+    private readonly List<ActiveTracer> _activeTracers = new();
     private FogOfWarRenderer _fogOfWarRenderer;
     private string _selectedSoldierId;
 
+    private sealed class ActiveTracer
+    {
+        public MeshInstance3D Mesh;
+        public float RemainingSeconds;
+    }
+
     public string SelectedSoldierId => _selectedSoldierId;
+    public int ActiveTracerCount => _activeTracers.Count;
 
     private static readonly Color[] SquadColors =
     {
@@ -31,10 +40,32 @@ public partial class ActorPresenter : Node3D
     };
 
     private static readonly Color PatrolColor = new(0.68f, 0.22f, 0.20f);
+    private static readonly Color DownedColor = new(0.28f, 0.25f, 0.25f);
+    private const float TracerDurationSeconds = 0.18f;
 
     public override void _Ready()
     {
         _fogOfWarRenderer = GetNodeOrNull<FogOfWarRenderer>(FogOfWarRendererPath);
+    }
+
+    public override void _Process(double delta)
+    {
+        float dt = (float)delta;
+        if (dt <= 0.0f || _activeTracers.Count == 0)
+        {
+            return;
+        }
+
+        for (int i = _activeTracers.Count - 1; i >= 0; i--)
+        {
+            var tracer = _activeTracers[i];
+            tracer.RemainingSeconds -= dt;
+            if (tracer.RemainingSeconds <= 0.0f)
+            {
+                tracer.Mesh.QueueFree();
+                _activeTracers.RemoveAt(i);
+            }
+        }
     }
 
     public void SetSelectedSoldier(string selectedSoldierId)
@@ -69,6 +100,7 @@ public partial class ActorPresenter : Node3D
             }
 
             node.GlobalPosition = new Vector3(soldier.Position.X, soldier.Position.Y, soldier.Position.Z);
+            ApplyActorStateVisuals(node, soldier.Id, soldier.Hp, soldier.InCover, soldier.CoverNormal);
         }
 
         for (int i = 0; i < snapshot.Patrol.Length; i++)
@@ -81,6 +113,12 @@ public partial class ActorPresenter : Node3D
             }
 
             node.GlobalPosition = new Vector3(patrol.Position.X, patrol.Position.Y, patrol.Position.Z);
+            ApplyActorStateVisuals(
+                node,
+                patrol.Id,
+                patrol.Hp,
+                patrol.CoverGrade != CoverGrade.None,
+                patrol.CoverNormal);
         }
 
         if (_fogOfWarRenderer != null)
@@ -99,7 +137,19 @@ public partial class ActorPresenter : Node3D
             }
         }
 
-        UpdateSelectionRings();
+        if (events != null)
+        {
+            for (int i = 0; i < events.Length; i++)
+            {
+                var ev = events[i];
+                if (ev.Kind == SimEventKind.ShotFired)
+                {
+                    SpawnShotTracer(ev.ActorId, ev.TargetId, ev.Position, ev.TargetPosition, ev.Hit);
+                }
+            }
+        }
+
+        UpdateSelectionRings(snapshot);
     }
 
     private Node3D SpawnActorNode(PackedScene scene, string id, Color color, bool initiallyVisible)
@@ -111,6 +161,8 @@ public partial class ActorPresenter : Node3D
         node.Name = id;
         node.Visible = initiallyVisible;
         AddChild(node);
+
+        _actorBaseColors[id] = color;
 
         if (node.GetNodeOrNull<StaticBody3D>("SelectionBody") is StaticBody3D selectionBody)
         {
@@ -130,13 +182,138 @@ public partial class ActorPresenter : Node3D
         return node;
     }
 
-    private void UpdateSelectionRings()
+    private void ApplyActorStateVisuals(Node3D node, string id, int hp, bool inCover, Vec3 coverNormal)
+    {
+        bool isDowned = hp <= 0;
+        var baseColor = _actorBaseColors.TryGetValue(id, out var color) ? color : Colors.White;
+
+        if (node.GetNodeOrNull<MeshInstance3D>("MeshInstance3D") is MeshInstance3D mesh)
+        {
+            if (isDowned)
+            {
+                mesh.Position = new Vector3(0.0f, 0.35f, 0.0f);
+                mesh.RotationDegrees = new Vector3(0.0f, 0.0f, 90.0f);
+                mesh.Scale = Vector3.One;
+            }
+            else if (inCover)
+            {
+                mesh.Position = new Vector3(0.0f, 0.58f, 0.0f);
+                mesh.RotationDegrees = Vector3.Zero;
+                mesh.Scale = new Vector3(1.05f, 0.72f, 1.05f);
+            }
+            else
+            {
+                mesh.Position = new Vector3(0.0f, 0.8f, 0.0f);
+                mesh.RotationDegrees = Vector3.Zero;
+                mesh.Scale = Vector3.One;
+            }
+
+            if (mesh.MaterialOverride is StandardMaterial3D mat)
+            {
+                mat.AlbedoColor = isDowned ? DownedColor : baseColor;
+            }
+        }
+
+        if (node.GetNodeOrNull<Node3D>("CoverIndicator") is Node3D coverIndicator)
+        {
+            bool showCover = !isDowned && inCover;
+            coverIndicator.Visible = showCover;
+            if (showCover)
+            {
+                var dir = new Vector3(coverNormal.X, 0.0f, coverNormal.Z);
+                if (dir.LengthSquared() > 1e-6f)
+                {
+                    dir = dir.Normalized();
+                    coverIndicator.Position = new Vector3(dir.X * 0.48f, 0.55f, dir.Z * 0.48f);
+                    coverIndicator.Rotation = new Vector3(0.0f, Mathf.Atan2(dir.X, dir.Z), 0.0f);
+                }
+                else
+                {
+                    coverIndicator.Position = new Vector3(0.0f, 0.55f, -0.48f);
+                    coverIndicator.Rotation = Vector3.Zero;
+                }
+            }
+        }
+
+        if (node.GetNodeOrNull<CollisionShape3D>("SelectionBody/CollisionShape3D") is CollisionShape3D shape)
+        {
+            shape.Disabled = isDowned;
+        }
+
+        if (node.GetNodeOrNull<Label3D>("Label3D") is Label3D label)
+        {
+            if (isDowned)
+            {
+                label.Text = $"{id} [DOWN]";
+            }
+            else if (hp < 100)
+            {
+                label.Text = $"{id} ({hp})";
+            }
+            else
+            {
+                label.Text = id;
+            }
+        }
+    }
+
+    private void SpawnShotTracer(string shooterId, string targetId, Vec3 shooterPos, Vec3 targetPos, bool hit)
+    {
+        var from = new Vector3(shooterPos.X, shooterPos.Y + 1.1f, shooterPos.Z);
+        var to = new Vector3(targetPos.X, targetPos.Y + 1.1f, targetPos.Z);
+        var delta = to - from;
+        float length = delta.Length();
+        if (length < 0.05f)
+        {
+            return;
+        }
+
+        var tracerMesh = new MeshInstance3D
+        {
+            Name = $"Tracer_{Time.GetTicksMsec()}_{_activeTracers.Count}",
+            Mesh = new BoxMesh { Size = new Vector3(0.06f, 0.06f, length) },
+            MaterialOverride = new StandardMaterial3D
+            {
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                AlbedoColor = hit ? new Color(1.0f, 0.9f, 0.25f) : new Color(0.95f, 0.52f, 0.22f)
+            }
+        };
+        tracerMesh.SetMeta("shooter_id", shooterId);
+        tracerMesh.SetMeta("target_id", targetId);
+
+        AddChild(tracerMesh);
+        tracerMesh.GlobalPosition = (from + to) * 0.5f;
+        var dir = delta / length;
+        var up = Mathf.Abs(dir.Dot(Vector3.Up)) > 0.99f ? Vector3.Forward : Vector3.Up;
+        tracerMesh.LookAt(to, up);
+
+        _activeTracers.Add(new ActiveTracer
+        {
+            Mesh = tracerMesh,
+            RemainingSeconds = TracerDurationSeconds
+        });
+    }
+
+    private void UpdateSelectionRings(SimulationSnapshotDto snapshot = null)
     {
         foreach (var (id, node) in _soldierNodes)
         {
             if (node.GetNodeOrNull<Node3D>("SelectionRing") is Node3D ring)
             {
-                ring.Visible = id == _selectedSoldierId;
+                bool isAlive = true;
+                if (snapshot != null)
+                {
+                    for (int i = 0; i < snapshot.Soldiers.Length; i++)
+                    {
+                        if (snapshot.Soldiers[i].Id == id)
+                        {
+                            isAlive = snapshot.Soldiers[i].Hp > 0;
+                            break;
+                        }
+                    }
+                }
+
+                ring.Visible = isAlive && id == _selectedSoldierId;
             }
         }
     }

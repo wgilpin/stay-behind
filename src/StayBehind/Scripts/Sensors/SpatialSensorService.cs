@@ -14,6 +14,20 @@ public partial class SpatialSensorService : Node
     public const float EyeHeight = 1.5f;
     public const float WaistHeight = 0.7f;
     public const float CoverCheckRadius = 1.6f;
+    public const float CoverSampleHeight = 0.6f;
+    public const float AdjacentCoverRadius = 1.45f;
+
+    private static readonly Vector3[] CoverProbeDirections =
+    {
+        new Vector3(1.0f, 0.0f, 0.0f),
+        new Vector3(-1.0f, 0.0f, 0.0f),
+        new Vector3(0.0f, 0.0f, 1.0f),
+        new Vector3(0.0f, 0.0f, -1.0f),
+        new Vector3(1.0f, 0.0f, 1.0f).Normalized(),
+        new Vector3(1.0f, 0.0f, -1.0f).Normalized(),
+        new Vector3(-1.0f, 0.0f, 1.0f).Normalized(),
+        new Vector3(-1.0f, 0.0f, -1.0f).Normalized()
+    };
 
     [Export]
     public NodePath NavigationRegionPath { get; set; } = new("../NavigationRegion3D");
@@ -33,7 +47,8 @@ public partial class SpatialSensorService : Node
     {
         var navEntries = SampleNavSteers(snapshot);
         var sightlineEntries = SampleSightlines(snapshot);
-        return new SensorSnapshotDto(navEntries, sightlineEntries);
+        var coverEntries = SampleAdjacentCover(snapshot);
+        return new SensorSnapshotDto(navEntries, sightlineEntries, coverEntries);
     }
 
     private NavSteerEntryDto[] SampleNavSteers(SimulationSnapshotDto snapshot)
@@ -183,5 +198,101 @@ public partial class SpatialSensorService : Node
         }
 
         return CoverGrade.None;
+    }
+
+    private AdjacentCoverEntryDto[] SampleAdjacentCover(SimulationSnapshotDto snapshot)
+    {
+        var world3d = _navigationRegion?.GetWorld3D() ?? GetViewport()?.FindWorld3D();
+        if (world3d == null)
+        {
+            return System.Array.Empty<AdjacentCoverEntryDto>();
+        }
+
+        var spaceState = world3d.DirectSpaceState;
+        var entries = new List<AdjacentCoverEntryDto>(snapshot.Soldiers.Length + snapshot.Patrol.Length);
+
+        for (int i = 0; i < snapshot.Soldiers.Length; i++)
+        {
+            var soldier = snapshot.Soldiers[i];
+            if (soldier.Hp > 0 && TrySampleActorCover(spaceState, soldier.Id, soldier.Position, out var entry))
+            {
+                entries.Add(entry);
+            }
+        }
+
+        for (int i = 0; i < snapshot.Patrol.Length; i++)
+        {
+            var patrol = snapshot.Patrol[i];
+            if (patrol.Hp > 0 && TrySampleActorCover(spaceState, patrol.Id, patrol.Position, out var entry))
+            {
+                entries.Add(entry);
+            }
+        }
+
+        return entries.ToArray();
+    }
+
+    private static bool TrySampleActorCover(
+        PhysicsDirectSpaceState3D spaceState,
+        string actorId,
+        Vec3 position,
+        out AdjacentCoverEntryDto entry)
+    {
+        var origin = new Vector3(position.X, position.Y + CoverSampleHeight, position.Z);
+        float bestDistSq = float.MaxValue;
+        CoverGrade bestGrade = CoverGrade.None;
+        Vector3 bestNormal = Vector3.Zero;
+
+        for (int i = 0; i < CoverProbeDirections.Length; i++)
+        {
+            var dir = CoverProbeDirections[i];
+            var query = PhysicsRayQueryParameters3D.Create(
+                origin,
+                origin + dir * AdjacentCoverRadius,
+                CoverLayer | ObstacleLayer);
+            var hit = spaceState.IntersectRay(query);
+            if (hit.Count == 0 ||
+                !hit.TryGetValue("collider", out var colliderVariant) ||
+                colliderVariant.AsGodotObject() is not CollisionObject3D collider)
+            {
+                continue;
+            }
+
+            var hitPos = hit["position"].AsVector3();
+            float distSq = origin.DistanceSquaredTo(hitPos);
+            if (distSq >= bestDistSq)
+            {
+                continue;
+            }
+
+            var grade = (collider.CollisionLayer & ObstacleLayer) != 0
+                ? CoverGrade.High
+                : CoverGrade.Partial;
+
+            var hitNormal = hit["normal"].AsVector3();
+            // CoverSlot.Normal points from the actor toward the cover obstacle (-hitNormal on XZ).
+            var toCover = new Vector3(-hitNormal.X, 0.0f, -hitNormal.Z);
+            if (toCover.LengthSquared() < 1e-6f)
+            {
+                toCover = dir;
+            }
+            else
+            {
+                toCover = toCover.Normalized();
+            }
+
+            bestDistSq = distSq;
+            bestGrade = grade;
+            bestNormal = toCover;
+        }
+
+        if (bestGrade == CoverGrade.None)
+        {
+            entry = default;
+            return false;
+        }
+
+        entry = new AdjacentCoverEntryDto(actorId, bestGrade, new Vec3(bestNormal.X, 0.0f, bestNormal.Z));
+        return true;
     }
 }
