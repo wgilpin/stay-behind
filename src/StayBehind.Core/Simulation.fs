@@ -13,7 +13,7 @@ module Simulation =
     let DefaultDroneMaxRange = 28.0f
     let DefaultDroneReconRadius = 14.0f
     let DefaultDroneBatteryDrainPerSecond = 0.02f
-    let DefaultDroneMapBounds = MapBounds.create -26.0f 26.0f -26.0f 26.0f
+    let DefaultDroneMapBounds = MapBounds.create -28.0f 28.0f -28.0f 28.0f
 
     let private clampDroneTarget
         (operatorPos: Vec3)

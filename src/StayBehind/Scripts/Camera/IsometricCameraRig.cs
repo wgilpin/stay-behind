@@ -32,16 +32,16 @@ public partial class IsometricCameraRig : Node3D
     public float InitialOrthoSize { get; set; } = 24.0f;
 
     [Export]
-    public float BoundsMinX { get; set; } = -26.0f;
+    public float BoundsMinX { get; set; } = -28.0f;
 
     [Export]
-    public float BoundsMaxX { get; set; } = 26.0f;
+    public float BoundsMaxX { get; set; } = 28.0f;
 
     [Export]
-    public float BoundsMinZ { get; set; } = -26.0f;
+    public float BoundsMinZ { get; set; } = -28.0f;
 
     [Export]
-    public float BoundsMaxZ { get; set; } = 26.0f;
+    public float BoundsMaxZ { get; set; } = 28.0f;
 
     [Export]
     public float Smoothing { get; set; } = 14.0f;
