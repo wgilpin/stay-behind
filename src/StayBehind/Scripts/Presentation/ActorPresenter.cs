@@ -122,13 +122,15 @@ public partial class ActorPresenter : Node3D
             }
 
             node.GlobalPosition = new Vector3(soldier.Position.X, soldier.Position.Y, soldier.Position.Z);
+            string pilotSuffix = soldier.OrderKind == OrderKind.PilotDrone ? " [PILOT]" : "";
+            string stanceSuffix = soldier.Stance == SoldierStance.Kneeling ? " [KNEEL]" : "";
             ApplyActorStateVisuals(
                 node,
                 soldier.Id,
                 soldier.Hp,
                 soldier.InCover,
                 soldier.CoverNormal,
-                soldier.OrderKind == OrderKind.PilotDrone ? " [PILOT]" : "",
+                pilotSuffix + stanceSuffix,
                 revivedCap: soldier.RevivedCap,
                 disableColliderWhenDowned: false,
                 stance: soldier.Stance);
@@ -331,7 +333,13 @@ public partial class ActorPresenter : Node3D
                 mesh.RotationDegrees = new Vector3(0.0f, 0.0f, 90.0f);
                 mesh.Scale = Vector3.One;
             }
-            else if (inCover || stance == SoldierStance.Kneeling)
+            else if (stance == SoldierStance.Kneeling)
+            {
+                mesh.Position = new Vector3(0.0f, 0.45f, 0.0f);
+                mesh.RotationDegrees = Vector3.Zero;
+                mesh.Scale = new Vector3(1.12f, 0.56f, 1.12f);
+            }
+            else if (inCover)
             {
                 mesh.Position = new Vector3(0.0f, 0.58f, 0.0f);
                 mesh.RotationDegrees = Vector3.Zero;

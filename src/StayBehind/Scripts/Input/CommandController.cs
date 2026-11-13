@@ -158,6 +158,19 @@ public partial class CommandController : Node
             }
         }
 
+        if (@event.IsActionPressed("toggle_stance", allowEcho: false) ||
+            (@event is InputEventKey stanceKey &&
+             stanceKey.Pressed &&
+             !stanceKey.Echo &&
+             (stanceKey.Keycode == Key.C || stanceKey.PhysicalKeycode == Key.C)))
+        {
+            if (HandleToggleStance())
+            {
+                GetViewport()?.SetInputAsHandled();
+                return;
+            }
+        }
+
         if (@event is InputEventMouseButton mouseEvent && mouseEvent.Pressed)
         {
             if (mouseEvent.ButtonIndex == MouseButton.Left)
@@ -302,6 +315,43 @@ public partial class CommandController : Node
 
         _isDroneControlMode = enabled;
         EmitSignal(SignalName.DroneControlModeChanged, _isDroneControlMode);
+    }
+
+    public bool HandleToggleStance()
+    {
+        if (string.IsNullOrEmpty(_selectedSoldierId) ||
+            _simulationHost == null ||
+            _simulationHost.MissionOutcome != (int)MissionOutcomeKind.InProgress)
+        {
+            return false;
+        }
+
+        if (!IsSoldierAlive(_selectedSoldierId))
+        {
+            ClearSelection();
+            return false;
+        }
+
+        var snapshot = _simulationHost.CurrentSnapshot;
+        for (int i = 0; i < snapshot.Soldiers.Length; i++)
+        {
+            var soldier = snapshot.Soldiers[i];
+            if (soldier.Id == _selectedSoldierId)
+            {
+                if (soldier.OrderKind == OrderKind.PilotDrone)
+                {
+                    return false;
+                }
+
+                var nextStance = soldier.Stance == SoldierStance.Kneeling
+                    ? SoldierStance.Standing
+                    : SoldierStance.Kneeling;
+                _simulationHost.EnqueueCommand(PlayerCommandDto.SetStance(_selectedSoldierId, nextStance));
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public bool HandleToggleSprint()

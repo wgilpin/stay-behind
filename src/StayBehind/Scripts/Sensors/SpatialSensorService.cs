@@ -12,6 +12,7 @@ public partial class SpatialSensorService : Node
     public const uint PatrolLayer = 8u;
     public const uint CoverLayer = 16u;
     public const float EyeHeight = 1.5f;
+    public const float KneelingHeight = 0.85f;
     public const float WaistHeight = 0.7f;
     public const float CoverCheckRadius = 1.6f;
     public const float CoverSampleHeight = 0.6f;
@@ -285,7 +286,12 @@ public partial class SpatialSensorService : Node
         {
             var soldier = snapshot.Soldiers[i];
             var soldierPos = new Vector3(soldier.Position.X, soldier.Position.Y, soldier.Position.Z);
-            var fromEye = soldierPos + new Vector3(0.0f, EyeHeight, 0.0f);
+            bool isKneeling = soldier.Stance == SoldierStance.Kneeling;
+            float soldierHeight = isKneeling ? KneelingHeight : EyeHeight;
+            var fromEye = soldierPos + new Vector3(0.0f, soldierHeight, 0.0f);
+            uint losMask = isKneeling
+                ? TerrainLayer | ObstacleLayer | CoverLayer
+                : TerrainLayer | ObstacleLayer;
 
             for (int j = 0; j < snapshot.Patrol.Length; j++)
             {
@@ -301,7 +307,7 @@ public partial class SpatialSensorService : Node
                 }
                 else
                 {
-                    var query = PhysicsRayQueryParameters3D.Create(fromEye, toEye, TerrainLayer | ObstacleLayer);
+                    var query = PhysicsRayQueryParameters3D.Create(fromEye, toEye, losMask);
                     var hit = spaceState.IntersectRay(query);
                     hasLos = hit.Count == 0;
                 }
