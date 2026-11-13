@@ -246,6 +246,20 @@ public partial class SimulationHost : Node
         return -1;
     }
 
+    public int GetSoldierCoverGrade(string actorId)
+    {
+        var snapshot = CurrentSnapshot;
+        for (int i = 0; i < snapshot.Soldiers.Length; i++)
+        {
+            if (snapshot.Soldiers[i].Id == actorId)
+            {
+                return (int)snapshot.Soldiers[i].CoverGrade;
+            }
+        }
+
+        return -1;
+    }
+
     public string GetSoldierAttackTargetId(string actorId)
     {
         var snapshot = CurrentSnapshot;
