@@ -1,4 +1,4 @@
-[gd_scene load_steps=6 format=3 uid="uid://c8patrolactor01"]
+[gd_scene load_steps=8 format=3 uid="uid://c8patrolactor01"]
 
 [sub_resource type="StandardMaterial3D" id="Mat_patrol"]
 albedo_color = Color(0.68, 0.22, 0.2, 1)
@@ -20,11 +20,27 @@ albedo_color = Color(0.95, 0.58, 0.22, 1)
 material = SubResource("Mat_patrol_cover")
 size = Vector3(0.65, 0.35, 0.12)
 
+[sub_resource type="StandardMaterial3D" id="Mat_focus_reticle"]
+shading_mode = 0
+albedo_color = Color(0.98, 0.22, 0.18, 1)
+
+[sub_resource type="TorusMesh" id="TorusMesh_focus_reticle"]
+material = SubResource("Mat_focus_reticle")
+inner_radius = 0.52
+outer_radius = 0.68
+rings = 24
+ring_segments = 12
+
 [node name="PatrolActor" type="Node3D"]
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.8, 0)
 mesh = SubResource("CapsuleMesh_patrol")
+
+[node name="FocusReticle" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.05, 0)
+visible = false
+mesh = SubResource("TorusMesh_focus_reticle")
 
 [node name="CoverIndicator" type="MeshInstance3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.55, -0.48)

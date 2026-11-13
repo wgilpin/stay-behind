@@ -15,7 +15,8 @@ let ``Step_with_non_positive_dt_leaves_elapsed_time_and_positions_frozen`` () =
             0.5f
             [| { Kind = PlayerCommandKind.MoveSoldier
                  ActorId = "soldier-1"
-                 Destination = dest } |]
+                 Destination = dest
+                 TargetId = "" } |]
             (SensorSnapshotDto(
                 [| { ActorId = "soldier-1"
                      Steer = Vec3.create 1.0f 0.0f 0.0f } |]))
@@ -55,13 +56,16 @@ let ``Queued_command_batch_dispatches_orders_across_squad_on_first_unpaused_step
     let queuedBatch =
         [| { Kind = PlayerCommandKind.MoveSoldier
              ActorId = "soldier-1"
-             Destination = dest1 }
+             Destination = dest1
+             TargetId = "" }
            { Kind = PlayerCommandKind.MoveSoldier
              ActorId = "soldier-2"
-             Destination = dest2 }
+             Destination = dest2
+             TargetId = "" }
            { Kind = PlayerCommandKind.MoveSoldier
              ActorId = "soldier-3"
-             Destination = dest3 } |]
+             Destination = dest3
+             TargetId = "" } |]
 
     let sensors =
         SensorSnapshotDto(
@@ -112,10 +116,12 @@ let ``Queued_command_batch_applies_latest_destination_when_soldier_reordered_whi
     let queuedBatch =
         [| { Kind = PlayerCommandKind.MoveSoldier
              ActorId = "soldier-2"
-             Destination = destA }
+             Destination = destA
+             TargetId = "" }
            { Kind = PlayerCommandKind.MoveSoldier
              ActorId = "soldier-2"
-             Destination = destB } |]
+             Destination = destB
+             TargetId = "" } |]
 
     let preview = Interop.PreviewCommands initial queuedBatch
     let s2Preview = preview.Soldiers |> Array.find (fun s -> s.Id = "soldier-2")

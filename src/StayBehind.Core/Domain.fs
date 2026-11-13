@@ -86,6 +86,7 @@ type SimulationState =
 
 type PlayerCommand =
     | MoveSoldier of actorId: ActorId * destination: Vec3
+    | OrderAttackTarget of actorId: ActorId * targetId: ActorId
 
 type SensorSnapshot =
     { NavSteer: Map<ActorId, Vec3>

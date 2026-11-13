@@ -67,13 +67,27 @@ public partial class SpatialSensorService : Node
 
         foreach (var soldier in snapshot.Soldiers)
         {
-            if (soldier.OrderKind != OrderKind.MoveTo)
+            if (soldier.Hp <= 0)
+            {
+                continue;
+            }
+
+            Vector3 to;
+            if (soldier.OrderKind == OrderKind.MoveTo)
+            {
+                to = new Vector3(soldier.MoveTarget.X, soldier.MoveTarget.Y, soldier.MoveTarget.Z);
+            }
+            else if (soldier.OrderKind == OrderKind.AttackTarget &&
+                     TryGetLivingPatrolPosition(snapshot, soldier.AttackTargetId, out var targetPos))
+            {
+                to = targetPos;
+            }
+            else
             {
                 continue;
             }
 
             var from = new Vector3(soldier.Position.X, soldier.Position.Y, soldier.Position.Z);
-            var to = new Vector3(soldier.MoveTarget.X, soldier.MoveTarget.Y, soldier.MoveTarget.Z);
             var path = NavigationServer3D.MapGetPath(mapRid, from, to, true);
 
             if (path.Length < 2)
@@ -110,6 +124,28 @@ public partial class SpatialSensorService : Node
         }
 
         return entries.ToArray();
+    }
+
+    private static bool TryGetLivingPatrolPosition(
+        SimulationSnapshotDto snapshot,
+        string patrolId,
+        out Vector3 position)
+    {
+        if (!string.IsNullOrEmpty(patrolId))
+        {
+            for (int i = 0; i < snapshot.Patrol.Length; i++)
+            {
+                var patrol = snapshot.Patrol[i];
+                if (patrol.Id == patrolId && patrol.Hp > 0)
+                {
+                    position = new Vector3(patrol.Position.X, patrol.Position.Y, patrol.Position.Z);
+                    return true;
+                }
+            }
+        }
+
+        position = Vector3.Zero;
+        return false;
     }
 
     private SightlineEntryDto[] SampleSightlines(SimulationSnapshotDto snapshot)
