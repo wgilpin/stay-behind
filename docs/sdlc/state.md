@@ -27,7 +27,7 @@ Updated: 2026-11-13
   - [x] epic-03-selection-and-orders — merged 2026-11-12
   - [x] epic-04-spacebar-pause — merged 2026-11-12
 - [ ] 02-cover-firefight — in progress
-  - [x] epic-01-sightline-fog — reviewed 2026-11-13
+  - [x] epic-01-sightline-fog — merged 2026-11-13
   - [ ] epic-02-cover-autonomous-fire — pending
   - [ ] epic-03-focus-fire-orders — pending
   - [ ] epic-04-patrol-ai-rout — pending
