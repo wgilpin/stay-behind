@@ -47,3 +47,67 @@ Self-revival from `0` HP, healing above `25%` HP once downed, patrol enemy reviv
 - **Important collider detail:** `ActorPresenter.cs` currently sets `SelectionBody/CollisionShape3D.Disabled = isDowned` for both squad and patrol actors. Keep `SelectionBody/CollisionShape3D` **enabled** on downed squad soldiers (`SoldierActor`) while keeping it disabled on downed patrol enemies (`PatrolActor`), and add `SoldierCollisionLayer` to `CommandController.HandleRightClickAt` so right-clicking a `0` HP friendly soldier enqueues `PlayerCommandDto.Revive(selectedSoldierId, targetAllyId)` while `HandleLeftClickAt` still rejects selecting `0` HP soldiers.
 - `SpatialSensorService.SampleNavSteers` must emit a `NavSteerEntryDto` from the rescuer's position toward the downed ally's position whenever `soldier.OrderKind == OrderKind.ReviveAlly`.
 - Expose `HpRatio` (`float32 Hp / 100.0f`) and `RevivedCap` on `SoldierSnapshotDto` now so Phase 06's `AnimationTree` limp blend reads `HpRatio` directly without modifying `Interop.fs`.
+
+---
+
+## Build note — 2026-11-13
+
+**Result:** green
+
+### Tasks done
+
+- Extended `Domain.fs` with `FirstAidKits` (`SimulationState`, `ScenarioConfig`), `OrderReviveAlly` (`PlayerCommand`), and `AllyRevived` (`SimEvent`).
+- Extended `Combat.fs` with `DefaultRevivedHpCap` (`25`), `DefaultFirstAidKits` (`2`), `hpRatio`, and `applyHealing` (clamped to `[0, RevivedCap]`).
+- Extended `Simulation.fs` with `DefaultRevivalRange` (`1.25f`), linear HP speed scaling (`Combat.hpRatio soldier.Hp`) in `stepSoldier`, `OrderReviveAlly` validation (requiring `FirstAidKits > 0`, living rescuer, downed non-self target), `NavSteer`-guided approach, and `resolveRevivals` (consuming `1` kit, restoring ally to `min 25 RevivedCap` HP with `RevivedCap = 25` and `Hold` order, returning rescuer to `Hold`, and emitting `AllyRevived`).
+- Extended `Interop.fs` with `SurvivalScenarioConfigDto.FirstAidKits`, `SoldierSnapshotDto.RevivedCap` / `HpRatio` / `ReviveTargetId`, `PlayerCommandKind.Revive` / `PlayerCommandDto.Revive`, `SimEventKind.AllyRevived`, and `SimulationSnapshotDto.FirstAidKits`.
+- Extended `SpatialSensorService.cs` (`SampleNavSteers`) to emit `NavSteerEntryDto` toward the downed ally's position when `OrderKind == OrderKind.ReviveAlly`.
+- Extended `ActorPresenter.cs` to keep `SelectionBody/CollisionShape3D` enabled on downed squad soldiers while still disabling it on downed patrol actors, and to display `{id} ({hp}/{revivedCap})` on revived soldiers.
+- Extended `CommandController.cs` (`HandleRightClickAt`) to include `SoldierCollisionLayer` and enqueue `PlayerCommandDto.Revive` when right-clicking a downed friendly soldier while a living soldier is selected and `FirstAidKits > 0`, while `HandleLeftClickAt` continues rejecting downed soldier selection.
+- Extended `SimulationHost.cs` (`FirstAidKits`, `AllyRevived` signal, `GetSoldierRevivedCap`, `GetSoldierHpRatio`) and `TacticalHud.tscn` / `TacticalHud.cs` (`FirstAidLabel` displaying `FIRST AID: <count>`).
+
+### Tests added
+
+- `tests/StayBehind.Core.Tests/WoundsAndRevivalTests.fs`: `Soldier_move_speed_scales_linearly_with_hp_ratio`
+- `tests/StayBehind.Core.Tests/WoundsAndRevivalTests.fs`: `ReviveAlly_navigates_to_downed_teammate_consumes_kit_and_caps_hp_at_twenty_five`
+- `tests/StayBehind.Core.Tests/WoundsAndRevivalTests.fs`: `ReviveAlly_is_rejected_without_kits_or_on_invalid_targets_and_enforces_RevivedCap`
+
+### Suite result
+
+- `DOTNET_CLI_HOME=/tmp/dotnet_home HOME=/tmp/dotnet_home /usr/local/share/dotnet/dotnet test /Users/will/projects/stay-behind/tests/StayBehind.Core.Tests --no-restore`: `Passed!  - Failed:     0, Passed:    34, Skipped:     0, Total:    34, Duration: 31 ms - StayBehind.Core.Tests.dll (net10.0)`
+- `DOTNET_CLI_HOME=/tmp/dotnet_home HOME=/tmp/dotnet_home /usr/local/share/dotnet/dotnet build /Users/will/projects/stay-behind/StayBehind.sln --no-restore`: `Build succeeded. 0 Warning(s), 0 Error(s)`
+- `HOME=/tmp/godot_home /Applications/Godot_mono.app/Contents/MacOS/Godot --headless --fixed-fps 60 --path /Users/will/projects/stay-behind/src/StayBehind --script /Users/will/.gemini/antigravity/brain/943eb327-81f7-442c-9fe0-13dd70a9b10f/scratch/verify_dc4.gd`: `VERIFY_DC4_PASS` (`DC4_CHECK_WOUNDED_SPEED: OK at 75 HP`, `DC4_CHECK_REVIVAL: OK (25/25 HP, FIRST AID: 1)`, `DC4_CHECK_LIMP_SPEED: OK (1.125 m/s == 0.25x of 4.5)`)
+
+### Deviations from the plan
+
+- Added `ReviveTargetId` on `SoldierSnapshotDto` so `SpatialSensorService.SampleNavSteers` resolves the target downed ally without overloading `AttackTargetId`.
+
+### Follow-ups
+
+- None.
+
+---
+
+## Review — 2026-11-13
+
+**Verdict:** pass
+
+### Acceptance criteria
+
+| AC | Met | Proved by |
+|---|---|---|
+| AC-1 | yes | `WoundsAndRevivalTests.Soldier_move_speed_scales_linearly_with_hp_ratio` |
+| AC-2 | yes | `WoundsAndRevivalTests.ReviveAlly_navigates_to_downed_teammate_consumes_kit_and_caps_hp_at_twenty_five` |
+| AC-3 | yes | `WoundsAndRevivalTests.ReviveAlly_is_rejected_without_kits_or_on_invalid_targets_and_enforces_RevivedCap` |
+| AC-4 | yes | `Manual: DC-4 walkthrough (test-plan.md)` (`verify_dc4.gd` passed) |
+
+### Drift
+
+None.
+
+### Findings
+
+None.
+
+### Follow-ups
+
+None.

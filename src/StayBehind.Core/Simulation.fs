@@ -6,6 +6,7 @@ module Simulation =
     let DefaultMaxSightRange = 28.0f
     let DefaultPatrolRetreatExit = Vec3.create 0.0f 0.0f -26.0f
     let BergenMoveSpeedMultiplier = 0.75f
+    let DefaultRevivalRange = 1.25f
 
     let createScenario (config: ScenarioConfig) : SimulationState =
         let soldiers =
@@ -77,6 +78,7 @@ module Simulation =
           IsPatrolRouted = false
           Drone = None
           BergenCache = Uncached
+          FirstAidKits = max 0 config.FirstAidKits
           Outcome = InProgress }
 
     let private isLivingPatrolTarget (patrol: Map<ActorId, PatrolMemberState>) (targetId: ActorId) : bool =
@@ -87,6 +89,7 @@ module Simulation =
     let private applyCommand
         (arrivalRadius: float32)
         (patrol: Map<ActorId, PatrolMemberState>)
+        (firstAidKits: int)
         ((soldiers, bergenCache, revEvents): Map<ActorId, SoldierState> * BergenCacheState * SimEvent list)
         (command: PlayerCommand)
         : Map<ActorId, SoldierState> * BergenCacheState * SimEvent list =
@@ -137,6 +140,28 @@ module Simulation =
                 let cachePos = soldier.Position
                 clearedSoldiers, CachedAt cachePos, BergensCached(actorId, cachePos) :: revEvents
             | _ -> soldiers, bergenCache, revEvents
+        | OrderReviveAlly(actorId, allyId) ->
+            let nextSoldiers =
+                if firstAidKits <= 0 || actorId = allyId then
+                    soldiers
+                else
+                    match Map.tryFind actorId soldiers, Map.tryFind allyId soldiers with
+                    | Some rescuer, Some ally when rescuer.Hp > 0 && ally.Hp <= 0 ->
+                        Map.add
+                            actorId
+                            { rescuer with
+                                ActiveOrder = ReviveAlly allyId
+                                Cover = None }
+                            soldiers
+                    | Some rescuer, _ when rescuer.Hp <= 0 ->
+                        Map.add
+                            actorId
+                            { rescuer with
+                                ActiveOrder = Hold
+                                Cover = None }
+                            soldiers
+                    | _ -> soldiers
+            nextSoldiers, bergenCache, revEvents
 
     let private canEngageTarget
         (state: SimulationState)
@@ -178,6 +203,7 @@ module Simulation =
 
     let private stepSoldier
         (state: SimulationState)
+        (soldiers: Map<ActorId, SoldierState>)
         (dt: float32)
         (sensors: SensorSnapshot)
         (soldier: SoldierState)
@@ -188,11 +214,12 @@ module Simulation =
                 Cover = None },
             None
         else
-            let effectiveMoveSpeed =
+            let bergenMultiplier =
                 if soldier.CarryingBergen then
-                    state.BaseMoveSpeed * BergenMoveSpeedMultiplier
+                    BergenMoveSpeedMultiplier
                 else
-                    state.BaseMoveSpeed
+                    1.0f
+            let effectiveMoveSpeed = state.BaseMoveSpeed * bergenMultiplier * Combat.hpRatio soldier.Hp
             let stepDistance = effectiveMoveSpeed * dt
             let steer, hasSteer = normalizedSteer sensors.NavSteer soldier.Id
 
@@ -226,7 +253,68 @@ module Simulation =
                         else
                             soldier, None
                     | _ -> { soldier with ActiveOrder = Hold }, None
+            | ReviveAlly allyId ->
+                if state.FirstAidKits <= 0 || allyId = soldier.Id then
+                    { soldier with ActiveOrder = Hold }, None
+                else
+                    match Map.tryFind allyId soldiers with
+                    | Some ally when ally.Hp <= 0 ->
+                        let dist = Vec3.distance soldier.Position ally.Position
+                        if dist <= DefaultRevivalRange then
+                            soldier, None
+                        elif hasSteer then
+                            let dirToAlly = Vec3.normalize (Vec3.sub ally.Position soldier.Position)
+                            let steerAligns = Vec3.dot steer dirToAlly > 0.9f
+                            let moveDist =
+                                if steerAligns && stepDistance >= dist then
+                                    max 0.0f (dist - DefaultRevivalRange * 0.5f)
+                                else
+                                    stepDistance
+                            let nextPos = Vec3.add soldier.Position (Vec3.scale moveDist steer)
+                            { soldier with Position = nextPos }, None
+                        else
+                            soldier, None
+                    | _ -> { soldier with ActiveOrder = Hold }, None
             | _ -> soldier, None
+
+    let private resolveRevivals
+        (soldiers: Map<ActorId, SoldierState>)
+        (initialKits: int)
+        (initialRevEvents: SimEvent list)
+        : Map<ActorId, SoldierState> * int * SimEvent list =
+        soldiers
+        |> Map.fold
+            (fun (accSoldiers, accKits, accEvents) rescuerId _ ->
+                match Map.tryFind rescuerId accSoldiers with
+                | Some rescuer when rescuer.Hp > 0 ->
+                    match rescuer.ActiveOrder with
+                    | ReviveAlly allyId ->
+                        if accKits <= 0 || rescuerId = allyId then
+                            Map.add rescuerId { rescuer with ActiveOrder = Hold } accSoldiers, accKits, accEvents
+                        else
+                            match Map.tryFind allyId accSoldiers with
+                            | Some ally when ally.Hp <= 0 ->
+                                if Vec3.distance rescuer.Position ally.Position <= DefaultRevivalRange then
+                                    let restoredHp = min Combat.DefaultRevivedHpCap ally.RevivedCap
+                                    let revivedAlly =
+                                        { ally with
+                                            Hp = restoredHp
+                                            RevivedCap = restoredHp
+                                            ActiveOrder = Hold
+                                            Cover = None }
+                                    let updatedRescuer = { rescuer with ActiveOrder = Hold }
+                                    let nextSoldiers =
+                                        accSoldiers
+                                        |> Map.add allyId revivedAlly
+                                        |> Map.add rescuerId updatedRescuer
+                                    nextSoldiers, accKits - 1, AllyRevived(rescuerId, allyId, restoredHp) :: accEvents
+                                else
+                                    accSoldiers, accKits, accEvents
+                            | _ ->
+                                Map.add rescuerId { rescuer with ActiveOrder = Hold } accSoldiers, accKits, accEvents
+                    | _ -> accSoldiers, accKits, accEvents
+                | _ -> accSoldiers, accKits, accEvents)
+            (soldiers, initialKits, initialRevEvents)
 
     let private isPatrolMemberSpotted
         (maxSightRange: float32)
@@ -429,7 +517,7 @@ module Simulation =
         let soldiersWithCommands, bergenCacheAfterCommands, revCommandEvents =
             input.Commands
             |> List.fold
-                (applyCommand state.ArrivalRadius state.Patrol)
+                (applyCommand state.ArrivalRadius state.Patrol state.FirstAidKits)
                 (state.Soldiers, state.BergenCache, [])
 
         if input.DeltaSeconds <= 0.0f then
@@ -438,27 +526,32 @@ module Simulation =
                 BergenCache = bergenCacheAfterCommands },
             []
         else
-            let movedSoldiers, revMoveEvents =
+            let rawMovedSoldiers, revMoveEvents =
                 soldiersWithCommands
                 |> Map.fold
                     (fun (accSoldiers, accEvents) id soldier ->
                         let updated, maybeEvent =
-                            stepSoldier state input.DeltaSeconds input.Sensors soldier
-
-                        let snapped =
-                            updated
-                            |> snapSoldierCover state input.Sensors state.Patrol
-                            |> fun s ->
-                                { s with
-                                    WeaponCooldown = max 0.0f (s.WeaponCooldown - input.DeltaSeconds) }
+                            stepSoldier state soldiersWithCommands input.DeltaSeconds input.Sensors soldier
 
                         let nextEvents =
                             match maybeEvent with
                             | Some ev -> ev :: accEvents
                             | None -> accEvents
 
-                        Map.add id snapped accSoldiers, nextEvents)
+                        Map.add id updated accSoldiers, nextEvents)
                     (Map.empty, revCommandEvents)
+
+            let revivedSoldiers, kitsAfterRevival, revEventsAfterRevival =
+                resolveRevivals rawMovedSoldiers state.FirstAidKits revMoveEvents
+
+            let movedSoldiers =
+                revivedSoldiers
+                |> Map.map (fun _ soldier ->
+                    soldier
+                    |> snapSoldierCover state input.Sensors state.Patrol
+                    |> fun s ->
+                        { s with
+                            WeaponCooldown = max 0.0f (s.WeaponCooldown - input.DeltaSeconds) })
 
             let spottedPatrol =
                 state.Patrol
@@ -503,7 +596,7 @@ module Simulation =
                                 resolveSoldierShot state soldier target sightline accPatrol accRng accEvents
                             Map.add id updatedSoldier accSoldiers, nextPatrol, rngAfterShot, eventsAfterHit
                         | None -> Map.add id soldier accSoldiers, accPatrol, accRng, accEvents)
-                    (Map.empty, spottedPatrol, state.Rng, revMoveEvents)
+                    (Map.empty, spottedPatrol, state.Rng, revEventsAfterRevival)
 
             let soldiersAfterAttackClear =
                 firedSoldiers
@@ -590,5 +683,6 @@ module Simulation =
                 Patrol = finalPatrol
                 IsPatrolRouted = isPatrolRouted
                 BergenCache = bergenCacheAfterCommands
+                FirstAidKits = kitsAfterRevival
                 Outcome = outcome },
             List.rev revAllEvents

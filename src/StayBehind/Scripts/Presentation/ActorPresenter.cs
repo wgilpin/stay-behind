@@ -111,7 +111,14 @@ public partial class ActorPresenter : Node3D
             }
 
             node.GlobalPosition = new Vector3(soldier.Position.X, soldier.Position.Y, soldier.Position.Z);
-            ApplyActorStateVisuals(node, soldier.Id, soldier.Hp, soldier.InCover, soldier.CoverNormal);
+            ApplyActorStateVisuals(
+                node,
+                soldier.Id,
+                soldier.Hp,
+                soldier.InCover,
+                soldier.CoverNormal,
+                revivedCap: soldier.RevivedCap,
+                disableColliderWhenDowned: false);
         }
 
         for (int i = 0; i < snapshot.Patrol.Length; i++)
@@ -130,7 +137,9 @@ public partial class ActorPresenter : Node3D
                 patrol.Hp,
                 patrol.CoverGrade != CoverGrade.None,
                 patrol.CoverNormal,
-                patrol.Posture == PatrolPostureKind.Routing ? " [ROUTING]" : "");
+                patrol.Posture == PatrolPostureKind.Routing ? " [ROUTING]" : "",
+                revivedCap: 100,
+                disableColliderWhenDowned: true);
         }
 
         if (_fogOfWarRenderer != null)
@@ -235,7 +244,9 @@ public partial class ActorPresenter : Node3D
         int hp,
         bool inCover,
         Vec3 coverNormal,
-        string statusSuffix = "")
+        string statusSuffix = "",
+        int revivedCap = 100,
+        bool disableColliderWhenDowned = true)
     {
         bool isDowned = hp <= 0;
         var baseColor = _actorBaseColors.TryGetValue(id, out var color) ? color : Colors.White;
@@ -290,7 +301,7 @@ public partial class ActorPresenter : Node3D
 
         if (node.GetNodeOrNull<CollisionShape3D>("SelectionBody/CollisionShape3D") is CollisionShape3D shape)
         {
-            shape.Disabled = isDowned;
+            shape.Disabled = disableColliderWhenDowned && isDowned;
         }
 
         if (node.GetNodeOrNull<Label3D>("Label3D") is Label3D label)
@@ -298,6 +309,10 @@ public partial class ActorPresenter : Node3D
             if (isDowned)
             {
                 label.Text = $"{id} [DOWN]";
+            }
+            else if (revivedCap < 100)
+            {
+                label.Text = $"{id} ({hp}/{revivedCap}){statusSuffix}";
             }
             else if (hp < 100)
             {

@@ -23,16 +23,21 @@ public partial class TacticalHud : CanvasLayer
     [Export]
     public NodePath BergenStatusLabelPath { get; set; } = new("TopLeft/SquadStatusPanel/MarginContainer/StatusStack/BergenStatusLabel");
 
+    [Export]
+    public NodePath FirstAidLabelPath { get; set; } = new("TopLeft/SquadStatusPanel/MarginContainer/StatusStack/FirstAidLabel");
+
     private SimulationHost _simulationHost;
     private Control _pauseBanner;
     private Control _patrolRoutedBanner;
     private Control _squadWipedBanner;
     private Label _bergenStatusLabel;
+    private Label _firstAidLabel;
 
     public bool IsPauseBannerVisible => _pauseBanner != null && _pauseBanner.Visible;
     public bool IsPatrolRoutedBannerVisible => _patrolRoutedBanner != null && _patrolRoutedBanner.Visible;
     public bool IsSquadWipedBannerVisible => _squadWipedBanner != null && _squadWipedBanner.Visible;
     public string BergenStatusText => _bergenStatusLabel != null ? _bergenStatusLabel.Text : "";
+    public string FirstAidText => _firstAidLabel != null ? _firstAidLabel.Text : "";
 
     public override void _Ready()
     {
@@ -40,6 +45,7 @@ public partial class TacticalHud : CanvasLayer
         _patrolRoutedBanner = GetNodeOrNull<Control>(PatrolRoutedBannerPath);
         _squadWipedBanner = GetNodeOrNull<Control>(SquadWipedBannerPath);
         _bergenStatusLabel = GetNodeOrNull<Label>(BergenStatusLabelPath);
+        _firstAidLabel = GetNodeOrNull<Label>(FirstAidLabelPath);
         _simulationHost = GetNodeOrNull<SimulationHost>(SimulationHostPath);
 
         if (_simulationHost != null)
@@ -57,6 +63,7 @@ public partial class TacticalHud : CanvasLayer
             UpdateBanner(_patrolRoutedBanner, false);
             UpdateBanner(_squadWipedBanner, false);
             UpdateBergenStatus(false);
+            UpdateFirstAidStatus(StayBehind.Core.Combat.DefaultFirstAidKits);
         }
     }
 
@@ -99,6 +106,7 @@ public partial class TacticalHud : CanvasLayer
         UpdateBanner(_patrolRoutedBanner, snapshot.IsPatrolRouted);
         UpdateBanner(_squadWipedBanner, snapshot.Outcome == StayBehind.Core.MissionOutcomeKind.Defeat);
         UpdateBergenStatus(snapshot.HasBergenCache);
+        UpdateFirstAidStatus(snapshot.FirstAidKits);
     }
 
     private void UpdateBergenStatus(bool hasBergenCache)
@@ -106,6 +114,14 @@ public partial class TacticalHud : CanvasLayer
         if (_bergenStatusLabel != null)
         {
             _bergenStatusLabel.Text = hasBergenCache ? "BERGEN: CACHED" : "BERGEN: CARRIED";
+        }
+    }
+
+    private void UpdateFirstAidStatus(int kits)
+    {
+        if (_firstAidLabel != null)
+        {
+            _firstAidLabel.Text = $"FIRST AID: {kits}";
         }
     }
 

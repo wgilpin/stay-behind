@@ -33,7 +33,7 @@ Updated: 2026-11-13
   - [x] epic-04-patrol-ai-rout — merged 2026-11-13
 - [ ] 03-survival-extraction — in progress
   - [x] epic-01-bergen-caching — merged 2026-11-13
-  - [ ] epic-02-wounds-and-revival — pending
+  - [x] epic-02-wounds-and-revival — reviewed 2026-11-13
   - [ ] epic-03-readiness-and-sprint — pending
   - [ ] epic-04-extraction-and-victory — pending
 - [ ] 04-drone-weather — pending

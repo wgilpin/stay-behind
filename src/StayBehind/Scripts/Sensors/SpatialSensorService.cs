@@ -84,6 +84,11 @@ public partial class SpatialSensorService : Node
             {
                 to = targetPos;
             }
+            else if (soldier.OrderKind == OrderKind.ReviveAlly &&
+                     TryGetDownedSoldierPosition(snapshot, soldier.ReviveTargetId, out var allyPos))
+            {
+                to = allyPos;
+            }
             else
             {
                 continue;
@@ -214,6 +219,28 @@ public partial class SpatialSensorService : Node
                 if (patrol.Id == patrolId && patrol.Hp > 0)
                 {
                     position = new Vector3(patrol.Position.X, patrol.Position.Y, patrol.Position.Z);
+                    return true;
+                }
+            }
+        }
+
+        position = Vector3.Zero;
+        return false;
+    }
+
+    private static bool TryGetDownedSoldierPosition(
+        SimulationSnapshotDto snapshot,
+        string allyId,
+        out Vector3 position)
+    {
+        if (!string.IsNullOrEmpty(allyId))
+        {
+            for (int i = 0; i < snapshot.Soldiers.Length; i++)
+            {
+                var soldier = snapshot.Soldiers[i];
+                if (soldier.Id == allyId && soldier.Hp <= 0)
+                {
+                    position = new Vector3(soldier.Position.X, soldier.Position.Y, soldier.Position.Z);
                     return true;
                 }
             }
