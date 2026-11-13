@@ -28,7 +28,7 @@ Updated: 2026-11-13
   - [x] epic-04-spacebar-pause — merged 2026-11-12
 - [ ] 02-cover-firefight — in progress
   - [x] epic-01-sightline-fog — merged 2026-11-13
-  - [x] epic-02-cover-autonomous-fire — reviewed 2026-11-13
+  - [x] epic-02-cover-autonomous-fire — merged 2026-11-13
   - [ ] epic-03-focus-fire-orders — pending
   - [ ] epic-04-patrol-ai-rout — pending
 - [ ] 03-survival-extraction — pending
