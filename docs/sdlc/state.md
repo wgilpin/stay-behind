@@ -31,11 +31,11 @@ Updated: 2026-11-13
   - [x] epic-02-cover-autonomous-fire — merged 2026-11-13
   - [x] epic-03-focus-fire-orders — merged 2026-11-13
   - [x] epic-04-patrol-ai-rout — merged 2026-11-13
-- [ ] 03-survival-extraction — in progress
+- [x] 03-survival-extraction — done
   - [x] epic-01-bergen-caching — merged 2026-11-13
   - [x] epic-02-wounds-and-revival — merged 2026-11-13
   - [x] epic-03-readiness-and-sprint — merged 2026-11-13
-  - [x] epic-04-extraction-and-victory — reviewed 2026-11-13
+  - [x] epic-04-extraction-and-victory — merged 2026-11-13
 - [ ] 04-drone-weather — pending
 - [ ] 05-uk-rural-environment — pending
 - [ ] 06-rigged-soldiers-gear — pending
