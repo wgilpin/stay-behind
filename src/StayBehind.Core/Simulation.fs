@@ -103,7 +103,17 @@ module Simulation =
                 config.WeaponCooldownSeconds
             else
                 Combat.DefaultWeaponCooldownSeconds
+          SoldierWeaponCooldownSeconds =
+            if config.WeaponCooldownSeconds > 0.0f then
+                config.WeaponCooldownSeconds
+            else
+                Combat.DefaultWeaponCooldownSeconds
           WeaponDamage =
+            if config.WeaponDamage > 0 then
+                config.WeaponDamage
+            else
+                Combat.DefaultWeaponDamage
+          PatrolWeaponDamage =
             if config.WeaponDamage > 0 then
                 config.WeaponDamage
             else
@@ -867,7 +877,7 @@ module Simulation =
             else
                 accPatrol, shotEv :: accEvents
 
-        let updatedSoldier = { soldier with WeaponCooldown = state.WeaponCooldownSeconds }
+        let updatedSoldier = { soldier with WeaponCooldown = state.SoldierWeaponCooldownSeconds }
         updatedSoldier, nextPatrol, rngAfterShot, eventsAfterHit
 
     let private stepPatrolMember
@@ -976,7 +986,7 @@ module Simulation =
 
         let nextSoldiers, eventsAfterHit =
             if hit then
-                let nextHp, appliedDamage, downedNow = Combat.applyDamage target.Hp state.WeaponDamage
+                let nextHp, appliedDamage, downedNow = Combat.applyDamage target.Hp state.PatrolWeaponDamage
                 let updatedTarget =
                     { target with
                         Hp = nextHp

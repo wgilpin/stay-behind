@@ -100,7 +100,9 @@ type SimulationState =
       MaxSightRange: float32
       WeaponRange: float32
       WeaponCooldownSeconds: float32
+      SoldierWeaponCooldownSeconds: float32
       WeaponDamage: int
+      PatrolWeaponDamage: int
       Rng: DeterministicRng
       Weather: WeatherCondition
       Soldiers: Map<ActorId, SoldierState>

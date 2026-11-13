@@ -80,7 +80,10 @@ type Slice1ScenarioConfigDto =
       MaxSightRange: float32
       WeaponRange: float32
       WeaponCooldownSeconds: float32
+      SoldierWeaponCooldownSeconds: float32
       WeaponDamage: int
+      PatrolWeaponDamage: int
+      PatrolHp: int
       Seed: uint32
       PatrolRetreatExit: Vec3
       StartCarryingBergens: bool
@@ -669,8 +672,11 @@ module Interop =
           ArrivalRadius = Simulation.DefaultArrivalRadius
           MaxSightRange = Simulation.DefaultMaxSightRange
           WeaponRange = Combat.DefaultWeaponRange
-          WeaponCooldownSeconds = Combat.DefaultWeaponCooldownSeconds
-          WeaponDamage = Combat.DefaultWeaponDamage
+          WeaponCooldownSeconds = 0.85f
+          SoldierWeaponCooldownSeconds = 0.55f
+          WeaponDamage = 35
+          PatrolWeaponDamage = 18
+          PatrolHp = 60
           Seed = DeterministicRng.DefaultSeed
           PatrolRetreatExit = Simulation.DefaultPatrolRetreatExit
           StartCarryingBergens = true
@@ -684,41 +690,41 @@ module Interop =
                { Id = "soldier-4"; Position = Vec3.create 4.8f 0.0f 19.5f } |]
           Patrol =
             [| { Id = "patrol-1"
-                 Position = Vec3.create 2.5f 0.0f -16.0f
+                 Position = Vec3.create 2.0f 0.0f -18.5f
                  Waypoints =
-                    [| Vec3.create 3.0f 0.0f -10.5f
-                       Vec3.create 11.5f 0.0f -10.5f
-                       Vec3.create 2.5f 0.0f -16.0f |] }
+                    [| Vec3.create 1.5f 0.0f -17.5f
+                       Vec3.create 4.0f 0.0f -19.5f
+                       Vec3.create 2.0f 0.0f -18.5f |] }
                { Id = "patrol-2"
-                 Position = Vec3.create 13.5f 0.0f -17.5f
+                 Position = Vec3.create 13.0f 0.0f -20.5f
                  Waypoints =
-                    [| Vec3.create 11.5f 0.0f -8.5f
-                       Vec3.create 13.5f 0.0f -19.5f
-                       Vec3.create 13.5f 0.0f -17.5f |] }
+                    [| Vec3.create 12.5f 0.0f -18.5f
+                       Vec3.create 15.0f 0.0f -21.5f
+                       Vec3.create 8.5f 0.0f -21.0f |] }
                { Id = "patrol-3"
-                 Position = Vec3.create -11.5f 0.0f -16.5f
+                 Position = Vec3.create -10.5f 0.0f -18.5f
                  Waypoints =
-                    [| Vec3.create -9.0f 0.0f -9.5f
-                       Vec3.create -11.5f 0.0f -18.5f
-                       Vec3.create -11.5f 0.0f -16.5f |] }
+                    [| Vec3.create -8.5f 0.0f -17.5f
+                       Vec3.create -12.5f 0.0f -20.5f
+                       Vec3.create -10.5f 0.0f -18.5f |] }
                { Id = "patrol-4"
-                 Position = Vec3.create -3.5f 0.0f -15.5f
+                 Position = Vec3.create -3.5f 0.0f -17.5f
                  Waypoints =
-                    [| Vec3.create -5.0f 0.0f -19.5f
-                       Vec3.create -1.0f 0.0f -19.5f
-                       Vec3.create -3.5f 0.0f -15.5f |] }
+                    [| Vec3.create -5.0f 0.0f -20.5f
+                       Vec3.create -1.0f 0.0f -20.5f
+                       Vec3.create -3.5f 0.0f -17.5f |] }
                { Id = "patrol-5"
-                 Position = Vec3.create 1.5f 0.0f -18.0f
+                 Position = Vec3.create 1.5f 0.0f -20.0f
                  Waypoints =
-                    [| Vec3.create 2.5f 0.0f -21.5f
-                       Vec3.create -1.5f 0.0f -21.0f
-                       Vec3.create 1.5f 0.0f -18.0f |] }
+                    [| Vec3.create 2.5f 0.0f -22.5f
+                       Vec3.create -1.5f 0.0f -22.0f
+                       Vec3.create 1.5f 0.0f -20.0f |] }
                { Id = "patrol-6"
-                 Position = Vec3.create 8.5f 0.0f -20.5f
+                 Position = Vec3.create 8.5f 0.0f -21.0f
                  Waypoints =
-                    [| Vec3.create 5.5f 0.0f -22.0f
-                       Vec3.create 11.5f 0.0f -21.5f
-                       Vec3.create 8.5f 0.0f -20.5f |] } |] }
+                    [| Vec3.create 5.5f 0.0f -22.5f
+                       Vec3.create 11.5f 0.0f -22.0f
+                       Vec3.create 8.5f 0.0f -21.0f |] } |] }
 
     let ToSnapshot (state: SimulationState) : SimulationSnapshotDto =
         let soldiers =
@@ -1063,7 +1069,25 @@ module Interop =
                   Spawns = toSoldierSpawns config.Soldiers
                   PatrolSpawns = toPatrolAiSpawns config.Patrol
                   PatrolRetreatExit = config.PatrolRetreatExit }
-        { state with Weather = weather }
+        let soldierCooldown =
+            if config.SoldierWeaponCooldownSeconds > 0.0f then
+                config.SoldierWeaponCooldownSeconds
+            else
+                state.WeaponCooldownSeconds
+        let patrolDamage =
+            if config.PatrolWeaponDamage > 0 then
+                config.PatrolWeaponDamage
+            else
+                state.WeaponDamage
+        let patrolHp = max 1 config.PatrolHp
+        let tunedPatrol =
+            state.Patrol
+            |> Map.map (fun _ memberState -> { memberState with Hp = patrolHp })
+        { state with
+            Weather = weather
+            SoldierWeaponCooldownSeconds = soldierCooldown
+            PatrolWeaponDamage = patrolDamage
+            Patrol = tunedPatrol }
 
     let Step
         (state: SimulationState)

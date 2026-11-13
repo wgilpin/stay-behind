@@ -42,10 +42,16 @@ let ``DefaultSlice1Config_seeds_sunken_lane_squad_drone_operator_and_six_farmste
     Assert.Equal(DroneFlightMode.Grounded, snapshot.Drone.FlightMode)
     Assert.Equal(1.0f, snapshot.Drone.Battery, 4)
 
-    // Six Russian patrol members spawn with non-empty farmstead waypoint loops
+    // Six Russian patrol members spawn with reduced HP (60) and non-empty farmstead waypoint loops
+    Assert.Equal(35, config.WeaponDamage)
+    Assert.Equal(18, config.PatrolWeaponDamage)
+    Assert.Equal(0.55f, config.SoldierWeaponCooldownSeconds, 4)
+    Assert.Equal(0.85f, config.WeaponCooldownSeconds, 4)
+    Assert.Equal(60, config.PatrolHp)
+
     Assert.Equal(6, snapshot.Patrol.Length)
     for patrol in snapshot.Patrol do
-        Assert.Equal(100, patrol.Hp)
+        Assert.Equal(60, patrol.Hp)
         Assert.False(patrol.IsSpotted)
         Assert.Equal(PatrolPostureKind.Patrolling, patrol.Posture)
         Assert.True(patrol.HasWaypoint)
@@ -238,4 +244,115 @@ let ``Slice1_scenario_completes_cache_drone_recon_weather_rout_and_extraction_lo
     Assert.Equal<string[]>(livingIds, finalSnap.ExtractedSoldierIds |> Array.sort)
     Assert.Equal<string[]>(downedIds, finalSnap.LostSoldierIds |> Array.sort)
     Assert.Equal(4, finalSnap.ExtractedSoldierIds.Length + finalSnap.LostSoldierIds.Length)
+
+[<Fact>]
+let ``DefaultSlice1Config_keeps_patrol_routes_outside_sunken_lane_detection_and_sightlines`` () =
+    let config = Interop.DefaultSlice1Config()
+    let bergenDetectionLimit = config.MaxSightRange * Ai.BergenDetectionRangeMultiplier
+
+    // Every initial patrol spawn and patrol waypoint must remain outside sunken-lane Bergen detection range.
+    for patrol in config.Patrol do
+        let points = Array.append [| patrol.Position |] patrol.Waypoints
+        for pt in points do
+            for soldier in config.Soldiers do
+                let dist = Vec3.distance (Vec3.flattenXZ pt) (Vec3.flattenXZ soldier.Position)
+                Assert.True(
+                    dist > bergenDetectionLimit,
+                    $"Patrol {patrol.Id} point ({pt.X}, {pt.Z}) is {dist:F2}m from {soldier.Id} (<= {bergenDetectionLimit:F2}m).")
+
+    // Stepping 20s with squads idle in the sunken lane and unobstructed sightlines must produce zero detection or shots.
+    let mutable state = Interop.CreateSlice1Scenario config
+    for _ in 1 .. 40 do
+        let snap = Interop.ToSnapshot state
+        let steers =
+            [| for p in snap.Patrol do
+                   if p.HasWaypoint then
+                       let dir = Vec3.normalize (Vec3.sub p.CurrentWaypoint p.Position)
+                       yield { ActorId = p.Id; Steer = dir } |]
+        let sightlines =
+            [| for s in snap.Soldiers do
+                   for p in snap.Patrol do
+                       let dist = Vec3.distance s.Position p.Position
+                       yield
+                           { ObserverId = s.Id
+                             TargetId = p.Id
+                             HasLineOfSight = true
+                             TargetCover = CoverGrade.None
+                             Distance = dist }
+                       yield
+                           { ObserverId = p.Id
+                             TargetId = s.Id
+                             HasLineOfSight = true
+                             TargetCover = CoverGrade.None
+                             Distance = dist } |]
+        let stepRes = Interop.Step state 0.5f Array.empty (SensorSnapshotDto(steers, sightlines, Array.empty))
+        state <- stepRes.State
+        Assert.DoesNotContain(stepRes.Events, fun e -> e.Kind = SimEventKind.ShotFired)
+
+    let afterSnap = Interop.ToSnapshot state
+    for p in afterSnap.Patrol do
+        Assert.False(p.IsSpotted)
+        Assert.Equal(PatrolPostureKind.Patrolling, p.Posture)
+    for s in afterSnap.Soldiers do
+        Assert.Equal(100, s.Hp)
+
+[<Fact>]
+let ``Slice1_squad_fire_deals_more_damage_and_faster_cadence_than_patrol_against_lower_enemy_hp`` () =
+    let baseCfg = Interop.DefaultSlice1Config()
+    let cfg : Slice1ScenarioConfigDto =
+        { baseCfg with
+            StartCarryingBergens = false
+            Soldiers = [| { Id = "soldier-1"; Position = Vec3.create 0.0f 0.0f 0.0f } |]
+            Patrol =
+                [| { Id = "patrol-1"; Position = Vec3.create 0.0f 0.0f -6.0f; Waypoints = Array.empty }
+                   { Id = "patrol-2"; Position = Vec3.create 0.0f 0.0f -8.0f; Waypoints = Array.empty } |] }
+    let mutable state = Interop.CreateSlice1Scenario cfg
+
+    let sensors =
+        SensorSnapshotDto(
+            Array.empty,
+            [| { ObserverId = "soldier-1"
+                 TargetId = "patrol-1"
+                 HasLineOfSight = true
+                 TargetCover = CoverGrade.None
+                 Distance = 6.0f }
+               { ObserverId = "soldier-1"
+                 TargetId = "patrol-2"
+                 HasLineOfSight = true
+                 TargetCover = CoverGrade.None
+                 Distance = 8.0f }
+               { ObserverId = "patrol-1"
+                 TargetId = "soldier-1"
+                 HasLineOfSight = true
+                 TargetCover = CoverGrade.None
+                 Distance = 6.0f }
+               { ObserverId = "patrol-2"
+                 TargetId = "soldier-1"
+                 HasLineOfSight = true
+                 TargetCover = CoverGrade.None
+                 Distance = 8.0f } |],
+            Array.empty)
+
+    let mutable soldierDamageSeen = false
+    let mutable patrolDamageSeen = false
+    let mutable ticks = 0
+    while (not soldierDamageSeen || not patrolDamageSeen) && ticks < 60 do
+        ticks <- ticks + 1
+        let res = Interop.Step state 0.05f Array.empty sensors
+        state <- res.State
+        for ev in res.Events do
+            if ev.Kind = SimEventKind.ActorDamaged then
+                if ev.ActorId = "patrol-1" || ev.ActorId = "patrol-2" then
+                    Assert.Equal(35, ev.Damage)
+                    soldierDamageSeen <- true
+                elif ev.ActorId = "soldier-1" then
+                    Assert.Equal(18, ev.Damage)
+                    patrolDamageSeen <- true
+
+        let s1 = res.Snapshot.Soldiers |> Array.find (fun s -> s.Id = "soldier-1")
+        if ticks = 1 then
+            Assert.Equal(0.55f, s1.WeaponCooldown, 4)
+
+    Assert.True(soldierDamageSeen)
+    Assert.True(patrolDamageSeen)
 
