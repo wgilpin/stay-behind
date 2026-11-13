@@ -1,4 +1,4 @@
-[gd_scene load_steps=5 format=3 uid="uid://c8soldieractor01"]
+[gd_scene load_steps=7 format=3 uid="uid://c8soldieractor01"]
 
 [sub_resource type="CapsuleMesh" id="CapsuleMesh_soldier"]
 radius = 0.35
@@ -19,6 +19,14 @@ outer_radius = 0.62
 rings = 24
 ring_segments = 12
 
+[sub_resource type="StandardMaterial3D" id="Mat_cover_indicator"]
+shading_mode = 0
+albedo_color = Color(0.25, 0.82, 0.98, 1)
+
+[sub_resource type="BoxMesh" id="BoxMesh_cover"]
+material = SubResource("Mat_cover_indicator")
+size = Vector3(0.65, 0.35, 0.12)
+
 [node name="SoldierActor" type="Node3D"]
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="."]
@@ -29,6 +37,11 @@ mesh = SubResource("CapsuleMesh_soldier")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.04, 0)
 visible = false
 mesh = SubResource("TorusMesh_selection")
+
+[node name="CoverIndicator" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.55, -0.48)
+visible = false
+mesh = SubResource("BoxMesh_cover")
 
 [node name="SelectionBody" type="StaticBody3D" parent="."]
 collision_layer = 2

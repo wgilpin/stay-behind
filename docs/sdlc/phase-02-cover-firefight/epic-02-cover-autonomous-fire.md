@@ -49,3 +49,65 @@ Manual right-click `AttackTarget` focus orders (`Epic 03`), patrol waypoint/retu
 - Thread an immutable struct RNG (`DeterministicRng` using xorshift32 or PCG seeded from `ScenarioConfig`) inside `SimulationState` so combat rolls never touch `System.Random`.
 - Directional cover check in `Combat.fs`: a target's `CoverSlot` protects against a shooter at `shooterPos` when `Vec3.dot coverNormal (Vec3.normalize (Vec3.sub shooterPos targetPos)) > 0.35f` (the cover wall sits between target and shooter) or when Jolt's `Sightline.TargetCover` reports intervening `Cover` geometry near the target; shots from behind/flanking the wall normal bypass that cover bonus.
 - `SpatialSensorService.cs` can sample `AdjacentCover` by casting short cardinal/diagonal rays (within ~`1.4m` snap radius at `Y = 0.6f`) against `Cover | Obstacles` (`16u | 4u`) to pick the nearest cover surface normal.
+
+---
+
+## Build note — 2026-11-13
+
+**Result:** green
+
+### Tasks done
+
+- Added immutable xorshift32 `DeterministicRng`, `Vec3.flattenXZ`, `CoverSlot`, `WeaponCooldown`, `AdjacentCover`, combat configuration fields, and `ShotFired` / `ActorDamaged` / `ActorDowned` events + DTOs in `Primitives.fs`, `Domain.fs`, `Simulation.fs`, and `Interop.fs`.
+- Implemented stationary `Hold` cover snapping, `MoveTo` cover detachment, weapon cooldown gating, and nearest-spotted-target autonomous squad fire (`Ai.fs`, `Simulation.fs`).
+- Implemented directional cover evaluation (`Vec3.dot coverNormal toShooter > 0.35f` and `Sightline.TargetCover`) and deterministic hit resolution (`Combat.fs`).
+- Implemented `0` HP damage clamping, single `ActorDowned` emission, and full `0` HP inactivity (no movement, cover snapping, spotting, firing, or target selection).
+- Extended `SpatialSensorService.cs` with 8-direction `AdjacentCover` Jolt raycasting (`Cover | Obstacles`), `ActorPresenter.cs` + `SoldierActor.tscn` + `PatrolActor.tscn` + `FogOfWarRenderer.cs` with crouched cover posture, directional `CoverIndicator`, shot tracers, HP labels, and downed `0` HP visuals, and `SimulationHost.cs` with `CreateCombatScenario(DefaultCombatConfig())`.
+
+### Tests added
+
+- `tests/StayBehind.Core.Tests/CoverCombatTests.fs`: `Holding_soldier_snaps_to_adjacent_cover_and_fires_on_nearest_spotted_target_while_MoveTo_detaches`
+- `tests/StayBehind.Core.Tests/CoverCombatTests.fs`: `Directional_cover_reduces_hit_rate_versus_flanked_or_exposed_fire`
+- `tests/StayBehind.Core.Tests/CoverCombatTests.fs`: `Lethal_damage_clamps_hp_to_zero_and_disables_movement_spotting_and_firing`
+
+### Suite result
+
+- `/usr/local/share/dotnet/dotnet test tests/StayBehind.Core.Tests --no-build`: `Passed!  - Failed:     0, Passed:    21, Skipped:     0, Total:    21, Duration: 24 ms - StayBehind.Core.Tests.dll (net10.0)`
+- `HOME=/tmp/godot_home /Applications/Godot_mono.app/Contents/MacOS/Godot --headless --fixed-fps 60 --path src/StayBehind --script /Users/will/.gemini/antigravity/brain/1dc2bb51-00e6-40cc-9e82-d60361cf6ca1/scratch/verify_dc5.gd`: `DC-5 HEADLESS VERIFICATION PASSED`
+
+### Deviations from the plan
+
+- Also updated `FogOfWarRenderer.cs` and `SimulationHost.cs` (beyond the files listed in `## Files`) so spotted `0` HP patrol actors keep their selection collider disabled without disappearing from fog of war, and `SimulationHost.cs` initializes via `Interop.CreateCombatScenario(Interop.DefaultCombatConfig())`.
+- Added `CoverIndicator` to `PatrolActor.tscn` alongside `SoldierActor.tscn` and tagged spawned tracer nodes with `shooter_id`/`target_id` metadata in `ActorPresenter.cs` for visual consistency and headless verification.
+
+### Follow-ups
+
+- None (focus-fire `AttackTarget` orders remain in Epic 03 and patrol AI/rout remains in Epic 04).
+
+---
+
+## Review — 2026-11-13
+
+**Verdict:** pass
+
+### Acceptance criteria
+
+| AC | Met | Proved by |
+|---|---|---|
+| AC-1 | yes | `CoverCombatTests.Holding_soldier_snaps_to_adjacent_cover_and_fires_on_nearest_spotted_target_while_MoveTo_detaches` |
+| AC-2 | yes | `CoverCombatTests.Holding_soldier_snaps_to_adjacent_cover_and_fires_on_nearest_spotted_target_while_MoveTo_detaches` |
+| AC-3 | yes | `CoverCombatTests.Directional_cover_reduces_hit_rate_versus_flanked_or_exposed_fire` |
+| AC-4 | yes | `CoverCombatTests.Lethal_damage_clamps_hp_to_zero_and_disables_movement_spotting_and_firing` |
+| AC-5 | yes | `Manual: DC-5 walkthrough (test-plan.md)` (`verify_dc5.gd` passed) |
+
+### Drift
+
+None.
+
+### Findings
+
+None.
+
+### Follow-ups
+
+None.

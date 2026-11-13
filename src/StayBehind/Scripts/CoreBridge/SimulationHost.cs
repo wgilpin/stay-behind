@@ -42,7 +42,7 @@ public partial class SimulationHost : Node
         _sensorService = GetNode<SpatialSensorService>(SensorServicePath);
         _actorPresenter = GetNode<ActorPresenter>(ActorPresenterPath);
 
-        _state = Interop.CreatePatrolScenario(Interop.DefaultPatrolConfig());
+        _state = Interop.CreateCombatScenario(Interop.DefaultCombatConfig());
         _actorPresenter.Present(Interop.ToSnapshot(_state), System.Array.Empty<SimEventDto>());
     }
 

@@ -15,24 +15,32 @@ type ActiveOrder =
     | PilotDrone of destination: Vec3
     | Extract
 
+type CoverGrade =
+    | None = 0
+    | Partial = 1
+    | High = 2
+
+[<Struct>]
+type CoverSlot =
+    { Grade: CoverGrade
+      Normal: Vec3 }
+
 type SoldierState =
     { Id: ActorId
       Position: Vec3
       Hp: int
       RevivedCap: int
       CarryingBergen: bool
-      ActiveOrder: ActiveOrder }
+      ActiveOrder: ActiveOrder
+      Cover: CoverSlot option
+      WeaponCooldown: float32 }
 
 type PatrolMemberState =
     { Id: ActorId
       Position: Vec3
       Hp: int
-      IsSpotted: bool }
-
-type CoverGrade =
-    | None = 0
-    | Partial = 1
-    | High = 2
+      IsSpotted: bool
+      Cover: CoverSlot option }
 
 [<Struct>]
 type SightlineSample =
@@ -65,6 +73,10 @@ type SimulationState =
       BaseMoveSpeed: float32
       ArrivalRadius: float32
       MaxSightRange: float32
+      WeaponRange: float32
+      WeaponCooldownSeconds: float32
+      WeaponDamage: int
+      Rng: DeterministicRng
       Weather: WeatherCondition
       Soldiers: Map<ActorId, SoldierState>
       Patrol: Map<ActorId, PatrolMemberState>
@@ -77,7 +89,8 @@ type PlayerCommand =
 
 type SensorSnapshot =
     { NavSteer: Map<ActorId, Vec3>
-      Sightlines: Map<ActorId * ActorId, SightlineSample> }
+      Sightlines: Map<ActorId * ActorId, SightlineSample>
+      AdjacentCover: Map<ActorId, CoverSlot> }
 
 type StepInput =
     { DeltaSeconds: float32
@@ -86,6 +99,9 @@ type StepInput =
 
 type SimEvent =
     | SoldierArrived of actorId: ActorId * position: Vec3
+    | ShotFired of shooterId: ActorId * targetId: ActorId * shooterPos: Vec3 * targetPos: Vec3 * hit: bool
+    | ActorDamaged of targetId: ActorId * attackerId: ActorId * damage: int * remainingHp: int * position: Vec3
+    | ActorDowned of actorId: ActorId * position: Vec3
 
 type SoldierSpawnConfig =
     { Id: ActorId
@@ -99,5 +115,9 @@ type ScenarioConfig =
     { BaseMoveSpeed: float32
       ArrivalRadius: float32
       MaxSightRange: float32
+      WeaponRange: float32
+      WeaponCooldownSeconds: float32
+      WeaponDamage: int
+      Seed: uint32
       Spawns: SoldierSpawnConfig list
       PatrolSpawns: PatrolSpawnConfig list }
