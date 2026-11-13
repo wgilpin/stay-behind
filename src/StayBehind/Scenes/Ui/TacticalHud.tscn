@@ -1,4 +1,4 @@
-[gd_scene load_steps=6 format=3 uid="uid://c8tacticalhud01"]
+[gd_scene load_steps=8 format=3 uid="uid://c8tacticalhud01"]
 
 [ext_resource type="Script" path="res://Scripts/Presentation/TacticalHud.cs" id="1_hud"]
 
@@ -49,6 +49,20 @@ corner_radius_top_left = 4
 corner_radius_top_right = 4
 corner_radius_bottom_right = 4
 corner_radius_bottom_left = 4
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_stamina_bg"]
+bg_color = Color(0.14, 0.16, 0.18, 0.92)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_right = 3
+corner_radius_bottom_left = 3
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_stamina_fill"]
+bg_color = Color(0.36, 0.78, 0.44, 0.95)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_right = 3
+corner_radius_bottom_left = 3
 
 [node name="TacticalHud" type="CanvasLayer"]
 script = ExtResource("1_hud")
@@ -173,3 +187,85 @@ theme_override_font_sizes/font_size = 28
 text = "SQUAD WIPED"
 horizontal_alignment = 1
 vertical_alignment = 1
+
+[node name="BottomLeft" type="MarginContainer" parent="."]
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 20.0
+offset_top = -220.0
+offset_right = 340.0
+offset_bottom = -20.0
+grow_vertical = 0
+mouse_filter = 2
+
+[node name="SelectedSoldierCard" type="PanelContainer" parent="BottomLeft"]
+visible = false
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_status_panel")
+
+[node name="MarginContainer" type="MarginContainer" parent="BottomLeft/SelectedSoldierCard"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 10
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 10
+
+[node name="CardStack" type="VBoxContainer" parent="BottomLeft/SelectedSoldierCard/MarginContainer"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="SelectedNameLabel" type="Label" parent="BottomLeft/SelectedSoldierCard/MarginContainer/CardStack"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.95, 0.96, 0.88, 1)
+theme_override_font_sizes/font_size = 18
+text = "SOLDIER: soldier-1"
+
+[node name="SelectedHpLabel" type="Label" parent="BottomLeft/SelectedSoldierCard/MarginContainer/CardStack"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.88, 0.92, 0.85, 1)
+theme_override_font_sizes/font_size = 16
+text = "HP: 100/100"
+
+[node name="SelectedStaminaLabel" type="Label" parent="BottomLeft/SelectedSoldierCard/MarginContainer/CardStack"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.88, 0.92, 0.85, 1)
+theme_override_font_sizes/font_size = 16
+text = "STAMINA: 100 / 100"
+
+[node name="SelectedStaminaBar" type="ProgressBar" parent="BottomLeft/SelectedSoldierCard/MarginContainer/CardStack"]
+custom_minimum_size = Vector2(0, 12)
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/background = SubResource("StyleBoxFlat_stamina_bg")
+theme_override_styles/fill = SubResource("StyleBoxFlat_stamina_fill")
+max_value = 100.0
+value = 100.0
+show_percentage = false
+
+[node name="SelectedAccuracyLabel" type="Label" parent="BottomLeft/SelectedSoldierCard/MarginContainer/CardStack"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.88, 0.92, 0.85, 1)
+theme_override_font_sizes/font_size = 16
+text = "ACCURACY: 100%"
+
+[node name="SelectedBergenLabel" type="Label" parent="BottomLeft/SelectedSoldierCard/MarginContainer/CardStack"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.88, 0.92, 0.85, 1)
+theme_override_font_sizes/font_size = 16
+text = "BERGEN: CARRIED"
+
+[node name="SelectedFirstAidLabel" type="Label" parent="BottomLeft/SelectedSoldierCard/MarginContainer/CardStack"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.88, 0.92, 0.85, 1)
+theme_override_font_sizes/font_size = 16
+text = "FIRST AID: 2"

@@ -18,6 +18,9 @@ module Simulation =
                   Hp = 100
                   RevivedCap = 100
                   CarryingBergen = config.StartCarryingBergens
+                  Readiness = Readiness.DefaultFullReadiness
+                  Stamina = Readiness.maxStamina Readiness.DefaultFullReadiness
+                  IsSprinting = false
                   ActiveOrder = Hold
                   Cover = None
                   WeaponCooldown = 0.0f })
@@ -103,10 +106,16 @@ module Simulation =
                             actorId
                             { soldier with
                                 ActiveOrder = Hold
+                                IsSprinting = false
                                 Cover = None }
                             soldiers
                     elif Vec3.distance soldier.Position destination <= arrivalRadius then
-                        Map.add actorId { soldier with ActiveOrder = Hold } soldiers
+                        Map.add
+                            actorId
+                            { soldier with
+                                ActiveOrder = Hold
+                                IsSprinting = false }
+                            soldiers
                     else
                         Map.add
                             actorId
@@ -125,6 +134,7 @@ module Simulation =
                             actorId
                             { soldier with
                                 ActiveOrder = Hold
+                                IsSprinting = false
                                 Cover = None }
                             soldiers
                     elif isLivingPatrolTarget patrol targetId then
@@ -158,10 +168,46 @@ module Simulation =
                             actorId
                             { rescuer with
                                 ActiveOrder = Hold
+                                IsSprinting = false
                                 Cover = None }
                             soldiers
                     | _ -> soldiers
             nextSoldiers, bergenCache, revEvents
+        | SetSprint(actorId, isSprinting) ->
+            let nextSoldiers =
+                match Map.tryFind actorId soldiers with
+                | Some soldier ->
+                    let maxStam = Readiness.maxStamina soldier.Readiness
+                    let clampedStamina = System.Math.Clamp(soldier.Stamina, 0.0f, maxStam)
+                    if soldier.Hp <= 0 || not isSprinting || clampedStamina <= 0.0f then
+                        Map.add
+                            actorId
+                            { soldier with
+                                Stamina = clampedStamina
+                                IsSprinting = false }
+                            soldiers
+                    else
+                        Map.add
+                            actorId
+                            { soldier with
+                                Stamina = clampedStamina
+                                IsSprinting = true }
+                            soldiers
+                | None -> soldiers
+            nextSoldiers, bergenCache, revEvents
+
+    let private normalizeSoldierPostCommand (soldier: SoldierState) : SoldierState =
+        let maxStam = Readiness.maxStamina soldier.Readiness
+        let clampedStamina = System.Math.Clamp(soldier.Stamina, 0.0f, maxStam)
+        let shouldClearSprint =
+            soldier.Hp <= 0
+            || clampedStamina <= 0.0f
+            || match soldier.ActiveOrder with
+               | Hold -> true
+               | _ -> false
+        { soldier with
+            Stamina = clampedStamina
+            IsSprinting = if shouldClearSprint then false else soldier.IsSprinting }
 
     let private canEngageTarget
         (state: SimulationState)
@@ -201,6 +247,17 @@ module Simulation =
         else
             position, false
 
+    let private stepMovementStamina
+        (dt: float32)
+        (isSprinting: bool)
+        (maxStam: float32)
+        (availStamina: float32)
+        : float32 * float32 * bool =
+        if isSprinting && availStamina > 0.0f then
+            Readiness.consumeSprintStamina dt true availStamina
+        else
+            1.0f, Readiness.regenerateStamina dt maxStam availStamina, false
+
     let private stepSoldier
         (state: SimulationState)
         (soldiers: Map<ActorId, SoldierState>)
@@ -209,60 +266,128 @@ module Simulation =
         (soldier: SoldierState)
         : SoldierState * SimEvent option =
         if soldier.Hp <= 0 then
+            let nextReadiness = Readiness.stepDecay 0.0f soldier.Readiness
+            let maxStam = Readiness.maxStamina nextReadiness
             { soldier with
+                Readiness = nextReadiness
+                Stamina = System.Math.Clamp(soldier.Stamina, 0.0f, maxStam)
+                IsSprinting = false
                 ActiveOrder = Hold
                 Cover = None },
             None
         else
+            let nextReadiness = Readiness.stepDecay dt soldier.Readiness
+            let maxStam = Readiness.maxStamina nextReadiness
+            let availStamina = System.Math.Clamp(soldier.Stamina, 0.0f, maxStam)
             let bergenMultiplier =
                 if soldier.CarryingBergen then
                     BergenMoveSpeedMultiplier
                 else
                     1.0f
-            let effectiveMoveSpeed = state.BaseMoveSpeed * bergenMultiplier * Combat.hpRatio soldier.Hp
-            let stepDistance = effectiveMoveSpeed * dt
+            let baseEffectiveMoveSpeed = state.BaseMoveSpeed * bergenMultiplier * Combat.hpRatio soldier.Hp
             let steer, hasSteer = normalizedSteer sensors.NavSteer soldier.Id
 
             match soldier.ActiveOrder with
             | MoveTo dest ->
-                let nextPos, arrived =
-                    advanceTowardDestination
-                        soldier.Position
-                        dest
-                        stepDistance
-                        state.ArrivalRadius
-                        steer
-                        hasSteer
-
-                if arrived then
+                let distToDest = Vec3.distance soldier.Position dest
+                if distToDest <= state.ArrivalRadius then
                     { soldier with
-                        Position = nextPos
+                        Position = dest
+                        Readiness = nextReadiness
+                        Stamina = Readiness.regenerateStamina dt maxStam availStamina
+                        IsSprinting = false
                         ActiveOrder = Hold },
                     Some(SoldierArrived(soldier.Id, dest))
+                elif hasSteer then
+                    let sprintFactor, nextStamina, stillSprinting =
+                        stepMovementStamina dt soldier.IsSprinting maxStam availStamina
+                    let stepDistance = baseEffectiveMoveSpeed * sprintFactor * dt
+                    let nextPos, arrived =
+                        advanceTowardDestination
+                            soldier.Position
+                            dest
+                            stepDistance
+                            state.ArrivalRadius
+                            steer
+                            hasSteer
+
+                    if arrived then
+                        { soldier with
+                            Position = nextPos
+                            Readiness = nextReadiness
+                            Stamina = nextStamina
+                            IsSprinting = false
+                            ActiveOrder = Hold },
+                        Some(SoldierArrived(soldier.Id, dest))
+                    else
+                        { soldier with
+                            Position = nextPos
+                            Readiness = nextReadiness
+                            Stamina = nextStamina
+                            IsSprinting = stillSprinting },
+                        None
                 else
-                    { soldier with Position = nextPos }, None
+                    { soldier with
+                        Readiness = nextReadiness
+                        Stamina = Readiness.regenerateStamina dt maxStam availStamina
+                        IsSprinting = false },
+                    None
             | AttackTarget targetId ->
                 if canEngageTarget state sensors.Sightlines state.Patrol soldier.Id targetId then
-                    soldier, None
+                    { soldier with
+                        Readiness = nextReadiness
+                        Stamina = Readiness.regenerateStamina dt maxStam availStamina
+                        IsSprinting = false },
+                    None
                 else
                     match Map.tryFind targetId state.Patrol with
                     | Some target when target.Hp > 0 ->
                         if hasSteer && Vec3.distance soldier.Position target.Position > state.ArrivalRadius then
+                            let sprintFactor, nextStamina, stillSprinting =
+                                stepMovementStamina dt soldier.IsSprinting maxStam availStamina
+                            let stepDistance = baseEffectiveMoveSpeed * sprintFactor * dt
                             let nextPos = Vec3.add soldier.Position (Vec3.scale stepDistance steer)
-                            { soldier with Position = nextPos }, None
+                            { soldier with
+                                Position = nextPos
+                                Readiness = nextReadiness
+                                Stamina = nextStamina
+                                IsSprinting = stillSprinting },
+                            None
                         else
-                            soldier, None
-                    | _ -> { soldier with ActiveOrder = Hold }, None
+                            { soldier with
+                                Readiness = nextReadiness
+                                Stamina = Readiness.regenerateStamina dt maxStam availStamina
+                                IsSprinting = false },
+                            None
+                    | _ ->
+                        { soldier with
+                            Readiness = nextReadiness
+                            Stamina = Readiness.regenerateStamina dt maxStam availStamina
+                            IsSprinting = false
+                            ActiveOrder = Hold },
+                        None
             | ReviveAlly allyId ->
                 if state.FirstAidKits <= 0 || allyId = soldier.Id then
-                    { soldier with ActiveOrder = Hold }, None
+                    { soldier with
+                        Readiness = nextReadiness
+                        Stamina = Readiness.regenerateStamina dt maxStam availStamina
+                        IsSprinting = false
+                        ActiveOrder = Hold },
+                    None
                 else
                     match Map.tryFind allyId soldiers with
                     | Some ally when ally.Hp <= 0 ->
                         let dist = Vec3.distance soldier.Position ally.Position
                         if dist <= DefaultRevivalRange then
-                            soldier, None
+                            { soldier with
+                                Readiness = nextReadiness
+                                Stamina = Readiness.regenerateStamina dt maxStam availStamina
+                                IsSprinting = false },
+                            None
                         elif hasSteer then
+                            let sprintFactor, nextStamina, stillSprinting =
+                                stepMovementStamina dt soldier.IsSprinting maxStam availStamina
+                            let stepDistance = baseEffectiveMoveSpeed * sprintFactor * dt
                             let dirToAlly = Vec3.normalize (Vec3.sub ally.Position soldier.Position)
                             let steerAligns = Vec3.dot steer dirToAlly > 0.9f
                             let moveDist =
@@ -271,11 +396,31 @@ module Simulation =
                                 else
                                     stepDistance
                             let nextPos = Vec3.add soldier.Position (Vec3.scale moveDist steer)
-                            { soldier with Position = nextPos }, None
+                            { soldier with
+                                Position = nextPos
+                                Readiness = nextReadiness
+                                Stamina = nextStamina
+                                IsSprinting = stillSprinting },
+                            None
                         else
-                            soldier, None
-                    | _ -> { soldier with ActiveOrder = Hold }, None
-            | _ -> soldier, None
+                            { soldier with
+                                Readiness = nextReadiness
+                                Stamina = Readiness.regenerateStamina dt maxStam availStamina
+                                IsSprinting = false },
+                            None
+                    | _ ->
+                        { soldier with
+                            Readiness = nextReadiness
+                            Stamina = Readiness.regenerateStamina dt maxStam availStamina
+                            IsSprinting = false
+                            ActiveOrder = Hold },
+                        None
+            | _ ->
+                { soldier with
+                    Readiness = nextReadiness
+                    Stamina = Readiness.regenerateStamina dt maxStam availStamina
+                    IsSprinting = false },
+                None
 
     let private resolveRevivals
         (soldiers: Map<ActorId, SoldierState>)
@@ -300,9 +445,13 @@ module Simulation =
                                         { ally with
                                             Hp = restoredHp
                                             RevivedCap = restoredHp
+                                            IsSprinting = false
                                             ActiveOrder = Hold
                                             Cover = None }
-                                    let updatedRescuer = { rescuer with ActiveOrder = Hold }
+                                    let updatedRescuer =
+                                        { rescuer with
+                                            ActiveOrder = Hold
+                                            IsSprinting = false }
                                     let nextSoldiers =
                                         accSoldiers
                                         |> Map.add allyId revivedAlly
@@ -356,13 +505,14 @@ module Simulation =
         (accEvents: SimEvent list)
         : SoldierState * Map<ActorId, PatrolMemberState> * DeterministicRng * SimEvent list =
         let hit, rngAfterShot =
-            Combat.resolveShot
+            Combat.resolveShotWithAccuracy
                 soldier.Position
                 target.Position
                 target.Cover
                 sightline.TargetCover
                 sightline.Distance
                 state.WeaponRange
+                (Readiness.accuracyMultiplier soldier.Readiness)
                 accRng
 
         let shotEv = ShotFired(soldier.Id, target.Id, soldier.Position, target.Position, hit)
@@ -497,6 +647,7 @@ module Simulation =
                 let updatedTarget =
                     { target with
                         Hp = nextHp
+                        IsSprinting = if nextHp <= 0 then false else target.IsSprinting
                         ActiveOrder = if nextHp <= 0 then Hold else target.ActiveOrder
                         Cover = if nextHp <= 0 then None else target.Cover }
                 let dmgEv = ActorDamaged(target.Id, memberState.Id, appliedDamage, nextHp, target.Position)
@@ -514,11 +665,14 @@ module Simulation =
         updatedPatrolMember, nextSoldiers, rngAfterShot, eventsAfterHit
 
     let step (state: SimulationState) (input: StepInput) : SimulationState * SimEvent list =
-        let soldiersWithCommands, bergenCacheAfterCommands, revCommandEvents =
+        let rawSoldiersWithCommands, bergenCacheAfterCommands, revCommandEvents =
             input.Commands
             |> List.fold
                 (applyCommand state.ArrivalRadius state.Patrol state.FirstAidKits)
                 (state.Soldiers, state.BergenCache, [])
+
+        let soldiersWithCommands =
+            rawSoldiersWithCommands |> Map.map (fun _ s -> normalizeSoldierPostCommand s)
 
         if input.DeltaSeconds <= 0.0f then
             { state with
@@ -603,7 +757,9 @@ module Simulation =
                 |> Map.map (fun _ soldier ->
                     match soldier.ActiveOrder with
                     | AttackTarget targetId when not (isLivingPatrolTarget patrolAfterSoldierFire targetId) ->
-                        { soldier with ActiveOrder = Hold }
+                        { soldier with
+                            ActiveOrder = Hold
+                            IsSprinting = false }
                         |> snapSoldierCover state input.Sensors patrolAfterSoldierFire
                     | _ -> soldier)
 

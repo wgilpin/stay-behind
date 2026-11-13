@@ -11,6 +11,9 @@ namespace StayBehind.PlayerInput;
 /// </summary>
 public partial class CommandController : Node
 {
+    [Signal]
+    public delegate void SelectionChangedEventHandler(string actorId);
+
     public const uint TerrainCollisionLayer = 1u;
     public const uint SoldierCollisionLayer = 2u;
     public const uint ObstacleCollisionLayer = 4u;
@@ -73,6 +76,19 @@ public partial class CommandController : Node
             }
         }
 
+        if (@event.IsActionPressed("toggle_sprint", allowEcho: false) ||
+            (@event is InputEventKey shiftKey &&
+             shiftKey.Pressed &&
+             !shiftKey.Echo &&
+             (shiftKey.Keycode == Key.Shift || shiftKey.PhysicalKeycode == Key.Shift)))
+        {
+            if (HandleToggleSprint())
+            {
+                GetViewport()?.SetInputAsHandled();
+                return;
+            }
+        }
+
         if (@event is InputEventMouseButton mouseEvent && mouseEvent.Pressed)
         {
             if (mouseEvent.ButtonIndex == MouseButton.Left)
@@ -94,12 +110,52 @@ public partial class CommandController : Node
     {
         _selectedSoldierId = string.IsNullOrEmpty(actorId) ? null : actorId;
         _actorPresenter?.SetSelectedSoldier(_selectedSoldierId);
+        EmitSignal(SignalName.SelectionChanged, _selectedSoldierId ?? "");
     }
 
     public void ClearSelection()
     {
         _selectedSoldierId = null;
         _actorPresenter?.SetSelectedSoldier(null);
+        EmitSignal(SignalName.SelectionChanged, "");
+    }
+
+    public bool HandleToggleSprint()
+    {
+        if (string.IsNullOrEmpty(_selectedSoldierId) || _simulationHost == null)
+        {
+            return false;
+        }
+
+        if (!IsSoldierAlive(_selectedSoldierId))
+        {
+            ClearSelection();
+            return false;
+        }
+
+        var snapshot = _simulationHost.CurrentSnapshot;
+        for (int i = 0; i < snapshot.Soldiers.Length; i++)
+        {
+            var soldier = snapshot.Soldiers[i];
+            if (soldier.Id == _selectedSoldierId)
+            {
+                if (soldier.IsSprinting)
+                {
+                    _simulationHost.EnqueueCommand(PlayerCommandDto.SetSprint(_selectedSoldierId, false));
+                    return true;
+                }
+
+                if (soldier.OrderKind != OrderKind.Hold && soldier.Stamina > 0.0f)
+                {
+                    _simulationHost.EnqueueCommand(PlayerCommandDto.SetSprint(_selectedSoldierId, true));
+                    return true;
+                }
+
+                return false;
+            }
+        }
+
+        return false;
     }
 
     public bool HandleCacheBergens()

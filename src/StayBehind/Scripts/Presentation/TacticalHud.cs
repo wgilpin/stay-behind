@@ -1,15 +1,20 @@
 using Godot;
 using StayBehind.CoreBridge;
+using StayBehind.PlayerInput;
 
 namespace StayBehind.Presentation;
 
 /// <summary>
-/// Tactical HUD overlay displaying pause, patrol-rout, and squad-wipe banners while keeping pointer input transparent.
+/// Tactical HUD overlay displaying squad status, selected-soldier readiness card, and mission banners
+/// while keeping pointer input transparent.
 /// </summary>
 public partial class TacticalHud : CanvasLayer
 {
     [Export]
     public NodePath SimulationHostPath { get; set; } = new("../SimulationHost");
+
+    [Export]
+    public NodePath CommandControllerPath { get; set; } = new("../CommandController");
 
     [Export]
     public NodePath PauseBannerPath { get; set; } = new("TopCenter/BannerStack/PauseBanner");
@@ -26,18 +31,61 @@ public partial class TacticalHud : CanvasLayer
     [Export]
     public NodePath FirstAidLabelPath { get; set; } = new("TopLeft/SquadStatusPanel/MarginContainer/StatusStack/FirstAidLabel");
 
+    [Export]
+    public NodePath SelectedSoldierCardPath { get; set; } = new("BottomLeft/SelectedSoldierCard");
+
+    [Export]
+    public NodePath SelectedNameLabelPath { get; set; } = new("BottomLeft/SelectedSoldierCard/MarginContainer/CardStack/SelectedNameLabel");
+
+    [Export]
+    public NodePath SelectedHpLabelPath { get; set; } = new("BottomLeft/SelectedSoldierCard/MarginContainer/CardStack/SelectedHpLabel");
+
+    [Export]
+    public NodePath SelectedStaminaLabelPath { get; set; } = new("BottomLeft/SelectedSoldierCard/MarginContainer/CardStack/SelectedStaminaLabel");
+
+    [Export]
+    public NodePath SelectedStaminaBarPath { get; set; } = new("BottomLeft/SelectedSoldierCard/MarginContainer/CardStack/SelectedStaminaBar");
+
+    [Export]
+    public NodePath SelectedAccuracyLabelPath { get; set; } = new("BottomLeft/SelectedSoldierCard/MarginContainer/CardStack/SelectedAccuracyLabel");
+
+    [Export]
+    public NodePath SelectedBergenLabelPath { get; set; } = new("BottomLeft/SelectedSoldierCard/MarginContainer/CardStack/SelectedBergenLabel");
+
+    [Export]
+    public NodePath SelectedFirstAidLabelPath { get; set; } = new("BottomLeft/SelectedSoldierCard/MarginContainer/CardStack/SelectedFirstAidLabel");
+
     private SimulationHost _simulationHost;
+    private CommandController _commandController;
     private Control _pauseBanner;
     private Control _patrolRoutedBanner;
     private Control _squadWipedBanner;
     private Label _bergenStatusLabel;
     private Label _firstAidLabel;
+    private Control _selectedSoldierCard;
+    private Label _selectedNameLabel;
+    private Label _selectedHpLabel;
+    private Label _selectedStaminaLabel;
+    private ProgressBar _selectedStaminaBar;
+    private Label _selectedAccuracyLabel;
+    private Label _selectedBergenLabel;
+    private Label _selectedFirstAidLabel;
+    private string _selectedSoldierId;
 
     public bool IsPauseBannerVisible => _pauseBanner != null && _pauseBanner.Visible;
     public bool IsPatrolRoutedBannerVisible => _patrolRoutedBanner != null && _patrolRoutedBanner.Visible;
     public bool IsSquadWipedBannerVisible => _squadWipedBanner != null && _squadWipedBanner.Visible;
+    public bool IsSelectedCardVisible => _selectedSoldierCard != null && _selectedSoldierCard.Visible;
     public string BergenStatusText => _bergenStatusLabel != null ? _bergenStatusLabel.Text : "";
     public string FirstAidText => _firstAidLabel != null ? _firstAidLabel.Text : "";
+    public string SelectedSoldierNameText => _selectedNameLabel != null ? _selectedNameLabel.Text : "";
+    public string SelectedHpText => _selectedHpLabel != null ? _selectedHpLabel.Text : "";
+    public string SelectedStaminaText => _selectedStaminaLabel != null ? _selectedStaminaLabel.Text : "";
+    public string SelectedAccuracyText => _selectedAccuracyLabel != null ? _selectedAccuracyLabel.Text : "";
+    public string SelectedBergenText => _selectedBergenLabel != null ? _selectedBergenLabel.Text : "";
+    public string SelectedFirstAidText => _selectedFirstAidLabel != null ? _selectedFirstAidLabel.Text : "";
+    public double SelectedStaminaValue => _selectedStaminaBar != null ? _selectedStaminaBar.Value : 0.0;
+    public double SelectedStaminaMax => _selectedStaminaBar != null ? _selectedStaminaBar.MaxValue : 0.0;
 
     public override void _Ready()
     {
@@ -46,7 +94,23 @@ public partial class TacticalHud : CanvasLayer
         _squadWipedBanner = GetNodeOrNull<Control>(SquadWipedBannerPath);
         _bergenStatusLabel = GetNodeOrNull<Label>(BergenStatusLabelPath);
         _firstAidLabel = GetNodeOrNull<Label>(FirstAidLabelPath);
+        _selectedSoldierCard = GetNodeOrNull<Control>(SelectedSoldierCardPath);
+        _selectedNameLabel = GetNodeOrNull<Label>(SelectedNameLabelPath);
+        _selectedHpLabel = GetNodeOrNull<Label>(SelectedHpLabelPath);
+        _selectedStaminaLabel = GetNodeOrNull<Label>(SelectedStaminaLabelPath);
+        _selectedStaminaBar = GetNodeOrNull<ProgressBar>(SelectedStaminaBarPath);
+        _selectedAccuracyLabel = GetNodeOrNull<Label>(SelectedAccuracyLabelPath);
+        _selectedBergenLabel = GetNodeOrNull<Label>(SelectedBergenLabelPath);
+        _selectedFirstAidLabel = GetNodeOrNull<Label>(SelectedFirstAidLabelPath);
+
         _simulationHost = GetNodeOrNull<SimulationHost>(SimulationHostPath);
+        _commandController = GetNodeOrNull<CommandController>(CommandControllerPath);
+
+        if (_commandController != null)
+        {
+            _commandController.SelectionChanged += OnSelectionChanged;
+            _selectedSoldierId = _commandController.SelectedSoldierId;
+        }
 
         if (_simulationHost != null)
         {
@@ -64,11 +128,17 @@ public partial class TacticalHud : CanvasLayer
             UpdateBanner(_squadWipedBanner, false);
             UpdateBergenStatus(false);
             UpdateFirstAidStatus(StayBehind.Core.Combat.DefaultFirstAidKits);
+            UpdateSelectedSoldierCard(null);
         }
     }
 
     public override void _ExitTree()
     {
+        if (_commandController != null)
+        {
+            _commandController.SelectionChanged -= OnSelectionChanged;
+        }
+
         if (_simulationHost != null)
         {
             _simulationHost.PauseChanged -= OnPauseChanged;
@@ -93,6 +163,15 @@ public partial class TacticalHud : CanvasLayer
         UpdateBanner(_squadWipedBanner, true);
     }
 
+    private void OnSelectionChanged(string actorId)
+    {
+        _selectedSoldierId = string.IsNullOrEmpty(actorId) ? null : actorId;
+        if (_simulationHost != null)
+        {
+            UpdateSelectedSoldierCard(_simulationHost.CurrentSnapshot);
+        }
+    }
+
     private void OnSnapshotChanged()
     {
         if (_simulationHost != null)
@@ -107,6 +186,7 @@ public partial class TacticalHud : CanvasLayer
         UpdateBanner(_squadWipedBanner, snapshot.Outcome == StayBehind.Core.MissionOutcomeKind.Defeat);
         UpdateBergenStatus(snapshot.HasBergenCache);
         UpdateFirstAidStatus(snapshot.FirstAidKits);
+        UpdateSelectedSoldierCard(snapshot);
     }
 
     private void UpdateBergenStatus(bool hasBergenCache)
@@ -122,6 +202,78 @@ public partial class TacticalHud : CanvasLayer
         if (_firstAidLabel != null)
         {
             _firstAidLabel.Text = $"FIRST AID: {kits}";
+        }
+    }
+
+    private void UpdateSelectedSoldierCard(StayBehind.Core.SimulationSnapshotDto snapshot)
+    {
+        if (_selectedSoldierCard == null)
+        {
+            return;
+        }
+
+        if (snapshot == null || string.IsNullOrEmpty(_selectedSoldierId))
+        {
+            _selectedSoldierCard.Visible = false;
+            return;
+        }
+
+        StayBehind.Core.SoldierSnapshotDto? found = null;
+        for (int i = 0; i < snapshot.Soldiers.Length; i++)
+        {
+            if (snapshot.Soldiers[i].Id == _selectedSoldierId)
+            {
+                found = snapshot.Soldiers[i];
+                break;
+            }
+        }
+
+        if (!found.HasValue || found.Value.Hp <= 0)
+        {
+            _selectedSoldierCard.Visible = false;
+            return;
+        }
+
+        var soldier = found.Value;
+        _selectedSoldierCard.Visible = true;
+
+        if (_selectedNameLabel != null)
+        {
+            _selectedNameLabel.Text = soldier.IsSprinting
+                ? $"SOLDIER: {soldier.Id} [SPRINT]"
+                : $"SOLDIER: {soldier.Id}";
+        }
+
+        if (_selectedHpLabel != null)
+        {
+            _selectedHpLabel.Text = $"HP: {soldier.Hp}/{soldier.RevivedCap}";
+        }
+
+        if (_selectedStaminaLabel != null)
+        {
+            _selectedStaminaLabel.Text = $"STAMINA: {soldier.Stamina:F0} / {soldier.MaxStamina:F0}";
+        }
+
+        if (_selectedStaminaBar != null)
+        {
+            _selectedStaminaBar.MaxValue = Mathf.Max(1.0f, soldier.MaxStamina);
+            _selectedStaminaBar.Value = Mathf.Clamp(soldier.Stamina, 0.0f, soldier.MaxStamina);
+        }
+
+        if (_selectedAccuracyLabel != null)
+        {
+            int accuracyPct = Mathf.RoundToInt(soldier.AccuracyMultiplier * 100.0f);
+            _selectedAccuracyLabel.Text = $"ACCURACY: {accuracyPct}%";
+        }
+
+        if (_selectedBergenLabel != null)
+        {
+            _selectedBergenLabel.Text = snapshot.HasBergenCache ? "BERGEN: CACHED" : "BERGEN: CARRIED";
+        }
+
+        if (_selectedFirstAidLabel != null)
+        {
+            _selectedFirstAidLabel.Text = $"FIRST AID: {snapshot.FirstAidKits}";
         }
     }
 

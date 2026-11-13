@@ -48,3 +48,65 @@ Rust-style starvation or hypothermia HP damage (explicitly rejected by `concept.
 - Keep `StayBehind.Core.fsproj` compile order strict (`Primitives.fs` → `Domain.fs` → `Readiness.fs` → `Combat.fs` → `Ai.fs` → `Simulation.fs` → `Interop.fs`).
 - Default existing Phase 01/02 scenario builders to full readiness (`Food = 1.0f`, `Hydration = 1.0f`, `Warmth = 1.0f`, `Dryness = 1.0f`) with neutral (`1.0x`) baseline accuracy at full warmth+dryness so every existing `CoverCombatTests` / `FocusFireOrderTests` / `PatrolAiRoutTests` deterministic hit-rate test continues passing unchanged.
 - Ensure all new `TacticalHud.tscn` readiness/soldier-card panels use `mouse_filter = 2` (`Ignore`) so HUD panels never block ground or actor clicks in `CommandController.cs`.
+
+---
+
+## Build note — 2026-11-13
+
+**Result:** green
+
+### Tasks done
+
+- Extended `Domain.fs` with `ReadinessState` (`Food`, `Hydration`, `Warmth`, `Dryness`), `SoldierState` readiness/stamina/sprint fields (`Readiness`, `Stamina`, `IsSprinting`), and `PlayerCommand.SetSprint`.
+- Created `Readiness.fs` (and added it to `StayBehind.Core.fsproj` between `Domain.fs` and `Combat.fs`) implementing monotonic `Food`/`Hydration` decay (`stepDecay`) with zero HP loss, `MaxStamina` derivation (`(Food + Hydration) * 50.0` in `0..100`), `1.5x` sprint speed boost with `20.0/s` stamina drain (`consumeSprintStamina`), `12.0/s` regeneration up to `MaxStamina` (`regenerateStamina`), and `Warmth`/`Dryness` weapon accuracy scaling (`0.50..1.00` via `accuracyMultiplier`).
+- Extended `Combat.fs` with `hitProbabilityWithAccuracy` and `resolveShotWithAccuracy` while preserving `hitProbability`/`resolveShot` at neutral `1.0x` accuracy for patrol fire and existing Phase 01/02 tests.
+- Extended `Simulation.fs` (`createScenario`, `applyCommand`, `normalizeSoldierPostCommand`, `stepSoldier`, `resolveRevivals`, `resolveSoldierShot`, `resolvePatrolShot`) to decay readiness, scale sprint speed and drain/regenerate stamina, auto-clear `IsSprinting` at `0.0` stamina or `Hold`, and pass soldier `Readiness.accuracyMultiplier` into `Combat.resolveShotWithAccuracy`.
+- Extended `Interop.fs` with readiness/stamina/sprint/accuracy fields on `SoldierSnapshotDto`, `PlayerCommandKind.SetSprint`, `PlayerCommandDto.SetSprint`, and command mapping in `toCommandList`.
+- Extended `project.godot` (`toggle_sprint` bound to `Shift`), `CommandController.cs` (`SelectionChanged` signal and `Shift` sprint toggle via `HandleToggleSprint`), `SimulationHost.cs` (readiness/stamina/sprint/accuracy query helpers), and `TacticalHud.tscn` / `TacticalHud.cs` (bottom-left `SelectedSoldierCard` with `mouse_filter = 2` on all nodes showing soldier ID/`[SPRINT]`, `HP/cap`, `STAMINA / MaxStamina` text + bar, `ACCURACY %`, `BERGEN` status, and `FIRST AID` count).
+
+### Tests added
+
+- `tests/StayBehind.Core.Tests/ReadinessSprintTests.fs`: `Food_and_hydration_decay_reduces_MaxStamina_and_clamps_current_stamina`
+- `tests/StayBehind.Core.Tests/ReadinessSprintTests.fs`: `Sprinting_boosts_move_speed_drains_stamina_to_zero_and_regenerates_when_stopped`
+- `tests/StayBehind.Core.Tests/ReadinessSprintTests.fs`: `Warmth_and_dryness_scale_soldier_hit_probability_without_hp_loss`
+
+### Suite result
+
+- `DOTNET_CLI_HOME=/tmp/dotnet_home HOME=/tmp/dotnet_home /usr/local/share/dotnet/dotnet test /Users/will/projects/stay-behind/tests/StayBehind.Core.Tests --no-restore`: `Passed!  - Failed:     0, Passed:    37, Skipped:     0, Total:    37, Duration: 32 ms - StayBehind.Core.Tests.dll (net10.0)`
+- `DOTNET_CLI_HOME=/tmp/dotnet_home HOME=/tmp/dotnet_home /usr/local/share/dotnet/dotnet build /Users/will/projects/stay-behind/StayBehind.sln --no-restore`: `Build succeeded. 0 Warning(s), 0 Error(s)`
+- `HOME=/tmp/godot_home /Applications/Godot_mono.app/Contents/MacOS/Godot --headless --fixed-fps 60 --path /Users/will/projects/stay-behind/src/StayBehind --script /Users/will/.gemini/antigravity/brain/943eb327-81f7-442c-9fe0-13dd70a9b10f/scratch/verify_dc6.gd`: `VERIFY_DC6_PASS` (`DC6_CHECK_WALK_VS_SPRINT: OK (walk_0.5s=1.519 m, sprint_0.5s=2.531 m)`, `DC6_CHECK_STAMINA_DRAIN_AND_REGEN: OK (0 -> 24.00 / 98.11)`, `DC6_CHECK_HUD_CARD: OK (HP: 100/100 | STAMINA: 24 / 98 | ACCURACY: 100% | BERGEN: CARRIED | FIRST AID: 2)`)
+
+### Deviations from the plan
+
+- Kept `PlayerCommandDto` as a 4-field struct record (`Kind`, `ActorId`, `Destination`, `TargetId`) and encoded `SetSprint` boolean in `TargetId` (`"true"`/`"false"`) rather than adding a 5th record field, preserving source compatibility with existing Phase 01/02 test record literals.
+
+### Follow-ups
+
+- None.
+
+---
+
+## Review — 2026-11-13
+
+**Verdict:** pass
+
+### Acceptance criteria
+
+| AC | Met | Proved by |
+|---|---|---|
+| AC-1 | yes | `ReadinessSprintTests.Food_and_hydration_decay_reduces_MaxStamina_and_clamps_current_stamina` |
+| AC-2 | yes | `ReadinessSprintTests.Sprinting_boosts_move_speed_drains_stamina_to_zero_and_regenerates_when_stopped` |
+| AC-3 | yes | `ReadinessSprintTests.Warmth_and_dryness_scale_soldier_hit_probability_without_hp_loss` |
+| AC-4 | yes | `Manual: DC-6 walkthrough (test-plan.md)` (`verify_dc6.gd` passed) |
+
+### Drift
+
+None.
+
+### Findings
+
+None.
+
+### Follow-ups
+
+None.

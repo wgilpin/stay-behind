@@ -239,6 +239,118 @@ public partial class SimulationHost : Node
         return -1.0f;
     }
 
+    public float GetSoldierStamina(string actorId)
+    {
+        var snapshot = CurrentSnapshot;
+        for (int i = 0; i < snapshot.Soldiers.Length; i++)
+        {
+            if (snapshot.Soldiers[i].Id == actorId)
+            {
+                return snapshot.Soldiers[i].Stamina;
+            }
+        }
+
+        return -1.0f;
+    }
+
+    public float GetSoldierMaxStamina(string actorId)
+    {
+        var snapshot = CurrentSnapshot;
+        for (int i = 0; i < snapshot.Soldiers.Length; i++)
+        {
+            if (snapshot.Soldiers[i].Id == actorId)
+            {
+                return snapshot.Soldiers[i].MaxStamina;
+            }
+        }
+
+        return -1.0f;
+    }
+
+    public bool IsSoldierSprinting(string actorId)
+    {
+        var snapshot = CurrentSnapshot;
+        for (int i = 0; i < snapshot.Soldiers.Length; i++)
+        {
+            if (snapshot.Soldiers[i].Id == actorId)
+            {
+                return snapshot.Soldiers[i].IsSprinting;
+            }
+        }
+
+        return false;
+    }
+
+    public float GetSoldierAccuracyMultiplier(string actorId)
+    {
+        var snapshot = CurrentSnapshot;
+        for (int i = 0; i < snapshot.Soldiers.Length; i++)
+        {
+            if (snapshot.Soldiers[i].Id == actorId)
+            {
+                return snapshot.Soldiers[i].AccuracyMultiplier;
+            }
+        }
+
+        return -1.0f;
+    }
+
+    public float GetSoldierFood(string actorId)
+    {
+        var snapshot = CurrentSnapshot;
+        for (int i = 0; i < snapshot.Soldiers.Length; i++)
+        {
+            if (snapshot.Soldiers[i].Id == actorId)
+            {
+                return snapshot.Soldiers[i].Food;
+            }
+        }
+
+        return -1.0f;
+    }
+
+    public float GetSoldierHydration(string actorId)
+    {
+        var snapshot = CurrentSnapshot;
+        for (int i = 0; i < snapshot.Soldiers.Length; i++)
+        {
+            if (snapshot.Soldiers[i].Id == actorId)
+            {
+                return snapshot.Soldiers[i].Hydration;
+            }
+        }
+
+        return -1.0f;
+    }
+
+    public float GetSoldierWarmth(string actorId)
+    {
+        var snapshot = CurrentSnapshot;
+        for (int i = 0; i < snapshot.Soldiers.Length; i++)
+        {
+            if (snapshot.Soldiers[i].Id == actorId)
+            {
+                return snapshot.Soldiers[i].Warmth;
+            }
+        }
+
+        return -1.0f;
+    }
+
+    public float GetSoldierDryness(string actorId)
+    {
+        var snapshot = CurrentSnapshot;
+        for (int i = 0; i < snapshot.Soldiers.Length; i++)
+        {
+            if (snapshot.Soldiers[i].Id == actorId)
+            {
+                return snapshot.Soldiers[i].Dryness;
+            }
+        }
+
+        return -1.0f;
+    }
+
     public int GetPatrolHp(string patrolId)
     {
         var snapshot = CurrentSnapshot;
