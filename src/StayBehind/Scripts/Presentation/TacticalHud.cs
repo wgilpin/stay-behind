@@ -41,6 +41,12 @@ public partial class TacticalHud : CanvasLayer
     public NodePath FirstAidLabelPath { get; set; } = new("TopLeft/SquadStatusPanel/MarginContainer/StatusStack/FirstAidLabel");
 
     [Export]
+    public NodePath DroneStatusLabelPath { get; set; } = new("TopLeft/SquadStatusPanel/MarginContainer/StatusStack/DroneStatusLabel");
+
+    [Export]
+    public NodePath DroneTelemetryLabelPath { get; set; } = new("TopLeft/SquadStatusPanel/MarginContainer/StatusStack/DroneTelemetryLabel");
+
+    [Export]
     public NodePath SelectedSoldierCardPath { get; set; } = new("BottomLeft/SelectedSoldierCard");
 
     [Export]
@@ -74,6 +80,8 @@ public partial class TacticalHud : CanvasLayer
     private Label _extractionSummaryLabel;
     private Label _bergenStatusLabel;
     private Label _firstAidLabel;
+    private Label _droneStatusLabel;
+    private Label _droneTelemetryLabel;
     private Control _selectedSoldierCard;
     private Label _selectedNameLabel;
     private Label _selectedHpLabel;
@@ -93,6 +101,8 @@ public partial class TacticalHud : CanvasLayer
     public bool IsSelectedCardVisible => _selectedSoldierCard != null && _selectedSoldierCard.Visible;
     public string BergenStatusText => _bergenStatusLabel != null ? _bergenStatusLabel.Text : "";
     public string FirstAidText => _firstAidLabel != null ? _firstAidLabel.Text : "";
+    public string DroneStatusText => _droneStatusLabel != null ? _droneStatusLabel.Text : "";
+    public string DroneTelemetryText => _droneTelemetryLabel != null ? _droneTelemetryLabel.Text : "";
     public string SelectedSoldierNameText => _selectedNameLabel != null ? _selectedNameLabel.Text : "";
     public string SelectedHpText => _selectedHpLabel != null ? _selectedHpLabel.Text : "";
     public string SelectedStaminaText => _selectedStaminaLabel != null ? _selectedStaminaLabel.Text : "";
@@ -112,6 +122,8 @@ public partial class TacticalHud : CanvasLayer
         _extractionSummaryLabel = GetNodeOrNull<Label>(ExtractionSummaryLabelPath);
         _bergenStatusLabel = GetNodeOrNull<Label>(BergenStatusLabelPath);
         _firstAidLabel = GetNodeOrNull<Label>(FirstAidLabelPath);
+        _droneStatusLabel = GetNodeOrNull<Label>(DroneStatusLabelPath);
+        _droneTelemetryLabel = GetNodeOrNull<Label>(DroneTelemetryLabelPath);
         _selectedSoldierCard = GetNodeOrNull<Control>(SelectedSoldierCardPath);
         _selectedNameLabel = GetNodeOrNull<Label>(SelectedNameLabelPath);
         _selectedHpLabel = GetNodeOrNull<Label>(SelectedHpLabelPath);
@@ -148,6 +160,7 @@ public partial class TacticalHud : CanvasLayer
             UpdateBanner(_missionCompleteBanner, false);
             UpdateBergenStatus(false);
             UpdateFirstAidStatus(StayBehind.Core.Combat.DefaultFirstAidKits);
+            UpdateDroneStatus(null);
             UpdateSelectedSoldierCard(null);
         }
     }
@@ -219,6 +232,7 @@ public partial class TacticalHud : CanvasLayer
             snapshot.LostSoldierIds.Length);
         UpdateBergenStatus(snapshot.HasBergenCache);
         UpdateFirstAidStatus(snapshot.FirstAidKits);
+        UpdateDroneStatus(snapshot);
         UpdateSelectedSoldierCard(snapshot);
     }
 
@@ -244,6 +258,44 @@ public partial class TacticalHud : CanvasLayer
         if (_firstAidLabel != null)
         {
             _firstAidLabel.Text = $"FIRST AID: {kits}";
+        }
+    }
+
+    private void UpdateDroneStatus(StayBehind.Core.SimulationSnapshotDto snapshot)
+    {
+        if (snapshot == null || !snapshot.HasDrone)
+        {
+            if (_droneStatusLabel != null)
+            {
+                _droneStatusLabel.Text = "DRONE: NONE";
+            }
+
+            if (_droneTelemetryLabel != null)
+            {
+                _droneTelemetryLabel.Text = "BAT: -- | SIG: --";
+            }
+
+            return;
+        }
+
+        var drone = snapshot.Drone;
+        if (_droneStatusLabel != null)
+        {
+            _droneStatusLabel.Text = drone.FlightMode switch
+            {
+                StayBehind.Core.DroneFlightMode.Piloted => "DRONE: PILOTED",
+                StayBehind.Core.DroneFlightMode.HoverLocked => "DRONE: HOVER-LOCKED",
+                _ => "DRONE: GROUNDED"
+            };
+        }
+
+        if (_droneTelemetryLabel != null)
+        {
+            int batteryPct = Mathf.RoundToInt(Mathf.Clamp(drone.Battery, 0.0f, 1.0f) * 100.0f);
+            int signalPct = Mathf.RoundToInt(Mathf.Clamp(drone.SignalQuality, 0.0f, 1.0f) * 100.0f);
+            _droneTelemetryLabel.Text = drone.Battery <= 0.0f
+                ? "BAT: 0% | SIG: 0% (EMPTY)"
+                : $"BAT: {batteryPct}% | SIG: {signalPct}%";
         }
     }
 

@@ -120,6 +120,7 @@ type PlayerCommand =
     | OrderReviveAlly of actorId: ActorId * allyId: ActorId
     | SetSprint of actorId: ActorId * isSprinting: bool
     | OrderPilotDrone of actorId: ActorId * destination: Vec3
+    | OrderGroundDrone of actorId: ActorId option
     | OrderExtract of actorId: ActorId
     | OrderExtractSquad
 

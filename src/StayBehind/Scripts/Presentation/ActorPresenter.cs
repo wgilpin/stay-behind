@@ -211,6 +211,10 @@ public partial class ActorPresenter : Node3D
         {
             _droneNode.GlobalPosition = new Vector3(drone.Position.X, 0.8f, drone.Position.Z);
             _droneNode.Visible = false;
+            if (_droneNode.GetNodeOrNull<Label3D>("Label3D") is Label3D groundedLabel)
+            {
+                groundedLabel.Text = "DRONE [GROUNDED]";
+            }
             return;
         }
 
@@ -219,8 +223,8 @@ public partial class ActorPresenter : Node3D
 
         if (_droneNode.GetNodeOrNull<Label3D>("Label3D") is Label3D droneLabel)
         {
-            string modeLabel = drone.FlightMode == DroneFlightMode.Piloted ? "PILOTED" : "HOVER";
-            int batteryPct = Mathf.RoundToInt(drone.Battery * 100.0f);
+            string modeLabel = drone.FlightMode == DroneFlightMode.Piloted ? "PILOTED" : "HOVER-LOCKED";
+            int batteryPct = Mathf.RoundToInt(Mathf.Clamp(drone.Battery, 0.0f, 1.0f) * 100.0f);
             droneLabel.Text = $"DRONE [{modeLabel}] {batteryPct}%";
         }
     }

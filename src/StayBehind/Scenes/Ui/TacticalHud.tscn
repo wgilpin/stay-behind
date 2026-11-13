@@ -70,8 +70,8 @@ script = ExtResource("1_hud")
 [node name="TopLeft" type="MarginContainer" parent="."]
 offset_left = 20.0
 offset_top = 20.0
-offset_right = 280.0
-offset_bottom = 116.0
+offset_right = 330.0
+offset_bottom = 180.0
 mouse_filter = 2
 
 [node name="SquadStatusPanel" type="PanelContainer" parent="TopLeft"]
@@ -105,6 +105,20 @@ mouse_filter = 2
 theme_override_colors/font_color = Color(0.88, 0.92, 0.85, 1)
 theme_override_font_sizes/font_size = 18
 text = "FIRST AID: 2"
+
+[node name="DroneStatusLabel" type="Label" parent="TopLeft/SquadStatusPanel/MarginContainer/StatusStack"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.55, 0.88, 0.96, 1)
+theme_override_font_sizes/font_size = 18
+text = "DRONE: GROUNDED"
+
+[node name="DroneTelemetryLabel" type="Label" parent="TopLeft/SquadStatusPanel/MarginContainer/StatusStack"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.76, 0.86, 0.88, 1)
+theme_override_font_sizes/font_size = 16
+text = "BAT: 100% | SIG: 0%"
 
 [node name="TopCenter" type="CenterContainer" parent="."]
 anchors_preset = 10
