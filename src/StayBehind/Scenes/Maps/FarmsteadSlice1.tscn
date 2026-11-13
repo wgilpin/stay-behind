@@ -1,4 +1,4 @@
-[gd_scene load_steps=32 format=3 uid="uid://c8farmstead01"]
+[gd_scene load_steps=35 format=3 uid="uid://c8farmstead01"]
 
 [ext_resource type="Script" path="res://Scripts/CoreBridge/SimulationHost.cs" id="1_simhost"]
 [ext_resource type="Script" path="res://Scripts/Sensors/SpatialSensorService.cs" id="2_sensors"]
@@ -19,12 +19,16 @@
 [ext_resource type="PackedScene" path="res://Assets/Environment/uk_cutaway_outbuilding_shell.glb" id="17_barn_shell_glb"]
 [ext_resource type="PackedScene" path="res://Assets/Environment/uk_cutaway_outbuilding_roof.glb" id="18_barn_roof_glb"]
 [ext_resource type="Script" path="res://Scripts/Presentation/RoofCutawayController.cs" id="19_roof_cutaway"]
+[ext_resource type="PackedScene" path="res://Assets/Environment/uk_field_gatepost.glb" id="20_gatepost_glb"]
+[ext_resource type="PackedScene" path="res://Assets/Environment/uk_yard_trough.glb" id="21_trough_glb"]
+[ext_resource type="PackedScene" path="res://Assets/Environment/uk_hay_bale_stack.glb" id="22_bale_glb"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_uk"]
-sky_top_color = Color(0.42, 0.5, 0.58, 1)
-sky_horizon_color = Color(0.65, 0.7, 0.74, 1)
-ground_bottom_color = Color(0.22, 0.24, 0.21, 1)
-ground_horizon_color = Color(0.55, 0.58, 0.56, 1)
+sky_top_color = Color(0.46, 0.52, 0.58, 1)
+sky_horizon_color = Color(0.68, 0.72, 0.75, 1)
+sky_curve = 0.18
+ground_bottom_color = Color(0.2, 0.23, 0.19, 1)
+ground_horizon_color = Color(0.52, 0.56, 0.53, 1)
 
 [sub_resource type="Sky" id="Sky_uk"]
 sky_material = SubResource("ProceduralSkyMaterial_uk")
@@ -33,7 +37,12 @@ sky_material = SubResource("ProceduralSkyMaterial_uk")
 background_mode = 2
 sky = SubResource("Sky_uk")
 ambient_light_source = 3
-ambient_light_energy = 0.6
+ambient_light_color = Color(0.76, 0.81, 0.85, 1)
+ambient_light_energy = 1.05
+tonemap_mode = 2
+ssao_enabled = true
+ssao_radius = 1.2
+ssao_intensity = 1.25
 
 [sub_resource type="NavigationMesh" id="NavigationMesh_farmstead"]
 vertices = PackedVector3Array(-29.5, 0.9, -13, -16.75, 0.65, -12.75, -16.75, 0.65, -14.25, -15.5, 0.65, -14.5, -15.5, 0.9, -29.5, -29.5, 1.4, -29.5, -29.5, 0.9, -24, -14.25, 0.65, -11.25, -6.5, 0.65, -11, -6.5, 0.65, -12.5, -14.25, 0.65, -14.25, -4.75, 0.65, -12.75, -5, 0.9, -29.5, 0.75, 0.65, -12.5, 4.5, 0.65, -12.75, 4.5, 0.65, -18.25, 6.75, 0.9, -29.5, 6.75, 0.65, -18.5, 10.5, 0.65, -18.5, 10.5, 0.9, -29.5, 12.75, 0.65, -14, 13.5, 0.65, -14, 13.75, 0.65, -15.5, 12.75, 0.65, -18.25, 15.25, 0.65, -15.5, 29.5, 0.9, -13.25, 29.5, 1.4, -29.5, 25.115387, 1.4, -29.5, 17.807693, 0.65, -29.5, 25.224998, 1.15, -13.924999, 19.49047, 0.65, -23.996502, 25.485916, 0.9, -19.48998, 15.5, 0.65, -13.25, 25.3, 1.15, -13.25, 12.75, 0.65, -12.75, 13.5, 0.65, -7, 6, 0.65, -17, 6, 0.65, -14, 7.75, 0.65, -14, 9, 0.65, -13.75, 11, 0.65, -14, 11, 0.65, -17, 8.25, 0.65, -7.5, 8.75, 0.65, -6.75, 12.25, 0.65, -12.25, 9.25, 0.65, -12.25, 8, 0.65, -12.75, 15.5, 0.65, -8.5, 29.5, 1.15, -8.5, -29.5, 1.15, -4.75, -16.75, 0.39999998, -5, 4.75, 0.65, -12.25, 7.75, 0.65, -12.25, 0.75, 0.65, -7.5, -5.5, 3.65, -11.75, -5.5, 3.65, -8.25, -0.5, 3.65, -8.25, -0.5, 3.65, -11.75, -5.25, 0.65, -11.5, -5.25, 0.65, -8.25, -0.5, 0.65, -8.25, -0.5, 0.65, -11.5, -14.25, 0.39999998, -3.5, -11.5, 0.39999998, -3.25, -11.25, 0.39999998, -3.75, -5, 0.65, -3.75, -4.75, 0.65, -7, -6.5, 0.65, -7.25, 13.75, 0.65, -6.25, 8.75, 0.65, 4, 15.25, 0.65, -6.25, 29.5, 0.9, 4.25, 3.5, 0.65, -3.75, 3.75, 0.65, -1.75, 6.25, 0.65, -1.75, 6.25, 0.65, -5.5, -0.25, 0.65, -5.5, -0.5, 0.65, -7, -11.25, 0.39999998, -1.25, -16.5, 0.39999998, -3.25, -14.25, 0.39999998, 1.5, -5, 0.65, 1.5, -4.75, 0.65, -1.25, -29.5, 1.15, 3, -14.5, 0.39999998, 3, -24.045454, 1.15, 3, 3.5, 0.65, -1.25, -3.5, 0.65, 1.5, 6.25, 0.9, 5.5, -3.25, 0.65, 3.25, 5.25, -0.35000002, 14.75, 5.5, -0.100000024, 13.25, 5.82143, 0.65, 9.464287, 5.875, 0.65, 9.375, 7, 0.39999998, 13, 7.25, 0.9, 5.75, -6.75, 0.39999998, 3.5, -6.75, 0.39999998, 13, -5.5, -0.100000024, 13.25, -5.8571434, 0.39999998, 10.464287, -5.25, -0.35000002, 14.75, -1.4947834, 0.65, 9.02277, 4.4854355, -0.100000024, 12.0205345, -6.5, 0.65, 29.5, -6.5, 0.39999998, 26.25, -7.25, 0.65, 26, -29.5, 1.15, 29.5, -7.75, 0.65, 13, -14.25, 0.39999998, 3.5, -7.75, 0.65, 14, -22.517794, 0.65, 25.485638, -19.484108, 0.9, 13.488045, -7, 0.9, 14, 7.5, 0.65, 13, 29.5, 1.15, 12.5, 8.75, 0.65, 5.5, 20.7, 0.65, 12.700001, 20.995384, 0.65, 8.976585, 7, 0.9, 14, 7, 0.9, 18.5, 7.25, 0.9, 17.25, 7.75, 0.65, 14, 8.25, 0.65, 17.25, 20.8, 0.65, 13.099998, 8.25, 0.39999998, 18.75, 29.5, 1.15, 18.5, 19.583336, 0.65, 17.916668, 6.75, 0.65, 29.5, 6.75, 0.14999998, 26.25, 5.75, -0.100000024, 26, -5.5, -0.100000024, 25.75, -4.5249996, 0.14999998, 26.974998, -5.25, -0.35000002, 24, 5.25, -0.35000002, 24.25, 7.75, 0.39999998, 26, 29.5, 1.15, 29.5, 23.7, 1.15, 28.566666, 16.45, 0.39999998, 27.400002, 16.703125, 0.39999998, 29.5, 23.8125, 1.15, 29.5, 8.25, 0.39999998, 21, 7, 0.9, 21, 7, 0.9, 25, 7.75, 0.65, 25.25, 15.005337, 0.39999998, 23.98264, 23.985073, 1.15, 20.990921, 19.480038, 0.65, 21.007961)
@@ -76,7 +85,13 @@ environment = SubResource("Environment_uk")
 
 [node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
 transform = Transform3D(0.866025, -0.353553, 0.353553, 0, 0.707107, 0.707107, -0.5, -0.612372, 0.612372, 12, 20, 12)
+light_color = Color(0.92, 0.94, 0.98, 1)
+light_energy = 1.15
 shadow_enabled = true
+shadow_opacity = 0.52
+shadow_blur = 2.0
+directional_shadow_mode = 2
+directional_shadow_max_distance = 85.0
 
 [node name="IsometricCameraRig" type="Node3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 12)
@@ -202,6 +217,29 @@ script = ExtResource("19_roof_cutaway")
 [node name="CollisionShape3D" type="CollisionShape3D" parent="NavigationRegion3D/BarnOutbuilding/InteriorCutawayArea"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.2, 0.05)
 shape = SubResource("Shape_barn_cutaway_area")
+
+[node name="FarmsteadProps" type="Node3D" parent="NavigationRegion3D"]
+
+[node name="GatepostEastGap" parent="NavigationRegion3D/FarmsteadProps" instance=ExtResource("20_gatepost_glb")]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 3.15, 0.3, -2.5)
+
+[node name="GatepostWestGap" parent="NavigationRegion3D/FarmsteadProps" instance=ExtResource("20_gatepost_glb")]
+transform = Transform3D(-0.275637, 0, 0.961262, 0, 1, 0, -0.961262, 0, -0.275637, -11.15, 0.1, -2.5)
+
+[node name="GatepostLaneNorth" parent="NavigationRegion3D/FarmsteadProps" instance=ExtResource("20_gatepost_glb")]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, -3.85, 0.17, 2.5)
+
+[node name="YardTroughSouthWall" parent="NavigationRegion3D/FarmsteadProps" instance=ExtResource("21_trough_glb")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.5, 0.19, -7.45)
+
+[node name="YardTroughEastWall" parent="NavigationRegion3D/FarmsteadProps" instance=ExtResource("21_trough_glb")]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 13.55, 0.28, -10.5)
+
+[node name="HayBaleStackShed" parent="NavigationRegion3D/FarmsteadProps" instance=ExtResource("22_bale_glb")]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -6.62, 0.2, -10)
+
+[node name="HayBaleStackBarn" parent="NavigationRegion3D/FarmsteadProps" instance=ExtResource("22_bale_glb")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.85, 0.18, -12.35)
 
 [node name="SpatialSensorService" type="Node" parent="."]
 script = ExtResource("2_sensors")

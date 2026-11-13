@@ -496,3 +496,196 @@ let ``FarmsteadSlice1_replaces_greybox_buildings_with_glb_structures_walkable_do
             vx >= 7.7f && vx <= 9.3f && vz >= -13.6f && vz <= -12.6f && vy >= -0.1f && vy < 1.0f)
     Assert.True(hasInteriorWalkable, "Expected baked NavigationMesh vertices on BarnOutbuilding interior floor (vy < 1.0)")
     Assert.True(hasDoorwayWalkable, "Expected baked NavigationMesh vertices extending through southern doorway threshold")
+
+let private pointToSegmentDistanceSqXZ (px: float32) (pz: float32) (ax: float32) (az: float32) (bx: float32) (bz: float32) =
+    let abx = bx - ax
+    let abz = bz - az
+    let apx = px - ax
+    let apz = pz - az
+    let lenSq = abx * abx + abz * abz
+    let t =
+        if lenSq <= 1e-8f then 0.0f
+        else Math.Clamp((apx * abx + apz * abz) / lenSq, 0.0f, 1.0f)
+    let cx = ax + t * abx - px
+    let cz = az + t * abz - pz
+    cx * cx + cz * cz
+
+let private pointInTriangleXZ (px: float32) (pz: float32) (ax: float32) (az: float32) (bx: float32) (bz: float32) (cx: float32) (cz: float32) =
+    let sign (x1: float32) (z1: float32) (x2: float32) (z2: float32) (x3: float32) (z3: float32) =
+        (x1 - x3) * (z2 - z3) - (x2 - x3) * (z1 - z3)
+    let d1 = sign px pz ax az bx bz
+    let d2 = sign px pz bx bz cx cz
+    let d3 = sign px pz cx cz ax az
+    let hasNeg = (d1 < -1e-5f) || (d2 < -1e-5f) || (d3 < -1e-5f)
+    let hasPos = (d1 > 1e-5f) || (d2 > 1e-5f) || (d3 > 1e-5f)
+    not (hasNeg && hasPos)
+
+let private pointToTriangleDistanceXZ (px: float32) (pz: float32) (ax: float32) (az: float32) (bx: float32) (bz: float32) (cx: float32) (cz: float32) =
+    if pointInTriangleXZ px pz ax az bx bz cx cz then
+        0.0f
+    else
+        let d1 = pointToSegmentDistanceSqXZ px pz ax az bx bz
+        let d2 = pointToSegmentDistanceSqXZ px pz bx bz cx cz
+        let d3 = pointToSegmentDistanceSqXZ px pz cx cz ax az
+        MathF.Sqrt(MathF.Min(d1, MathF.Min(d2, d3)))
+
+let private decodeGridMapCells (gmBlock: string) =
+    let m = Regex("""PackedInt32Array\(([^)]+)\)""").Match(gmBlock)
+    if not m.Success then
+        Array.empty
+    else
+        let raw =
+            m.Groups.[1].Value.Split(',', StringSplitOptions.RemoveEmptyEntries)
+            |> Array.map (fun s -> Int32.Parse(s.Trim(), CultureInfo.InvariantCulture))
+        // Godot 4 GridMap cell array encodes 3 ints per cell: (packed_xy, packed_z_and_item_hi, item_and_rot)
+        // Decode cell world XZ center from 16-bit signed coordinates packed into Godot's GridMap cell format:
+        // First int: low 16 bits = x (signed int16), high 16 bits = y (signed int16)
+        // Second int: low 16 bits = z (signed int16)
+        [| for i in 0 .. 3 .. raw.Length - 3 do
+               let xy = raw.[i]
+               let zWord = raw.[i + 1]
+               let ix = int (int16 (xy &&& 0xFFFF))
+               let iz = int (int16 (zWord &&& 0xFFFF))
+               yield float32 ix + 0.5f, float32 iz + 0.5f |]
+
+[<Fact>]
+let ``Completed_FarmsteadSlice1_has_zero_greybox_environment_boxes_and_keeps_all_Slice1_spawns_and_waypoints_on_navmesh`` () =
+    let repoRoot = findRepoRoot ()
+    let envDir = Path.Combine(repoRoot, "src", "StayBehind", "Assets", "Environment")
+    let tscnPath = Path.Combine(repoRoot, "src", "StayBehind", "Scenes", "Maps", "FarmsteadSlice1.tscn")
+    let tscnText = File.ReadAllText(tscnPath)
+
+    // 1. AC-1: Zero remaining greybox BoxMesh sub-resources anywhere in FarmsteadSlice1.tscn
+    Assert.DoesNotContain("""type="BoxMesh" """, tscnText)
+    Assert.DoesNotContain("""BoxMesh(""", tscnText)
+
+    // 2. AC-1: Rural UK dressing .glb props + StandardMaterial3D .tres + .glb.import + PROVENANCE.md
+    let propSpecs =
+        [ "uk_field_gatepost.glb", [ "mat_uk_weathered_timber.tres"; "mat_uk_ironwork.tres" ]
+          "uk_yard_trough.glb", [ "mat_uk_farm_stone.tres"; "mat_uk_ironwork.tres" ]
+          "uk_hay_bale_stack.glb", [ "mat_uk_straw_bale.tres"; "mat_uk_weathered_timber.tres" ] ]
+
+    for matName in [ "mat_uk_straw_bale.tres"; "mat_uk_ironwork.tres"; "mat_uk_weathered_timber.tres"; "mat_uk_farm_stone.tres" ] do
+        let matPath = Path.Combine(envDir, matName)
+        Assert.True(File.Exists(matPath), $"Missing StandardMaterial3D asset: {matPath}")
+        let matText = File.ReadAllText(matPath)
+        Assert.Contains("""[gd_resource type="StandardMaterial3D" """, matText)
+
+    for glbName, expectedMats in propSpecs do
+        let glbPath = Path.Combine(envDir, glbName)
+        Assert.True(File.Exists(glbPath), $"Missing rural prop .glb asset: {glbPath}")
+        use fs = File.OpenRead(glbPath)
+        use br = new BinaryReader(fs)
+        Assert.Equal(0x46546C67u, br.ReadUInt32())
+
+        let importPath = glbPath + ".import"
+        Assert.True(File.Exists(importPath), $"Missing .glb.import file: {importPath}")
+        let importText = File.ReadAllText(importPath)
+        Assert.DoesNotContain("_subresources={}", importText)
+        Assert.Contains("\"use_external/enabled\": true", importText)
+        for matName in expectedMats do
+            Assert.Contains($"\"use_external/path\": \"res://Assets/Environment/{matName}\"", importText)
+
+        Assert.Contains($"""path="res://Assets/Environment/{glbName}" """, tscnText)
+
+    let provenanceText = File.ReadAllText(Path.Combine(envDir, "PROVENANCE.md"))
+    Assert.Contains("uk_field_gatepost.glb", provenanceText)
+    Assert.Contains("uk_yard_trough.glb", provenanceText)
+    Assert.Contains("uk_hay_bale_stack.glb", provenanceText)
+
+    // 3. AC-1: Overcast UK WorldEnvironment and DirectionalLight3D polish wired in FarmsteadSlice1.tscn
+    let envSubRx = Regex("""\[sub_resource type="Environment" id="Environment_uk"\]([\s\S]*?)(?=\n\[)""")
+    let envMatch = envSubRx.Match(tscnText)
+    Assert.True(envMatch.Success, "Environment_uk sub_resource missing")
+    Assert.Contains("tonemap_mode =", envMatch.Value)
+    Assert.Contains("ssao_enabled = true", envMatch.Value)
+
+    let dirLightRx = Regex("""\[node name="DirectionalLight3D" type="DirectionalLight3D" parent="\."\]([\s\S]*?)(?=\n\[node )""")
+    let dirLightMatch = dirLightRx.Match(tscnText)
+    Assert.True(dirLightMatch.Success, "DirectionalLight3D node missing")
+    Assert.Contains("shadow_enabled = true", dirLightMatch.Value)
+    Assert.Contains("light_color =", dirLightMatch.Value)
+    Assert.Contains("light_energy =", dirLightMatch.Value)
+
+    // 4. AC-2: Every DefaultSlice1Config spawn, waypoint, PatrolRetreatExit, and cutaway interior projects <= 0.6m XZ onto NavigationMesh_farmstead
+    let navRx = Regex("""\[sub_resource type="NavigationMesh" id="NavigationMesh_farmstead"\]([\s\S]*?)(?=\n\[)""")
+    let navMatch = navRx.Match(tscnText)
+    Assert.True(navMatch.Success, "NavigationMesh_farmstead sub_resource missing")
+    let vertsMatch = Regex("""vertices = PackedVector3Array\(([^)]+)\)""").Match(navMatch.Value)
+    let polysMatch = Regex("""polygons = \[([\s\S]*?)\]""").Match(navMatch.Value)
+    Assert.True(vertsMatch.Success && polysMatch.Success, "NavigationMesh_farmstead must have baked vertices and polygons")
+
+    let coords = parseFloatArray vertsMatch.Groups.[1].Value
+    let verts =
+        [| for i in 0 .. 3 .. coords.Length - 3 ->
+               coords.[i], coords.[i + 2] |]
+
+    let triangles =
+        Regex.Matches(polysMatch.Groups.[1].Value, @"PackedInt32Array\(([^)]+)\)")
+        |> Seq.cast<Match>
+        |> Seq.collect (fun m ->
+            let idx =
+                m.Groups.[1].Value.Split(',', StringSplitOptions.RemoveEmptyEntries)
+                |> Array.map (fun s -> Int32.Parse(s.Trim(), CultureInfo.InvariantCulture))
+            [| for k in 1 .. idx.Length - 2 -> idx.[0], idx.[k], idx.[k + 1] |])
+        |> Seq.toArray
+
+    Assert.True(triangles.Length >= 20, $"Expected at least 20 navmesh triangles, got {triangles.Length}")
+
+    let config = Interop.DefaultSlice1Config()
+    let requiredWalkablePoints =
+        [| for s in config.Soldiers -> $"soldier:{s.Id}", s.Position.X, s.Position.Z
+           for p in config.Patrol -> $"patrol_spawn:{p.Id}", p.Position.X, p.Position.Z
+           for p in config.Patrol do
+               for wi, wp in p.Waypoints |> Array.indexed ->
+                   $"patrol_wp:{p.Id}[{wi}]", wp.X, wp.Z
+           yield "PatrolRetreatExit", config.PatrolRetreatExit.X, config.PatrolRetreatExit.Z
+           yield "BarnOutbuilding_doorway", 8.5f, -13.2f
+           yield "BarnOutbuilding_interior", 8.5f, -15.5f |]
+
+    for label, px, pz in requiredWalkablePoints do
+        let minDist =
+            triangles
+            |> Array.map (fun (i0, i1, i2) ->
+                let ax, az = verts.[i0]
+                let bx, bz = verts.[i1]
+                let cx, cz = verts.[i2]
+                pointToTriangleDistanceXZ px pz ax az bx bz cx cz)
+            |> Array.min
+        Assert.True(
+            minDist <= 0.6f,
+            $"Point {label} at ({px}, {pz}) is {minDist:F3}m XZ from nearest baked NavigationMesh triangle (limit 0.6m)")
+
+    // 5. AC-2: Verify DefaultSlice1Config spawns/waypoints/retreat-exit do not overlap Obstacles (layer 4) or Cover (layer 16) footprints
+    let gridMapRx = Regex("""\[node name="CoverGridMap" type="GridMap" parent="NavigationRegion3D"\]([\s\S]*?)(?=\n\[node )""")
+    let gmMatch = gridMapRx.Match(tscnText)
+    Assert.True(gmMatch.Success, "CoverGridMap missing")
+    let coverCells = decodeGridMapCells gmMatch.Value
+    Assert.True(coverCells.Length > 0, "CoverGridMap must have placed cells")
+
+    let slice1NavPoints =
+        [| for s in config.Soldiers -> $"soldier:{s.Id}", s.Position.X, s.Position.Z
+           for p in config.Patrol -> $"patrol_spawn:{p.Id}", p.Position.X, p.Position.Z
+           for p in config.Patrol do
+               for wi, wp in p.Waypoints |> Array.indexed ->
+                   $"patrol_wp:{p.Id}[{wi}]", wp.X, wp.Z
+           yield "PatrolRetreatExit", config.PatrolRetreatExit.X, config.PatrolRetreatExit.Z |]
+
+    for label, px, pz in slice1NavPoints do
+        let inFarmShed = px >= -6.0f && px <= 0.0f && pz >= -12.25f && pz <= -7.75f
+        Assert.False(inFarmShed, $"{label} overlaps FarmShed Obstacles footprint")
+        let inBarn = px >= 5.0f && px <= 12.0f && pz >= -18.0f && pz <= -13.0f
+        Assert.False(inBarn, $"{label} overlaps BarnOutbuilding footprint")
+        let inWestBank = px >= -8.25f && px <= -5.75f && pz >= 13.5f && pz <= 25.5f
+        let inEastBank = px >= 5.75f && px <= 8.25f && pz >= 13.5f && pz <= 25.5f
+        Assert.False(inWestBank || inEastBank, $"{label} overlaps SunkenLaneBank Cover footprint")
+        let overlapsCoverCell =
+            coverCells |> Array.exists (fun (cx, cz) -> MathF.Abs(px - cx) < 0.65f && MathF.Abs(pz - cz) < 0.65f)
+        Assert.False(overlapsCoverCell, $"{label} overlaps CoverGridMap Cover cell")
+
+    // 6. AC-1: StayBehind.Core assembly has zero GodotSharp dependency
+    let referencedNames =
+        typeof<SimulationState>.Assembly.GetReferencedAssemblies()
+        |> Array.map (fun a -> a.Name)
+    Assert.DoesNotContain(referencedNames, fun name -> not (isNull name) && name.Contains("GodotSharp"))
+

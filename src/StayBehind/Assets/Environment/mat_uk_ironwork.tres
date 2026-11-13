@@ -1,0 +1,41 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[sub_resource type="Gradient" id="Gradient_ironwork"]
+colors = PackedColorArray(0.14, 0.16, 0.18, 1, 0.24, 0.27, 0.30, 1)
+
+[sub_resource type="FastNoiseLite" id="FastNoiseLite_iron_alb"]
+seed = 951
+noise_type = 1
+frequency = 0.14
+fractal_octaves = 3
+
+[sub_resource type="NoiseTexture2D" id="NoiseTexture2D_iron_alb"]
+width = 256
+height = 256
+noise = SubResource("FastNoiseLite_iron_alb")
+color_ramp = SubResource("Gradient_ironwork")
+seamless = true
+
+[sub_resource type="FastNoiseLite" id="FastNoiseLite_iron_nrm"]
+seed = 952
+noise_type = 1
+frequency = 0.20
+fractal_octaves = 3
+
+[sub_resource type="NoiseTexture2D" id="NoiseTexture2D_iron_nrm"]
+width = 256
+height = 256
+noise = SubResource("FastNoiseLite_iron_nrm")
+seamless = true
+as_normal_map = true
+bump_strength = 3.5
+
+[resource]
+albedo_color = Color(0.92, 0.94, 0.96, 1)
+albedo_texture = SubResource("NoiseTexture2D_iron_alb")
+metallic = 0.62
+roughness = 0.58
+normal_enabled = true
+normal_scale = 0.4
+normal_texture = SubResource("NoiseTexture2D_iron_nrm")
+uv1_scale = Vector3(1.2, 1.2, 1.2)

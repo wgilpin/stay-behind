@@ -6,10 +6,12 @@ or `dropped`. This file records issues. It never records stage status.
 ## ISS-1 — Visually verify the live Godot window layout for Farmstead greybox geometry and TacticalHud panels before Phase 05 polish.
 
 **Raised:** 2026-11-13
-**Status:** open
+**Status:** fixed 2026-11-13
 **Lands in:** phase 05
 
-Headless Godot verified all `FarmsteadSlice1.tscn` nodes, `NavigationMesh`, sightlines, `mouse_filter = 2`, and live HUD strings (`verify_epic04_farmstead_hud.gd`), while the desktop GUI walkthrough (`/Applications/Godot_mono.app/Contents/MacOS/Godot --path src/StayBehind`) from `epic-04-farmstead-layout-hud` (`DC-8` / `AC-4`) remains to be checked in a rendered window.
+Headless Godot verified all `FarmsteadSlice1.tscn` nodes, `NavigationMesh`, sightlines, `mouse_filter = 2`, and live HUD strings (`verify_epic04_farmstead_hud.gd`), while the desktop GUI walkthrough (`/Applications/Godot_mono.app/Contents/MacOS/Godot --path src/StayBehind`) from `epic-04-farmstead-layout-hud` (`DC-8` / `AC-4`) remained to be checked in a rendered window.
+
+**Resolution (`epic-04-rural-farmstead-polish`):** Ran a rendered `1280x720` macOS Metal (`Forward+`) desktop verification (`verify_epic04_polish.gd`) and visually inspected captured HUD and Victory screenshots (`epic04_desktop_hud.png`, `epic04_desktop_victory.png`). Caught and fixed a `1280x720` overlap between `MissionCompleteBanner` and `TopRight/SquadRosterPanel` by narrowing `TopRight` (`offset_left = -370.0`) and tuning `MissionCompleteBanner` (`margin_left/right = 18`, `MissionCompleteLabel` `font_size = 22`) in `src/StayBehind/Scenes/Ui/TacticalHud.tscn`; all 4 corner panels plus `TopCenter` now render with zero overlap, zero clipping, and `mouse_filter = 2` (`51` controls).
 
 ## ISS-2 — Slice 1 scenario must start with the squad and patrol out of sight of each other across the opening patrol loop.
 
@@ -26,3 +28,11 @@ Headless Godot verified all `FarmsteadSlice1.tscn` nodes, `NavigationMesh`, sigh
 **Lands in:** epic-05-stance-toggle
 
 Needs a toggle keybind (`C`) switching soldiers between `Standing` and `Kneeling`, visual feedback in 3D and `TacticalHud`, and visibility/detection reduction when kneeling (routed as `epic-05-stance-toggle` under `phase-04-drone-weather`).
+
+## ISS-4 — Make NavigationMesh_farmstead re-baking idempotent across the BarnOutbuilding doorway lintel.
+
+**Raised:** 2026-11-13
+**Status:** open
+**Lands in:** unplanned
+
+`BarnOutbuilding/WallsBody/DoorLintel` sits on the `NavigationMesh_farmstead` (`agent_height = 2.0`, `cell_height = 0.25`) voxel quantization boundary (`2.05m` floor-to-lintel clearance), causing `NavigationRegion3D.bake_navigation_mesh()` in headless CLI or editor runs to drop the doorway bridge (`147` -> `143` verts) while `RuralEnvironmentTests` correctly fails if that regression is saved. Raise `DoorLintel` clearance by `~0.25m` (or adjust navmesh bake height) before any future navmesh re-bake.
