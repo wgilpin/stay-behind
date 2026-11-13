@@ -1,10 +1,10 @@
 namespace StayBehind.Core
 
 type WeatherCondition =
-    | Clear
-    | Rain
-    | Fog
-    | Snow
+    | Clear = 0
+    | Rain = 1
+    | Fog = 2
+    | Snow = 3
 
 type ActiveOrder =
     | Hold
@@ -121,6 +121,7 @@ type PlayerCommand =
     | SetSprint of actorId: ActorId * isSprinting: bool
     | OrderPilotDrone of actorId: ActorId * destination: Vec3
     | OrderGroundDrone of actorId: ActorId option
+    | SetWeather of weather: WeatherCondition
     | OrderExtract of actorId: ActorId
     | OrderExtractSquad
 

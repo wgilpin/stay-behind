@@ -204,6 +204,7 @@ type PlayerCommandKind =
     | Extract = 5
     | PilotDrone = 6
     | GroundDrone = 7
+    | SetWeather = 8
 
 [<Struct>]
 type PlayerCommandDto =
@@ -271,6 +272,12 @@ type PlayerCommandDto =
           Destination = Vec3.zero
           TargetId = "" }
 
+    static member SetWeather(weather: WeatherCondition) : PlayerCommandDto =
+        { Kind = PlayerCommandKind.SetWeather
+          ActorId = ""
+          Destination = Vec3.zero
+          TargetId = weather.ToString() }
+
 type SimEventKind =
     | SoldierArrived = 0
     | ShotFired = 1
@@ -306,8 +313,41 @@ type SimulationSnapshotDto
         firstAidKits: int,
         extractedSoldierIds: string[],
         lostSoldierIds: string[],
-        drone: DroneSnapshotDto
+        drone: DroneSnapshotDto,
+        weather: WeatherCondition,
+        effectiveSightRange: float32
     ) =
+    new
+        (
+            elapsedSeconds: float32,
+            soldiers: SoldierSnapshotDto[],
+            patrol: PatrolMemberSnapshotDto[],
+            isPatrolRouted: bool,
+            outcome: MissionOutcomeKind,
+            patrolRetreatExit: Vec3,
+            hasBergenCache: bool,
+            bergenCachePosition: Vec3,
+            firstAidKits: int,
+            extractedSoldierIds: string[],
+            lostSoldierIds: string[],
+            drone: DroneSnapshotDto
+        ) =
+        SimulationSnapshotDto(
+            elapsedSeconds,
+            soldiers,
+            patrol,
+            isPatrolRouted,
+            outcome,
+            patrolRetreatExit,
+            hasBergenCache,
+            bergenCachePosition,
+            firstAidKits,
+            extractedSoldierIds,
+            lostSoldierIds,
+            drone,
+            WeatherCondition.Clear,
+            Simulation.DefaultMaxSightRange)
+
     new
         (
             elapsedSeconds: float32,
@@ -451,6 +491,8 @@ type SimulationSnapshotDto
 
     member _.Drone = drone
     member _.HasDrone = drone.HasDrone
+    member _.Weather = weather
+    member _.EffectiveSightRange = effectiveSightRange
 
 type StepResultDto(state: SimulationState, snapshot: SimulationSnapshotDto, events: SimEventDto[]) =
     member _.State = state
@@ -702,6 +744,8 @@ module Interop =
             | Uncached -> false, Vec3.zero
             | CachedAt pos -> true, pos
 
+        let effectiveSightRange = Weather.effectiveSightRange state.Weather state.MaxSightRange
+
         let droneSnapshot =
             match state.Drone with
             | None -> DroneSnapshotDto.Empty
@@ -711,10 +755,10 @@ module Interop =
                     |> Map.tryFind drone.OperatorId
                     |> Option.map (fun s -> s.Position)
                     |> Option.defaultValue drone.Position
-                let maxRange = Simulation.DefaultDroneMaxRange
-                let reconRadius = Simulation.DefaultDroneReconRadius
+                let maxRange = Weather.droneMaxRange state.Weather Simulation.DefaultDroneMaxRange
+                let reconRadius = Weather.droneReconRadius state.Weather Simulation.DefaultDroneReconRadius
                 let signalQuality =
-                    if drone.FlightMode = DroneFlightMode.Grounded || drone.Battery <= 0.0f then
+                    if drone.FlightMode = DroneFlightMode.Grounded || drone.Battery <= 0.0f || maxRange <= 0.0f then
                         0.0f
                     else
                         let dist = Vec3.distance (Vec3.flattenXZ drone.Position) (Vec3.flattenXZ opPos)
@@ -743,7 +787,9 @@ module Interop =
             state.FirstAidKits,
             extractedIds,
             lostIds,
-            droneSnapshot)
+            droneSnapshot,
+            state.Weather,
+            effectiveSightRange)
 
     let private toCommandList (commands: IReadOnlyList<PlayerCommandDto>) : PlayerCommand list =
         if isNull commands then
@@ -770,6 +816,11 @@ module Interop =
                           yield OrderGroundDrone None
                       else
                           yield OrderGroundDrone(Some(ActorId c.ActorId))
+                  | PlayerCommandKind.SetWeather ->
+                      match Enum.TryParse<WeatherCondition>(c.TargetId, true) with
+                      | true, weather when Enum.IsDefined(typeof<WeatherCondition>, weather) ->
+                          yield SetWeather weather
+                      | _ -> ()
                   | PlayerCommandKind.Extract when not (String.IsNullOrWhiteSpace c.ActorId) ->
                       yield OrderExtract(ActorId c.ActorId)
                   | PlayerCommandKind.Extract ->

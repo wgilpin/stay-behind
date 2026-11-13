@@ -47,6 +47,9 @@ public partial class TacticalHud : CanvasLayer
     public NodePath DroneTelemetryLabelPath { get; set; } = new("TopLeft/SquadStatusPanel/MarginContainer/StatusStack/DroneTelemetryLabel");
 
     [Export]
+    public NodePath WeatherStatusLabelPath { get; set; } = new("TopLeft/SquadStatusPanel/MarginContainer/StatusStack/WeatherStatusLabel");
+
+    [Export]
     public NodePath SelectedSoldierCardPath { get; set; } = new("BottomLeft/SelectedSoldierCard");
 
     [Export]
@@ -82,6 +85,7 @@ public partial class TacticalHud : CanvasLayer
     private Label _firstAidLabel;
     private Label _droneStatusLabel;
     private Label _droneTelemetryLabel;
+    private Label _weatherStatusLabel;
     private Control _selectedSoldierCard;
     private Label _selectedNameLabel;
     private Label _selectedHpLabel;
@@ -103,6 +107,7 @@ public partial class TacticalHud : CanvasLayer
     public string FirstAidText => _firstAidLabel != null ? _firstAidLabel.Text : "";
     public string DroneStatusText => _droneStatusLabel != null ? _droneStatusLabel.Text : "";
     public string DroneTelemetryText => _droneTelemetryLabel != null ? _droneTelemetryLabel.Text : "";
+    public string WeatherStatusText => _weatherStatusLabel != null ? _weatherStatusLabel.Text : "";
     public string SelectedSoldierNameText => _selectedNameLabel != null ? _selectedNameLabel.Text : "";
     public string SelectedHpText => _selectedHpLabel != null ? _selectedHpLabel.Text : "";
     public string SelectedStaminaText => _selectedStaminaLabel != null ? _selectedStaminaLabel.Text : "";
@@ -124,6 +129,7 @@ public partial class TacticalHud : CanvasLayer
         _firstAidLabel = GetNodeOrNull<Label>(FirstAidLabelPath);
         _droneStatusLabel = GetNodeOrNull<Label>(DroneStatusLabelPath);
         _droneTelemetryLabel = GetNodeOrNull<Label>(DroneTelemetryLabelPath);
+        _weatherStatusLabel = GetNodeOrNull<Label>(WeatherStatusLabelPath);
         _selectedSoldierCard = GetNodeOrNull<Control>(SelectedSoldierCardPath);
         _selectedNameLabel = GetNodeOrNull<Label>(SelectedNameLabelPath);
         _selectedHpLabel = GetNodeOrNull<Label>(SelectedHpLabelPath);
@@ -161,6 +167,7 @@ public partial class TacticalHud : CanvasLayer
             UpdateBergenStatus(false);
             UpdateFirstAidStatus(StayBehind.Core.Combat.DefaultFirstAidKits);
             UpdateDroneStatus(null);
+            UpdateWeatherStatus(StayBehind.Core.WeatherCondition.Clear);
             UpdateSelectedSoldierCard(null);
         }
     }
@@ -233,7 +240,24 @@ public partial class TacticalHud : CanvasLayer
         UpdateBergenStatus(snapshot.HasBergenCache);
         UpdateFirstAidStatus(snapshot.FirstAidKits);
         UpdateDroneStatus(snapshot);
+        UpdateWeatherStatus(snapshot.Weather);
         UpdateSelectedSoldierCard(snapshot);
+    }
+
+    private void UpdateWeatherStatus(StayBehind.Core.WeatherCondition weather)
+    {
+        if (_weatherStatusLabel == null)
+        {
+            return;
+        }
+
+        _weatherStatusLabel.Text = weather switch
+        {
+            StayBehind.Core.WeatherCondition.Rain => "WEATHER: RAIN",
+            StayBehind.Core.WeatherCondition.Fog => "WEATHER: FOG",
+            StayBehind.Core.WeatherCondition.Snow => "WEATHER: SNOW",
+            _ => "WEATHER: CLEAR"
+        };
     }
 
     private void UpdateMissionCompleteBanner(bool visible, int extractedCount, int lostCount)

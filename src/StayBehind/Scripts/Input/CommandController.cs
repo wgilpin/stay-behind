@@ -145,6 +145,19 @@ public partial class CommandController : Node
             }
         }
 
+        if (@event.IsActionPressed("cycle_weather", allowEcho: false) ||
+            (@event is InputEventKey weatherKey &&
+             weatherKey.Pressed &&
+             !weatherKey.Echo &&
+             (weatherKey.Keycode == Key.V || weatherKey.PhysicalKeycode == Key.V)))
+        {
+            if (HandleCycleWeather())
+            {
+                GetViewport()?.SetInputAsHandled();
+                return;
+            }
+        }
+
         if (@event is InputEventMouseButton mouseEvent && mouseEvent.Pressed)
         {
             if (mouseEvent.ButtonIndex == MouseButton.Left)
@@ -209,7 +222,9 @@ public partial class CommandController : Node
         var snapshot = _simulationHost.CurrentSnapshot;
         if (!snapshot.HasDrone ||
             snapshot.Drone.OperatorId != _selectedSoldierId ||
-            snapshot.Drone.Battery <= 0.0f)
+            snapshot.Drone.Battery <= 0.0f ||
+            snapshot.Weather == WeatherCondition.Rain ||
+            snapshot.Weather == WeatherCondition.Fog)
         {
             return false;
         }
@@ -221,6 +236,32 @@ public partial class CommandController : Node
             _simulationHost.EnqueueCommand(PlayerCommandDto.PilotDrone(_selectedSoldierId, initialTarget));
         }
 
+        return true;
+    }
+
+    public bool HandleCycleWeather()
+    {
+        if (_simulationHost == null ||
+            _simulationHost.MissionOutcome != (int)MissionOutcomeKind.InProgress)
+        {
+            return false;
+        }
+
+        var current = _simulationHost.CurrentSnapshot.Weather;
+        var next = current switch
+        {
+            WeatherCondition.Clear => WeatherCondition.Rain,
+            WeatherCondition.Rain => WeatherCondition.Fog,
+            WeatherCondition.Fog => WeatherCondition.Snow,
+            _ => WeatherCondition.Clear
+        };
+
+        if ((next == WeatherCondition.Rain || next == WeatherCondition.Fog) && _isDroneControlMode)
+        {
+            SetDroneControlMode(false);
+        }
+
+        _simulationHost.EnqueueCommand(PlayerCommandDto.SetWeather(next));
         return true;
     }
 
