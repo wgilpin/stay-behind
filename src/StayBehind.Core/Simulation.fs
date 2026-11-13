@@ -4,6 +4,7 @@ module Simulation =
     let DefaultBaseMoveSpeed = 4.5f
     let DefaultArrivalRadius = 0.25f
     let DefaultMaxSightRange = 28.0f
+    let DefaultPatrolRetreatExit = Vec3.create 0.0f 0.0f -26.0f
 
     let createScenario (config: ScenarioConfig) : SimulationState =
         let soldiers =
@@ -28,7 +29,11 @@ module Simulation =
                   Position = spawn.SpawnPosition
                   Hp = 100
                   IsSpotted = false
-                  Cover = None })
+                  Cover = None
+                  Posture = Patrolling
+                  Waypoints = spawn.Waypoints
+                  CurrentWaypointIndex = 0
+                  WeaponCooldown = 0.0f })
             |> Map.ofList
 
         { ElapsedSeconds = 0.0f
@@ -66,6 +71,9 @@ module Simulation =
           Weather = Clear
           Soldiers = soldiers
           Patrol = patrol
+          InitialPatrolCount = patrol.Count
+          PatrolRetreatExit = config.PatrolRetreatExit
+          IsPatrolRouted = false
           Drone = None
           BergenCache = Uncached
           Outcome = InProgress }
@@ -133,6 +141,29 @@ module Simulation =
         let steer = Vec3.normalize rawSteer
         steer, Vec3.lengthSq steer > 1e-6f
 
+    let private advanceTowardDestination
+        (position: Vec3)
+        (destination: Vec3)
+        (stepDistance: float32)
+        (arrivalRadius: float32)
+        (steer: Vec3)
+        (hasSteer: bool)
+        : Vec3 * bool =
+        let distToDest = Vec3.distance position destination
+        let dirToDest = Vec3.normalize (Vec3.sub destination position)
+        let steerAlignsWithTarget = hasSteer && Vec3.dot steer dirToDest > 0.7f
+
+        if distToDest <= arrivalRadius || (steerAlignsWithTarget && distToDest <= stepDistance) then
+            destination, true
+        elif hasSteer then
+            let nextPos = Vec3.add position (Vec3.scale stepDistance steer)
+            if Vec3.distance nextPos destination <= arrivalRadius then
+                destination, true
+            else
+                nextPos, false
+        else
+            position, false
+
     let private stepSoldier
         (state: SimulationState)
         (dt: float32)
@@ -150,27 +181,22 @@ module Simulation =
 
             match soldier.ActiveOrder with
             | MoveTo dest ->
-                let distToDest = Vec3.distance soldier.Position dest
-                let dirToDest = Vec3.normalize (Vec3.sub dest soldier.Position)
-                let steerAlignsWithTarget = hasSteer && Vec3.dot steer dirToDest > 0.7f
+                let nextPos, arrived =
+                    advanceTowardDestination
+                        soldier.Position
+                        dest
+                        stepDistance
+                        state.ArrivalRadius
+                        steer
+                        hasSteer
 
-                if distToDest <= state.ArrivalRadius || (steerAlignsWithTarget && distToDest <= stepDistance) then
+                if arrived then
                     { soldier with
-                        Position = dest
+                        Position = nextPos
                         ActiveOrder = Hold },
                     Some(SoldierArrived(soldier.Id, dest))
-                elif hasSteer then
-                    let nextPos = Vec3.add soldier.Position (Vec3.scale stepDistance steer)
-                    let remaining = Vec3.distance nextPos dest
-                    if remaining <= state.ArrivalRadius then
-                        { soldier with
-                            Position = dest
-                            ActiveOrder = Hold },
-                        Some(SoldierArrived(soldier.Id, dest))
-                    else
-                        { soldier with Position = nextPos }, None
                 else
-                    soldier, None
+                    { soldier with Position = nextPos }, None
             | AttackTarget targetId ->
                 if canEngageTarget state sensors.Sightlines state.Patrol soldier.Id targetId then
                     soldier, None
@@ -257,6 +283,131 @@ module Simulation =
         let updatedSoldier = { soldier with WeaponCooldown = state.WeaponCooldownSeconds }
         updatedSoldier, nextPatrol, rngAfterShot, eventsAfterHit
 
+    let private stepPatrolMember
+        (state: SimulationState)
+        (isPatrolRouted: bool)
+        (dt: float32)
+        (sensors: SensorSnapshot)
+        (soldiers: Map<ActorId, SoldierState>)
+        (memberState: PatrolMemberState)
+        : PatrolMemberState =
+        if memberState.Hp <= 0 then
+            { memberState with
+                Cover = None
+                WeaponCooldown = 0.0f }
+        else
+            let cooledCooldown = max 0.0f (memberState.WeaponCooldown - dt)
+            let stepDistance = state.BaseMoveSpeed * dt
+            let steer, hasSteer = normalizedSteer sensors.NavSteer memberState.Id
+            let effectiveWeaponRange = min state.WeaponRange state.MaxSightRange
+
+            if isPatrolRouted then
+                let nextPos, _ =
+                    advanceTowardDestination
+                        memberState.Position
+                        state.PatrolRetreatExit
+                        stepDistance
+                        state.ArrivalRadius
+                        steer
+                        hasSteer
+
+                { memberState with
+                    Position = nextPos
+                    Posture = Routing
+                    Cover = None
+                    WeaponCooldown = cooledCooldown }
+            else
+                match Ai.selectNearestVisibleSoldierTarget memberState.Id state.MaxSightRange sensors.Sightlines soldiers with
+                | Some(_, sightline) ->
+                    if sightline.Distance <= effectiveWeaponRange then
+                        { memberState with
+                            Posture = Engaging
+                            Cover = Map.tryFind memberState.Id sensors.AdjacentCover
+                            WeaponCooldown = cooledCooldown }
+                    else
+                        let nextPos =
+                            if hasSteer then
+                                Vec3.add memberState.Position (Vec3.scale stepDistance steer)
+                            else
+                                memberState.Position
+                        { memberState with
+                            Position = nextPos
+                            Posture = Engaging
+                            Cover = None
+                            WeaponCooldown = cooledCooldown }
+                | None ->
+                    match memberState.Waypoints with
+                    | [] ->
+                        { memberState with
+                            Posture = Patrolling
+                            Cover = Map.tryFind memberState.Id sensors.AdjacentCover
+                            WeaponCooldown = cooledCooldown }
+                    | waypoints ->
+                        let idx =
+                            if memberState.CurrentWaypointIndex >= 0 then
+                                memberState.CurrentWaypointIndex % waypoints.Length
+                            else
+                                0
+                        let targetWp = waypoints.[idx]
+                        let nextPos, arrived =
+                            advanceTowardDestination
+                                memberState.Position
+                                targetWp
+                                stepDistance
+                                state.ArrivalRadius
+                                steer
+                                hasSteer
+                        let nextIdx = if arrived then (idx + 1) % waypoints.Length else idx
+                        { memberState with
+                            Position = nextPos
+                            Posture = Patrolling
+                            Cover = None
+                            CurrentWaypointIndex = nextIdx
+                            WeaponCooldown = cooledCooldown }
+
+    let private resolvePatrolShot
+        (state: SimulationState)
+        (memberState: PatrolMemberState)
+        (target: SoldierState)
+        (sightline: SightlineSample)
+        (accSoldiers: Map<ActorId, SoldierState>)
+        (accRng: DeterministicRng)
+        (accEvents: SimEvent list)
+        : PatrolMemberState * Map<ActorId, SoldierState> * DeterministicRng * SimEvent list =
+        let hit, rngAfterShot =
+            Combat.resolveShot
+                memberState.Position
+                target.Position
+                target.Cover
+                sightline.TargetCover
+                sightline.Distance
+                state.WeaponRange
+                accRng
+
+        let shotEv = ShotFired(memberState.Id, target.Id, memberState.Position, target.Position, hit)
+
+        let nextSoldiers, eventsAfterHit =
+            if hit then
+                let nextHp, appliedDamage, downedNow = Combat.applyDamage target.Hp state.WeaponDamage
+                let updatedTarget =
+                    { target with
+                        Hp = nextHp
+                        ActiveOrder = if nextHp <= 0 then Hold else target.ActiveOrder
+                        Cover = if nextHp <= 0 then None else target.Cover }
+                let dmgEv = ActorDamaged(target.Id, memberState.Id, appliedDamage, nextHp, target.Position)
+                let baseEvents = dmgEv :: shotEv :: accEvents
+                let allHitEvents =
+                    if downedNow then
+                        ActorDowned(target.Id, target.Position) :: baseEvents
+                    else
+                        baseEvents
+                Map.add target.Id updatedTarget accSoldiers, allHitEvents
+            else
+                accSoldiers, shotEv :: accEvents
+
+        let updatedPatrolMember = { memberState with WeaponCooldown = state.WeaponCooldownSeconds }
+        updatedPatrolMember, nextSoldiers, rngAfterShot, eventsAfterHit
+
     let step (state: SimulationState) (input: StepInput) : SimulationState * SimEvent list =
         let soldiersWithCommands =
             input.Commands |> List.fold (applyCommand state.ArrivalRadius state.Patrol) state.Soldiers
@@ -297,7 +448,7 @@ module Simulation =
                             else
                                 None })
 
-            let firedSoldiers, finalPatrol, nextRng, revAllEvents =
+            let firedSoldiers, patrolAfterSoldierFire, rngAfterSoldierFire, revAfterSoldierFire =
                 movedSoldiers
                 |> Map.fold
                     (fun (accSoldiers, accPatrol, accRng, accEvents) id soldier ->
@@ -331,18 +482,89 @@ module Simulation =
                         | None -> Map.add id soldier accSoldiers, accPatrol, accRng, accEvents)
                     (Map.empty, spottedPatrol, state.Rng, revMoveEvents)
 
-            let finalSoldiers =
+            let soldiersAfterAttackClear =
                 firedSoldiers
                 |> Map.map (fun _ soldier ->
                     match soldier.ActiveOrder with
-                    | AttackTarget targetId when not (isLivingPatrolTarget finalPatrol targetId) ->
+                    | AttackTarget targetId when not (isLivingPatrolTarget patrolAfterSoldierFire targetId) ->
                         { soldier with ActiveOrder = Hold }
-                        |> snapSoldierCover state input.Sensors finalPatrol
+                        |> snapSoldierCover state input.Sensors patrolAfterSoldierFire
                     | _ -> soldier)
+
+            let downedPatrolCount =
+                patrolAfterSoldierFire
+                |> Map.filter (fun _ m -> m.Hp <= 0)
+                |> Map.count
+
+            let routTriggeredNow =
+                not state.IsPatrolRouted
+                && state.InitialPatrolCount > 0
+                && downedPatrolCount * 2 > state.InitialPatrolCount
+
+            let isPatrolRouted = state.IsPatrolRouted || routTriggeredNow
+
+            let revEventsAfterRout =
+                if routTriggeredNow then
+                    PatrolRouted :: revAfterSoldierFire
+                else
+                    revAfterSoldierFire
+
+            let steppedPatrol =
+                patrolAfterSoldierFire
+                |> Map.map (fun _ memberState ->
+                    stepPatrolMember
+                        state
+                        isPatrolRouted
+                        input.DeltaSeconds
+                        input.Sensors
+                        soldiersAfterAttackClear
+                        memberState)
+
+            let effectiveWeaponRange = min state.WeaponRange state.MaxSightRange
+
+            let finalSoldiers, finalPatrol, nextRng, revEventsAfterPatrolFire =
+                steppedPatrol
+                |> Map.fold
+                    (fun (accSoldiers, accPatrol, accRng, accEvents) id memberState ->
+                        let maybeTarget =
+                            if isPatrolRouted
+                               || memberState.Hp <= 0
+                               || memberState.Posture <> Engaging
+                               || memberState.WeaponCooldown > 0.0f then
+                                None
+                            else
+                                match Ai.selectNearestVisibleSoldierTarget
+                                        id
+                                        state.MaxSightRange
+                                        input.Sensors.Sightlines
+                                        accSoldiers with
+                                | Some(target, sightline) when sightline.Distance <= effectiveWeaponRange ->
+                                    Some(target, sightline)
+                                | _ -> None
+
+                        match maybeTarget with
+                        | Some(target, sightline) ->
+                            let updatedPatrolMember, nextSoldiers, rngAfterShot, eventsAfterHit =
+                                resolvePatrolShot state memberState target sightline accSoldiers accRng accEvents
+                            nextSoldiers, Map.add id updatedPatrolMember accPatrol, rngAfterShot, eventsAfterHit
+                        | None -> accSoldiers, Map.add id memberState accPatrol, accRng, accEvents)
+                    (soldiersAfterAttackClear, Map.empty, rngAfterSoldierFire, revEventsAfterRout)
+
+            let allSoldiersDowned =
+                not (Map.isEmpty finalSoldiers)
+                && (finalSoldiers |> Map.forall (fun _ s -> s.Hp <= 0))
+
+            let outcome, revAllEvents =
+                if state.Outcome = InProgress && allSoldiersDowned then
+                    Defeat, SquadDefeated :: revEventsAfterPatrolFire
+                else
+                    state.Outcome, revEventsAfterPatrolFire
 
             { state with
                 ElapsedSeconds = state.ElapsedSeconds + input.DeltaSeconds
                 Rng = nextRng
                 Soldiers = finalSoldiers
-                Patrol = finalPatrol },
+                Patrol = finalPatrol
+                IsPatrolRouted = isPatrolRouted
+                Outcome = outcome },
             List.rev revAllEvents

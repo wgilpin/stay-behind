@@ -118,7 +118,8 @@ public partial class ActorPresenter : Node3D
                 patrol.Id,
                 patrol.Hp,
                 patrol.CoverGrade != CoverGrade.None,
-                patrol.CoverNormal);
+                patrol.CoverNormal,
+                patrol.Posture == PatrolPostureKind.Routing ? " [ROUTING]" : "");
         }
 
         if (_fogOfWarRenderer != null)
@@ -183,7 +184,13 @@ public partial class ActorPresenter : Node3D
         return node;
     }
 
-    private void ApplyActorStateVisuals(Node3D node, string id, int hp, bool inCover, Vec3 coverNormal)
+    private void ApplyActorStateVisuals(
+        Node3D node,
+        string id,
+        int hp,
+        bool inCover,
+        Vec3 coverNormal,
+        string statusSuffix = "")
     {
         bool isDowned = hp <= 0;
         var baseColor = _actorBaseColors.TryGetValue(id, out var color) ? color : Colors.White;
@@ -249,11 +256,11 @@ public partial class ActorPresenter : Node3D
             }
             else if (hp < 100)
             {
-                label.Text = $"{id} ({hp})";
+                label.Text = $"{id} ({hp}){statusSuffix}";
             }
             else
             {
-                label.Text = id;
+                label.Text = $"{id}{statusSuffix}";
             }
         }
     }

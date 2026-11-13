@@ -50,3 +50,20 @@ module Ai =
                 |> Option.map (fun sample -> memberState, sample))
         |> Seq.sortBy (fun (memberState, sample) -> sample.Distance, ActorId.value memberState.Id)
         |> Seq.tryHead
+
+    let selectNearestVisibleSoldierTarget
+        (patrolId: ActorId)
+        (maxSightRange: float32)
+        (sightlines: Map<ActorId * ActorId, SightlineSample>)
+        (soldiers: Map<ActorId, SoldierState>)
+        : (SoldierState * SightlineSample) option =
+        soldiers
+        |> Map.toSeq
+        |> Seq.choose (fun (soldierId, soldierState) ->
+            if soldierState.Hp <= 0 then
+                None
+            else
+                tryFindEngageableSightline patrolId soldierId maxSightRange sightlines
+                |> Option.map (fun sample -> soldierState, sample))
+        |> Seq.sortBy (fun (soldierState, sample) -> sample.Distance, ActorId.value soldierState.Id)
+        |> Seq.tryHead

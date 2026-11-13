@@ -17,7 +17,7 @@ Updated: 2026-11-13
 - explore: skipped
 - architecture: approved 2026-11-12
 - design: pending
-- phases: approved 2026-11-12
+- phases: approved 2026-11-13
 
 ## Phases
 
@@ -30,9 +30,12 @@ Updated: 2026-11-13
   - [x] epic-01-sightline-fog — merged 2026-11-13
   - [x] epic-02-cover-autonomous-fire — merged 2026-11-13
   - [x] epic-03-focus-fire-orders — merged 2026-11-13
-  - [ ] epic-04-patrol-ai-rout — pending
+  - [x] epic-04-patrol-ai-rout — reviewed 2026-11-13
 - [ ] 03-survival-extraction — pending
 - [ ] 04-drone-weather — pending
+- [ ] 05-uk-rural-environment — pending
+- [ ] 06-rigged-soldiers-gear — pending
+- [ ] 07-shaders-and-atmosphere — pending
 
 ## Notes for a fresh session
 

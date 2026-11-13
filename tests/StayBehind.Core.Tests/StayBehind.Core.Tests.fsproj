@@ -21,6 +21,7 @@
     <Compile Include="SightlineFogTests.fs" />
     <Compile Include="CoverCombatTests.fs" />
     <Compile Include="FocusFireOrderTests.fs" />
+    <Compile Include="PatrolAiRoutTests.fs" />
   </ItemGroup>
 
   <ItemGroup>
