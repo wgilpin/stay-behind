@@ -107,6 +107,11 @@ public partial class ActorPresenter : Node3D
         return _droneNode;
     }
 
+    private float SampleGroundY(float x, float z)
+    {
+        return SpatialSensorService.SampleTerrainHeight(GetWorld3D()?.DirectSpaceState, x, z);
+    }
+
     public void Present(SimulationSnapshotDto snapshot, SimEventDto[] events)
     {
         PresentBergenStash(snapshot);
@@ -121,7 +126,10 @@ public partial class ActorPresenter : Node3D
                 _soldierNodes[soldier.Id] = node;
             }
 
-            node.GlobalPosition = new Vector3(soldier.Position.X, soldier.Position.Y, soldier.Position.Z);
+            node.GlobalPosition = new Vector3(
+                soldier.Position.X,
+                SampleGroundY(soldier.Position.X, soldier.Position.Z),
+                soldier.Position.Z);
             string pilotSuffix = soldier.OrderKind == OrderKind.PilotDrone ? " [PILOT]" : "";
             string stanceSuffix = soldier.Stance == SoldierStance.Kneeling ? " [KNEEL]" : "";
             ApplyActorStateVisuals(
@@ -145,7 +153,10 @@ public partial class ActorPresenter : Node3D
                 _patrolNodes[patrol.Id] = node;
             }
 
-            node.GlobalPosition = new Vector3(patrol.Position.X, patrol.Position.Y, patrol.Position.Z);
+            node.GlobalPosition = new Vector3(
+                patrol.Position.X,
+                SampleGroundY(patrol.Position.X, patrol.Position.Z),
+                patrol.Position.Z);
             ApplyActorStateVisuals(
                 node,
                 patrol.Id,
@@ -211,7 +222,8 @@ public partial class ActorPresenter : Node3D
         var drone = snapshot.Drone;
         if (drone.FlightMode == DroneFlightMode.Grounded)
         {
-            _droneNode.GlobalPosition = new Vector3(drone.Position.X, 0.8f, drone.Position.Z);
+            float droneGroundY = SampleGroundY(drone.Position.X, drone.Position.Z);
+            _droneNode.GlobalPosition = new Vector3(drone.Position.X, droneGroundY + 0.8f, drone.Position.Z);
             _droneNode.Visible = false;
             if (_droneNode.GetNodeOrNull<Label3D>("Label3D") is Label3D groundedLabel)
             {
@@ -261,7 +273,10 @@ public partial class ActorPresenter : Node3D
         }
 
         var cachePos = snapshot.BergenCachePosition;
-        _bergenStashNode.GlobalPosition = new Vector3(cachePos.X, cachePos.Y, cachePos.Z);
+        _bergenStashNode.GlobalPosition = new Vector3(
+            cachePos.X,
+            SampleGroundY(cachePos.X, cachePos.Z),
+            cachePos.Z);
         _bergenStashNode.Visible = true;
 
         if (_bergenStashNode.GetNodeOrNull<Label3D>("Label3D") is Label3D stashLabel)
@@ -407,8 +422,8 @@ public partial class ActorPresenter : Node3D
 
     private void SpawnShotTracer(string shooterId, string targetId, Vec3 shooterPos, Vec3 targetPos, bool hit)
     {
-        var from = new Vector3(shooterPos.X, shooterPos.Y + 1.1f, shooterPos.Z);
-        var to = new Vector3(targetPos.X, targetPos.Y + 1.1f, targetPos.Z);
+        var from = new Vector3(shooterPos.X, SampleGroundY(shooterPos.X, shooterPos.Z) + 1.1f, shooterPos.Z);
+        var to = new Vector3(targetPos.X, SampleGroundY(targetPos.X, targetPos.Z) + 1.1f, targetPos.Z);
         var delta = to - from;
         float length = delta.Length();
         if (length < 0.05f)

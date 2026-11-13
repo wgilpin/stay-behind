@@ -562,7 +562,7 @@ public partial class CommandController : Node
         _simulationHost.EnqueueCommand(
             PlayerCommandDto.Move(
                 _selectedSoldierId,
-                new Vec3(destination.X, destination.Y, destination.Z)));
+                new Vec3(destination.X, 0.0f, destination.Z)));
 
         return true;
     }
