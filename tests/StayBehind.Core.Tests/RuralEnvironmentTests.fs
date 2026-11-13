@@ -366,3 +366,133 @@ let ``FarmsteadSlice1_replaces_greybox_hedgerows_and_walls_with_glb_backed_Cover
         let inBarn = vx >= 4.5f && vx <= 12.5f && vz >= -18.5f && vz <= -12.5f
         if inCoverZone && not inShed && not inBarn then
             Assert.True(vy < 1.3f, $"Unexpected high navmesh vertex at ({vx}, {vy}, {vz}) — likely baked on top of GridMap cover")
+
+[<Fact>]
+let ``FarmsteadSlice1_replaces_greybox_buildings_with_glb_structures_walkable_doorway_and_Area3D_roof_cutaway`` () =
+    let repoRoot = findRepoRoot ()
+    let envDir = Path.Combine(repoRoot, "src", "StayBehind", "Assets", "Environment")
+    let tscnPath = Path.Combine(repoRoot, "src", "StayBehind", "Scenes", "Maps", "FarmsteadSlice1.tscn")
+    let tscnText = File.ReadAllText(tscnPath)
+
+    // 1. AC-1: Valid binary glTF 2.0 UK farm shed & cutaway outbuilding shell/roof .glb assets + StandardMaterial3D .tres + .glb.import
+    let expectedGlbs =
+        [ "uk_farm_shed.glb", [ "mat_uk_farm_stone.tres"; "mat_uk_slate_roof.tres"; "mat_uk_weathered_timber.tres" ]
+          "uk_cutaway_outbuilding_shell.glb", [ "mat_uk_farm_stone.tres"; "mat_uk_weathered_timber.tres" ]
+          "uk_cutaway_outbuilding_roof.glb", [ "mat_uk_slate_roof.tres"; "mat_uk_weathered_timber.tres" ] ]
+
+    for matName in [ "mat_uk_farm_stone.tres"; "mat_uk_slate_roof.tres"; "mat_uk_weathered_timber.tres" ] do
+        let matPath = Path.Combine(envDir, matName)
+        Assert.True(File.Exists(matPath), $"Missing StandardMaterial3D asset: {matPath}")
+        let matText = File.ReadAllText(matPath)
+        Assert.Contains("""[gd_resource type="StandardMaterial3D" """, matText)
+
+    for glbName, expectedMats in expectedGlbs do
+        let glbPath = Path.Combine(envDir, glbName)
+        Assert.True(File.Exists(glbPath), $"Missing building .glb asset: {glbPath}")
+        use fs = File.OpenRead(glbPath)
+        use br = new BinaryReader(fs)
+        Assert.Equal(0x46546C67u, br.ReadUInt32())
+
+        let importPath = glbPath + ".import"
+        Assert.True(File.Exists(importPath), $"Missing .glb.import file: {importPath}")
+        let importText = File.ReadAllText(importPath)
+        Assert.DoesNotContain("_subresources={}", importText)
+        Assert.Contains("\"use_external/enabled\": true", importText)
+        for matName in expectedMats do
+            Assert.Contains($"\"use_external/path\": \"res://Assets/Environment/{matName}\"", importText)
+
+    let provenanceText = File.ReadAllText(Path.Combine(envDir, "PROVENANCE.md"))
+    Assert.Contains("uk_farm_shed.glb", provenanceText)
+    Assert.Contains("uk_cutaway_outbuilding_shell.glb", provenanceText)
+    Assert.Contains("uk_cutaway_outbuilding_roof.glb", provenanceText)
+
+    // 2. AC-1: Greybox Mesh_shed and Mesh_barn BoxMesh/BoxShape3D/StandardMaterial3D sub-resources removed
+    for subId in [ "Mesh_shed"; "Shape_shed"; "Mat_shed"; "Mesh_barn"; "Shape_barn"; "Mat_barn" ] do
+        Assert.DoesNotContain($"""id="{subId}" """, tscnText)
+        Assert.DoesNotContain($"""id="{subId}""" + "\"", tscnText)
+
+    // 3. AC-1 & AC-2: FarmShed and cutaway BarnOutbuilding wired in FarmsteadSlice1.tscn
+    Assert.Contains("""path="res://Assets/Environment/uk_farm_shed.glb" """, tscnText)
+    Assert.Contains("""path="res://Assets/Environment/uk_cutaway_outbuilding_shell.glb" """, tscnText)
+    Assert.Contains("""path="res://Assets/Environment/uk_cutaway_outbuilding_roof.glb" """, tscnText)
+
+    let extPaths = extractExtResourcePaths tscnText
+    let cutawayScriptId =
+        extPaths
+        |> Map.tryPick (fun id path ->
+            if path = "res://Scripts/Presentation/RoofCutawayController.cs" then Some id else None)
+    Assert.True(cutawayScriptId.IsSome, "FarmsteadSlice1.tscn must reference RoofCutawayController.cs")
+
+    let controllerPath = Path.Combine(repoRoot, "src", "StayBehind", "Scripts", "Presentation", "RoofCutawayController.cs")
+    Assert.True(File.Exists(controllerPath), $"Missing RoofCutawayController.cs at {controllerPath}")
+
+    let shedRx = Regex("""\[node name="FarmShed" type="StaticBody3D" parent="NavigationRegion3D"\]([\s\S]*?)(?=\n\[node )""")
+    let shedMatch = shedRx.Match(tscnText)
+    Assert.True(shedMatch.Success, "FarmShed StaticBody3D missing under NavigationRegion3D")
+    Assert.Contains("collision_layer = 4", shedMatch.Value)
+    Assert.Contains("collision_mask = 0", shedMatch.Value)
+    Assert.Contains("""[node name="ShedVisual" parent="NavigationRegion3D/FarmShed" """, tscnText)
+
+    let barnRx = Regex("""\[node name="BarnOutbuilding" type="Node3D" parent="NavigationRegion3D"\]([\s\S]*?)(?=\n\[node )""")
+    let barnMatch = barnRx.Match(tscnText)
+    Assert.True(barnMatch.Success, "BarnOutbuilding Node3D missing under NavigationRegion3D")
+    Assert.Contains("""[node name="ShellVisual" parent="NavigationRegion3D/BarnOutbuilding" """, tscnText)
+    Assert.Contains("""[node name="RoofVisual" parent="NavigationRegion3D/BarnOutbuilding" """, tscnText)
+
+    let wallsRx = Regex("""\[node name="WallsBody" type="StaticBody3D" parent="NavigationRegion3D/BarnOutbuilding"\]([\s\S]*?)(?=\n\[node )""")
+    let wallsMatch = wallsRx.Match(tscnText)
+    Assert.True(wallsMatch.Success, "BarnOutbuilding/WallsBody StaticBody3D missing")
+    Assert.Contains("collision_layer = 4", wallsMatch.Value)
+    Assert.Contains("collision_mask = 0", wallsMatch.Value)
+    Assert.Contains("""[node name="NorthWall" type="CollisionShape3D" parent="NavigationRegion3D/BarnOutbuilding/WallsBody"]""", tscnText)
+    Assert.Contains("""[node name="SouthWestWall" type="CollisionShape3D" parent="NavigationRegion3D/BarnOutbuilding/WallsBody"]""", tscnText)
+    Assert.Contains("""[node name="SouthEastWall" type="CollisionShape3D" parent="NavigationRegion3D/BarnOutbuilding/WallsBody"]""", tscnText)
+
+    let floorRx = Regex("""\[node name="FloorBody" type="StaticBody3D" parent="NavigationRegion3D/BarnOutbuilding"\]([\s\S]*?)(?=\n\[node )""")
+    let floorMatch = floorRx.Match(tscnText)
+    Assert.True(floorMatch.Success, "BarnOutbuilding/FloorBody StaticBody3D missing")
+    Assert.Contains("collision_layer = 1", floorMatch.Value)
+    Assert.Contains("collision_mask = 0", floorMatch.Value)
+
+    let areaRx = Regex("""\[node name="InteriorCutawayArea" type="Area3D" parent="NavigationRegion3D/BarnOutbuilding"\]([\s\S]*?)(?=\n\[node )""")
+    let areaMatch = areaRx.Match(tscnText)
+    Assert.True(areaMatch.Success, "BarnOutbuilding/InteriorCutawayArea Area3D missing")
+    Assert.Contains($"script = ExtResource(\"{cutawayScriptId.Value}\")", areaMatch.Value)
+    Assert.Contains("collision_layer = 0", areaMatch.Value)
+    Assert.Contains("collision_mask = 2", areaMatch.Value)
+    Assert.Contains("monitoring = true", areaMatch.Value)
+    Assert.Contains("monitorable = false", areaMatch.Value)
+
+    // Cutaway roof must carry zero colliders under RoofVisual
+    Assert.DoesNotContain("""parent="NavigationRegion3D/BarnOutbuilding/RoofVisual""", tscnText)
+
+    // 4. AC-2: SoldierActor.tscn carries monitorable Area3D presence volume on layer 2
+    let soldierTscn = File.ReadAllText(Path.Combine(repoRoot, "src", "StayBehind", "Scenes", "Actors", "SoldierActor.tscn"))
+    let presenceRx = Regex("""\[node name="PresenceArea" type="Area3D" parent="."\]([\s\S]*?)(?=\n\[node )""")
+    let presenceMatch = presenceRx.Match(soldierTscn)
+    Assert.True(presenceMatch.Success, "SoldierActor.tscn missing PresenceArea Area3D")
+    Assert.Contains("collision_layer = 2", presenceMatch.Value)
+    Assert.Contains("collision_mask = 0", presenceMatch.Value)
+    Assert.Contains("monitoring = false", presenceMatch.Value)
+    Assert.Contains("monitorable = true", presenceMatch.Value)
+    Assert.Contains("""[node name="PresenceShape" type="CollisionShape3D" parent="PresenceArea"]""", soldierTscn)
+
+    // 5. AC-2: Re-baked NavigationMesh_farmstead extends through doorway onto BarnOutbuilding interior floor
+    let navRx = Regex("""\[sub_resource type="NavigationMesh" id="NavigationMesh_farmstead"\]([\s\S]*?)(?=\n\[)""")
+    let navMatch = navRx.Match(tscnText)
+    Assert.True(navMatch.Success, "NavigationMesh_farmstead sub_resource missing")
+    let vertsMatch = Regex("""vertices = PackedVector3Array\(([^)]+)\)""").Match(navMatch.Value)
+    Assert.True(vertsMatch.Success, "NavigationMesh_farmstead missing vertices")
+    let coords = parseFloatArray vertsMatch.Groups.[1].Value
+    let verts =
+        [| for i in 0 .. 3 .. coords.Length - 3 ->
+               coords.[i], coords.[i + 1], coords.[i + 2] |]
+
+    let hasInteriorWalkable =
+        verts |> Array.exists (fun (vx, vy, vz) ->
+            vx >= 6.0f && vx <= 11.0f && vz >= -17.2f && vz <= -13.8f && vy >= -0.1f && vy < 1.0f)
+    let hasDoorwayWalkable =
+        verts |> Array.exists (fun (vx, vy, vz) ->
+            vx >= 7.7f && vx <= 9.3f && vz >= -13.6f && vz <= -12.6f && vy >= -0.1f && vy < 1.0f)
+    Assert.True(hasInteriorWalkable, "Expected baked NavigationMesh vertices on BarnOutbuilding interior floor (vy < 1.0)")
+    Assert.True(hasDoorwayWalkable, "Expected baked NavigationMesh vertices extending through southern doorway threshold")

@@ -1,0 +1,42 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[sub_resource type="Gradient" id="Gradient_slate_roof"]
+colors = PackedColorArray(0.16, 0.18, 0.22, 1, 0.30, 0.33, 0.38, 1)
+
+[sub_resource type="FastNoiseLite" id="FastNoiseLite_slate_alb"]
+seed = 701
+noise_type = 2
+frequency = 0.18
+fractal_octaves = 3
+cellular_return_type = 2
+
+[sub_resource type="NoiseTexture2D" id="NoiseTexture2D_slate_alb"]
+width = 256
+height = 256
+noise = SubResource("FastNoiseLite_slate_alb")
+color_ramp = SubResource("Gradient_slate_roof")
+seamless = true
+
+[sub_resource type="FastNoiseLite" id="FastNoiseLite_slate_nrm"]
+seed = 702
+noise_type = 2
+frequency = 0.22
+fractal_octaves = 3
+cellular_return_type = 2
+
+[sub_resource type="NoiseTexture2D" id="NoiseTexture2D_slate_nrm"]
+width = 256
+height = 256
+noise = SubResource("FastNoiseLite_slate_nrm")
+seamless = true
+as_normal_map = true
+bump_strength = 4.5
+
+[resource]
+albedo_color = Color(0.94, 0.96, 1.0, 1)
+albedo_texture = SubResource("NoiseTexture2D_slate_alb")
+roughness = 0.78
+normal_enabled = true
+normal_scale = 0.55
+normal_texture = SubResource("NoiseTexture2D_slate_nrm")
+uv1_scale = Vector3(0.9, 1.8, 0.9)

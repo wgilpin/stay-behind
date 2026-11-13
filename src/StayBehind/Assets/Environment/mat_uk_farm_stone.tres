@@ -1,0 +1,42 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[sub_resource type="Gradient" id="Gradient_farm_stone"]
+colors = PackedColorArray(0.36, 0.34, 0.30, 1, 0.58, 0.55, 0.49, 1)
+
+[sub_resource type="FastNoiseLite" id="FastNoiseLite_farm_stone_alb"]
+seed = 601
+noise_type = 2
+frequency = 0.14
+fractal_octaves = 3
+cellular_return_type = 4
+
+[sub_resource type="NoiseTexture2D" id="NoiseTexture2D_farm_stone_alb"]
+width = 256
+height = 256
+noise = SubResource("FastNoiseLite_farm_stone_alb")
+color_ramp = SubResource("Gradient_farm_stone")
+seamless = true
+
+[sub_resource type="FastNoiseLite" id="FastNoiseLite_farm_stone_nrm"]
+seed = 602
+noise_type = 2
+frequency = 0.16
+fractal_octaves = 3
+cellular_return_type = 4
+
+[sub_resource type="NoiseTexture2D" id="NoiseTexture2D_farm_stone_nrm"]
+width = 256
+height = 256
+noise = SubResource("FastNoiseLite_farm_stone_nrm")
+seamless = true
+as_normal_map = true
+bump_strength = 5.5
+
+[resource]
+albedo_color = Color(0.95, 0.94, 0.90, 1)
+albedo_texture = SubResource("NoiseTexture2D_farm_stone_alb")
+roughness = 0.91
+normal_enabled = true
+normal_scale = 0.65
+normal_texture = SubResource("NoiseTexture2D_farm_stone_nrm")
+uv1_scale = Vector3(0.55, 0.55, 0.55)
