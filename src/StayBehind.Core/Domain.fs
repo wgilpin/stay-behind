@@ -26,7 +26,19 @@ type SoldierState =
 type PatrolMemberState =
     { Id: ActorId
       Position: Vec3
-      Hp: int }
+      Hp: int
+      IsSpotted: bool }
+
+type CoverGrade =
+    | None = 0
+    | Partial = 1
+    | High = 2
+
+[<Struct>]
+type SightlineSample =
+    { HasLineOfSight: bool
+      TargetCover: CoverGrade
+      Distance: float32 }
 
 type DroneFlightMode =
     | Piloted
@@ -52,6 +64,7 @@ type SimulationState =
     { ElapsedSeconds: float32
       BaseMoveSpeed: float32
       ArrivalRadius: float32
+      MaxSightRange: float32
       Weather: WeatherCondition
       Soldiers: Map<ActorId, SoldierState>
       Patrol: Map<ActorId, PatrolMemberState>
@@ -63,7 +76,8 @@ type PlayerCommand =
     | MoveSoldier of actorId: ActorId * destination: Vec3
 
 type SensorSnapshot =
-    { NavSteer: Map<ActorId, Vec3> }
+    { NavSteer: Map<ActorId, Vec3>
+      Sightlines: Map<ActorId * ActorId, SightlineSample> }
 
 type StepInput =
     { DeltaSeconds: float32
@@ -77,7 +91,13 @@ type SoldierSpawnConfig =
     { Id: ActorId
       SpawnPosition: Vec3 }
 
+type PatrolSpawnConfig =
+    { Id: ActorId
+      SpawnPosition: Vec3 }
+
 type ScenarioConfig =
     { BaseMoveSpeed: float32
       ArrivalRadius: float32
-      Spawns: SoldierSpawnConfig list }
+      MaxSightRange: float32
+      Spawns: SoldierSpawnConfig list
+      PatrolSpawns: PatrolSpawnConfig list }

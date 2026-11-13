@@ -18,6 +18,7 @@
     <Compile Include="CameraRigMathTests.fs" />
     <Compile Include="SquadOrderTests.fs" />
     <Compile Include="PauseQueueTests.fs" />
+    <Compile Include="SightlineFogTests.fs" />
   </ItemGroup>
 
   <ItemGroup>

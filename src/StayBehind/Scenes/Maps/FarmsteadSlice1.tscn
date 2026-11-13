@@ -1,4 +1,4 @@
-[gd_scene load_steps=27 format=3 uid="uid://c8farmstead01"]
+[gd_scene load_steps=29 format=3 uid="uid://c8farmstead01"]
 
 [ext_resource type="Script" path="res://Scripts/CoreBridge/SimulationHost.cs" id="1_simhost"]
 [ext_resource type="Script" path="res://Scripts/Sensors/SpatialSensorService.cs" id="2_sensors"]
@@ -7,6 +7,8 @@
 [ext_resource type="Script" path="res://Scripts/Camera/IsometricCameraRig.cs" id="5_camrig"]
 [ext_resource type="Script" path="res://Scripts/Input/CommandController.cs" id="6_cmdctrl"]
 [ext_resource type="PackedScene" path="res://Scenes/Ui/TacticalHud.tscn" id="7_hud"]
+[ext_resource type="PackedScene" path="res://Scenes/Actors/PatrolActor.tscn" id="8_patrol"]
+[ext_resource type="Script" path="res://Scripts/Presentation/FogOfWarRenderer.cs" id="9_fog"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_uk"]
 sky_top_color = Color(0.42, 0.5, 0.58, 1)
@@ -123,7 +125,7 @@ shape = SubResource("Shape_ground")
 
 [node name="HedgerowNorth" type="StaticBody3D" parent="NavigationRegion3D"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4, 0.8, -2)
-collision_layer = 4
+collision_layer = 16
 collision_mask = 0
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="NavigationRegion3D/HedgerowNorth"]
@@ -134,7 +136,7 @@ shape = SubResource("Shape_hedgerow_n")
 
 [node name="HedgerowEast" type="StaticBody3D" parent="NavigationRegion3D"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0.8, -1.5)
-collision_layer = 4
+collision_layer = 16
 collision_mask = 0
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="NavigationRegion3D/HedgerowEast"]
@@ -145,7 +147,7 @@ shape = SubResource("Shape_hedgerow_e")
 
 [node name="StoneWallWest" type="StaticBody3D" parent="NavigationRegion3D"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -9, 0.6, 2)
-collision_layer = 4
+collision_layer = 16
 collision_mask = 0
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="NavigationRegion3D/StoneWallWest"]
@@ -156,7 +158,7 @@ shape = SubResource("Shape_wall_w")
 
 [node name="StoneWallSouth" type="StaticBody3D" parent="NavigationRegion3D"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 0.6, -7)
-collision_layer = 4
+collision_layer = 16
 collision_mask = 0
 
 [node name="MeshInstance3D" type="MeshInstance3D" parent="NavigationRegion3D/StoneWallSouth"]
@@ -179,9 +181,14 @@ shape = SubResource("Shape_shed")
 [node name="SpatialSensorService" type="Node" parent="."]
 script = ExtResource("2_sensors")
 
+[node name="FogOfWarRenderer" type="Node" parent="."]
+script = ExtResource("9_fog")
+
 [node name="ActorPresenter" type="Node3D" parent="."]
 script = ExtResource("3_presenter")
 SoldierScene = ExtResource("4_soldier")
+PatrolScene = ExtResource("8_patrol")
+FogOfWarRendererPath = NodePath("../FogOfWarRenderer")
 
 [node name="SimulationHost" type="Node" parent="."]
 script = ExtResource("1_simhost")
