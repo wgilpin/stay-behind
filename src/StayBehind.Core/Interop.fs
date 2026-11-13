@@ -176,6 +176,7 @@ type PlayerCommandKind =
     | CacheBergens = 2
     | Revive = 3
     | SetSprint = 4
+    | Extract = 5
 
 [<Struct>]
 type PlayerCommandDto =
@@ -213,6 +214,18 @@ type PlayerCommandDto =
           Destination = Vec3.zero
           TargetId = if isSprinting then "true" else "false" }
 
+    static member Extract(actorId: string) : PlayerCommandDto =
+        { Kind = PlayerCommandKind.Extract
+          ActorId = actorId
+          Destination = Vec3.zero
+          TargetId = "" }
+
+    static member ExtractSquad() : PlayerCommandDto =
+        { Kind = PlayerCommandKind.Extract
+          ActorId = ""
+          Destination = Vec3.zero
+          TargetId = "" }
+
 type SimEventKind =
     | SoldierArrived = 0
     | ShotFired = 1
@@ -222,6 +235,7 @@ type SimEventKind =
     | SquadDefeated = 5
     | BergensCached = 6
     | AllyRevived = 7
+    | SquadExtracted = 8
 
 [<Struct>]
 type SimEventDto =
@@ -244,8 +258,35 @@ type SimulationSnapshotDto
         patrolRetreatExit: Vec3,
         hasBergenCache: bool,
         bergenCachePosition: Vec3,
-        firstAidKits: int
+        firstAidKits: int,
+        extractedSoldierIds: string[],
+        lostSoldierIds: string[]
     ) =
+    new
+        (
+            elapsedSeconds: float32,
+            soldiers: SoldierSnapshotDto[],
+            patrol: PatrolMemberSnapshotDto[],
+            isPatrolRouted: bool,
+            outcome: MissionOutcomeKind,
+            patrolRetreatExit: Vec3,
+            hasBergenCache: bool,
+            bergenCachePosition: Vec3,
+            firstAidKits: int
+        ) =
+        SimulationSnapshotDto(
+            elapsedSeconds,
+            soldiers,
+            patrol,
+            isPatrolRouted,
+            outcome,
+            patrolRetreatExit,
+            hasBergenCache,
+            bergenCachePosition,
+            firstAidKits,
+            Array.empty,
+            Array.empty)
+
     new
         (
             elapsedSeconds: float32,
@@ -266,7 +307,9 @@ type SimulationSnapshotDto
             patrolRetreatExit,
             hasBergenCache,
             bergenCachePosition,
-            Combat.DefaultFirstAidKits)
+            Combat.DefaultFirstAidKits,
+            Array.empty,
+            Array.empty)
 
     new
         (
@@ -324,6 +367,12 @@ type SimulationSnapshotDto
     member _.HasBergenCache = hasBergenCache
     member _.BergenCachePosition = bergenCachePosition
     member _.FirstAidKits = firstAidKits
+
+    member _.ExtractedSoldierIds =
+        if isNull (box extractedSoldierIds) then Array.empty else extractedSoldierIds
+
+    member _.LostSoldierIds =
+        if isNull (box lostSoldierIds) then Array.empty else lostSoldierIds
 
 type StepResultDto(state: SimulationState, snapshot: SimulationSnapshotDto, events: SimEventDto[]) =
     member _.State = state
@@ -560,11 +609,14 @@ module Interop =
                   WeaponCooldown = memberState.WeaponCooldown })
             |> Seq.toArray
 
-        let outcomeKind =
+        let outcomeKind, extractedIds, lostIds =
             match state.Outcome with
-            | InProgress -> MissionOutcomeKind.InProgress
-            | Victory _ -> MissionOutcomeKind.Victory
-            | Defeat -> MissionOutcomeKind.Defeat
+            | InProgress -> MissionOutcomeKind.InProgress, Array.empty, Array.empty
+            | Victory(extracted, lost) ->
+                MissionOutcomeKind.Victory,
+                extracted |> List.map ActorId.value |> List.toArray,
+                lost |> List.map ActorId.value |> List.toArray
+            | Defeat -> MissionOutcomeKind.Defeat, Array.empty, Array.empty
 
         let hasBergenCache, bergenCachePosition =
             match state.BergenCache with
@@ -580,7 +632,9 @@ module Interop =
             state.PatrolRetreatExit,
             hasBergenCache,
             bergenCachePosition,
-            state.FirstAidKits)
+            state.FirstAidKits,
+            extractedIds,
+            lostIds)
 
     let private toCommandList (commands: IReadOnlyList<PlayerCommandDto>) : PlayerCommand list =
         if isNull commands then
@@ -600,6 +654,10 @@ module Interop =
                   | PlayerCommandKind.SetSprint when not (String.IsNullOrWhiteSpace c.ActorId) ->
                       let enabled = String.Equals(c.TargetId, "true", StringComparison.OrdinalIgnoreCase)
                       yield SetSprint(ActorId c.ActorId, enabled)
+                  | PlayerCommandKind.Extract when not (String.IsNullOrWhiteSpace c.ActorId) ->
+                      yield OrderExtract(ActorId c.ActorId)
+                  | PlayerCommandKind.Extract ->
+                      yield OrderExtractSquad
                   | _ -> () ]
 
     let PreviewCommands (state: SimulationState) (commands: IReadOnlyList<PlayerCommandDto>) : SimulationSnapshotDto =
@@ -866,7 +924,16 @@ module Interop =
                       TargetPosition = Vec3.zero
                       Hit = false
                       Damage = 0
-                      RemainingHp = restoredHp })
+                      RemainingHp = restoredHp }
+                | SquadExtracted(extracted, lost) ->
+                    { Kind = SimEventKind.SquadExtracted
+                      ActorId = String.Join(",", extracted |> List.map ActorId.value)
+                      TargetId = String.Join(",", lost |> List.map ActorId.value)
+                      Position = Vec3.zero
+                      TargetPosition = Vec3.zero
+                      Hit = true
+                      Damage = extracted.Length
+                      RemainingHp = lost.Length })
             |> List.toArray
 
         StepResultDto(nextState, ToSnapshot nextState, eventDtos)

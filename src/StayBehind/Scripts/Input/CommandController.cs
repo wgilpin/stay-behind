@@ -18,6 +18,7 @@ public partial class CommandController : Node
     public const uint SoldierCollisionLayer = 2u;
     public const uint ObstacleCollisionLayer = 4u;
     public const uint PatrolCollisionLayer = 8u;
+    public const uint InteractablesCollisionLayer = 32u;
 
     [Export]
     public NodePath SimulationHostPath { get; set; } = new("../SimulationHost");
@@ -89,6 +90,19 @@ public partial class CommandController : Node
             }
         }
 
+        if (@event.IsActionPressed("extract_squad", allowEcho: false) ||
+            (@event is InputEventKey extractKey &&
+             extractKey.Pressed &&
+             !extractKey.Echo &&
+             (extractKey.Keycode == Key.E || extractKey.PhysicalKeycode == Key.E)))
+        {
+            if (HandleExtractSquad())
+            {
+                GetViewport()?.SetInputAsHandled();
+                return;
+            }
+        }
+
         if (@event is InputEventMouseButton mouseEvent && mouseEvent.Pressed)
         {
             if (mouseEvent.ButtonIndex == MouseButton.Left)
@@ -122,7 +136,9 @@ public partial class CommandController : Node
 
     public bool HandleToggleSprint()
     {
-        if (string.IsNullOrEmpty(_selectedSoldierId) || _simulationHost == null)
+        if (string.IsNullOrEmpty(_selectedSoldierId) ||
+            _simulationHost == null ||
+            _simulationHost.MissionOutcome != (int)MissionOutcomeKind.InProgress)
         {
             return false;
         }
@@ -160,7 +176,9 @@ public partial class CommandController : Node
 
     public bool HandleCacheBergens()
     {
-        if (string.IsNullOrEmpty(_selectedSoldierId) || _simulationHost == null)
+        if (string.IsNullOrEmpty(_selectedSoldierId) ||
+            _simulationHost == null ||
+            _simulationHost.MissionOutcome != (int)MissionOutcomeKind.InProgress)
         {
             return false;
         }
@@ -177,6 +195,20 @@ public partial class CommandController : Node
         }
 
         _simulationHost.EnqueueCommand(PlayerCommandDto.CacheBergens(_selectedSoldierId));
+        return true;
+    }
+
+    public bool HandleExtractSquad()
+    {
+        if (_simulationHost == null ||
+            _simulationHost.MissionOutcome != (int)MissionOutcomeKind.InProgress ||
+            !_simulationHost.HasBergenCache ||
+            !_simulationHost.IsPatrolRouted)
+        {
+            return false;
+        }
+
+        _simulationHost.EnqueueCommand(PlayerCommandDto.ExtractSquad());
         return true;
     }
 
@@ -205,7 +237,9 @@ public partial class CommandController : Node
 
     public bool HandleRightClickAt(Vector2 screenPosition)
     {
-        if (string.IsNullOrEmpty(_selectedSoldierId) || _simulationHost == null)
+        if (string.IsNullOrEmpty(_selectedSoldierId) ||
+            _simulationHost == null ||
+            _simulationHost.MissionOutcome != (int)MissionOutcomeKind.InProgress)
         {
             return false;
         }
@@ -218,12 +252,26 @@ public partial class CommandController : Node
 
         var hit = RaycastFromScreen(
             screenPosition,
-            TerrainCollisionLayer | SoldierCollisionLayer | ObstacleCollisionLayer | PatrolCollisionLayer);
+            TerrainCollisionLayer | SoldierCollisionLayer | ObstacleCollisionLayer | PatrolCollisionLayer | InteractablesCollisionLayer);
 
         if (hit.Count == 0 ||
             !hit.TryGetValue("collider", out var colliderVariant) ||
             colliderVariant.AsGodotObject() is not CollisionObject3D collider)
         {
+            return false;
+        }
+
+        if ((collider.CollisionLayer & InteractablesCollisionLayer) != 0)
+        {
+            if (collider.HasMeta("bergen_cache") &&
+                collider.GetMeta("bergen_cache").AsBool() &&
+                _simulationHost.HasBergenCache &&
+                _simulationHost.IsPatrolRouted)
+            {
+                _simulationHost.EnqueueCommand(PlayerCommandDto.Extract(_selectedSoldierId));
+                return true;
+            }
+
             return false;
         }
 

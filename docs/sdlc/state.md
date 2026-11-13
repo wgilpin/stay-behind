@@ -35,7 +35,7 @@ Updated: 2026-11-13
   - [x] epic-01-bergen-caching — merged 2026-11-13
   - [x] epic-02-wounds-and-revival — merged 2026-11-13
   - [x] epic-03-readiness-and-sprint — merged 2026-11-13
-  - [ ] epic-04-extraction-and-victory — pending
+  - [x] epic-04-extraction-and-victory — reviewed 2026-11-13
 - [ ] 04-drone-weather — pending
 - [ ] 05-uk-rural-environment — pending
 - [ ] 06-rigged-soldiers-gear — pending

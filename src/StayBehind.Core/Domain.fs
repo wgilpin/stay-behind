@@ -113,6 +113,8 @@ type PlayerCommand =
     | OrderCacheBergens of actorId: ActorId
     | OrderReviveAlly of actorId: ActorId * allyId: ActorId
     | SetSprint of actorId: ActorId * isSprinting: bool
+    | OrderExtract of actorId: ActorId
+    | OrderExtractSquad
 
 type SensorSnapshot =
     { NavSteer: Map<ActorId, Vec3>
@@ -133,6 +135,7 @@ type SimEvent =
     | SquadDefeated
     | BergensCached of actorId: ActorId * position: Vec3
     | AllyRevived of rescuerId: ActorId * allyId: ActorId * restoredHp: int
+    | SquadExtracted of extracted: ActorId list * lost: ActorId list
 
 type SoldierSpawnConfig =
     { Id: ActorId

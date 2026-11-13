@@ -89,6 +89,13 @@ public partial class SpatialSensorService : Node
             {
                 to = allyPos;
             }
+            else if (soldier.OrderKind == OrderKind.Extract && snapshot.HasBergenCache)
+            {
+                to = new Vector3(
+                    snapshot.BergenCachePosition.X,
+                    snapshot.BergenCachePosition.Y,
+                    snapshot.BergenCachePosition.Z);
+            }
             else
             {
                 continue;
