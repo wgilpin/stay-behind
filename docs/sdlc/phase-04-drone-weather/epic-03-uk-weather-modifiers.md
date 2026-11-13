@@ -47,3 +47,53 @@ After this epic, `Weather.fs` governs tactical visibility and aerial recon acros
 - Depends on `Epic 01`; independent of `Epic 02`.
 - Compile `Weather.fs` right after `Readiness.fs` in `StayBehind.Core.fsproj` (`Primitives.fs` -> `Domain.fs` -> `Readiness.fs` -> `Weather.fs` -> `Combat.fs` -> `Ai.fs` -> `Simulation.fs` -> `Interop.fs`) matching `docs/sdlc/architecture.md`.
 - Expose `Weather: WeatherCondition` and `EffectiveSightRange: float32` on `SimulationSnapshotDto` (defaulting to `WeatherCondition.Clear` and `Simulation.DefaultMaxSightRange` in legacy secondary constructors) so Phase 07 shaders have full read access with zero later `Interop.fs` edits.
+
+---
+
+## Build note — 2026-11-13
+
+**Result:** green
+
+### Tasks done
+
+- Converted `WeatherCondition` in `Domain.fs` to a C#-interop enum (`Clear = 0 | Rain = 1 | Fog = 2 | Snow = 3`) and added `PlayerCommand.SetWeather`.
+- Created `Weather.fs` (compiled after `Readiness.fs` in `StayBehind.Core.fsproj`) implementing sightline scaling (`1.0f` / `0.75f` / `0.50f` / `0.80f`), `1.20x` `Snow` patrol track detection multiplier, `Rain`/`Fog` drone grounding/launch rules, and `Snow` drone limits (`0.65x` max range, `0.70x` recon radius, `1.50x` airborne battery drain).
+- Updated `Ai.fs`, `Simulation.fs`, and `Interop.fs` to apply `EffectiveSightRange`, `Snow` track detection, weather-driven drone launch/grounding/range/recon/battery rules, `PlayerCommandDto.SetWeather`, and `SimulationSnapshotDto.Weather` / `EffectiveSightRange`.
+- Added `cycle_weather` (`V`) in `project.godot`, `WeatherStatusLabel` in `TacticalHud.tscn`, and weather cycling/HUD updates in `CommandController.cs`, `SimulationHost.cs`, and `TacticalHud.cs`.
+- Verified `AC-1`, `AC-2`, `AC-3` via xUnit in `WeatherModifierTests.fs` and `AC-4` / `DC-6` via headless Godot on `FarmsteadSlice1.tscn`.
+
+### Tests added
+
+- `tests/StayBehind.Core.Tests/WeatherModifierTests.fs`:
+  - `Weather_scales_effective_sight_range_and_expands_snow_patrol_detection` (`AC-1`)
+  - `Rain_and_Fog_reject_PilotDrone_and_force_airborne_drones_to_Grounded` (`AC-2`)
+  - `Snow_limits_drone_range_and_recon_radius_and_accelerates_battery_drain` (`AC-3`)
+
+### Suite result
+
+- `/usr/local/share/dotnet/dotnet build --no-restore /Users/will/projects/stay-behind/StayBehind.sln`: `Build succeeded. 0 Warning(s) 0 Error(s)`
+- `/usr/local/share/dotnet/dotnet test --no-build /Users/will/projects/stay-behind/tests/StayBehind.Core.Tests`: `Passed! - Failed: 0, Passed: 49, Skipped: 0, Total: 49, Duration: 67 ms - StayBehind.Core.Tests.dll (net10.0)`
+- `/Applications/Godot_mono.app/Contents/MacOS/Godot --headless --path /Users/will/projects/stay-behind/src/StayBehind --script /Users/will/.gemini/antigravity/brain/09c1d8d6-c81d-49a9-8983-d54e0afee8c7/scratch/verify_epic03_weather.gd`: `EPIC03_HEADLESS_VERIFY_PASSED` (exit code 0; verified `V` cycling `CLEAR -> RAIN -> FOG -> SNOW -> CLEAR`, `TacticalHud` `WEATHER` readout, `EffectiveSightRange` `28.0 -> 21.0 -> 14.0 -> 22.4`, `Rain`/`Fog` drone grounding and `Q` launch block, and `Snow` `18.2` max range / `9.8` recon radius / `1.5x` battery drain).
+
+### Deviations from the plan
+
+- Converted `WeatherCondition` in `Domain.fs` from an F# discriminated union (`| Clear | Rain | Fog | Snow`) to a C#-interop enum (`| Clear = 0 | Rain = 1 | Fog = 2 | Snow = 3`), matching `DroneFlightMode`, `CoverGrade`, and `SoldierStance` so `SimulationSnapshotDto.Weather`, `PlayerCommandDto.SetWeather`, and C# callers (`CommandController.cs`, `SimulationHost.cs`, `TacticalHud.cs`) can consume it cleanly without wrapper conversions. All existing F# tests compile and pass unchanged.
+
+### Follow-ups
+
+- None (Phase 07 will consume `SimulationSnapshotDto.Weather` and `EffectiveSightRange` for `WorldEnvironment` fog/sky and rain/snow particles).
+
+## Review — 2026-11-13
+
+**Verdict:** pass
+
+| Criterion | Covered by test | Status |
+|---|---|---|
+| AC-1 | `WeatherModifierTests.Weather_scales_effective_sight_range_and_expands_snow_patrol_detection` | yes |
+| AC-2 | `WeatherModifierTests.Rain_and_Fog_reject_PilotDrone_and_force_airborne_drones_to_Grounded` | yes |
+| AC-3 | `WeatherModifierTests.Snow_limits_drone_range_and_recon_radius_and_accelerates_battery_drain` | yes |
+| AC-4 | Manual: `DC-6` walkthrough (`test-plan.md`); verified headlessly via `verify_epic03_weather.gd` | yes |
+
+**Drift:** None.
+
+**Findings:** None.
