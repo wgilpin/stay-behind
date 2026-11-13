@@ -24,6 +24,7 @@
     <Compile Include="PatrolAiRoutTests.fs" />
     <Compile Include="BergenCachingTests.fs" />
     <Compile Include="WoundsAndRevivalTests.fs" />
+    <Compile Include="ReadinessSprintTests.fs" />
   </ItemGroup>
 
   <ItemGroup>

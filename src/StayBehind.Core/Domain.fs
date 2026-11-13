@@ -25,12 +25,22 @@ type CoverSlot =
     { Grade: CoverGrade
       Normal: Vec3 }
 
+[<Struct>]
+type ReadinessState =
+    { Food: float32
+      Hydration: float32
+      Warmth: float32
+      Dryness: float32 }
+
 type SoldierState =
     { Id: ActorId
       Position: Vec3
       Hp: int
       RevivedCap: int
       CarryingBergen: bool
+      Readiness: ReadinessState
+      Stamina: float32
+      IsSprinting: bool
       ActiveOrder: ActiveOrder
       Cover: CoverSlot option
       WeaponCooldown: float32 }
@@ -102,6 +112,7 @@ type PlayerCommand =
     | OrderAttackTarget of actorId: ActorId * targetId: ActorId
     | OrderCacheBergens of actorId: ActorId
     | OrderReviveAlly of actorId: ActorId * allyId: ActorId
+    | SetSprint of actorId: ActorId * isSprinting: bool
 
 type SensorSnapshot =
     { NavSteer: Map<ActorId, Vec3>

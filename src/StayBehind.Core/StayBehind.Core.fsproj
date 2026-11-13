@@ -9,6 +9,7 @@
   <ItemGroup>
     <Compile Include="Primitives.fs" />
     <Compile Include="Domain.fs" />
+    <Compile Include="Readiness.fs" />
     <Compile Include="Combat.fs" />
     <Compile Include="Ai.fs" />
     <Compile Include="Simulation.fs" />

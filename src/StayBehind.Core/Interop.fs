@@ -100,6 +100,14 @@ type SoldierSnapshotDto =
       RevivedCap: int
       HpRatio: float32
       CarryingBergen: bool
+      Food: float32
+      Hydration: float32
+      Warmth: float32
+      Dryness: float32
+      Stamina: float32
+      MaxStamina: float32
+      IsSprinting: bool
+      AccuracyMultiplier: float32
       OrderKind: OrderKind
       MoveTarget: Vec3
       AttackTargetId: string
@@ -167,6 +175,7 @@ type PlayerCommandKind =
     | AttackTarget = 1
     | CacheBergens = 2
     | Revive = 3
+    | SetSprint = 4
 
 [<Struct>]
 type PlayerCommandDto =
@@ -197,6 +206,12 @@ type PlayerCommandDto =
           ActorId = actorId
           Destination = Vec3.zero
           TargetId = allyId }
+
+    static member SetSprint(actorId: string, isSprinting: bool) : PlayerCommandDto =
+        { Kind = PlayerCommandKind.SetSprint
+          ActorId = actorId
+          Destination = Vec3.zero
+          TargetId = if isSprinting then "true" else "false" }
 
 type SimEventKind =
     | SoldierArrived = 0
@@ -489,6 +504,14 @@ module Interop =
                   RevivedCap = soldier.RevivedCap
                   HpRatio = Combat.hpRatio soldier.Hp
                   CarryingBergen = soldier.CarryingBergen
+                  Food = soldier.Readiness.Food
+                  Hydration = soldier.Readiness.Hydration
+                  Warmth = soldier.Readiness.Warmth
+                  Dryness = soldier.Readiness.Dryness
+                  Stamina = soldier.Stamina
+                  MaxStamina = Readiness.maxStamina soldier.Readiness
+                  IsSprinting = soldier.IsSprinting
+                  AccuracyMultiplier = Readiness.accuracyMultiplier soldier.Readiness
                   OrderKind = orderKind
                   MoveTarget = moveTarget
                   AttackTargetId = attackTargetId
@@ -574,6 +597,9 @@ module Interop =
                       yield OrderCacheBergens(ActorId c.ActorId)
                   | PlayerCommandKind.Revive when not (String.IsNullOrWhiteSpace c.ActorId) && not (String.IsNullOrWhiteSpace c.TargetId) ->
                       yield OrderReviveAlly(ActorId c.ActorId, ActorId c.TargetId)
+                  | PlayerCommandKind.SetSprint when not (String.IsNullOrWhiteSpace c.ActorId) ->
+                      let enabled = String.Equals(c.TargetId, "true", StringComparison.OrdinalIgnoreCase)
+                      yield SetSprint(ActorId c.ActorId, enabled)
                   | _ -> () ]
 
     let PreviewCommands (state: SimulationState) (commands: IReadOnlyList<PlayerCommandDto>) : SimulationSnapshotDto =

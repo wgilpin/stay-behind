@@ -32,7 +32,12 @@ module Combat =
         else
             sightlineCover
 
-    let hitProbability (distance: float32) (weaponRange: float32) (coverGrade: CoverGrade) : float32 =
+    let hitProbabilityWithAccuracy
+        (distance: float32)
+        (weaponRange: float32)
+        (coverGrade: CoverGrade)
+        (accuracyMultiplier: float32)
+        : float32 =
         let safeRange = MathF.Max(1.0f, weaponRange)
         let rangeRatio = Math.Clamp(distance / safeRange, 0.0f, 1.0f)
         let baseChance = 0.80f - 0.20f * rangeRatio
@@ -41,7 +46,26 @@ module Combat =
             | CoverGrade.Partial -> 0.45f
             | CoverGrade.High -> 0.25f
             | _ -> 1.0f
-        Math.Clamp(baseChance * coverMultiplier, 0.05f, 0.95f)
+        let safeAccuracy = Math.Max(0.0f, accuracyMultiplier)
+        Math.Clamp(baseChance * coverMultiplier * safeAccuracy, 0.05f, 0.95f)
+
+    let hitProbability (distance: float32) (weaponRange: float32) (coverGrade: CoverGrade) : float32 =
+        hitProbabilityWithAccuracy distance weaponRange coverGrade 1.0f
+
+    let resolveShotWithAccuracy
+        (shooterPos: Vec3)
+        (targetPos: Vec3)
+        (targetCoverSlot: CoverSlot option)
+        (sightlineCover: CoverGrade)
+        (distance: float32)
+        (weaponRange: float32)
+        (accuracyMultiplier: float32)
+        (rng: DeterministicRng)
+        : bool * DeterministicRng =
+        let cover = effectiveCoverGrade shooterPos targetPos targetCoverSlot sightlineCover
+        let prob = hitProbabilityWithAccuracy distance weaponRange cover accuracyMultiplier
+        let roll, nextRng = DeterministicRng.nextFloat01 rng
+        roll < prob, nextRng
 
     let resolveShot
         (shooterPos: Vec3)
@@ -52,10 +76,15 @@ module Combat =
         (weaponRange: float32)
         (rng: DeterministicRng)
         : bool * DeterministicRng =
-        let cover = effectiveCoverGrade shooterPos targetPos targetCoverSlot sightlineCover
-        let prob = hitProbability distance weaponRange cover
-        let roll, nextRng = DeterministicRng.nextFloat01 rng
-        roll < prob, nextRng
+        resolveShotWithAccuracy
+            shooterPos
+            targetPos
+            targetCoverSlot
+            sightlineCover
+            distance
+            weaponRange
+            1.0f
+            rng
 
     let applyDamage (currentHp: int) (damage: int) : int * int * bool =
         if currentHp <= 0 then
