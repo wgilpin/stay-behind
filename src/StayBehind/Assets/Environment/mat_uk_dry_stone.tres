@@ -1,0 +1,42 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[sub_resource type="Gradient" id="Gradient_drystone"]
+colors = PackedColorArray(0.32, 0.31, 0.28, 1, 0.56, 0.53, 0.47, 1)
+
+[sub_resource type="FastNoiseLite" id="FastNoiseLite_stone_alb"]
+seed = 501
+noise_type = 2
+frequency = 0.09
+fractal_octaves = 3
+cellular_return_type = 4
+
+[sub_resource type="NoiseTexture2D" id="NoiseTexture2D_stone_alb"]
+width = 256
+height = 256
+noise = SubResource("FastNoiseLite_stone_alb")
+color_ramp = SubResource("Gradient_drystone")
+seamless = true
+
+[sub_resource type="FastNoiseLite" id="FastNoiseLite_stone_nrm"]
+seed = 502
+noise_type = 2
+frequency = 0.11
+fractal_octaves = 3
+cellular_return_type = 4
+
+[sub_resource type="NoiseTexture2D" id="NoiseTexture2D_stone_nrm"]
+width = 256
+height = 256
+noise = SubResource("FastNoiseLite_stone_nrm")
+seamless = true
+as_normal_map = true
+bump_strength = 6.0
+
+[resource]
+albedo_color = Color(0.96, 0.95, 0.92, 1)
+albedo_texture = SubResource("NoiseTexture2D_stone_alb")
+roughness = 0.9
+normal_enabled = true
+normal_scale = 0.7
+normal_texture = SubResource("NoiseTexture2D_stone_nrm")
+uv1_scale = Vector3(2, 2, 2)

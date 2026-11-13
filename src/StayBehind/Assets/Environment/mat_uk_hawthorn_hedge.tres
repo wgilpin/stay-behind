@@ -1,0 +1,38 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[sub_resource type="Gradient" id="Gradient_hawthorn"]
+colors = PackedColorArray(0.11, 0.19, 0.09, 1, 0.23, 0.34, 0.14, 1)
+
+[sub_resource type="FastNoiseLite" id="FastNoiseLite_hedge_alb"]
+seed = 401
+frequency = 0.12
+fractal_octaves = 4
+
+[sub_resource type="NoiseTexture2D" id="NoiseTexture2D_hedge_alb"]
+width = 256
+height = 256
+noise = SubResource("FastNoiseLite_hedge_alb")
+color_ramp = SubResource("Gradient_hawthorn")
+seamless = true
+
+[sub_resource type="FastNoiseLite" id="FastNoiseLite_hedge_nrm"]
+seed = 402
+frequency = 0.18
+fractal_octaves = 4
+
+[sub_resource type="NoiseTexture2D" id="NoiseTexture2D_hedge_nrm"]
+width = 256
+height = 256
+noise = SubResource("FastNoiseLite_hedge_nrm")
+seamless = true
+as_normal_map = true
+bump_strength = 5.5
+
+[resource]
+albedo_color = Color(0.94, 0.98, 0.9, 1)
+albedo_texture = SubResource("NoiseTexture2D_hedge_alb")
+roughness = 0.95
+normal_enabled = true
+normal_scale = 0.65
+normal_texture = SubResource("NoiseTexture2D_hedge_nrm")
+uv1_scale = Vector3(2, 2, 2)

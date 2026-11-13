@@ -36,6 +36,7 @@ public partial class SpatialSensorService : Node
     public NodePath NavigationRegionPath { get; set; } = new("../NavigationRegion3D");
 
     private NavigationRegion3D _navigationRegion;
+    private SensorSnapshotDto _lastSampledSnapshot;
 
     public override void _Ready()
     {
@@ -87,7 +88,49 @@ public partial class SpatialSensorService : Node
         var sightlineEntries = SampleSightlines(snapshot);
         var navEntries = SampleNavSteers(snapshot, sightlineEntries);
         var coverEntries = SampleAdjacentCover(snapshot);
-        return new SensorSnapshotDto(navEntries, sightlineEntries, coverEntries);
+        var sensorSnapshot = new SensorSnapshotDto(navEntries, sightlineEntries, coverEntries);
+        _lastSampledSnapshot = sensorSnapshot;
+        return sensorSnapshot;
+    }
+
+    public int GetLastAdjacentCoverGrade(string actorId)
+    {
+        if (_lastSampledSnapshot == null || string.IsNullOrEmpty(actorId))
+        {
+            return (int)CoverGrade.None;
+        }
+
+        var entries = _lastSampledSnapshot.AdjacentCover;
+        for (int i = 0; i < entries.Length; i++)
+        {
+            if (entries[i].ActorId == actorId)
+            {
+                return (int)entries[i].Grade;
+            }
+        }
+
+        return (int)CoverGrade.None;
+    }
+
+    public int GetLastSightlineTargetCover(string observerId, string targetId)
+    {
+        if (_lastSampledSnapshot == null ||
+            string.IsNullOrEmpty(observerId) ||
+            string.IsNullOrEmpty(targetId))
+        {
+            return (int)CoverGrade.None;
+        }
+
+        var entries = _lastSampledSnapshot.Sightlines;
+        for (int i = 0; i < entries.Length; i++)
+        {
+            if (entries[i].ObserverId == observerId && entries[i].TargetId == targetId)
+            {
+                return (int)entries[i].TargetCover;
+            }
+        }
+
+        return (int)CoverGrade.None;
     }
 
     private NavSteerEntryDto[] SampleNavSteers(
@@ -390,25 +433,44 @@ public partial class SpatialSensorService : Node
         var waistTarget = targetPos + new Vector3(0.0f, WaistHeight, 0.0f);
         var waistProbe = waistTarget + dir * CoverCheckRadius;
         var coverQuery = PhysicsRayQueryParameters3D.Create(waistProbe, waistTarget, CoverLayer | ObstacleLayer);
+        coverQuery.HitFromInside = true;
         var hit = spaceState.IntersectRay(coverQuery);
         if (hit.Count == 0 ||
             !hit.TryGetValue("collider", out var colliderVariant) ||
-            colliderVariant.AsGodotObject() is not CollisionObject3D collider)
+            !TryGetCollisionLayer(colliderVariant.AsGodotObject(), out var collisionLayer))
         {
             return CoverGrade.None;
         }
 
-        if ((collider.CollisionLayer & ObstacleLayer) != 0)
+        if ((collisionLayer & ObstacleLayer) != 0)
         {
             return CoverGrade.High;
         }
 
-        if ((collider.CollisionLayer & CoverLayer) != 0)
+        if ((collisionLayer & CoverLayer) != 0)
         {
             return CoverGrade.Partial;
         }
 
         return CoverGrade.None;
+    }
+
+    private static bool TryGetCollisionLayer(GodotObject obj, out uint collisionLayer)
+    {
+        if (obj is CollisionObject3D collisionObject)
+        {
+            collisionLayer = collisionObject.CollisionLayer;
+            return true;
+        }
+
+        if (obj is GridMap gridMap)
+        {
+            collisionLayer = gridMap.CollisionLayer;
+            return true;
+        }
+
+        collisionLayer = 0u;
+        return false;
     }
 
     private AdjacentCoverEntryDto[] SampleAdjacentCover(SimulationSnapshotDto snapshot)
@@ -465,7 +527,7 @@ public partial class SpatialSensorService : Node
             var hit = spaceState.IntersectRay(query);
             if (hit.Count == 0 ||
                 !hit.TryGetValue("collider", out var colliderVariant) ||
-                colliderVariant.AsGodotObject() is not CollisionObject3D collider)
+                !TryGetCollisionLayer(colliderVariant.AsGodotObject(), out var collisionLayer))
             {
                 continue;
             }
@@ -477,7 +539,7 @@ public partial class SpatialSensorService : Node
                 continue;
             }
 
-            var grade = (collider.CollisionLayer & ObstacleLayer) != 0
+            var grade = (collisionLayer & ObstacleLayer) != 0
                 ? CoverGrade.High
                 : CoverGrade.Partial;
 

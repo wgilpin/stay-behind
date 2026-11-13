@@ -262,3 +262,107 @@ let ``UK_terrain_and_sunken_lane_bank_glbs_bind_StandardMaterial3D_tres_assets``
     Assert.Contains("\"material_0\": {", bankImport)
     Assert.Contains("\"use_external/enabled\": true", bankImport)
     Assert.Contains("\"use_external/path\": \"res://Assets/Environment/mat_uk_earth_bank.tres\"", bankImport)
+
+[<Fact>]
+let ``FarmsteadSlice1_replaces_greybox_hedgerows_and_walls_with_glb_backed_Cover_GridMap`` () =
+    let repoRoot = findRepoRoot ()
+    let envDir = Path.Combine(repoRoot, "src", "StayBehind", "Assets", "Environment")
+    let tscnPath = Path.Combine(repoRoot, "src", "StayBehind", "Scenes", "Maps", "FarmsteadSlice1.tscn")
+    let tscnText = File.ReadAllText(tscnPath)
+
+    // 1. AC-1: Valid binary glTF 2.0 hedgerow & dry-stone wall kits, provenance, StandardMaterial3D .tres, .glb.import, and MeshLibrary
+    let kitSpecs =
+        [ "uk_hedgerow_segment.glb", "mat_uk_hawthorn_hedge.tres"
+          "uk_stone_wall_segment.glb", "mat_uk_dry_stone.tres" ]
+
+    for glbName, matName in kitSpecs do
+        let glbPath = Path.Combine(envDir, glbName)
+        Assert.True(File.Exists(glbPath), $"Missing kit .glb asset: {glbPath}")
+        use fs = File.OpenRead(glbPath)
+        use br = new BinaryReader(fs)
+        Assert.Equal(0x46546C67u, br.ReadUInt32())
+
+        let matPath = Path.Combine(envDir, matName)
+        Assert.True(File.Exists(matPath), $"Missing StandardMaterial3D asset: {matPath}")
+        let matText = File.ReadAllText(matPath)
+        Assert.Contains("""[gd_resource type="StandardMaterial3D" """, matText)
+
+        let importPath = glbPath + ".import"
+        Assert.True(File.Exists(importPath), $"Missing .glb.import file: {importPath}")
+        let importText = File.ReadAllText(importPath)
+        Assert.DoesNotContain("_subresources={}", importText)
+        Assert.Contains("\"use_external/enabled\": true", importText)
+        Assert.Contains($"\"use_external/path\": \"res://Assets/Environment/{matName}\"", importText)
+
+    let provenancePath = Path.Combine(envDir, "PROVENANCE.md")
+    Assert.True(File.Exists(provenancePath), $"Expected environment kit provenance note at {provenancePath}")
+
+    let meshLibPath = Path.Combine(envDir, "RuralCoverMeshLibrary.tres")
+    Assert.True(File.Exists(meshLibPath), $"Missing MeshLibrary asset: {meshLibPath}")
+    let meshLibText = File.ReadAllText(meshLibPath)
+    Assert.Contains("""[gd_resource type="MeshLibrary" """, meshLibText)
+    Assert.Contains("item/0/name =", meshLibText)
+    Assert.Contains("item/1/name =", meshLibText)
+    Assert.Contains("item/0/mesh =", meshLibText)
+    Assert.Contains("item/1/mesh =", meshLibText)
+    Assert.Contains("item/0/shapes = [", meshLibText)
+    Assert.Contains("item/1/shapes = [", meshLibText)
+    Assert.Contains("mat_uk_hawthorn_hedge.tres", meshLibText)
+    Assert.Contains("mat_uk_dry_stone.tres", meshLibText)
+
+    // 2. AC-2: All six greybox hedgerow and stone-wall BoxMesh/BoxShape3D sub-resources & StaticBody3D nodes removed
+    for subId in
+        [ "Mesh_hedgerow_n"; "Shape_hedgerow_n"
+          "Mesh_hedgerow_e"; "Shape_hedgerow_e"
+          "Mesh_hedgerow_w"; "Shape_hedgerow_w"
+          "Mesh_wall_w"; "Shape_wall_w"
+          "Mesh_wall_s"; "Shape_wall_s"
+          "Mesh_wall_yard_e"; "Shape_wall_yard_e" ] do
+        Assert.DoesNotContain($"""id="{subId}" """, tscnText)
+        Assert.DoesNotContain($"""id="{subId}""" + "\"", tscnText)
+
+    for nodeName in
+        [ "HedgerowNorth"; "HedgerowEast"; "HedgerowWest"
+          "StoneWallWest"; "StoneWallSouth"; "StoneWallYardEast" ] do
+        Assert.DoesNotContain($"""[node name="{nodeName}" """, tscnText)
+
+    // 3. AC-2: GridMap under NavigationRegion3D wired to RuralCoverMeshLibrary.tres on Cover layer 16 with bake_navigation = false
+    let extPaths = extractExtResourcePaths tscnText
+    let meshLibExtId =
+        extPaths
+        |> Map.tryPick (fun id path ->
+            if path = "res://Assets/Environment/RuralCoverMeshLibrary.tres" then Some id else None)
+    Assert.True(meshLibExtId.IsSome, "FarmsteadSlice1.tscn must reference RuralCoverMeshLibrary.tres as an ext_resource")
+
+    let gridMapRx = Regex("""\[node name="[^"]+" type="GridMap" parent="NavigationRegion3D"\]([\s\S]*?)(?=\n\[node )""")
+    let gmMatch = gridMapRx.Match(tscnText)
+    Assert.True(gmMatch.Success, "Expected a GridMap node directly under NavigationRegion3D")
+    let gmBlock = gmMatch.Value
+    Assert.Contains($"mesh_library = ExtResource(\"{meshLibExtId.Value}\")", gmBlock)
+    Assert.Contains("collision_layer = 16", gmBlock)
+    Assert.Contains("collision_mask = 0", gmBlock)
+    Assert.Contains("bake_navigation = false", gmBlock)
+    Assert.Contains("PackedInt32Array(", gmBlock)
+
+    // 4. Re-baked NavigationMesh_farmstead has walkable coverage and zero floating polygons on top of hedgerows/walls
+    let navRx = Regex("""\[sub_resource type="NavigationMesh" id="NavigationMesh_farmstead"\]([\s\S]*?)(?=\n\[)""")
+    let navMatch = navRx.Match(tscnText)
+    Assert.True(navMatch.Success, "NavigationMesh_farmstead sub_resource missing")
+    let navBlock = navMatch.Value
+    let vertsMatch = Regex("""vertices = PackedVector3Array\(([^)]+)\)""").Match(navBlock)
+    let polysMatch = Regex("""polygons = \[([\s\S]*?)\]""").Match(navBlock)
+    Assert.True(vertsMatch.Success && polysMatch.Success, "NavigationMesh_farmstead must have baked vertices and polygons")
+
+    let coords = parseFloatArray vertsMatch.Groups.[1].Value
+    Assert.True(coords.Length >= 9 && coords.Length % 3 = 0)
+    let polyCount = Regex.Matches(polysMatch.Groups.[1].Value, @"PackedInt32Array\(").Count
+    Assert.True(polyCount >= 10, $"Expected at least 10 baked navmesh polygons, got {polyCount}")
+
+    // Check no navmesh vertex sits on top of a hedgerow or stone wall in the field/yard zone (outside FarmShed/BarnOutbuilding)
+    for i in 0 .. 3 .. coords.Length - 3 do
+        let vx, vy, vz = coords.[i], coords.[i + 1], coords.[i + 2]
+        let inCoverZone = vx >= -18.0f && vx <= 17.0f && vz >= -17.0f && vz <= 5.0f
+        let inShed = vx >= -6.5f && vx <= 0.5f && vz >= -12.75f && vz <= -7.25f
+        let inBarn = vx >= 4.5f && vx <= 12.5f && vz >= -18.5f && vz <= -12.5f
+        if inCoverZone && not inShed && not inBarn then
+            Assert.True(vy < 1.3f, $"Unexpected high navmesh vertex at ({vx}, {vy}, {vz}) — likely baked on top of GridMap cover")
