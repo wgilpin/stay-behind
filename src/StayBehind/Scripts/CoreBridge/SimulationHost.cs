@@ -17,6 +17,12 @@ public partial class SimulationHost : Node
     [Signal]
     public delegate void SquadDefeatedEventHandler();
 
+    [Signal]
+    public delegate void BergensCachedEventHandler(string actorId, Vector3 position);
+
+    [Signal]
+    public delegate void SnapshotChangedEventHandler();
+
     [Export]
     public NodePath SensorServicePath { get; set; } = new("../SpatialSensorService");
 
@@ -39,6 +45,8 @@ public partial class SimulationHost : Node
 
     public int MissionOutcome => _state != null ? (int)Interop.ToSnapshot(_state).Outcome : (int)MissionOutcomeKind.InProgress;
 
+    public bool HasBergenCache => _state != null && CurrentSnapshot.HasBergenCache;
+
     public SimulationSnapshotDto CurrentSnapshot =>
         _state != null
             ? (_pendingCommands.Count > 0
@@ -54,8 +62,9 @@ public partial class SimulationHost : Node
         _sensorService = GetNode<SpatialSensorService>(SensorServicePath);
         _actorPresenter = GetNode<ActorPresenter>(ActorPresenterPath);
 
-        _state = Interop.CreatePatrolAiScenario(Interop.DefaultPatrolAiConfig());
+        _state = Interop.CreateSurvivalScenario(Interop.DefaultSurvivalConfig());
         _actorPresenter.Present(Interop.ToSnapshot(_state), System.Array.Empty<SimEventDto>());
+        EmitSignal(SignalName.SnapshotChanged);
     }
 
     public override void _UnhandledInput(InputEvent @event)
@@ -85,6 +94,7 @@ public partial class SimulationHost : Node
         _state = result.State;
         _pendingCommands.Clear();
         _actorPresenter.Present(result.Snapshot, result.Events);
+        EmitSignal(SignalName.SnapshotChanged);
 
         for (int i = 0; i < result.Events.Length; i++)
         {
@@ -95,6 +105,11 @@ public partial class SimulationHost : Node
             else if (result.Events[i].Kind == SimEventKind.SquadDefeated)
             {
                 EmitSignal(SignalName.SquadDefeated);
+            }
+            else if (result.Events[i].Kind == SimEventKind.BergensCached)
+            {
+                var pos = result.Events[i].Position;
+                EmitSignal(SignalName.BergensCached, result.Events[i].ActorId, new Vector3(pos.X, pos.Y, pos.Z));
             }
         }
     }
@@ -123,7 +138,22 @@ public partial class SimulationHost : Node
             _actorPresenter?.Present(
                 Interop.PreviewCommands(_state, _pendingCommands),
                 System.Array.Empty<SimEventDto>());
+            EmitSignal(SignalName.SnapshotChanged);
         }
+    }
+
+    public bool IsSoldierCarryingBergen(string actorId)
+    {
+        var snapshot = CurrentSnapshot;
+        for (int i = 0; i < snapshot.Soldiers.Length; i++)
+        {
+            if (snapshot.Soldiers[i].Id == actorId)
+            {
+                return snapshot.Soldiers[i].CarryingBergen;
+            }
+        }
+
+        return false;
     }
 
     public int GetSoldierOrderKind(string actorId)

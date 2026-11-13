@@ -13,6 +13,9 @@ public partial class ActorPresenter : Node3D
     public PackedScene PatrolScene { get; set; }
 
     [Export]
+    public PackedScene BergenStashScene { get; set; }
+
+    [Export]
     public NodePath FogOfWarRendererPath { get; set; } = new("../FogOfWarRenderer");
 
     private readonly Dictionary<string, Node3D> _soldierNodes = new();
@@ -20,6 +23,7 @@ public partial class ActorPresenter : Node3D
     private readonly Dictionary<string, Color> _actorBaseColors = new();
     private readonly List<ActiveTracer> _activeTracers = new();
     private FogOfWarRenderer _fogOfWarRenderer;
+    private Node3D _bergenStashNode;
     private string _selectedSoldierId;
 
     private sealed class ActiveTracer
@@ -88,8 +92,15 @@ public partial class ActorPresenter : Node3D
             : null;
     }
 
+    public Node3D GetBergenStashNode()
+    {
+        return _bergenStashNode;
+    }
+
     public void Present(SimulationSnapshotDto snapshot, SimEventDto[] events)
     {
+        PresentBergenStash(snapshot);
+
         for (int i = 0; i < snapshot.Soldiers.Length; i++)
         {
             var soldier = snapshot.Soldiers[i];
@@ -152,6 +163,40 @@ public partial class ActorPresenter : Node3D
 
         UpdateSelectionRings(snapshot);
         UpdateFocusReticles(snapshot);
+    }
+
+    private void PresentBergenStash(SimulationSnapshotDto snapshot)
+    {
+        if (snapshot == null)
+        {
+            return;
+        }
+
+        if (!snapshot.HasBergenCache)
+        {
+            if (_bergenStashNode != null)
+            {
+                _bergenStashNode.Visible = false;
+            }
+            return;
+        }
+
+        if (_bergenStashNode == null)
+        {
+            var scene = BergenStashScene ?? ResourceLoader.Load<PackedScene>("res://Scenes/Actors/BergenStashActor.tscn");
+            _bergenStashNode = scene != null ? scene.Instantiate<Node3D>() : new Node3D();
+            _bergenStashNode.Name = "BergenStashActor";
+            AddChild(_bergenStashNode);
+
+            if (_bergenStashNode.GetNodeOrNull<StaticBody3D>("InteractionBody") is StaticBody3D interactionBody)
+            {
+                interactionBody.SetMeta("bergen_cache", true);
+            }
+        }
+
+        var cachePos = snapshot.BergenCachePosition;
+        _bergenStashNode.GlobalPosition = new Vector3(cachePos.X, cachePos.Y, cachePos.Z);
+        _bergenStashNode.Visible = true;
     }
 
     private Node3D SpawnActorNode(PackedScene scene, string id, Color color, bool initiallyVisible)

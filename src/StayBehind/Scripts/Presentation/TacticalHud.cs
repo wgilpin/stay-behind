@@ -20,20 +20,26 @@ public partial class TacticalHud : CanvasLayer
     [Export]
     public NodePath SquadWipedBannerPath { get; set; } = new("TopCenter/BannerStack/SquadWipedBanner");
 
+    [Export]
+    public NodePath BergenStatusLabelPath { get; set; } = new("TopLeft/SquadStatusPanel/MarginContainer/StatusStack/BergenStatusLabel");
+
     private SimulationHost _simulationHost;
     private Control _pauseBanner;
     private Control _patrolRoutedBanner;
     private Control _squadWipedBanner;
+    private Label _bergenStatusLabel;
 
     public bool IsPauseBannerVisible => _pauseBanner != null && _pauseBanner.Visible;
     public bool IsPatrolRoutedBannerVisible => _patrolRoutedBanner != null && _patrolRoutedBanner.Visible;
     public bool IsSquadWipedBannerVisible => _squadWipedBanner != null && _squadWipedBanner.Visible;
+    public string BergenStatusText => _bergenStatusLabel != null ? _bergenStatusLabel.Text : "";
 
     public override void _Ready()
     {
         _pauseBanner = GetNodeOrNull<Control>(PauseBannerPath);
         _patrolRoutedBanner = GetNodeOrNull<Control>(PatrolRoutedBannerPath);
         _squadWipedBanner = GetNodeOrNull<Control>(SquadWipedBannerPath);
+        _bergenStatusLabel = GetNodeOrNull<Label>(BergenStatusLabelPath);
         _simulationHost = GetNodeOrNull<SimulationHost>(SimulationHostPath);
 
         if (_simulationHost != null)
@@ -41,16 +47,16 @@ public partial class TacticalHud : CanvasLayer
             _simulationHost.PauseChanged += OnPauseChanged;
             _simulationHost.PatrolRouted += OnPatrolRouted;
             _simulationHost.SquadDefeated += OnSquadDefeated;
-            var snapshot = _simulationHost.CurrentSnapshot;
+            _simulationHost.SnapshotChanged += OnSnapshotChanged;
             UpdatePauseBanner(_simulationHost.IsPaused);
-            UpdateBanner(_patrolRoutedBanner, snapshot.IsPatrolRouted);
-            UpdateBanner(_squadWipedBanner, snapshot.Outcome == StayBehind.Core.MissionOutcomeKind.Defeat);
+            ApplySnapshot(_simulationHost.CurrentSnapshot);
         }
         else
         {
             UpdatePauseBanner(false);
             UpdateBanner(_patrolRoutedBanner, false);
             UpdateBanner(_squadWipedBanner, false);
+            UpdateBergenStatus(false);
         }
     }
 
@@ -61,6 +67,7 @@ public partial class TacticalHud : CanvasLayer
             _simulationHost.PauseChanged -= OnPauseChanged;
             _simulationHost.PatrolRouted -= OnPatrolRouted;
             _simulationHost.SquadDefeated -= OnSquadDefeated;
+            _simulationHost.SnapshotChanged -= OnSnapshotChanged;
         }
     }
 
@@ -77,6 +84,29 @@ public partial class TacticalHud : CanvasLayer
     private void OnSquadDefeated()
     {
         UpdateBanner(_squadWipedBanner, true);
+    }
+
+    private void OnSnapshotChanged()
+    {
+        if (_simulationHost != null)
+        {
+            ApplySnapshot(_simulationHost.CurrentSnapshot);
+        }
+    }
+
+    private void ApplySnapshot(StayBehind.Core.SimulationSnapshotDto snapshot)
+    {
+        UpdateBanner(_patrolRoutedBanner, snapshot.IsPatrolRouted);
+        UpdateBanner(_squadWipedBanner, snapshot.Outcome == StayBehind.Core.MissionOutcomeKind.Defeat);
+        UpdateBergenStatus(snapshot.HasBergenCache);
+    }
+
+    private void UpdateBergenStatus(bool hasBergenCache)
+    {
+        if (_bergenStatusLabel != null)
+        {
+            _bergenStatusLabel.Text = hasBergenCache ? "BERGEN: CACHED" : "BERGEN: CARRIED";
+        }
     }
 
     private void UpdatePauseBanner(bool isPaused)

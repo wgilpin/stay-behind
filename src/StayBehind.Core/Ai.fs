@@ -1,6 +1,14 @@
 namespace StayBehind.Core
 
 module Ai =
+    let BergenDetectionRangeMultiplier = 1.25f
+
+    let effectiveSoldierDetectionRange (maxSightRange: float32) (soldier: SoldierState) : float32 =
+        if soldier.CarryingBergen then
+            maxSightRange * BergenDetectionRangeMultiplier
+        else
+            maxSightRange
+
     let private tryFindEngageableSightline
         (soldierId: ActorId)
         (patrolId: ActorId)
@@ -63,7 +71,8 @@ module Ai =
             if soldierState.Hp <= 0 then
                 None
             else
-                tryFindEngageableSightline patrolId soldierId maxSightRange sightlines
+                let detectionRange = effectiveSoldierDetectionRange maxSightRange soldierState
+                tryFindEngageableSightline patrolId soldierId detectionRange sightlines
                 |> Option.map (fun sample -> soldierState, sample))
         |> Seq.sortBy (fun (soldierState, sample) -> sample.Distance, ActorId.value soldierState.Id)
         |> Seq.tryHead
