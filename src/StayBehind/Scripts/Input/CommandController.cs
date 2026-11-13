@@ -14,6 +14,7 @@ public partial class CommandController : Node
     public const uint TerrainCollisionLayer = 1u;
     public const uint SoldierCollisionLayer = 2u;
     public const uint ObstacleCollisionLayer = 4u;
+    public const uint PatrolCollisionLayer = 8u;
 
     [Export]
     public NodePath SimulationHostPath { get; set; } = new("../SimulationHost");
@@ -39,6 +40,14 @@ public partial class CommandController : Node
         _simulationHost = GetNodeOrNull<SimulationHost>(SimulationHostPath);
         _actorPresenter = GetNodeOrNull<ActorPresenter>(ActorPresenterPath);
         _navigationRegion = GetNodeOrNull<NavigationRegion3D>(NavigationRegionPath);
+    }
+
+    public override void _Process(double delta)
+    {
+        if (!string.IsNullOrEmpty(_selectedSoldierId) && !IsSoldierAlive(_selectedSoldierId))
+        {
+            ClearSelection();
+        }
     }
 
     public override void _UnhandledInput(InputEvent @event)
@@ -92,7 +101,7 @@ public partial class CommandController : Node
             (collider.CollisionLayer & SoldierCollisionLayer) != 0)
         {
             string actorId = ExtractActorId(collider);
-            if (!string.IsNullOrEmpty(actorId))
+            if (!string.IsNullOrEmpty(actorId) && IsSoldierAlive(actorId))
             {
                 SelectSoldier(actorId);
                 return true;
@@ -110,14 +119,37 @@ public partial class CommandController : Node
             return false;
         }
 
+        if (!IsSoldierAlive(_selectedSoldierId))
+        {
+            ClearSelection();
+            return false;
+        }
+
         var hit = RaycastFromScreen(
             screenPosition,
-            TerrainCollisionLayer | ObstacleCollisionLayer);
+            TerrainCollisionLayer | ObstacleCollisionLayer | PatrolCollisionLayer);
 
         if (hit.Count == 0 ||
             !hit.TryGetValue("collider", out var colliderVariant) ||
-            colliderVariant.AsGodotObject() is not CollisionObject3D collider ||
-            (collider.CollisionLayer & TerrainCollisionLayer) == 0)
+            colliderVariant.AsGodotObject() is not CollisionObject3D collider)
+        {
+            return false;
+        }
+
+        if ((collider.CollisionLayer & PatrolCollisionLayer) != 0)
+        {
+            string targetId = ExtractActorId(collider);
+            if (!IsSpottedLivingPatrol(targetId))
+            {
+                return false;
+            }
+
+            _simulationHost.EnqueueCommand(
+                PlayerCommandDto.Attack(_selectedSoldierId, targetId));
+            return true;
+        }
+
+        if ((collider.CollisionLayer & TerrainCollisionLayer) == 0)
         {
             return false;
         }
@@ -126,8 +158,7 @@ public partial class CommandController : Node
         var destination = ProjectOntoNavMesh(hitPos);
 
         _simulationHost.EnqueueCommand(
-            new PlayerCommandDto(
-                PlayerCommandKind.MoveSoldier,
+            PlayerCommandDto.Move(
                 _selectedSoldierId,
                 new Vec3(destination.X, destination.Y, destination.Z)));
 
@@ -169,6 +200,45 @@ public partial class CommandController : Node
 
         var closest = NavigationServer3D.MapGetClosestPoint(mapRid, hitPos);
         return new Vector3(closest.X, hitPos.Y, closest.Z);
+    }
+
+    private bool IsSoldierAlive(string actorId)
+    {
+        if (_simulationHost == null || string.IsNullOrEmpty(actorId))
+        {
+            return false;
+        }
+
+        var snapshot = _simulationHost.CurrentSnapshot;
+        for (int i = 0; i < snapshot.Soldiers.Length; i++)
+        {
+            if (snapshot.Soldiers[i].Id == actorId)
+            {
+                return snapshot.Soldiers[i].Hp > 0;
+            }
+        }
+
+        return false;
+    }
+
+    private bool IsSpottedLivingPatrol(string patrolId)
+    {
+        if (_simulationHost == null || string.IsNullOrEmpty(patrolId))
+        {
+            return false;
+        }
+
+        var snapshot = _simulationHost.CurrentSnapshot;
+        for (int i = 0; i < snapshot.Patrol.Length; i++)
+        {
+            var patrol = snapshot.Patrol[i];
+            if (patrol.Id == patrolId)
+            {
+                return patrol.Hp > 0 && patrol.IsSpotted;
+            }
+        }
+
+        return false;
     }
 
     private static string ExtractActorId(Node collider)

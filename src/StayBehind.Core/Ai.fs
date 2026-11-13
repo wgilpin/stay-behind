@@ -1,6 +1,36 @@
 namespace StayBehind.Core
 
 module Ai =
+    let private tryFindEngageableSightline
+        (soldierId: ActorId)
+        (patrolId: ActorId)
+        (effectiveRange: float32)
+        (sightlines: Map<ActorId * ActorId, SightlineSample>)
+        : SightlineSample option =
+        match Map.tryFind (soldierId, patrolId) sightlines with
+        | Some sample when
+            sample.HasLineOfSight
+            && sample.Distance >= 0.0f
+            && sample.Distance <= effectiveRange ->
+            Some sample
+        | _ -> None
+
+    let tryGetEngageableTarget
+        (soldierId: ActorId)
+        (targetId: ActorId)
+        (weaponRange: float32)
+        (maxSightRange: float32)
+        (sightlines: Map<ActorId * ActorId, SightlineSample>)
+        (patrol: Map<ActorId, PatrolMemberState>)
+        : (PatrolMemberState * SightlineSample) option =
+        let effectiveRange = min weaponRange maxSightRange
+
+        match Map.tryFind targetId patrol with
+        | Some memberState when memberState.Hp > 0 ->
+            tryFindEngageableSightline soldierId targetId effectiveRange sightlines
+            |> Option.map (fun sample -> memberState, sample)
+        | _ -> None
+
     let selectNearestSpottedPatrolTarget
         (soldierId: ActorId)
         (weaponRange: float32)
@@ -16,12 +46,7 @@ module Ai =
             if memberState.Hp <= 0 || not memberState.IsSpotted then
                 None
             else
-                match Map.tryFind (soldierId, patrolId) sightlines with
-                | Some sample when
-                    sample.HasLineOfSight
-                    && sample.Distance >= 0.0f
-                    && sample.Distance <= effectiveRange ->
-                    Some(memberState, sample)
-                | _ -> None)
+                tryFindEngageableSightline soldierId patrolId effectiveRange sightlines
+                |> Option.map (fun sample -> memberState, sample))
         |> Seq.sortBy (fun (memberState, sample) -> sample.Distance, ActorId.value memberState.Id)
         |> Seq.tryHead

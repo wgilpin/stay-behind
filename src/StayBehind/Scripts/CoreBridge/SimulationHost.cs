@@ -31,7 +31,9 @@ public partial class SimulationHost : Node
 
     public SimulationSnapshotDto CurrentSnapshot =>
         _state != null
-            ? Interop.ToSnapshot(_state)
+            ? (_pendingCommands.Count > 0
+                ? Interop.PreviewCommands(_state, _pendingCommands)
+                : Interop.ToSnapshot(_state))
             : new SimulationSnapshotDto(
                 0.0f,
                 System.Array.Empty<SoldierSnapshotDto>(),
@@ -94,6 +96,12 @@ public partial class SimulationHost : Node
     public void EnqueueCommand(PlayerCommandDto command)
     {
         _pendingCommands.Add(command);
+        if (_state != null)
+        {
+            _actorPresenter?.Present(
+                Interop.PreviewCommands(_state, _pendingCommands),
+                System.Array.Empty<SimEventDto>());
+        }
     }
 
     public int GetSoldierOrderKind(string actorId)
@@ -108,5 +116,19 @@ public partial class SimulationHost : Node
         }
 
         return -1;
+    }
+
+    public string GetSoldierAttackTargetId(string actorId)
+    {
+        var snapshot = CurrentSnapshot;
+        for (int i = 0; i < snapshot.Soldiers.Length; i++)
+        {
+            if (snapshot.Soldiers[i].Id == actorId)
+            {
+                return snapshot.Soldiers[i].AttackTargetId ?? "";
+            }
+        }
+
+        return "";
     }
 }

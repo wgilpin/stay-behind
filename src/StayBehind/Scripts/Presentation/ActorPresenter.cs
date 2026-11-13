@@ -150,6 +150,7 @@ public partial class ActorPresenter : Node3D
         }
 
         UpdateSelectionRings(snapshot);
+        UpdateFocusReticles(snapshot);
     }
 
     private Node3D SpawnActorNode(PackedScene scene, string id, Color color, bool initiallyVisible)
@@ -315,6 +316,48 @@ public partial class ActorPresenter : Node3D
 
                 ring.Visible = isAlive && id == _selectedSoldierId;
             }
+        }
+    }
+
+    private void UpdateFocusReticles(SimulationSnapshotDto snapshot)
+    {
+        var focusedTargets = new HashSet<string>();
+        if (snapshot != null)
+        {
+            for (int i = 0; i < snapshot.Soldiers.Length; i++)
+            {
+                var soldier = snapshot.Soldiers[i];
+                if (soldier.Hp > 0 &&
+                    soldier.OrderKind == OrderKind.AttackTarget &&
+                    !string.IsNullOrEmpty(soldier.AttackTargetId))
+                {
+                    focusedTargets.Add(soldier.AttackTargetId);
+                }
+            }
+        }
+
+        foreach (var (patrolId, node) in _patrolNodes)
+        {
+            if (node.GetNodeOrNull<Node3D>("FocusReticle") is not Node3D reticle)
+            {
+                continue;
+            }
+
+            bool isVisibleTarget = false;
+            if (snapshot != null && focusedTargets.Contains(patrolId))
+            {
+                for (int i = 0; i < snapshot.Patrol.Length; i++)
+                {
+                    var patrol = snapshot.Patrol[i];
+                    if (patrol.Id == patrolId)
+                    {
+                        isVisibleTarget = patrol.Hp > 0 && patrol.IsSpotted;
+                        break;
+                    }
+                }
+            }
+
+            reticle.Visible = isVisibleTarget;
         }
     }
 }

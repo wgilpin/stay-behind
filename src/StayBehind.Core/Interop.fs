@@ -55,6 +55,7 @@ type SoldierSnapshotDto =
       Hp: int
       OrderKind: OrderKind
       MoveTarget: Vec3
+      AttackTargetId: string
       InCover: bool
       CoverGrade: CoverGrade
       CoverNormal: Vec3
@@ -111,12 +112,25 @@ type SensorSnapshotDto
 
 type PlayerCommandKind =
     | MoveSoldier = 0
+    | AttackTarget = 1
 
 [<Struct>]
 type PlayerCommandDto =
     { Kind: PlayerCommandKind
       ActorId: string
-      Destination: Vec3 }
+      Destination: Vec3
+      TargetId: string }
+    static member Move(actorId: string, destination: Vec3) : PlayerCommandDto =
+        { Kind = PlayerCommandKind.MoveSoldier
+          ActorId = actorId
+          Destination = destination
+          TargetId = "" }
+
+    static member Attack(actorId: string, targetId: string) : PlayerCommandDto =
+        { Kind = PlayerCommandKind.AttackTarget
+          ActorId = actorId
+          Destination = Vec3.zero
+          TargetId = targetId }
 
 type SimEventKind =
     | SoldierArrived = 0
@@ -239,15 +253,15 @@ module Interop =
             state.Soldiers
             |> Map.toSeq
             |> Seq.map (fun (_, soldier) ->
-                let orderKind, moveTarget =
+                let orderKind, moveTarget, attackTargetId =
                     match soldier.ActiveOrder with
-                    | Hold -> OrderKind.Hold, Vec3.zero
-                    | MoveTo dest -> OrderKind.MoveTo, dest
-                    | AttackTarget _ -> OrderKind.AttackTarget, Vec3.zero
-                    | ReviveAlly _ -> OrderKind.ReviveAlly, Vec3.zero
-                    | CacheBergens -> OrderKind.CacheBergens, Vec3.zero
-                    | PilotDrone dest -> OrderKind.PilotDrone, dest
-                    | Extract -> OrderKind.Extract, Vec3.zero
+                    | Hold -> OrderKind.Hold, Vec3.zero, ""
+                    | MoveTo dest -> OrderKind.MoveTo, dest, ""
+                    | AttackTarget targetId -> OrderKind.AttackTarget, Vec3.zero, ActorId.value targetId
+                    | ReviveAlly _ -> OrderKind.ReviveAlly, Vec3.zero, ""
+                    | CacheBergens -> OrderKind.CacheBergens, Vec3.zero, ""
+                    | PilotDrone dest -> OrderKind.PilotDrone, dest, ""
+                    | Extract -> OrderKind.Extract, Vec3.zero, ""
 
                 let coverGrade, coverNormal =
                     match soldier.Cover with
@@ -259,6 +273,7 @@ module Interop =
                   Hp = soldier.Hp
                   OrderKind = orderKind
                   MoveTarget = moveTarget
+                  AttackTargetId = attackTargetId
                   InCover = coverGrade <> CoverGrade.None
                   CoverGrade = coverGrade
                   CoverNormal = coverNormal
@@ -293,6 +308,8 @@ module Interop =
                   match c.Kind with
                   | PlayerCommandKind.MoveSoldier ->
                       yield MoveSoldier(ActorId c.ActorId, c.Destination)
+                  | PlayerCommandKind.AttackTarget when not (String.IsNullOrWhiteSpace c.TargetId) ->
+                      yield OrderAttackTarget(ActorId c.ActorId, ActorId c.TargetId)
                   | _ -> () ]
 
     let PreviewCommands (state: SimulationState) (commands: IReadOnlyList<PlayerCommandDto>) : SimulationSnapshotDto =

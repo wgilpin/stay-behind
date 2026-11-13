@@ -14,7 +14,8 @@ let ``MoveSoldier_routes_multiple_selected_soldiers_independently`` () =
     let step1Commands =
         [| { Kind = PlayerCommandKind.MoveSoldier
              ActorId = "soldier-1"
-             Destination = dest1 } |]
+             Destination = dest1
+             TargetId = "" } |]
 
     let step1Sensors =
         SensorSnapshotDto(
@@ -27,7 +28,8 @@ let ``MoveSoldier_routes_multiple_selected_soldiers_independently`` () =
     let step2Commands =
         [| { Kind = PlayerCommandKind.MoveSoldier
              ActorId = "soldier-3"
-             Destination = dest3 } |]
+             Destination = dest3
+             TargetId = "" } |]
 
     let step2Sensors =
         SensorSnapshotDto(
@@ -73,7 +75,8 @@ let ``MoveSoldier_replaces_in_flight_destination_for_same_soldier`` () =
             0.5f
             [| { Kind = PlayerCommandKind.MoveSoldier
                  ActorId = "soldier-2"
-                 Destination = destA } |]
+                 Destination = destA
+                 TargetId = "" } |]
             (SensorSnapshotDto(
                 [| { ActorId = "soldier-2"
                      Steer = Vec3.create 0.0f 0.0f -1.0f } |]))
@@ -85,7 +88,8 @@ let ``MoveSoldier_replaces_in_flight_destination_for_same_soldier`` () =
     let overrideCmd =
         [| { Kind = PlayerCommandKind.MoveSoldier
              ActorId = "soldier-2"
-             Destination = destB } |]
+             Destination = destB
+             TargetId = "" } |]
 
     // Preview immediately reflects updated destination B before next movement step
     let preview = Interop.PreviewCommands step1.State overrideCmd
@@ -124,10 +128,12 @@ let ``MoveSoldier_ignores_unknown_actor_and_holds_when_target_is_within_arrival_
     let commands =
         [| { Kind = PlayerCommandKind.MoveSoldier
              ActorId = "soldier-1"
-             Destination = nearTarget }
+             Destination = nearTarget
+             TargetId = "" }
            { Kind = PlayerCommandKind.MoveSoldier
              ActorId = "unknown-actor-99"
-             Destination = Vec3.create 5.0f 0.0f 5.0f } |]
+             Destination = Vec3.create 5.0f 0.0f 5.0f
+             TargetId = "" } |]
 
     // PreviewCommands (dt = 0) must keep soldier-1 in Hold at origin P, not MoveTo
     let preview = Interop.PreviewCommands initial commands

@@ -26,7 +26,8 @@ let ``Holding_soldier_snaps_to_adjacent_cover_and_fires_on_nearest_spotted_targe
     let moveSoldier2 =
         [| { Kind = PlayerCommandKind.MoveSoldier
              ActorId = "soldier-2"
-             Destination = Vec3.create 4.0f 0.0f -6.0f } |]
+             Destination = Vec3.create 4.0f 0.0f -6.0f
+             TargetId = "" } |]
 
     let step1Sensors =
         SensorSnapshotDto(
@@ -101,7 +102,8 @@ let ``Holding_soldier_snaps_to_adjacent_cover_and_fires_on_nearest_spotted_targe
     let moveSoldier1 =
         [| { Kind = PlayerCommandKind.MoveSoldier
              ActorId = "soldier-1"
-             Destination = Vec3.create -3.0f 0.0f 2.0f } |]
+             Destination = Vec3.create -3.0f 0.0f 2.0f
+             TargetId = "" } |]
 
     let previewDetached = Interop.PreviewCommands tick3.State moveSoldier1
     let s1Preview = previewDetached.Soldiers |> Array.find (fun s -> s.Id = "soldier-1")
@@ -255,7 +257,8 @@ let ``Lethal_damage_clamps_hp_to_zero_and_disables_movement_spotting_and_firing`
     let moveDownedSoldierCmd =
         [| { Kind = PlayerCommandKind.MoveSoldier
              ActorId = "soldier-3"
-             Destination = Vec3.create -10.0f 0.0f -2.0f } |]
+             Destination = Vec3.create -10.0f 0.0f -2.0f
+             TargetId = "" } |]
 
     for _ in 1..12 do
         let result = Interop.Step state 0.5f moveDownedSoldierCmd sensors

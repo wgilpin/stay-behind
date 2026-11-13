@@ -12,7 +12,8 @@ let ``Step_advances_only_moving_soldier_along_nav_steer`` () =
     let commands =
         [| { Kind = PlayerCommandKind.MoveSoldier
              ActorId = "soldier-1"
-             Destination = destination } |]
+             Destination = destination
+             TargetId = "" } |]
 
     let steer = Vec3.normalize (Vec3.create 1.0f 0.0f 0.0f)
     let sensors =
@@ -47,7 +48,8 @@ let ``Step_clamps_position_to_target_and_returns_to_Hold_on_arrival`` () =
     let commands =
         [| { Kind = PlayerCommandKind.MoveSoldier
              ActorId = "soldier-1"
-             Destination = destination } |]
+             Destination = destination
+             TargetId = "" } |]
 
     let sensors =
         SensorSnapshotDto(
@@ -75,7 +77,8 @@ let ``Step_does_not_snap_across_obstacle_when_nav_steer_diverges_from_target`` (
     let commands =
         [| { Kind = PlayerCommandKind.MoveSoldier
              ActorId = "soldier-1"
-             Destination = destination } |]
+             Destination = destination
+             TargetId = "" } |]
 
     let sensors =
         SensorSnapshotDto(

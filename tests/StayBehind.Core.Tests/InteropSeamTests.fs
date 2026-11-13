@@ -41,7 +41,8 @@ let ``PreviewCommands_projects_pending_MoveSoldier_targets_before_sensor_samplin
     let commands =
         [| { Kind = PlayerCommandKind.MoveSoldier
              ActorId = "soldier-2"
-             Destination = target } |]
+             Destination = target
+             TargetId = "" } |]
 
     let preview = Interop.PreviewCommands state commands
     let s2 = preview.Soldiers |> Array.find (fun s -> s.Id = "soldier-2")
