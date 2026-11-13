@@ -1,0 +1,40 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[sub_resource type="Gradient" id="Gradient_timber"]
+colors = PackedColorArray(0.20, 0.15, 0.11, 1, 0.35, 0.27, 0.19, 1)
+
+[sub_resource type="FastNoiseLite" id="FastNoiseLite_timber_alb"]
+seed = 801
+noise_type = 1
+frequency = 0.12
+fractal_octaves = 4
+
+[sub_resource type="NoiseTexture2D" id="NoiseTexture2D_timber_alb"]
+width = 256
+height = 256
+noise = SubResource("FastNoiseLite_timber_alb")
+color_ramp = SubResource("Gradient_timber")
+seamless = true
+
+[sub_resource type="FastNoiseLite" id="FastNoiseLite_timber_nrm"]
+seed = 802
+noise_type = 1
+frequency = 0.16
+fractal_octaves = 3
+
+[sub_resource type="NoiseTexture2D" id="NoiseTexture2D_timber_nrm"]
+width = 256
+height = 256
+noise = SubResource("FastNoiseLite_timber_nrm")
+seamless = true
+as_normal_map = true
+bump_strength = 4.0
+
+[resource]
+albedo_color = Color(0.96, 0.94, 0.91, 1)
+albedo_texture = SubResource("NoiseTexture2D_timber_alb")
+roughness = 0.88
+normal_enabled = true
+normal_scale = 0.5
+normal_texture = SubResource("NoiseTexture2D_timber_nrm")
+uv1_scale = Vector3(0.75, 1.6, 0.75)

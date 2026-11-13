@@ -499,7 +499,8 @@ public partial class CommandController : Node
 
         var hit = RaycastFromScreen(
             screenPosition,
-            TerrainCollisionLayer | SoldierCollisionLayer | ObstacleCollisionLayer | PatrolCollisionLayer | InteractablesCollisionLayer);
+            TerrainCollisionLayer | SoldierCollisionLayer | ObstacleCollisionLayer | PatrolCollisionLayer | InteractablesCollisionLayer,
+            allowCutawayBuildingInteriorEntry: true);
 
         if (hit.Count == 0 ||
             !hit.TryGetValue("collider", out var colliderVariant) ||
@@ -567,7 +568,10 @@ public partial class CommandController : Node
         return true;
     }
 
-    private Godot.Collections.Dictionary RaycastFromScreen(Vector2 screenPosition, uint collisionMask)
+    private Godot.Collections.Dictionary RaycastFromScreen(
+        Vector2 screenPosition,
+        uint collisionMask,
+        bool allowCutawayBuildingInteriorEntry = false)
     {
         var camera = GetViewport()?.GetCamera3D();
         if (camera == null)
@@ -583,8 +587,52 @@ public partial class CommandController : Node
 
         var rayOrigin = camera.ProjectRayOrigin(screenPosition);
         var rayEnd = rayOrigin + camera.ProjectRayNormal(screenPosition) * RayLength;
-        var query = PhysicsRayQueryParameters3D.Create(rayOrigin, rayEnd, collisionMask);
-        return world3d.DirectSpaceState.IntersectRay(query);
+        var exclude = new Godot.Collections.Array<Rid>();
+
+        for (int attempt = 0; attempt < 4; attempt++)
+        {
+            var query = PhysicsRayQueryParameters3D.Create(rayOrigin, rayEnd, collisionMask);
+            if (exclude.Count > 0)
+            {
+                query.Exclude = exclude;
+            }
+
+            var hit = world3d.DirectSpaceState.IntersectRay(query);
+            if (hit.Count > 0 &&
+                hit.TryGetValue("collider", out var colliderVariant) &&
+                colliderVariant.AsGodotObject() is CollisionObject3D collider)
+            {
+                if (collider.HasMeta("cutaway_active") && collider.GetMeta("cutaway_active").AsBool())
+                {
+                    exclude.Add(collider.GetRid());
+                    continue;
+                }
+
+                if (allowCutawayBuildingInteriorEntry &&
+                    collider.HasMeta("cutaway_building") &&
+                    collider.GetMeta("cutaway_building").AsBool())
+                {
+                    var buildingRoot = collider.GetParent();
+                    var probeExclude = new Godot.Collections.Array<Rid>(exclude) { collider.GetRid() };
+                    var probeQuery = PhysicsRayQueryParameters3D.Create(rayOrigin, rayEnd, collisionMask);
+                    probeQuery.Exclude = probeExclude;
+                    var behindHit = world3d.DirectSpaceState.IntersectRay(probeQuery);
+                    if (behindHit.Count > 0 &&
+                        behindHit.TryGetValue("collider", out var behindVariant) &&
+                        behindVariant.AsGodotObject() is CollisionObject3D behindCollider &&
+                        buildingRoot != null &&
+                        behindCollider.GetParent() == buildingRoot &&
+                        (behindCollider.CollisionLayer & TerrainCollisionLayer) != 0)
+                    {
+                        return behindHit;
+                    }
+                }
+            }
+
+            return hit;
+        }
+
+        return new Godot.Collections.Dictionary();
     }
 
     private Vector3 ProjectOntoNavMesh(Vector3 hitPos)

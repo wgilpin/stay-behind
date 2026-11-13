@@ -45,7 +45,7 @@ Updated: 2026-11-13
 - [ ] 05-uk-rural-environment — in progress
   - [x] epic-01-sculpted-uk-terrain — merged 2026-11-13
   - [x] epic-02-gridmap-hedgerows-walls — merged 2026-11-13
-  - [ ] epic-03-cutaway-farm-outbuilding — pending
+  - [x] epic-03-cutaway-farm-outbuilding — reviewed 2026-11-13
   - [ ] epic-04-rural-farmstead-polish — pending
 - [ ] 06-rigged-soldiers-gear — pending
 - [ ] 07-shaders-and-atmosphere — pending

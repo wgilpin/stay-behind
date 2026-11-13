@@ -399,6 +399,11 @@ public partial class ActorPresenter : Node3D
             shape.Disabled = disableColliderWhenDowned && isDowned;
         }
 
+        if (node.GetNodeOrNull<CollisionShape3D>("PresenceArea/PresenceShape") is CollisionShape3D presenceShape)
+        {
+            presenceShape.Disabled = isDowned;
+        }
+
         if (node.GetNodeOrNull<Label3D>("Label3D") is Label3D label)
         {
             if (isDowned)
