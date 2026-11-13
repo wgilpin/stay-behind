@@ -42,16 +42,16 @@ let ``DefaultSlice1Config_seeds_sunken_lane_squad_drone_operator_and_six_farmste
     Assert.Equal(DroneFlightMode.Grounded, snapshot.Drone.FlightMode)
     Assert.Equal(1.0f, snapshot.Drone.Battery, 4)
 
-    // Six Russian patrol members spawn with reduced HP (60) and non-empty farmstead waypoint loops
+    // Six Russian patrol members spawn with reduced HP (35), weaker weapons (10 dmg @ 1.15s cooldown), and farmstead waypoint loops
     Assert.Equal(35, config.WeaponDamage)
-    Assert.Equal(18, config.PatrolWeaponDamage)
+    Assert.Equal(10, config.PatrolWeaponDamage)
     Assert.Equal(0.55f, config.SoldierWeaponCooldownSeconds, 4)
-    Assert.Equal(0.85f, config.WeaponCooldownSeconds, 4)
-    Assert.Equal(60, config.PatrolHp)
+    Assert.Equal(1.15f, config.WeaponCooldownSeconds, 4)
+    Assert.Equal(35, config.PatrolHp)
 
     Assert.Equal(6, snapshot.Patrol.Length)
     for patrol in snapshot.Patrol do
-        Assert.Equal(60, patrol.Hp)
+        Assert.Equal(35, patrol.Hp)
         Assert.False(patrol.IsSpotted)
         Assert.Equal(PatrolPostureKind.Patrolling, patrol.Posture)
         Assert.True(patrol.HasWaypoint)
@@ -305,7 +305,9 @@ let ``Slice1_squad_fire_deals_more_damage_and_faster_cadence_than_patrol_against
             Soldiers = [| { Id = "soldier-1"; Position = Vec3.create 0.0f 0.0f 0.0f } |]
             Patrol =
                 [| { Id = "patrol-1"; Position = Vec3.create 0.0f 0.0f -6.0f; Waypoints = Array.empty }
-                   { Id = "patrol-2"; Position = Vec3.create 0.0f 0.0f -8.0f; Waypoints = Array.empty } |] }
+                   { Id = "patrol-2"; Position = Vec3.create 0.0f 0.0f -8.0f; Waypoints = Array.empty }
+                   { Id = "patrol-3"; Position = Vec3.create 2.0f 0.0f -9.0f; Waypoints = Array.empty }
+                   { Id = "patrol-4"; Position = Vec3.create -2.0f 0.0f -10.0f; Waypoints = Array.empty } |] }
     let mutable state = Interop.CreateSlice1Scenario cfg
 
     let sensors =
@@ -321,6 +323,16 @@ let ``Slice1_squad_fire_deals_more_damage_and_faster_cadence_than_patrol_against
                  HasLineOfSight = true
                  TargetCover = CoverGrade.None
                  Distance = 8.0f }
+               { ObserverId = "soldier-1"
+                 TargetId = "patrol-3"
+                 HasLineOfSight = true
+                 TargetCover = CoverGrade.None
+                 Distance = 9.0f }
+               { ObserverId = "soldier-1"
+                 TargetId = "patrol-4"
+                 HasLineOfSight = true
+                 TargetCover = CoverGrade.None
+                 Distance = 10.0f }
                { ObserverId = "patrol-1"
                  TargetId = "soldier-1"
                  HasLineOfSight = true
@@ -330,7 +342,17 @@ let ``Slice1_squad_fire_deals_more_damage_and_faster_cadence_than_patrol_against
                  TargetId = "soldier-1"
                  HasLineOfSight = true
                  TargetCover = CoverGrade.None
-                 Distance = 8.0f } |],
+                 Distance = 8.0f }
+               { ObserverId = "patrol-3"
+                 TargetId = "soldier-1"
+                 HasLineOfSight = true
+                 TargetCover = CoverGrade.None
+                 Distance = 9.0f }
+               { ObserverId = "patrol-4"
+                 TargetId = "soldier-1"
+                 HasLineOfSight = true
+                 TargetCover = CoverGrade.None
+                 Distance = 10.0f } |],
             Array.empty)
 
     let mutable soldierDamageSeen = false
@@ -346,7 +368,7 @@ let ``Slice1_squad_fire_deals_more_damage_and_faster_cadence_than_patrol_against
                     Assert.Equal(35, ev.Damage)
                     soldierDamageSeen <- true
                 elif ev.ActorId = "soldier-1" then
-                    Assert.Equal(18, ev.Damage)
+                    Assert.Equal(10, ev.Damage)
                     patrolDamageSeen <- true
 
         let s1 = res.Snapshot.Soldiers |> Array.find (fun s -> s.Id = "soldier-1")
