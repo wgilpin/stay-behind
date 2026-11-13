@@ -21,6 +21,9 @@ public partial class SimulationHost : Node
     public delegate void BergensCachedEventHandler(string actorId, Vector3 position);
 
     [Signal]
+    public delegate void AllyRevivedEventHandler(string rescuerId, string allyId, int restoredHp);
+
+    [Signal]
     public delegate void SnapshotChangedEventHandler();
 
     [Export]
@@ -46,6 +49,8 @@ public partial class SimulationHost : Node
     public int MissionOutcome => _state != null ? (int)Interop.ToSnapshot(_state).Outcome : (int)MissionOutcomeKind.InProgress;
 
     public bool HasBergenCache => _state != null && CurrentSnapshot.HasBergenCache;
+
+    public int FirstAidKits => _state != null ? CurrentSnapshot.FirstAidKits : 0;
 
     public SimulationSnapshotDto CurrentSnapshot =>
         _state != null
@@ -110,6 +115,14 @@ public partial class SimulationHost : Node
             {
                 var pos = result.Events[i].Position;
                 EmitSignal(SignalName.BergensCached, result.Events[i].ActorId, new Vector3(pos.X, pos.Y, pos.Z));
+            }
+            else if (result.Events[i].Kind == SimEventKind.AllyRevived)
+            {
+                EmitSignal(
+                    SignalName.AllyRevived,
+                    result.Events[i].ActorId,
+                    result.Events[i].TargetId,
+                    result.Events[i].RemainingHp);
             }
         }
     }
@@ -196,6 +209,34 @@ public partial class SimulationHost : Node
         }
 
         return -1;
+    }
+
+    public int GetSoldierRevivedCap(string actorId)
+    {
+        var snapshot = CurrentSnapshot;
+        for (int i = 0; i < snapshot.Soldiers.Length; i++)
+        {
+            if (snapshot.Soldiers[i].Id == actorId)
+            {
+                return snapshot.Soldiers[i].RevivedCap;
+            }
+        }
+
+        return -1;
+    }
+
+    public float GetSoldierHpRatio(string actorId)
+    {
+        var snapshot = CurrentSnapshot;
+        for (int i = 0; i < snapshot.Soldiers.Length; i++)
+        {
+            if (snapshot.Soldiers[i].Id == actorId)
+            {
+                return snapshot.Soldiers[i].HpRatio;
+            }
+        }
+
+        return -1.0f;
     }
 
     public int GetPatrolHp(string patrolId)

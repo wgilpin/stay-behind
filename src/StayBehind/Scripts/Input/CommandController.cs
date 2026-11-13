@@ -162,12 +162,28 @@ public partial class CommandController : Node
 
         var hit = RaycastFromScreen(
             screenPosition,
-            TerrainCollisionLayer | ObstacleCollisionLayer | PatrolCollisionLayer);
+            TerrainCollisionLayer | SoldierCollisionLayer | ObstacleCollisionLayer | PatrolCollisionLayer);
 
         if (hit.Count == 0 ||
             !hit.TryGetValue("collider", out var colliderVariant) ||
             colliderVariant.AsGodotObject() is not CollisionObject3D collider)
         {
+            return false;
+        }
+
+        if ((collider.CollisionLayer & SoldierCollisionLayer) != 0)
+        {
+            string targetAllyId = ExtractActorId(collider);
+            if (!string.IsNullOrEmpty(targetAllyId) &&
+                targetAllyId != _selectedSoldierId &&
+                IsSoldierDowned(targetAllyId) &&
+                _simulationHost.FirstAidKits > 0)
+            {
+                _simulationHost.EnqueueCommand(
+                    PlayerCommandDto.Revive(_selectedSoldierId, targetAllyId));
+                return true;
+            }
+
             return false;
         }
 
@@ -250,6 +266,25 @@ public partial class CommandController : Node
             if (snapshot.Soldiers[i].Id == actorId)
             {
                 return snapshot.Soldiers[i].Hp > 0;
+            }
+        }
+
+        return false;
+    }
+
+    private bool IsSoldierDowned(string actorId)
+    {
+        if (_simulationHost == null || string.IsNullOrEmpty(actorId))
+        {
+            return false;
+        }
+
+        var snapshot = _simulationHost.CurrentSnapshot;
+        for (int i = 0; i < snapshot.Soldiers.Length; i++)
+        {
+            if (snapshot.Soldiers[i].Id == actorId)
+            {
+                return snapshot.Soldiers[i].Hp <= 0;
             }
         }
 

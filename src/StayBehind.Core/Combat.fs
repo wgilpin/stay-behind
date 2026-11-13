@@ -6,6 +6,8 @@ module Combat =
     let DefaultWeaponRange = 22.0f
     let DefaultWeaponCooldownSeconds = 0.75f
     let DefaultWeaponDamage = 25
+    let DefaultRevivedHpCap = 25
+    let DefaultFirstAidKits = 2
     let CoverAlignmentThreshold = 0.35f
 
     let effectiveCoverGrade
@@ -63,3 +65,10 @@ module Combat =
             let applied = currentHp - nextHp
             let downedNow = nextHp = 0
             nextHp, applied, downedNow
+
+    let hpRatio (hp: int) : float32 =
+        Math.Clamp(float32 hp / 100.0f, 0.0f, 1.0f)
+
+    let applyHealing (currentHp: int) (revivedCap: int) (amount: int) : int =
+        let cap = Math.Clamp(revivedCap, 0, 100)
+        Math.Clamp(currentHp + max 0 amount, 0, cap)

@@ -69,6 +69,7 @@ type SurvivalScenarioConfigDto =
       Seed: uint32
       PatrolRetreatExit: Vec3
       StartCarryingBergens: bool
+      FirstAidKits: int
       Soldiers: SoldierSpawnDto[]
       Patrol: PatrolAiSpawnDto[] }
 
@@ -96,10 +97,13 @@ type SoldierSnapshotDto =
     { Id: string
       Position: Vec3
       Hp: int
+      RevivedCap: int
+      HpRatio: float32
       CarryingBergen: bool
       OrderKind: OrderKind
       MoveTarget: Vec3
       AttackTargetId: string
+      ReviveTargetId: string
       InCover: bool
       CoverGrade: CoverGrade
       CoverNormal: Vec3
@@ -162,6 +166,7 @@ type PlayerCommandKind =
     | MoveSoldier = 0
     | AttackTarget = 1
     | CacheBergens = 2
+    | Revive = 3
 
 [<Struct>]
 type PlayerCommandDto =
@@ -187,6 +192,12 @@ type PlayerCommandDto =
           Destination = Vec3.zero
           TargetId = "" }
 
+    static member Revive(actorId: string, allyId: string) : PlayerCommandDto =
+        { Kind = PlayerCommandKind.Revive
+          ActorId = actorId
+          Destination = Vec3.zero
+          TargetId = allyId }
+
 type SimEventKind =
     | SoldierArrived = 0
     | ShotFired = 1
@@ -195,6 +206,7 @@ type SimEventKind =
     | PatrolRouted = 4
     | SquadDefeated = 5
     | BergensCached = 6
+    | AllyRevived = 7
 
 [<Struct>]
 type SimEventDto =
@@ -216,8 +228,31 @@ type SimulationSnapshotDto
         outcome: MissionOutcomeKind,
         patrolRetreatExit: Vec3,
         hasBergenCache: bool,
-        bergenCachePosition: Vec3
+        bergenCachePosition: Vec3,
+        firstAidKits: int
     ) =
+    new
+        (
+            elapsedSeconds: float32,
+            soldiers: SoldierSnapshotDto[],
+            patrol: PatrolMemberSnapshotDto[],
+            isPatrolRouted: bool,
+            outcome: MissionOutcomeKind,
+            patrolRetreatExit: Vec3,
+            hasBergenCache: bool,
+            bergenCachePosition: Vec3
+        ) =
+        SimulationSnapshotDto(
+            elapsedSeconds,
+            soldiers,
+            patrol,
+            isPatrolRouted,
+            outcome,
+            patrolRetreatExit,
+            hasBergenCache,
+            bergenCachePosition,
+            Combat.DefaultFirstAidKits)
+
     new
         (
             elapsedSeconds: float32,
@@ -235,7 +270,8 @@ type SimulationSnapshotDto
             outcome,
             patrolRetreatExit,
             false,
-            Vec3.zero)
+            Vec3.zero,
+            Combat.DefaultFirstAidKits)
 
     new(elapsedSeconds: float32, soldiers: SoldierSnapshotDto[], patrol: PatrolMemberSnapshotDto[]) =
         SimulationSnapshotDto(
@@ -246,7 +282,8 @@ type SimulationSnapshotDto
             MissionOutcomeKind.InProgress,
             Vec3.zero,
             false,
-            Vec3.zero)
+            Vec3.zero,
+            Combat.DefaultFirstAidKits)
 
     new(elapsedSeconds: float32, soldiers: SoldierSnapshotDto[]) =
         SimulationSnapshotDto(
@@ -257,7 +294,8 @@ type SimulationSnapshotDto
             MissionOutcomeKind.InProgress,
             Vec3.zero,
             false,
-            Vec3.zero)
+            Vec3.zero,
+            Combat.DefaultFirstAidKits)
 
     member _.ElapsedSeconds = elapsedSeconds
     member _.Soldiers = soldiers
@@ -270,6 +308,7 @@ type SimulationSnapshotDto
     member _.PatrolRetreatExit = patrolRetreatExit
     member _.HasBergenCache = hasBergenCache
     member _.BergenCachePosition = bergenCachePosition
+    member _.FirstAidKits = firstAidKits
 
 type StepResultDto(state: SimulationState, snapshot: SimulationSnapshotDto, events: SimEventDto[]) =
     member _.State = state
@@ -420,6 +459,7 @@ module Interop =
           Seed = patrolAiConfig.Seed
           PatrolRetreatExit = patrolAiConfig.PatrolRetreatExit
           StartCarryingBergens = true
+          FirstAidKits = Combat.DefaultFirstAidKits
           Soldiers = patrolAiConfig.Soldiers
           Patrol = patrolAiConfig.Patrol }
 
@@ -428,15 +468,15 @@ module Interop =
             state.Soldiers
             |> Map.toSeq
             |> Seq.map (fun (_, soldier) ->
-                let orderKind, moveTarget, attackTargetId =
+                let orderKind, moveTarget, attackTargetId, reviveTargetId =
                     match soldier.ActiveOrder with
-                    | Hold -> OrderKind.Hold, Vec3.zero, ""
-                    | MoveTo dest -> OrderKind.MoveTo, dest, ""
-                    | AttackTarget targetId -> OrderKind.AttackTarget, Vec3.zero, ActorId.value targetId
-                    | ReviveAlly _ -> OrderKind.ReviveAlly, Vec3.zero, ""
-                    | CacheBergens -> OrderKind.CacheBergens, Vec3.zero, ""
-                    | PilotDrone dest -> OrderKind.PilotDrone, dest, ""
-                    | Extract -> OrderKind.Extract, Vec3.zero, ""
+                    | Hold -> OrderKind.Hold, Vec3.zero, "", ""
+                    | MoveTo dest -> OrderKind.MoveTo, dest, "", ""
+                    | AttackTarget targetId -> OrderKind.AttackTarget, Vec3.zero, ActorId.value targetId, ""
+                    | ReviveAlly allyId -> OrderKind.ReviveAlly, Vec3.zero, "", ActorId.value allyId
+                    | CacheBergens -> OrderKind.CacheBergens, Vec3.zero, "", ""
+                    | PilotDrone dest -> OrderKind.PilotDrone, dest, "", ""
+                    | Extract -> OrderKind.Extract, Vec3.zero, "", ""
 
                 let coverGrade, coverNormal =
                     match soldier.Cover with
@@ -446,10 +486,13 @@ module Interop =
                 { Id = ActorId.value soldier.Id
                   Position = soldier.Position
                   Hp = soldier.Hp
+                  RevivedCap = soldier.RevivedCap
+                  HpRatio = Combat.hpRatio soldier.Hp
                   CarryingBergen = soldier.CarryingBergen
                   OrderKind = orderKind
                   MoveTarget = moveTarget
                   AttackTargetId = attackTargetId
+                  ReviveTargetId = reviveTargetId
                   InCover = coverGrade <> CoverGrade.None
                   CoverGrade = coverGrade
                   CoverNormal = coverNormal
@@ -513,7 +556,8 @@ module Interop =
             outcomeKind,
             state.PatrolRetreatExit,
             hasBergenCache,
-            bergenCachePosition)
+            bergenCachePosition,
+            state.FirstAidKits)
 
     let private toCommandList (commands: IReadOnlyList<PlayerCommandDto>) : PlayerCommand list =
         if isNull commands then
@@ -528,6 +572,8 @@ module Interop =
                       yield OrderAttackTarget(ActorId c.ActorId, ActorId c.TargetId)
                   | PlayerCommandKind.CacheBergens when not (String.IsNullOrWhiteSpace c.ActorId) ->
                       yield OrderCacheBergens(ActorId c.ActorId)
+                  | PlayerCommandKind.Revive when not (String.IsNullOrWhiteSpace c.ActorId) && not (String.IsNullOrWhiteSpace c.TargetId) ->
+                      yield OrderReviveAlly(ActorId c.ActorId, ActorId c.TargetId)
                   | _ -> () ]
 
     let PreviewCommands (state: SimulationState) (commands: IReadOnlyList<PlayerCommandDto>) : SimulationSnapshotDto =
@@ -575,6 +621,7 @@ module Interop =
               WeaponDamage = Combat.DefaultWeaponDamage
               Seed = DeterministicRng.DefaultSeed
               StartCarryingBergens = false
+              FirstAidKits = Combat.DefaultFirstAidKits
               Spawns = toSoldierSpawns config.Spawns
               PatrolSpawns = []
               PatrolRetreatExit = Simulation.DefaultPatrolRetreatExit }
@@ -600,6 +647,7 @@ module Interop =
               WeaponDamage = Combat.DefaultWeaponDamage
               Seed = DeterministicRng.DefaultSeed
               StartCarryingBergens = false
+              FirstAidKits = Combat.DefaultFirstAidKits
               Spawns = toSoldierSpawns config.Soldiers
               PatrolSpawns = patrolSpawns
               PatrolRetreatExit = Simulation.DefaultPatrolRetreatExit }
@@ -625,6 +673,7 @@ module Interop =
               WeaponDamage = config.WeaponDamage
               Seed = config.Seed
               StartCarryingBergens = false
+              FirstAidKits = Combat.DefaultFirstAidKits
               Spawns = toSoldierSpawns config.Soldiers
               PatrolSpawns = patrolSpawns
               PatrolRetreatExit = Simulation.DefaultPatrolRetreatExit }
@@ -639,6 +688,7 @@ module Interop =
               WeaponDamage = config.WeaponDamage
               Seed = config.Seed
               StartCarryingBergens = false
+              FirstAidKits = Combat.DefaultFirstAidKits
               Spawns = toSoldierSpawns config.Soldiers
               PatrolSpawns = toPatrolAiSpawns config.Patrol
               PatrolRetreatExit = config.PatrolRetreatExit }
@@ -653,6 +703,7 @@ module Interop =
               WeaponDamage = config.WeaponDamage
               Seed = config.Seed
               StartCarryingBergens = config.StartCarryingBergens
+              FirstAidKits = max 0 config.FirstAidKits
               Spawns = toSoldierSpawns config.Soldiers
               PatrolSpawns = toPatrolAiSpawns config.Patrol
               PatrolRetreatExit = config.PatrolRetreatExit }
@@ -780,7 +831,16 @@ module Interop =
                       TargetPosition = Vec3.zero
                       Hit = false
                       Damage = 0
-                      RemainingHp = 0 })
+                      RemainingHp = 0 }
+                | AllyRevived(rescuerId, allyId, restoredHp) ->
+                    { Kind = SimEventKind.AllyRevived
+                      ActorId = ActorId.value rescuerId
+                      TargetId = ActorId.value allyId
+                      Position = Vec3.zero
+                      TargetPosition = Vec3.zero
+                      Hit = false
+                      Damage = 0
+                      RemainingHp = restoredHp })
             |> List.toArray
 
         StepResultDto(nextState, ToSnapshot nextState, eventDtos)

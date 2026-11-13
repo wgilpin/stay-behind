@@ -94,12 +94,14 @@ type SimulationState =
       IsPatrolRouted: bool
       Drone: DroneState option
       BergenCache: BergenCacheState
+      FirstAidKits: int
       Outcome: MissionOutcome }
 
 type PlayerCommand =
     | MoveSoldier of actorId: ActorId * destination: Vec3
     | OrderAttackTarget of actorId: ActorId * targetId: ActorId
     | OrderCacheBergens of actorId: ActorId
+    | OrderReviveAlly of actorId: ActorId * allyId: ActorId
 
 type SensorSnapshot =
     { NavSteer: Map<ActorId, Vec3>
@@ -119,6 +121,7 @@ type SimEvent =
     | PatrolRouted
     | SquadDefeated
     | BergensCached of actorId: ActorId * position: Vec3
+    | AllyRevived of rescuerId: ActorId * allyId: ActorId * restoredHp: int
 
 type SoldierSpawnConfig =
     { Id: ActorId
@@ -138,6 +141,7 @@ type ScenarioConfig =
       WeaponDamage: int
       Seed: uint32
       StartCarryingBergens: bool
+      FirstAidKits: int
       Spawns: SoldierSpawnConfig list
       PatrolSpawns: PatrolSpawnConfig list
       PatrolRetreatExit: Vec3 }

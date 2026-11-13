@@ -23,6 +23,7 @@
     <Compile Include="FocusFireOrderTests.fs" />
     <Compile Include="PatrolAiRoutTests.fs" />
     <Compile Include="BergenCachingTests.fs" />
+    <Compile Include="WoundsAndRevivalTests.fs" />
   </ItemGroup>
 
   <ItemGroup>
