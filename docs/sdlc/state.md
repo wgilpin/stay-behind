@@ -39,7 +39,7 @@ Updated: 2026-11-13
 - [ ] 04-drone-weather — in progress
   - [x] epic-01-quadcopter-recon — merged 2026-11-13
   - [x] epic-02-hover-lock-battery — merged 2026-11-13
-  - [x] epic-03-uk-weather-modifiers — reviewed 2026-11-13
+  - [x] epic-03-uk-weather-modifiers — merged 2026-11-13
   - [ ] epic-04-farmstead-layout-hud — pending
 - [ ] 05-uk-rural-environment — pending
 - [ ] 06-rigged-soldiers-gear — pending
