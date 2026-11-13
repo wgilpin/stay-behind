@@ -68,6 +68,10 @@ public partial class SimulationHost : Node
 
     public float DroneBattery => _state != null && CurrentSnapshot.HasDrone ? CurrentSnapshot.Drone.Battery : 0.0f;
 
+    public float DroneSignalQuality => _state != null && CurrentSnapshot.HasDrone ? CurrentSnapshot.Drone.SignalQuality : 0.0f;
+
+    public string DroneOperatorId => _state != null && CurrentSnapshot.HasDrone ? CurrentSnapshot.Drone.OperatorId : "";
+
     public Vector3 DronePosition
     {
         get

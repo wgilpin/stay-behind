@@ -57,6 +57,17 @@ public partial class CommandController : Node
         {
             ClearSelection();
         }
+
+        if (_isDroneControlMode && _simulationHost != null)
+        {
+            var snapshot = _simulationHost.CurrentSnapshot;
+            if (!snapshot.HasDrone ||
+                snapshot.Drone.FlightMode != DroneFlightMode.Piloted ||
+                snapshot.Drone.Battery <= 0.0f)
+            {
+                SetDroneControlMode(false);
+            }
+        }
     }
 
     public override void _UnhandledInput(InputEvent @event)
@@ -115,6 +126,19 @@ public partial class CommandController : Node
              (droneKey.Keycode == Key.Q || droneKey.PhysicalKeycode == Key.Q)))
         {
             if (HandleToggleDroneControl())
+            {
+                GetViewport()?.SetInputAsHandled();
+                return;
+            }
+        }
+
+        if (@event.IsActionPressed("ground_drone", allowEcho: false) ||
+            (@event is InputEventKey groundDroneKey &&
+             groundDroneKey.Pressed &&
+             !groundDroneKey.Echo &&
+             (groundDroneKey.Keycode == Key.G || groundDroneKey.PhysicalKeycode == Key.G)))
+        {
+            if (HandleGroundDrone())
             {
                 GetViewport()?.SetInputAsHandled();
                 return;
@@ -197,6 +221,34 @@ public partial class CommandController : Node
             _simulationHost.EnqueueCommand(PlayerCommandDto.PilotDrone(_selectedSoldierId, initialTarget));
         }
 
+        return true;
+    }
+
+    public bool HandleGroundDrone()
+    {
+        if (_simulationHost == null ||
+            _simulationHost.MissionOutcome != (int)MissionOutcomeKind.InProgress)
+        {
+            return false;
+        }
+
+        var snapshot = _simulationHost.CurrentSnapshot;
+        if (!snapshot.HasDrone || snapshot.Drone.FlightMode == DroneFlightMode.Grounded)
+        {
+            if (_isDroneControlMode)
+            {
+                SetDroneControlMode(false);
+            }
+
+            return false;
+        }
+
+        if (_isDroneControlMode)
+        {
+            SetDroneControlMode(false);
+        }
+
+        _simulationHost.EnqueueCommand(PlayerCommandDto.GroundDrone());
         return true;
     }
 

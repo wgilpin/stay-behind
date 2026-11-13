@@ -203,6 +203,7 @@ type PlayerCommandKind =
     | SetSprint = 4
     | Extract = 5
     | PilotDrone = 6
+    | GroundDrone = 7
 
 [<Struct>]
 type PlayerCommandDto =
@@ -256,6 +257,18 @@ type PlayerCommandDto =
         { Kind = PlayerCommandKind.PilotDrone
           ActorId = actorId
           Destination = destination
+          TargetId = "" }
+
+    static member GroundDrone(actorId: string) : PlayerCommandDto =
+        { Kind = PlayerCommandKind.GroundDrone
+          ActorId = actorId
+          Destination = Vec3.zero
+          TargetId = "" }
+
+    static member GroundDrone() : PlayerCommandDto =
+        { Kind = PlayerCommandKind.GroundDrone
+          ActorId = ""
+          Destination = Vec3.zero
           TargetId = "" }
 
 type SimEventKind =
@@ -752,6 +765,11 @@ module Interop =
                       yield SetSprint(ActorId c.ActorId, enabled)
                   | PlayerCommandKind.PilotDrone when not (String.IsNullOrWhiteSpace c.ActorId) ->
                       yield OrderPilotDrone(ActorId c.ActorId, c.Destination)
+                  | PlayerCommandKind.GroundDrone ->
+                      if String.IsNullOrWhiteSpace c.ActorId then
+                          yield OrderGroundDrone None
+                      else
+                          yield OrderGroundDrone(Some(ActorId c.ActorId))
                   | PlayerCommandKind.Extract when not (String.IsNullOrWhiteSpace c.ActorId) ->
                       yield OrderExtract(ActorId c.ActorId)
                   | PlayerCommandKind.Extract ->
