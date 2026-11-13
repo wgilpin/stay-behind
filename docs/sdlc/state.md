@@ -43,7 +43,7 @@ Updated: 2026-11-13
   - [x] epic-04-farmstead-layout-hud — merged 2026-11-13
   - [x] epic-05-stance-toggle — merged 2026-11-13
 - [ ] 05-uk-rural-environment — in progress
-  - [x] epic-01-sculpted-uk-terrain — reviewed 2026-11-13
+  - [x] epic-01-sculpted-uk-terrain — merged 2026-11-13
   - [ ] epic-02-gridmap-hedgerows-walls — pending
   - [ ] epic-03-cutaway-farm-outbuilding — pending
   - [ ] epic-04-rural-farmstead-polish — pending
