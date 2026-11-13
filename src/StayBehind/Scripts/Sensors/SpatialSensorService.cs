@@ -16,6 +16,8 @@ public partial class SpatialSensorService : Node
     public const float CoverCheckRadius = 1.6f;
     public const float CoverSampleHeight = 0.6f;
     public const float AdjacentCoverRadius = 1.45f;
+    public const string DroneObserverId = "drone";
+    public const float DroneAltitude = 12.0f;
 
     private static readonly Vector3[] CoverProbeDirections =
     {
@@ -259,7 +261,12 @@ public partial class SpatialSensorService : Node
 
     private SightlineEntryDto[] SampleSightlines(SimulationSnapshotDto snapshot)
     {
-        if (snapshot.Soldiers.Length == 0 || snapshot.Patrol.Length == 0)
+        bool droneAirborne =
+            snapshot.HasDrone &&
+            snapshot.Drone.FlightMode != DroneFlightMode.Grounded &&
+            snapshot.Drone.Battery > 0.0f;
+
+        if (snapshot.Patrol.Length == 0 || (snapshot.Soldiers.Length == 0 && !droneAirborne))
         {
             return System.Array.Empty<SightlineEntryDto>();
         }
@@ -271,7 +278,8 @@ public partial class SpatialSensorService : Node
         }
 
         var spaceState = world3d.DirectSpaceState;
-        var entries = new List<SightlineEntryDto>(snapshot.Soldiers.Length * snapshot.Patrol.Length * 2);
+        int droneCount = droneAirborne ? snapshot.Patrol.Length : 0;
+        var entries = new List<SightlineEntryDto>(snapshot.Soldiers.Length * snapshot.Patrol.Length * 2 + droneCount);
 
         for (int i = 0; i < snapshot.Soldiers.Length; i++)
         {
@@ -308,6 +316,26 @@ public partial class SpatialSensorService : Node
 
                 entries.Add(new SightlineEntryDto(soldier.Id, patrol.Id, hasLos, patrolCoverGrade, distance));
                 entries.Add(new SightlineEntryDto(patrol.Id, soldier.Id, hasLos, soldierCoverGrade, distance));
+            }
+        }
+
+        if (droneAirborne)
+        {
+            var droneGroundPos = new Vector3(snapshot.Drone.Position.X, 0.0f, snapshot.Drone.Position.Z);
+            var droneAirPos = new Vector3(snapshot.Drone.Position.X, DroneAltitude, snapshot.Drone.Position.Z);
+
+            for (int j = 0; j < snapshot.Patrol.Length; j++)
+            {
+                var patrol = snapshot.Patrol[j];
+                var patrolPos = new Vector3(patrol.Position.X, patrol.Position.Y, patrol.Position.Z);
+                var toEye = patrolPos + new Vector3(0.0f, EyeHeight, 0.0f);
+                float distance = droneGroundPos.DistanceTo(new Vector3(patrolPos.X, 0.0f, patrolPos.Z));
+
+                var query = PhysicsRayQueryParameters3D.Create(droneAirPos, toEye, TerrainLayer | ObstacleLayer);
+                var hit = spaceState.IntersectRay(query);
+                bool hasLos = hit.Count == 0;
+
+                entries.Add(new SightlineEntryDto(DroneObserverId, patrol.Id, hasLos, CoverGrade.None, distance));
             }
         }
 

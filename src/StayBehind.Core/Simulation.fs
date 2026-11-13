@@ -8,6 +8,29 @@ module Simulation =
     let BergenMoveSpeedMultiplier = 0.75f
     let DefaultRevivalRange = 1.25f
     let DefaultExtractionRadius = 1.75f
+    let DroneObserverId = "drone"
+    let DefaultDroneMoveSpeed = 12.0f
+    let DefaultDroneMaxRange = 28.0f
+    let DefaultDroneReconRadius = 14.0f
+    let DefaultDroneBatteryDrainPerSecond = 0.02f
+    let DefaultDroneMapBounds = MapBounds.create -26.0f 26.0f -26.0f 26.0f
+
+    let private clampDroneTarget
+        (operatorPos: Vec3)
+        (maxRange: float32)
+        (bounds: MapBounds)
+        (targetPos: Vec3)
+        : Vec3 =
+        let flatOp = Vec3.flattenXZ operatorPos
+        let flatDest = Vec3.flattenXZ targetPos
+        let offset = Vec3.sub flatDest flatOp
+        let dist = Vec3.length offset
+        let rangeClamped =
+            if dist > maxRange && dist > 1e-6f then
+                Vec3.add flatOp (Vec3.scale (maxRange / dist) offset)
+            else
+                flatDest
+        MapBounds.clampXZ bounds rangeClamped
 
     let createScenario (config: ScenarioConfig) : SimulationState =
         let soldiers =
@@ -22,10 +45,22 @@ module Simulation =
                   Readiness = Readiness.DefaultFullReadiness
                   Stamina = Readiness.maxStamina Readiness.DefaultFullReadiness
                   IsSprinting = false
+                  Stance = SoldierStance.Standing
                   ActiveOrder = Hold
                   Cover = None
                   WeaponCooldown = 0.0f })
             |> Map.ofList
+
+        let initialDrone =
+            config.DroneOperatorId
+            |> Option.bind (fun opId ->
+                Map.tryFind opId soldiers
+                |> Option.map (fun op ->
+                    { OperatorId = opId
+                      Position = op.Position
+                      TargetPosition = op.Position
+                      Battery = 1.0f
+                      FlightMode = DroneFlightMode.Grounded }))
 
         let patrol =
             config.PatrolSpawns
@@ -80,7 +115,7 @@ module Simulation =
           InitialPatrolCount = patrol.Count
           PatrolRetreatExit = config.PatrolRetreatExit
           IsPatrolRouted = false
-          Drone = None
+          Drone = initialDrone
           BergenCache = Uncached
           FirstAidKits = max 0 config.FirstAidKits
           Outcome = InProgress }
@@ -95,9 +130,9 @@ module Simulation =
         (patrol: Map<ActorId, PatrolMemberState>)
         (firstAidKits: int)
         (isPatrolRouted: bool)
-        ((soldiers, bergenCache, revEvents): Map<ActorId, SoldierState> * BergenCacheState * SimEvent list)
+        ((soldiers, droneOpt, bergenCache, revEvents): Map<ActorId, SoldierState> * DroneState option * BergenCacheState * SimEvent list)
         (command: PlayerCommand)
-        : Map<ActorId, SoldierState> * BergenCacheState * SimEvent list =
+        : Map<ActorId, SoldierState> * DroneState option * BergenCacheState * SimEvent list =
         match command with
         | MoveSoldier(actorId, destination) ->
             let nextSoldiers =
@@ -108,6 +143,7 @@ module Simulation =
                             actorId
                             { soldier with
                                 ActiveOrder = Hold
+                                Stance = SoldierStance.Standing
                                 IsSprinting = false
                                 Cover = None }
                             soldiers
@@ -116,6 +152,7 @@ module Simulation =
                             actorId
                             { soldier with
                                 ActiveOrder = Hold
+                                Stance = SoldierStance.Standing
                                 IsSprinting = false }
                             soldiers
                     else
@@ -123,10 +160,11 @@ module Simulation =
                             actorId
                             { soldier with
                                 ActiveOrder = MoveTo destination
+                                Stance = SoldierStance.Standing
                                 Cover = None }
                             soldiers
                 | None -> soldiers
-            nextSoldiers, bergenCache, revEvents
+            nextSoldiers, droneOpt, bergenCache, revEvents
         | OrderAttackTarget(actorId, targetId) ->
             let nextSoldiers =
                 match Map.tryFind actorId soldiers with
@@ -136,22 +174,28 @@ module Simulation =
                             actorId
                             { soldier with
                                 ActiveOrder = Hold
+                                Stance = SoldierStance.Standing
                                 IsSprinting = false
                                 Cover = None }
                             soldiers
                     elif isLivingPatrolTarget patrol targetId then
-                        Map.add actorId { soldier with ActiveOrder = AttackTarget targetId } soldiers
+                        Map.add
+                            actorId
+                            { soldier with
+                                ActiveOrder = AttackTarget targetId
+                                Stance = SoldierStance.Standing }
+                            soldiers
                     else
                         soldiers
                 | None -> soldiers
-            nextSoldiers, bergenCache, revEvents
+            nextSoldiers, droneOpt, bergenCache, revEvents
         | OrderCacheBergens actorId ->
             match bergenCache, Map.tryFind actorId soldiers with
             | Uncached, Some soldier when soldier.Hp > 0 ->
                 let clearedSoldiers = soldiers |> Map.map (fun _ s -> { s with CarryingBergen = false })
                 let cachePos = soldier.Position
-                clearedSoldiers, CachedAt cachePos, BergensCached(actorId, cachePos) :: revEvents
-            | _ -> soldiers, bergenCache, revEvents
+                clearedSoldiers, droneOpt, CachedAt cachePos, BergensCached(actorId, cachePos) :: revEvents
+            | _ -> soldiers, droneOpt, bergenCache, revEvents
         | OrderReviveAlly(actorId, allyId) ->
             let nextSoldiers =
                 if firstAidKits <= 0 || actorId = allyId then
@@ -163,6 +207,7 @@ module Simulation =
                             actorId
                             { rescuer with
                                 ActiveOrder = ReviveAlly allyId
+                                Stance = SoldierStance.Standing
                                 Cover = None }
                             soldiers
                     | Some rescuer, _ when rescuer.Hp <= 0 ->
@@ -170,18 +215,23 @@ module Simulation =
                             actorId
                             { rescuer with
                                 ActiveOrder = Hold
+                                Stance = SoldierStance.Standing
                                 IsSprinting = false
                                 Cover = None }
                             soldiers
                     | _ -> soldiers
-            nextSoldiers, bergenCache, revEvents
+            nextSoldiers, droneOpt, bergenCache, revEvents
         | SetSprint(actorId, isSprinting) ->
             let nextSoldiers =
                 match Map.tryFind actorId soldiers with
                 | Some soldier ->
                     let maxStam = Readiness.maxStamina soldier.Readiness
                     let clampedStamina = System.Math.Clamp(soldier.Stamina, 0.0f, maxStam)
-                    if soldier.Hp <= 0 || not isSprinting || clampedStamina <= 0.0f then
+                    let isPiloting =
+                        match soldier.ActiveOrder with
+                        | PilotDrone _ -> true
+                        | _ -> false
+                    if soldier.Hp <= 0 || not isSprinting || clampedStamina <= 0.0f || isPiloting then
                         Map.add
                             actorId
                             { soldier with
@@ -196,7 +246,26 @@ module Simulation =
                                 IsSprinting = true }
                             soldiers
                 | None -> soldiers
-            nextSoldiers, bergenCache, revEvents
+            nextSoldiers, droneOpt, bergenCache, revEvents
+        | OrderPilotDrone(actorId, destination) ->
+            match droneOpt, Map.tryFind actorId soldiers with
+            | Some drone, Some soldier when drone.OperatorId = actorId && soldier.Hp > 0 && drone.Battery > 0.0f ->
+                let clampedTarget =
+                    clampDroneTarget soldier.Position DefaultDroneMaxRange DefaultDroneMapBounds destination
+                let nextSoldiers =
+                    Map.add
+                        actorId
+                        { soldier with
+                            ActiveOrder = PilotDrone clampedTarget
+                            Stance = SoldierStance.Kneeling
+                            IsSprinting = false }
+                        soldiers
+                let nextDrone =
+                    { drone with
+                        FlightMode = DroneFlightMode.Piloted
+                        TargetPosition = clampedTarget }
+                nextSoldiers, Some nextDrone, bergenCache, revEvents
+            | _ -> soldiers, droneOpt, bergenCache, revEvents
         | OrderExtract actorId ->
             let nextSoldiers =
                 match bergenCache, isPatrolRouted, Map.tryFind actorId soldiers with
@@ -205,10 +274,11 @@ module Simulation =
                         actorId
                         { soldier with
                             ActiveOrder = Extract
+                            Stance = SoldierStance.Standing
                             Cover = None }
                         soldiers
                 | _ -> soldiers
-            nextSoldiers, bergenCache, revEvents
+            nextSoldiers, droneOpt, bergenCache, revEvents
         | OrderExtractSquad ->
             let nextSoldiers =
                 match bergenCache, isPatrolRouted with
@@ -218,11 +288,12 @@ module Simulation =
                         if soldier.Hp > 0 then
                             { soldier with
                                 ActiveOrder = Extract
+                                Stance = SoldierStance.Standing
                                 Cover = None }
                         else
                             soldier)
                 | _ -> soldiers
-            nextSoldiers, bergenCache, revEvents
+            nextSoldiers, droneOpt, bergenCache, revEvents
 
     let private normalizeSoldierPostCommand (soldier: SoldierState) : SoldierState =
         let maxStam = Readiness.maxStamina soldier.Readiness
@@ -231,7 +302,8 @@ module Simulation =
             soldier.Hp <= 0
             || clampedStamina <= 0.0f
             || match soldier.ActiveOrder with
-               | Hold -> true
+               | Hold
+               | PilotDrone _ -> true
                | _ -> false
         { soldier with
             Stamina = clampedStamina
@@ -300,6 +372,7 @@ module Simulation =
                 Readiness = nextReadiness
                 Stamina = System.Math.Clamp(soldier.Stamina, 0.0f, maxStam)
                 IsSprinting = false
+                Stance = SoldierStance.Standing
                 ActiveOrder = Hold
                 Cover = None },
             None
@@ -488,6 +561,13 @@ module Simulation =
                         IsSprinting = false
                         ActiveOrder = Hold },
                     None
+            | PilotDrone _ ->
+                { soldier with
+                    Readiness = nextReadiness
+                    Stamina = Readiness.regenerateStamina dt maxStam availStamina
+                    Stance = SoldierStance.Kneeling
+                    IsSprinting = false },
+                None
             | _ ->
                 { soldier with
                     Readiness = nextReadiness
@@ -540,18 +620,74 @@ module Simulation =
 
     let private isPatrolMemberSpotted
         (maxSightRange: float32)
+        (droneReconRadius: float32)
+        (drone: DroneState option)
         (soldiers: Map<ActorId, SoldierState>)
         (sightlines: Map<ActorId * ActorId, SightlineSample>)
         (patrolId: ActorId)
         : bool =
-        soldiers
-        |> Map.exists (fun soldierId soldier ->
-            if soldier.Hp <= 0 then
-                false
-            else
-                match Map.tryFind (soldierId, patrolId) sightlines with
-                | Some sample -> sample.HasLineOfSight && sample.Distance >= 0.0f && sample.Distance <= maxSightRange
-                | None -> false)
+        let spottedBySoldier =
+            soldiers
+            |> Map.exists (fun soldierId soldier ->
+                if soldier.Hp <= 0 then
+                    false
+                else
+                    match Map.tryFind (soldierId, patrolId) sightlines with
+                    | Some sample -> sample.HasLineOfSight && sample.Distance >= 0.0f && sample.Distance <= maxSightRange
+                    | None -> false)
+
+        let spottedByDrone =
+            match drone with
+            | Some d when d.FlightMode <> DroneFlightMode.Grounded && d.Battery > 0.0f ->
+                match Map.tryFind (ActorId DroneObserverId, patrolId) sightlines with
+                | Some sample -> sample.HasLineOfSight && sample.Distance >= 0.0f && sample.Distance <= droneReconRadius
+                | None -> false
+            | _ -> false
+
+        spottedBySoldier || spottedByDrone
+
+    let private stepDrone
+        (dt: float32)
+        (soldiers: Map<ActorId, SoldierState>)
+        (droneOpt: DroneState option)
+        : DroneState option =
+        droneOpt
+        |> Option.map (fun drone ->
+            let operatorOpt = Map.tryFind drone.OperatorId soldiers
+            match drone.FlightMode with
+            | DroneFlightMode.Grounded ->
+                match operatorOpt with
+                | Some op when op.Hp > 0 ->
+                    { drone with
+                        Position = op.Position
+                        TargetPosition = op.Position }
+                | _ -> drone
+            | DroneFlightMode.Piloted ->
+                let opPos =
+                    operatorOpt
+                    |> Option.map (fun op -> op.Position)
+                    |> Option.defaultValue drone.Position
+                let clampedTarget =
+                    clampDroneTarget opPos DefaultDroneMaxRange DefaultDroneMapBounds drone.TargetPosition
+                let currentFlat = Vec3.flattenXZ drone.Position
+                let delta = Vec3.sub clampedTarget currentFlat
+                let dist = Vec3.length delta
+                let stepDist = DefaultDroneMoveSpeed * dt
+                let movedPos =
+                    if dist <= stepDist || dist <= 1e-4f then
+                        clampedTarget
+                    else
+                        Vec3.add currentFlat (Vec3.scale (stepDist / dist) delta)
+                let finalPos = clampDroneTarget opPos DefaultDroneMaxRange DefaultDroneMapBounds movedPos
+                let nextBattery = max 0.0f (drone.Battery - DefaultDroneBatteryDrainPerSecond * dt)
+                { drone with
+                    Position = finalPos
+                    TargetPosition = clampedTarget
+                    Battery = nextBattery }
+            | DroneFlightMode.HoverLocked ->
+                let nextBattery = max 0.0f (drone.Battery - DefaultDroneBatteryDrainPerSecond * dt)
+                { drone with Battery = nextBattery }
+            | _ -> drone)
 
     let private snapSoldierCover
         (state: SimulationState)
@@ -564,6 +700,7 @@ module Simulation =
         else
             match soldier.ActiveOrder with
             | Hold -> { soldier with Cover = Map.tryFind soldier.Id sensors.AdjacentCover }
+            | PilotDrone _ -> { soldier with Cover = Map.tryFind soldier.Id sensors.AdjacentCover }
             | AttackTarget targetId when canEngageTarget state sensors.Sightlines patrol soldier.Id targetId ->
                 { soldier with Cover = Map.tryFind soldier.Id sensors.AdjacentCover }
             | _ -> { soldier with Cover = None }
@@ -738,11 +875,11 @@ module Simulation =
         updatedPatrolMember, nextSoldiers, rngAfterShot, eventsAfterHit
 
     let private stepInProgress (state: SimulationState) (input: StepInput) : SimulationState * SimEvent list =
-        let rawSoldiersWithCommands, bergenCacheAfterCommands, revCommandEvents =
+        let rawSoldiersWithCommands, droneAfterCommands, bergenCacheAfterCommands, revCommandEvents =
             input.Commands
             |> List.fold
                 (applyCommand state.ArrivalRadius state.Patrol state.FirstAidKits state.IsPatrolRouted)
-                (state.Soldiers, state.BergenCache, [])
+                (state.Soldiers, state.Drone, state.BergenCache, [])
 
         let soldiersWithCommands =
             rawSoldiersWithCommands |> Map.map (fun _ s -> normalizeSoldierPostCommand s)
@@ -750,10 +887,14 @@ module Simulation =
         if input.DeltaSeconds <= 0.0f then
             { state with
                 Soldiers = soldiersWithCommands
+                Drone = droneAfterCommands
                 BergenCache = bergenCacheAfterCommands },
             []
         else
-            let stateAfterCommands = { state with BergenCache = bergenCacheAfterCommands }
+            let stateAfterCommands =
+                { state with
+                    Drone = droneAfterCommands
+                    BergenCache = bergenCacheAfterCommands }
             let rawMovedSoldiers, revMoveEvents =
                 soldiersWithCommands
                 |> Map.fold
@@ -781,11 +922,20 @@ module Simulation =
                         { s with
                             WeaponCooldown = max 0.0f (s.WeaponCooldown - input.DeltaSeconds) })
 
+            let steppedDrone = stepDrone input.DeltaSeconds movedSoldiers droneAfterCommands
+
             let spottedPatrol =
                 state.Patrol
                 |> Map.map (fun patrolId memberState ->
                     { memberState with
-                        IsSpotted = isPatrolMemberSpotted state.MaxSightRange movedSoldiers input.Sensors.Sightlines patrolId
+                        IsSpotted =
+                            isPatrolMemberSpotted
+                                state.MaxSightRange
+                                DefaultDroneReconRadius
+                                steppedDrone
+                                movedSoldiers
+                                input.Sensors.Sightlines
+                                patrolId
                         Cover =
                             if memberState.Hp > 0 then
                                 Map.tryFind patrolId input.Sensors.AdjacentCover
@@ -935,6 +1085,7 @@ module Simulation =
                 Soldiers = finalSoldiers
                 Patrol = finalPatrol
                 IsPatrolRouted = isPatrolRouted
+                Drone = steppedDrone
                 BergenCache = bergenCacheAfterCommands
                 FirstAidKits = kitsAfterRevival
                 Outcome = outcome },

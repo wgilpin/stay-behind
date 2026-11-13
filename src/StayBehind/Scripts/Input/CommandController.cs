@@ -14,6 +14,9 @@ public partial class CommandController : Node
     [Signal]
     public delegate void SelectionChangedEventHandler(string actorId);
 
+    [Signal]
+    public delegate void DroneControlModeChangedEventHandler(bool enabled);
+
     public const uint TerrainCollisionLayer = 1u;
     public const uint SoldierCollisionLayer = 2u;
     public const uint ObstacleCollisionLayer = 4u;
@@ -36,8 +39,10 @@ public partial class CommandController : Node
     private ActorPresenter _actorPresenter;
     private NavigationRegion3D _navigationRegion;
     private string _selectedSoldierId;
+    private bool _isDroneControlMode;
 
     public string SelectedSoldierId => _selectedSoldierId;
+    public bool IsDroneControlMode => _isDroneControlMode;
 
     public override void _Ready()
     {
@@ -103,6 +108,19 @@ public partial class CommandController : Node
             }
         }
 
+        if (@event.IsActionPressed("toggle_drone_control", allowEcho: false) ||
+            (@event is InputEventKey droneKey &&
+             droneKey.Pressed &&
+             !droneKey.Echo &&
+             (droneKey.Keycode == Key.Q || droneKey.PhysicalKeycode == Key.Q)))
+        {
+            if (HandleToggleDroneControl())
+            {
+                GetViewport()?.SetInputAsHandled();
+                return;
+            }
+        }
+
         if (@event is InputEventMouseButton mouseEvent && mouseEvent.Pressed)
         {
             if (mouseEvent.ButtonIndex == MouseButton.Left)
@@ -122,16 +140,75 @@ public partial class CommandController : Node
 
     public void SelectSoldier(string actorId)
     {
-        _selectedSoldierId = string.IsNullOrEmpty(actorId) ? null : actorId;
+        var nextSelected = string.IsNullOrEmpty(actorId) ? null : actorId;
+        if (_selectedSoldierId != nextSelected && _isDroneControlMode)
+        {
+            SetDroneControlMode(false);
+        }
+
+        _selectedSoldierId = nextSelected;
         _actorPresenter?.SetSelectedSoldier(_selectedSoldierId);
         EmitSignal(SignalName.SelectionChanged, _selectedSoldierId ?? "");
     }
 
     public void ClearSelection()
     {
+        if (_isDroneControlMode)
+        {
+            SetDroneControlMode(false);
+        }
+
         _selectedSoldierId = null;
         _actorPresenter?.SetSelectedSoldier(null);
         EmitSignal(SignalName.SelectionChanged, "");
+    }
+
+    public bool HandleToggleDroneControl()
+    {
+        if (_simulationHost == null ||
+            _simulationHost.MissionOutcome != (int)MissionOutcomeKind.InProgress)
+        {
+            return false;
+        }
+
+        if (_isDroneControlMode)
+        {
+            SetDroneControlMode(false);
+            return true;
+        }
+
+        if (string.IsNullOrEmpty(_selectedSoldierId) || !IsSoldierAlive(_selectedSoldierId))
+        {
+            return false;
+        }
+
+        var snapshot = _simulationHost.CurrentSnapshot;
+        if (!snapshot.HasDrone ||
+            snapshot.Drone.OperatorId != _selectedSoldierId ||
+            snapshot.Drone.Battery <= 0.0f)
+        {
+            return false;
+        }
+
+        SetDroneControlMode(true);
+        if (snapshot.Drone.FlightMode != DroneFlightMode.Piloted)
+        {
+            var initialTarget = new Vec3(snapshot.Drone.Position.X, 0.0f, snapshot.Drone.Position.Z);
+            _simulationHost.EnqueueCommand(PlayerCommandDto.PilotDrone(_selectedSoldierId, initialTarget));
+        }
+
+        return true;
+    }
+
+    private void SetDroneControlMode(bool enabled)
+    {
+        if (_isDroneControlMode == enabled)
+        {
+            return;
+        }
+
+        _isDroneControlMode = enabled;
+        EmitSignal(SignalName.DroneControlModeChanged, _isDroneControlMode);
     }
 
     public bool HandleToggleSprint()
@@ -248,6 +325,33 @@ public partial class CommandController : Node
         {
             ClearSelection();
             return false;
+        }
+
+        if (_isDroneControlMode)
+        {
+            var snapshot = _simulationHost.CurrentSnapshot;
+            if (!snapshot.HasDrone ||
+                snapshot.Drone.OperatorId != _selectedSoldierId ||
+                snapshot.Drone.Battery <= 0.0f)
+            {
+                SetDroneControlMode(false);
+                return false;
+            }
+
+            var droneHit = RaycastFromScreen(
+                screenPosition,
+                TerrainCollisionLayer | ObstacleCollisionLayer);
+            if (droneHit.Count == 0)
+            {
+                return false;
+            }
+
+            var targetPos = droneHit["position"].AsVector3();
+            _simulationHost.EnqueueCommand(
+                PlayerCommandDto.PilotDrone(
+                    _selectedSoldierId,
+                    new Vec3(targetPos.X, 0.0f, targetPos.Z)));
+            return true;
         }
 
         var hit = RaycastFromScreen(

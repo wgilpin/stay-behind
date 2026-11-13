@@ -107,6 +107,7 @@ type SoldierSnapshotDto =
       Stamina: float32
       MaxStamina: float32
       IsSprinting: bool
+      Stance: SoldierStance
       AccuracyMultiplier: float32
       OrderKind: OrderKind
       MoveTarget: Vec3
@@ -116,6 +117,30 @@ type SoldierSnapshotDto =
       CoverGrade: CoverGrade
       CoverNormal: Vec3
       WeaponCooldown: float32 }
+
+[<Struct>]
+type DroneSnapshotDto =
+    { HasDrone: bool
+      OperatorId: string
+      OperatorPosition: Vec3
+      Position: Vec3
+      TargetPosition: Vec3
+      Battery: float32
+      FlightMode: DroneFlightMode
+      MaxRange: float32
+      ReconRadius: float32
+      SignalQuality: float32 }
+    static member Empty : DroneSnapshotDto =
+        { HasDrone = false
+          OperatorId = ""
+          OperatorPosition = Vec3.zero
+          Position = Vec3.zero
+          TargetPosition = Vec3.zero
+          Battery = 0.0f
+          FlightMode = DroneFlightMode.Grounded
+          MaxRange = 0.0f
+          ReconRadius = 0.0f
+          SignalQuality = 0.0f }
 
 [<Struct>]
 type PatrolMemberSnapshotDto =
@@ -177,6 +202,7 @@ type PlayerCommandKind =
     | Revive = 3
     | SetSprint = 4
     | Extract = 5
+    | PilotDrone = 6
 
 [<Struct>]
 type PlayerCommandDto =
@@ -226,6 +252,12 @@ type PlayerCommandDto =
           Destination = Vec3.zero
           TargetId = "" }
 
+    static member PilotDrone(actorId: string, destination: Vec3) : PlayerCommandDto =
+        { Kind = PlayerCommandKind.PilotDrone
+          ActorId = actorId
+          Destination = destination
+          TargetId = "" }
+
 type SimEventKind =
     | SoldierArrived = 0
     | ShotFired = 1
@@ -260,8 +292,37 @@ type SimulationSnapshotDto
         bergenCachePosition: Vec3,
         firstAidKits: int,
         extractedSoldierIds: string[],
-        lostSoldierIds: string[]
+        lostSoldierIds: string[],
+        drone: DroneSnapshotDto
     ) =
+    new
+        (
+            elapsedSeconds: float32,
+            soldiers: SoldierSnapshotDto[],
+            patrol: PatrolMemberSnapshotDto[],
+            isPatrolRouted: bool,
+            outcome: MissionOutcomeKind,
+            patrolRetreatExit: Vec3,
+            hasBergenCache: bool,
+            bergenCachePosition: Vec3,
+            firstAidKits: int,
+            extractedSoldierIds: string[],
+            lostSoldierIds: string[]
+        ) =
+        SimulationSnapshotDto(
+            elapsedSeconds,
+            soldiers,
+            patrol,
+            isPatrolRouted,
+            outcome,
+            patrolRetreatExit,
+            hasBergenCache,
+            bergenCachePosition,
+            firstAidKits,
+            extractedSoldierIds,
+            lostSoldierIds,
+            DroneSnapshotDto.Empty)
+
     new
         (
             elapsedSeconds: float32,
@@ -285,7 +346,8 @@ type SimulationSnapshotDto
             bergenCachePosition,
             firstAidKits,
             Array.empty,
-            Array.empty)
+            Array.empty,
+            DroneSnapshotDto.Empty)
 
     new
         (
@@ -373,6 +435,9 @@ type SimulationSnapshotDto
 
     member _.LostSoldierIds =
         if isNull (box lostSoldierIds) then Array.empty else lostSoldierIds
+
+    member _.Drone = drone
+    member _.HasDrone = drone.HasDrone
 
 type StepResultDto(state: SimulationState, snapshot: SimulationSnapshotDto, events: SimEventDto[]) =
     member _.State = state
@@ -560,6 +625,7 @@ module Interop =
                   Stamina = soldier.Stamina
                   MaxStamina = Readiness.maxStamina soldier.Readiness
                   IsSprinting = soldier.IsSprinting
+                  Stance = soldier.Stance
                   AccuracyMultiplier = Readiness.accuracyMultiplier soldier.Readiness
                   OrderKind = orderKind
                   MoveTarget = moveTarget
@@ -623,6 +689,35 @@ module Interop =
             | Uncached -> false, Vec3.zero
             | CachedAt pos -> true, pos
 
+        let droneSnapshot =
+            match state.Drone with
+            | None -> DroneSnapshotDto.Empty
+            | Some drone ->
+                let opPos =
+                    state.Soldiers
+                    |> Map.tryFind drone.OperatorId
+                    |> Option.map (fun s -> s.Position)
+                    |> Option.defaultValue drone.Position
+                let maxRange = Simulation.DefaultDroneMaxRange
+                let reconRadius = Simulation.DefaultDroneReconRadius
+                let signalQuality =
+                    if drone.FlightMode = DroneFlightMode.Grounded || drone.Battery <= 0.0f then
+                        0.0f
+                    else
+                        let dist = Vec3.distance (Vec3.flattenXZ drone.Position) (Vec3.flattenXZ opPos)
+                        let rangeFactor = 1.0f - 0.5f * Math.Clamp(dist / max 1e-4f maxRange, 0.0f, 1.0f)
+                        Math.Clamp(rangeFactor * Math.Clamp(drone.Battery, 0.0f, 1.0f), 0.0f, 1.0f)
+                { HasDrone = true
+                  OperatorId = ActorId.value drone.OperatorId
+                  OperatorPosition = opPos
+                  Position = drone.Position
+                  TargetPosition = drone.TargetPosition
+                  Battery = drone.Battery
+                  FlightMode = drone.FlightMode
+                  MaxRange = maxRange
+                  ReconRadius = reconRadius
+                  SignalQuality = signalQuality }
+
         SimulationSnapshotDto(
             state.ElapsedSeconds,
             soldiers,
@@ -634,7 +729,8 @@ module Interop =
             bergenCachePosition,
             state.FirstAidKits,
             extractedIds,
-            lostIds)
+            lostIds,
+            droneSnapshot)
 
     let private toCommandList (commands: IReadOnlyList<PlayerCommandDto>) : PlayerCommand list =
         if isNull commands then
@@ -654,6 +750,8 @@ module Interop =
                   | PlayerCommandKind.SetSprint when not (String.IsNullOrWhiteSpace c.ActorId) ->
                       let enabled = String.Equals(c.TargetId, "true", StringComparison.OrdinalIgnoreCase)
                       yield SetSprint(ActorId c.ActorId, enabled)
+                  | PlayerCommandKind.PilotDrone when not (String.IsNullOrWhiteSpace c.ActorId) ->
+                      yield OrderPilotDrone(ActorId c.ActorId, c.Destination)
                   | PlayerCommandKind.Extract when not (String.IsNullOrWhiteSpace c.ActorId) ->
                       yield OrderExtract(ActorId c.ActorId)
                   | PlayerCommandKind.Extract ->
@@ -706,6 +804,7 @@ module Interop =
               Seed = DeterministicRng.DefaultSeed
               StartCarryingBergens = false
               FirstAidKits = Combat.DefaultFirstAidKits
+              DroneOperatorId = None
               Spawns = toSoldierSpawns config.Spawns
               PatrolSpawns = []
               PatrolRetreatExit = Simulation.DefaultPatrolRetreatExit }
@@ -732,6 +831,7 @@ module Interop =
               Seed = DeterministicRng.DefaultSeed
               StartCarryingBergens = false
               FirstAidKits = Combat.DefaultFirstAidKits
+              DroneOperatorId = None
               Spawns = toSoldierSpawns config.Soldiers
               PatrolSpawns = patrolSpawns
               PatrolRetreatExit = Simulation.DefaultPatrolRetreatExit }
@@ -758,6 +858,7 @@ module Interop =
               Seed = config.Seed
               StartCarryingBergens = false
               FirstAidKits = Combat.DefaultFirstAidKits
+              DroneOperatorId = None
               Spawns = toSoldierSpawns config.Soldiers
               PatrolSpawns = patrolSpawns
               PatrolRetreatExit = Simulation.DefaultPatrolRetreatExit }
@@ -773,6 +874,7 @@ module Interop =
               Seed = config.Seed
               StartCarryingBergens = false
               FirstAidKits = Combat.DefaultFirstAidKits
+              DroneOperatorId = None
               Spawns = toSoldierSpawns config.Soldiers
               PatrolSpawns = toPatrolAiSpawns config.Patrol
               PatrolRetreatExit = config.PatrolRetreatExit }
@@ -788,6 +890,7 @@ module Interop =
               Seed = config.Seed
               StartCarryingBergens = config.StartCarryingBergens
               FirstAidKits = max 0 config.FirstAidKits
+              DroneOperatorId = Some (ActorId "soldier-1")
               Spawns = toSoldierSpawns config.Soldiers
               PatrolSpawns = toPatrolAiSpawns config.Patrol
               PatrolRetreatExit = config.PatrolRetreatExit }
