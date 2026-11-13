@@ -1,0 +1,241 @@
+module StayBehind.Core.Tests.RiggedSoldiersGearTests
+
+open System
+open System.IO
+open System.Security.Cryptography
+open System.Text
+open System.Text.Json
+open System.Text.RegularExpressions
+open StayBehind.Core
+open Xunit
+
+let private findRepoRoot () =
+    let rec walk (dir: DirectoryInfo) =
+        if isNull dir then
+            failwith "Could not locate repository root containing StayBehind.sln"
+        elif File.Exists(Path.Combine(dir.FullName, "StayBehind.sln")) then
+            dir.FullName
+        else
+            walk dir.Parent
+
+    walk (DirectoryInfo(AppContext.BaseDirectory))
+
+let private sha256Hex (path: string) =
+    use stream = File.OpenRead(path)
+    use sha = SHA256.Create()
+    let hash = sha.ComputeHash(stream)
+    BitConverter.ToString(hash).Replace("-", "").ToLowerInvariant()
+
+let private readGlbJson (glbPath: string) =
+    use fs = File.OpenRead(glbPath)
+    use br = new BinaryReader(fs)
+    let magic = br.ReadUInt32()
+    Assert.Equal(0x46546C67u, magic) // "glTF"
+    let version = br.ReadUInt32()
+    Assert.Equal(2u, version)
+    let _totalLength = br.ReadUInt32()
+    let chunkLength = br.ReadInt32()
+    let chunkType = br.ReadUInt32()
+    Assert.Equal(0x4E4F534Au, chunkType) // "JSON"
+    let jsonBytes = br.ReadBytes(chunkLength)
+    Encoding.UTF8.GetString(jsonBytes)
+
+let private requiredHumanoidBones =
+    [ "Hips"
+      "Spine"
+      "Chest"
+      "UpperChest"
+      "Neck"
+      "Head"
+      "LeftUpperArm"
+      "LeftLowerArm"
+      "LeftHand"
+      "RightUpperArm"
+      "RightLowerArm"
+      "RightHand"
+      "LeftUpperLeg"
+      "LeftLowerLeg"
+      "LeftFoot"
+      "RightUpperLeg"
+      "RightLowerLeg"
+      "RightFoot" ]
+
+[<Fact>]
+let ``StayBehind_Core_and_Interop_remain_unmodified_in_Phase_06`` () =
+    let repoRoot = findRepoRoot ()
+    let coreDir = Path.Combine(repoRoot, "src", "StayBehind.Core")
+
+    let expectedDigests =
+        Map.ofList
+            [ "Ai.fs", "f201bb77e0edc5737347c90505fffd094728e76a7f358b00dbc13045bc74567a"
+              "Combat.fs", "dc4cd462693bbb0c5d25e9aa7dca8b20ca2311e1b3ae171fabe8449e8086d9b3"
+              "Domain.fs", "5ea679a7f3670623e6094b669bc3fb12d37c84e080f2b0350a63e95e29c082ac"
+              "Interop.fs", "e54adaeafe910dbb2c5d9c1e7081349ca12475be34a1dbaa91802da7cf161c65"
+              "Primitives.fs", "9f566292cdeeb50d692be932ae12e9407f03fffea176c458e0ac87b00670d940"
+              "Readiness.fs", "12cfc71e9202b8cb4f84010afea25c9f51fb08541deb596247044950deec5764"
+              "Simulation.fs", "85b35965d11ed99428fb23a9ea35003945dde728d79e4ae8b869b3b47eb22391"
+              "Weather.fs", "48d0b9aac7817cf54aaa8e52993021eef7711402d76b85dd58efaef4641a1499"
+              "StayBehind.Core.fsproj", "da40b6aadbf91f1f67dd8b17f2a39cb8d095ffde82a04f3f935778d107a4d5d2" ]
+
+    let actualFiles =
+        Directory.GetFiles(coreDir)
+        |> Array.filter (fun p -> p.EndsWith(".fs", StringComparison.Ordinal) || p.EndsWith(".fsproj", StringComparison.Ordinal))
+        |> Array.map Path.GetFileName
+        |> Set.ofArray
+
+    let expectedFiles = expectedDigests |> Map.keys |> Set.ofSeq
+    Assert.Equal<Set<string>>(expectedFiles, actualFiles)
+
+    for KeyValue(fileName, expectedSha) in expectedDigests do
+        let fullPath = Path.Combine(coreDir, fileName)
+        Assert.Equal(expectedSha, sha256Hex fullPath)
+
+    let coreAssembly = typeof<SimulationState>.Assembly
+    let referencedNames =
+        coreAssembly.GetReferencedAssemblies()
+        |> Array.map (fun a -> a.Name)
+
+    Assert.DoesNotContain(referencedNames, fun name -> not (isNull name) && name.Contains("GodotSharp"))
+
+[<Fact>]
+let ``Soldier_and_Patrol_actors_replace_capsules_with_SkeletonProfileHumanoid_glb_rigs_and_AnimationTree`` () =
+    let repoRoot = findRepoRoot ()
+    let charsDir = Path.Combine(repoRoot, "src", "StayBehind", "Assets", "Characters")
+    Assert.True(Directory.Exists(charsDir), $"Missing Characters asset directory: {charsDir}")
+
+    // 1. AC-2: Valid binary glTF 2.0 rigged humanoid .glb models with SkeletonProfileHumanoid joints
+    let rigSpecs =
+        [ "uk_soldier.glb", [ "mat_uk_uniform.tres"; "mat_uk_accent.tres"; "mat_skin_tone.tres"; "mat_boots_leather.tres" ]
+          "patrol_soldier.glb", [ "mat_patrol_uniform.tres"; "mat_patrol_accent.tres"; "mat_skin_tone.tres"; "mat_boots_leather.tres" ] ]
+
+    for glbName, expectedMats in rigSpecs do
+        let glbPath = Path.Combine(charsDir, glbName)
+        Assert.True(File.Exists(glbPath), $"Missing rigged character .glb: {glbPath}")
+        let gltfJson = readGlbJson glbPath
+        use doc = JsonDocument.Parse(gltfJson)
+        let root = doc.RootElement
+
+        let mutable skinsElem = Unchecked.defaultof<JsonElement>
+        Assert.True(root.TryGetProperty("skins", &skinsElem) && skinsElem.GetArrayLength() >= 1, $"{glbName} must contain at least one glTF skin")
+
+        let mutable meshesElem = Unchecked.defaultof<JsonElement>
+        Assert.True(root.TryGetProperty("meshes", &meshesElem) && meshesElem.GetArrayLength() >= 1, $"{glbName} must contain at least one glTF mesh")
+
+        let mutable nodesElem = Unchecked.defaultof<JsonElement>
+        Assert.True(root.TryGetProperty("nodes", &nodesElem), $"{glbName} must contain nodes")
+
+        let nodeNames =
+            [ for node in nodesElem.EnumerateArray() do
+                  let mutable nameProp = Unchecked.defaultof<JsonElement>
+                  if node.TryGetProperty("name", &nameProp) then
+                      yield nameProp.GetString() ]
+            |> Set.ofList
+
+        for bone in requiredHumanoidBones do
+            Assert.Contains(bone, nodeNames)
+
+        let importPath = glbPath + ".import"
+        Assert.True(File.Exists(importPath), $"Missing .glb.import file: {importPath}")
+        let importText = File.ReadAllText(importPath)
+        Assert.DoesNotContain("_subresources={}", importText)
+        Assert.Contains("\"use_external/enabled\": true", importText)
+        Assert.Contains("humanoid_bonemap.tres", importText)
+        for matName in expectedMats do
+            Assert.Contains($"\"use_external/path\": \"res://Assets/Characters/{matName}\"", importText)
+
+    // 2. AC-2: BoneMap referencing SkeletonProfileHumanoid
+    let boneMapPath = Path.Combine(charsDir, "humanoid_bonemap.tres")
+    Assert.True(File.Exists(boneMapPath), $"Missing BoneMap resource: {boneMapPath}")
+    let boneMapText = File.ReadAllText(boneMapPath)
+    Assert.Contains("""[gd_resource type="BoneMap" """, boneMapText)
+    Assert.Contains("SkeletonProfileHumanoid", boneMapText)
+    for bone in requiredHumanoidBones do
+        Assert.Contains($"bone_map/{bone} =", boneMapText)
+
+    // 3. AC-2: Mixamo-compatible "In Place" .fbx clips and AnimationLibrary .tres with idle & move
+    for fbxName in [ "idle.fbx"; "move.fbx" ] do
+        let fbxPath = Path.Combine(charsDir, fbxName)
+        Assert.True(File.Exists(fbxPath), $"Missing Mixamo-compatible FBX clip: {fbxPath}")
+        let header = File.ReadAllBytes(fbxPath)
+        Assert.True(header.Length > 64, $"{fbxName} appears empty")
+        let magic = Encoding.ASCII.GetString(header, 0, 20)
+        Assert.Equal("Kaydara FBX Binary  ", magic)
+
+        let fbxImportPath = fbxPath + ".import"
+        Assert.True(File.Exists(fbxImportPath), $"Missing .fbx.import file: {fbxImportPath}")
+
+    let animLibPath = Path.Combine(charsDir, "humanoid_locomotion.tres")
+    Assert.True(File.Exists(animLibPath), $"Missing AnimationLibrary resource: {animLibPath}")
+    let animLibText = File.ReadAllText(animLibPath)
+    Assert.Contains("""[gd_resource type="AnimationLibrary" """, animLibText)
+    Assert.Contains("&\"idle\"", animLibText)
+    Assert.Contains("&\"move\"", animLibText)
+
+    // 4. AC-2: External StandardMaterial3D .tres uniform materials and PROVENANCE.md
+    let expectedMaterialFiles =
+        [ "mat_uk_uniform.tres"
+          "mat_uk_accent.tres"
+          "mat_patrol_uniform.tres"
+          "mat_patrol_accent.tres"
+          "mat_skin_tone.tres"
+          "mat_boots_leather.tres" ]
+
+    for matName in expectedMaterialFiles do
+        let matPath = Path.Combine(charsDir, matName)
+        Assert.True(File.Exists(matPath), $"Missing character StandardMaterial3D asset: {matPath}")
+        let matText = File.ReadAllText(matPath)
+        Assert.Contains("""[gd_resource type="StandardMaterial3D" """, matText)
+
+    let provenancePath = Path.Combine(charsDir, "PROVENANCE.md")
+    Assert.True(File.Exists(provenancePath), $"Missing PROVENANCE.md at {provenancePath}")
+    let provenanceText = File.ReadAllText(provenancePath)
+    for assetName in [ "uk_soldier.glb"; "patrol_soldier.glb"; "humanoid_bonemap.tres"; "idle.fbx"; "move.fbx"; "humanoid_locomotion.tres" ] do
+        Assert.Contains(assetName, provenanceText)
+
+    // 5. AC-3: SoldierActor.tscn & PatrolActor.tscn remove capsules, wire CharacterRig + AnimationPlayer + active AnimationTree, preserve gizmos & colliders
+    let soldierTscn = File.ReadAllText(Path.Combine(repoRoot, "src", "StayBehind", "Scenes", "Actors", "SoldierActor.tscn"))
+    let patrolTscn = File.ReadAllText(Path.Combine(repoRoot, "src", "StayBehind", "Scenes", "Actors", "PatrolActor.tscn"))
+
+    Assert.DoesNotContain("CapsuleMesh_soldier", soldierTscn)
+    Assert.DoesNotContain("""type="CapsuleMesh" """, soldierTscn)
+    Assert.DoesNotContain("CapsuleMesh_patrol", patrolTscn)
+    Assert.DoesNotContain("""type="CapsuleMesh" """, patrolTscn)
+
+    for label, tscnText, expectedGlb, expectedLayer in
+        [ "SoldierActor.tscn", soldierTscn, "uk_soldier.glb", "2"
+          "PatrolActor.tscn", patrolTscn, "patrol_soldier.glb", "8" ] do
+        Assert.Contains($"""path="res://Assets/Characters/{expectedGlb}" """, tscnText)
+        Assert.Contains("""path="res://Assets/Characters/humanoid_locomotion.tres" """, tscnText)
+        Assert.Contains("""[node name="CharacterRig" type="Node3D" parent="."]""", tscnText)
+        Assert.Contains("""[node name="Model" parent="CharacterRig" """, tscnText)
+        Assert.Contains("""[node name="AnimationPlayer" type="AnimationPlayer" parent="CharacterRig"]""", tscnText)
+        Assert.Contains("""[node name="AnimationTree" type="AnimationTree" parent="CharacterRig"]""", tscnText)
+        Assert.Contains("""type="AnimationNodeStateMachine" """, tscnText)
+        Assert.Contains("active = true", tscnText)
+        Assert.Contains("states/idle/node =", tscnText)
+        Assert.Contains("states/move/node =", tscnText)
+        Assert.Contains("""[node name="CoverIndicator" type="MeshInstance3D" parent="."]""", tscnText)
+        Assert.Contains("""[node name="Label3D" type="Label3D" parent="."]""", tscnText)
+
+        let selRx = Regex("""\[node name="SelectionBody" type="StaticBody3D" parent="\."\]([\s\S]*?)(?=\n\[node )""")
+        let selMatch = selRx.Match(tscnText)
+        Assert.True(selMatch.Success, $"{label} missing SelectionBody")
+        Assert.Contains($"collision_layer = {expectedLayer}", selMatch.Value)
+
+    Assert.Contains("""[node name="SelectionRing" type="MeshInstance3D" parent="."]""", soldierTscn)
+    Assert.Contains("""[node name="FocusReticle" type="MeshInstance3D" parent="."]""", patrolTscn)
+
+    let presenceRx = Regex("""\[node name="PresenceArea" type="Area3D" parent="\."\]([\s\S]*?)(?=\n\[node )""")
+    let presenceMatch = presenceRx.Match(soldierTscn)
+    Assert.True(presenceMatch.Success, "SoldierActor.tscn missing PresenceArea Area3D")
+    Assert.Contains("collision_layer = 2", presenceMatch.Value)
+    Assert.Contains("""[node name="PresenceShape" type="CollisionShape3D" parent="PresenceArea"]""", soldierTscn)
+
+    // 6. AC-4: ActorPresenter drives CharacterRig yaw and AnimationTree idle/move transitions
+    let presenterPath = Path.Combine(repoRoot, "src", "StayBehind", "Scripts", "Presentation", "ActorPresenter.cs")
+    let presenterText = File.ReadAllText(presenterPath)
+    Assert.Contains("CharacterRig", presenterText)
+    Assert.Contains("AnimationTree", presenterText)
+    Assert.Contains("parameters/playback", presenterText)
+    Assert.Contains("\"idle\"", presenterText)
+    Assert.Contains("\"move\"", presenterText)

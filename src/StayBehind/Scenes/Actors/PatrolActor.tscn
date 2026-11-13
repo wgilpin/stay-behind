@@ -1,12 +1,7 @@
-[gd_scene load_steps=8 format=3 uid="uid://c8patrolactor01"]
+[gd_scene load_steps=14 format=3 uid="uid://c8patrolactor01"]
 
-[sub_resource type="StandardMaterial3D" id="Mat_patrol"]
-albedo_color = Color(0.68, 0.22, 0.2, 1)
-
-[sub_resource type="CapsuleMesh" id="CapsuleMesh_patrol"]
-material = SubResource("Mat_patrol")
-radius = 0.35
-height = 1.6
+[ext_resource type="PackedScene" path="res://Assets/Characters/patrol_soldier.glb" id="1_patrol_model"]
+[ext_resource type="AnimationLibrary" path="res://Assets/Characters/humanoid_locomotion.tres" id="2_locomotion"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_patrol"]
 radius = 0.4
@@ -31,11 +26,44 @@ outer_radius = 0.68
 rings = 24
 ring_segments = 12
 
+[sub_resource type="AnimationNodeAnimation" id="AnimationNodeAnimation_idle"]
+animation = &"idle"
+
+[sub_resource type="AnimationNodeAnimation" id="AnimationNodeAnimation_move"]
+animation = &"move"
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_start"]
+advance_mode = 2
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_idle_to_move"]
+xfade_time = 0.15
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_move_to_idle"]
+xfade_time = 0.15
+
+[sub_resource type="AnimationNodeStateMachine" id="AnimationNodeStateMachine_locomotion"]
+states/Start/position = Vector2(180, 100)
+states/idle/node = SubResource("AnimationNodeAnimation_idle")
+states/idle/position = Vector2(360, 100)
+states/move/node = SubResource("AnimationNodeAnimation_move")
+states/move/position = Vector2(560, 100)
+transitions = ["Start", "idle", SubResource("AnimationNodeStateMachineTransition_start"), "idle", "move", SubResource("AnimationNodeStateMachineTransition_idle_to_move"), "move", "idle", SubResource("AnimationNodeStateMachineTransition_move_to_idle")]
+
 [node name="PatrolActor" type="Node3D"]
 
-[node name="MeshInstance3D" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.8, 0)
-mesh = SubResource("CapsuleMesh_patrol")
+[node name="CharacterRig" type="Node3D" parent="."]
+
+[node name="Model" parent="CharacterRig" instance=ExtResource("1_patrol_model")]
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="CharacterRig"]
+libraries = {
+&"": ExtResource("2_locomotion")
+}
+
+[node name="AnimationTree" type="AnimationTree" parent="CharacterRig"]
+tree_root = SubResource("AnimationNodeStateMachine_locomotion")
+anim_player = NodePath("../AnimationPlayer")
+active = true
 
 [node name="FocusReticle" type="MeshInstance3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.05, 0)

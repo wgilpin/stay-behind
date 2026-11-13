@@ -25,6 +25,9 @@ public partial class ActorPresenter : Node3D
     private readonly Dictionary<string, Node3D> _soldierNodes = new();
     private readonly Dictionary<string, Node3D> _patrolNodes = new();
     private readonly Dictionary<string, Color> _actorBaseColors = new();
+    private readonly Dictionary<string, Vector3> _previousPositions = new();
+    private readonly Dictionary<string, string> _currentAnimStates = new();
+    private readonly Dictionary<string, StandardMaterial3D> _actorAccentMaterials = new();
     private readonly List<ActiveTracer> _activeTracers = new();
     private FogOfWarRenderer _fogOfWarRenderer;
     private Node3D _bergenStashNode;
@@ -122,14 +125,23 @@ public partial class ActorPresenter : Node3D
             var soldier = snapshot.Soldiers[i];
             if (!_soldierNodes.TryGetValue(soldier.Id, out var node))
             {
-                node = SpawnActorNode(SoldierScene, soldier.Id, SquadColors[i % SquadColors.Length], initiallyVisible: true);
+                node = SpawnActorNode(
+                    SoldierScene,
+                    soldier.Id,
+                    SquadColors[i % SquadColors.Length],
+                    initiallyVisible: true,
+                    applySquadAccentOverride: true,
+                    initialYaw: Mathf.Pi);
                 _soldierNodes[soldier.Id] = node;
             }
 
-            node.GlobalPosition = new Vector3(
+            var targetPos = new Vector3(
                 soldier.Position.X,
                 SampleGroundY(soldier.Position.X, soldier.Position.Z),
                 soldier.Position.Z);
+            bool isMoving = UpdateLocomotionAndYaw(node, soldier.Id, targetPos, soldier.Hp > 0 && soldier.OrderKind != OrderKind.Hold, soldier.Hp <= 0);
+            node.GlobalPosition = targetPos;
+
             string pilotSuffix = soldier.OrderKind == OrderKind.PilotDrone ? " [PILOT]" : "";
             string stanceSuffix = soldier.Stance == SoldierStance.Kneeling ? " [KNEEL]" : "";
             ApplyActorStateVisuals(
@@ -141,7 +153,8 @@ public partial class ActorPresenter : Node3D
                 pilotSuffix + stanceSuffix,
                 revivedCap: soldier.RevivedCap,
                 disableColliderWhenDowned: false,
-                stance: soldier.Stance);
+                stance: soldier.Stance,
+                isMoving: isMoving);
         }
 
         for (int i = 0; i < snapshot.Patrol.Length; i++)
@@ -149,14 +162,23 @@ public partial class ActorPresenter : Node3D
             var patrol = snapshot.Patrol[i];
             if (!_patrolNodes.TryGetValue(patrol.Id, out var node))
             {
-                node = SpawnActorNode(PatrolScene, patrol.Id, PatrolColor, initiallyVisible: false);
+                node = SpawnActorNode(
+                    PatrolScene,
+                    patrol.Id,
+                    PatrolColor,
+                    initiallyVisible: false,
+                    applySquadAccentOverride: false,
+                    initialYaw: 0.0f);
                 _patrolNodes[patrol.Id] = node;
             }
 
-            node.GlobalPosition = new Vector3(
+            var targetPos = new Vector3(
                 patrol.Position.X,
                 SampleGroundY(patrol.Position.X, patrol.Position.Z),
                 patrol.Position.Z);
+            bool isMoving = UpdateLocomotionAndYaw(node, patrol.Id, targetPos, patrol.Hp > 0, patrol.Hp <= 0);
+            node.GlobalPosition = targetPos;
+
             ApplyActorStateVisuals(
                 node,
                 patrol.Id,
@@ -165,7 +187,8 @@ public partial class ActorPresenter : Node3D
                 patrol.CoverNormal,
                 patrol.Posture == PatrolPostureKind.Routing ? " [ROUTING]" : "",
                 revivedCap: 100,
-                disableColliderWhenDowned: true);
+                disableColliderWhenDowned: true,
+                isMoving: isMoving);
         }
 
         if (_fogOfWarRenderer != null)
@@ -296,7 +319,13 @@ public partial class ActorPresenter : Node3D
         }
     }
 
-    private Node3D SpawnActorNode(PackedScene scene, string id, Color color, bool initiallyVisible)
+    private Node3D SpawnActorNode(
+        PackedScene scene,
+        string id,
+        Color color,
+        bool initiallyVisible,
+        bool applySquadAccentOverride,
+        float initialYaw)
     {
         var node = scene != null
             ? scene.Instantiate<Node3D>()
@@ -318,12 +347,84 @@ public partial class ActorPresenter : Node3D
             label.Text = id;
         }
 
-        if (node.GetNodeOrNull<MeshInstance3D>("MeshInstance3D") is MeshInstance3D mesh)
+        if (node.GetNodeOrNull<Node3D>("CharacterRig") is Node3D rig)
         {
-            mesh.MaterialOverride = new StandardMaterial3D { AlbedoColor = color };
+            rig.Rotation = new Vector3(0.0f, initialYaw, 0.0f);
+
+            if (applySquadAccentOverride && FindFirstMeshInstance(rig) is MeshInstance3D rigMesh)
+            {
+                var accentMat = new StandardMaterial3D
+                {
+                    AlbedoColor = color,
+                    Roughness = 0.78f
+                };
+                int accentSurface = rigMesh.Mesh != null && rigMesh.Mesh.GetSurfaceCount() > 1 ? 1 : 0;
+                rigMesh.SetSurfaceOverrideMaterial(accentSurface, accentMat);
+                _actorAccentMaterials[id] = accentMat;
+            }
+
+            if (rig.GetNodeOrNull<AnimationTree>("AnimationTree") is AnimationTree animTree)
+            {
+                animTree.Active = true;
+                var playback = animTree.Get("parameters/playback").As<AnimationNodeStateMachinePlayback>();
+                playback?.Start("idle");
+                animTree.Advance(0.0);
+                _currentAnimStates[id] = "idle";
+            }
         }
 
         return node;
+    }
+
+    private static MeshInstance3D FindFirstMeshInstance(Node root)
+    {
+        if (root is MeshInstance3D meshInstance)
+        {
+            return meshInstance;
+        }
+
+        foreach (var child in root.GetChildren())
+        {
+            if (FindFirstMeshInstance(child) is MeshInstance3D found)
+            {
+                return found;
+            }
+        }
+
+        return null;
+    }
+
+    private bool UpdateLocomotionAndYaw(Node3D node, string id, Vector3 nextPos, bool canMove, bool isDowned)
+    {
+        if (!_previousPositions.TryGetValue(id, out var prevPos))
+        {
+            _previousPositions[id] = nextPos;
+            return false;
+        }
+
+        float dx = nextPos.X - prevPos.X;
+        float dz = nextPos.Z - prevPos.Z;
+        _previousPositions[id] = nextPos;
+
+        if (isDowned || !canMove)
+        {
+            return false;
+        }
+
+        float distSq = dx * dx + dz * dz;
+        if (distSq <= 1e-7f)
+        {
+            return false;
+        }
+
+        if (node.GetNodeOrNull<Node3D>("CharacterRig") is Node3D rig)
+        {
+            float desiredYaw = Mathf.Atan2(dx, dz);
+            float smoothedYaw = Mathf.LerpAngle(rig.Rotation.Y, desiredYaw, 0.35f);
+            rig.Rotation = new Vector3(0.0f, smoothedYaw, 0.0f);
+        }
+
+        return true;
     }
 
     private void ApplyActorStateVisuals(
@@ -335,41 +436,44 @@ public partial class ActorPresenter : Node3D
         string statusSuffix = "",
         int revivedCap = 100,
         bool disableColliderWhenDowned = true,
-        SoldierStance stance = SoldierStance.Standing)
+        SoldierStance stance = SoldierStance.Standing,
+        bool isMoving = false)
     {
         bool isDowned = hp <= 0;
         var baseColor = _actorBaseColors.TryGetValue(id, out var color) ? color : Colors.White;
 
-        if (node.GetNodeOrNull<MeshInstance3D>("MeshInstance3D") is MeshInstance3D mesh)
+        if (node.GetNodeOrNull<Node3D>("CharacterRig") is Node3D rig)
         {
             if (isDowned)
             {
-                mesh.Position = new Vector3(0.0f, 0.35f, 0.0f);
-                mesh.RotationDegrees = new Vector3(0.0f, 0.0f, 90.0f);
-                mesh.Scale = Vector3.One;
-            }
-            else if (stance == SoldierStance.Kneeling)
-            {
-                mesh.Position = new Vector3(0.0f, 0.45f, 0.0f);
-                mesh.RotationDegrees = Vector3.Zero;
-                mesh.Scale = new Vector3(1.12f, 0.56f, 1.12f);
-            }
-            else if (inCover)
-            {
-                mesh.Position = new Vector3(0.0f, 0.58f, 0.0f);
-                mesh.RotationDegrees = Vector3.Zero;
-                mesh.Scale = new Vector3(1.05f, 0.72f, 1.05f);
+                rig.Position = new Vector3(0.0f, 0.14f, 0.0f);
+                rig.Rotation = new Vector3(Mathf.Pi * 0.5f, rig.Rotation.Y, 0.0f);
             }
             else
             {
-                mesh.Position = new Vector3(0.0f, 0.8f, 0.0f);
-                mesh.RotationDegrees = Vector3.Zero;
-                mesh.Scale = Vector3.One;
+                rig.Position = Vector3.Zero;
+                rig.Rotation = new Vector3(0.0f, rig.Rotation.Y, 0.0f);
             }
 
-            if (mesh.MaterialOverride is StandardMaterial3D mat)
+            if (_actorAccentMaterials.TryGetValue(id, out var accentMat))
             {
-                mat.AlbedoColor = isDowned ? DownedColor : baseColor;
+                accentMat.AlbedoColor = isDowned ? DownedColor : baseColor;
+            }
+
+            if (rig.GetNodeOrNull<AnimationTree>("AnimationTree") is AnimationTree animTree)
+            {
+                if (!animTree.Active)
+                {
+                    animTree.Active = true;
+                }
+
+                string targetAnim = !isDowned && isMoving ? "move" : "idle";
+                if (!_currentAnimStates.TryGetValue(id, out var currentAnim) || currentAnim != targetAnim)
+                {
+                    var playback = animTree.Get("parameters/playback").As<AnimationNodeStateMachinePlayback>();
+                    playback?.Travel(targetAnim);
+                    _currentAnimStates[id] = targetAnim;
+                }
             }
         }
 
