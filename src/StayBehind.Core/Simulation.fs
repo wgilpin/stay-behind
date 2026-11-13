@@ -311,9 +311,34 @@ module Simulation =
                             actorId
                             { soldier with
                                 Stamina = clampedStamina
+                                Stance = SoldierStance.Standing
                                 IsSprinting = true }
                             soldiers
                 | None -> soldiers
+            nextSoldiers, droneOpt, bergenCache, weather, revEvents
+        | SetStance(actorId, nextStance) ->
+            let nextSoldiers =
+                match Map.tryFind actorId soldiers with
+                | Some soldier when soldier.Hp > 0 && not (isPilotDroneOrder soldier.ActiveOrder) ->
+                    let nextOrder =
+                        if nextStance = SoldierStance.Kneeling then
+                            match soldier.ActiveOrder with
+                            | MoveTo _
+                            | ReviveAlly _
+                            | Extract -> Hold
+                            | other -> other
+                        else
+                            soldier.ActiveOrder
+                    let nextIsSprinting =
+                        if nextStance = SoldierStance.Kneeling then false else soldier.IsSprinting
+                    Map.add
+                        actorId
+                        { soldier with
+                            ActiveOrder = nextOrder
+                            Stance = nextStance
+                            IsSprinting = nextIsSprinting }
+                        soldiers
+                | _ -> soldiers
             nextSoldiers, droneOpt, bergenCache, weather, revEvents
         | OrderPilotDrone(actorId, destination) ->
             match droneOpt, Map.tryFind actorId soldiers with

@@ -65,6 +65,9 @@ public partial class TacticalHud : CanvasLayer
     public NodePath SelectedNameLabelPath { get; set; } = new("BottomLeft/SelectedSoldierCard/MarginContainer/CardStack/SelectedNameLabel");
 
     [Export]
+    public NodePath SelectedStanceLabelPath { get; set; } = new("BottomLeft/SelectedSoldierCard/MarginContainer/CardStack/SelectedStanceLabel");
+
+    [Export]
     public NodePath SelectedHpLabelPath { get; set; } = new("BottomLeft/SelectedSoldierCard/MarginContainer/CardStack/SelectedHpLabel");
 
     [Export]
@@ -100,6 +103,7 @@ public partial class TacticalHud : CanvasLayer
     private Label _controlLegendLabel;
     private Control _selectedSoldierCard;
     private Label _selectedNameLabel;
+    private Label _selectedStanceLabel;
     private Label _selectedHpLabel;
     private Label _selectedStaminaLabel;
     private ProgressBar _selectedStaminaBar;
@@ -153,6 +157,7 @@ public partial class TacticalHud : CanvasLayer
         return _squadRosterRows[index].Text;
     }
     public string SelectedSoldierNameText => _selectedNameLabel != null ? _selectedNameLabel.Text : "";
+    public string SelectedStanceText => _selectedStanceLabel != null ? _selectedStanceLabel.Text : "";
     public string SelectedHpText => _selectedHpLabel != null ? _selectedHpLabel.Text : "";
     public string SelectedStaminaText => _selectedStaminaLabel != null ? _selectedStaminaLabel.Text : "";
     public string SelectedAccuracyText => _selectedAccuracyLabel != null ? _selectedAccuracyLabel.Text : "";
@@ -184,6 +189,7 @@ public partial class TacticalHud : CanvasLayer
         _controlLegendLabel = GetNodeOrNull<Label>(ControlLegendLabelPath);
         _selectedSoldierCard = GetNodeOrNull<Control>(SelectedSoldierCardPath);
         _selectedNameLabel = GetNodeOrNull<Label>(SelectedNameLabelPath);
+        _selectedStanceLabel = GetNodeOrNull<Label>(SelectedStanceLabelPath);
         _selectedHpLabel = GetNodeOrNull<Label>(SelectedHpLabelPath);
         _selectedStaminaLabel = GetNodeOrNull<Label>(SelectedStaminaLabelPath);
         _selectedStaminaBar = GetNodeOrNull<ProgressBar>(SelectedStaminaBarPath);
@@ -404,6 +410,7 @@ public partial class TacticalHud : CanvasLayer
                     _ => "HOLD"
                 };
                 string flags = "";
+                if (s.Stance == StayBehind.Core.SoldierStance.Kneeling) flags += " [KNEEL]";
                 if (s.IsSprinting) flags += " [SPR]";
                 if (s.InCover) flags += " [COV]";
                 if (s.CarryingBergen) flags += " [B]";
@@ -518,6 +525,13 @@ public partial class TacticalHud : CanvasLayer
             _selectedNameLabel.Text = soldier.IsSprinting
                 ? $"SOLDIER: {soldier.Id} [SPRINT]"
                 : $"SOLDIER: {soldier.Id}";
+        }
+
+        if (_selectedStanceLabel != null)
+        {
+            _selectedStanceLabel.Text = soldier.Stance == StayBehind.Core.SoldierStance.Kneeling
+                ? "STANCE: KNEEL"
+                : "STANCE: STAND";
         }
 
         if (_selectedHpLabel != null)

@@ -121,6 +121,7 @@ type PlayerCommand =
     | OrderCacheBergens of actorId: ActorId
     | OrderReviveAlly of actorId: ActorId * allyId: ActorId
     | SetSprint of actorId: ActorId * isSprinting: bool
+    | SetStance of actorId: ActorId * stance: SoldierStance
     | OrderPilotDrone of actorId: ActorId * destination: Vec3
     | OrderGroundDrone of actorId: ActorId option
     | SetWeather of weather: WeatherCondition

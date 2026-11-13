@@ -225,6 +225,7 @@ type PlayerCommandKind =
     | PilotDrone = 6
     | GroundDrone = 7
     | SetWeather = 8
+    | SetStance = 9
 
 [<Struct>]
 type PlayerCommandDto =
@@ -297,6 +298,12 @@ type PlayerCommandDto =
           ActorId = ""
           Destination = Vec3.zero
           TargetId = weather.ToString() }
+
+    static member SetStance(actorId: string, stance: SoldierStance) : PlayerCommandDto =
+        { Kind = PlayerCommandKind.SetStance
+          ActorId = actorId
+          Destination = Vec3.zero
+          TargetId = stance.ToString() }
 
 type SimEventKind =
     | SoldierArrived = 0
@@ -888,6 +895,11 @@ module Interop =
                   | PlayerCommandKind.SetSprint when not (String.IsNullOrWhiteSpace c.ActorId) ->
                       let enabled = String.Equals(c.TargetId, "true", StringComparison.OrdinalIgnoreCase)
                       yield SetSprint(ActorId c.ActorId, enabled)
+                  | PlayerCommandKind.SetStance when not (String.IsNullOrWhiteSpace c.ActorId) ->
+                      match Enum.TryParse<SoldierStance>(c.TargetId, true) with
+                      | true, stance when Enum.IsDefined(typeof<SoldierStance>, stance) ->
+                          yield SetStance(ActorId c.ActorId, stance)
+                      | _ -> ()
                   | PlayerCommandKind.PilotDrone when not (String.IsNullOrWhiteSpace c.ActorId) ->
                       yield OrderPilotDrone(ActorId c.ActorId, c.Destination)
                   | PlayerCommandKind.GroundDrone ->
