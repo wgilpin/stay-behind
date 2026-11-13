@@ -37,7 +37,7 @@ Updated: 2026-11-13
   - [x] epic-03-readiness-and-sprint — merged 2026-11-13
   - [x] epic-04-extraction-and-victory — merged 2026-11-13
 - [ ] 04-drone-weather — in progress
-  - [x] epic-01-quadcopter-recon — reviewed 2026-11-13
+  - [x] epic-01-quadcopter-recon — merged 2026-11-13
   - [ ] epic-02-hover-lock-battery — pending
   - [ ] epic-03-uk-weather-modifiers — pending
   - [ ] epic-04-farmstead-layout-hud — pending
