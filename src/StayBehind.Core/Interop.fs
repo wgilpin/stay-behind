@@ -9,10 +9,23 @@ type SoldierSpawnDto =
       Position: Vec3 }
 
 [<Struct>]
+type PatrolSpawnDto =
+    { Id: string
+      Position: Vec3 }
+
+[<Struct>]
 type ScenarioConfigDto =
     { BaseMoveSpeed: float32
       ArrivalRadius: float32
       Spawns: SoldierSpawnDto[] }
+
+[<Struct>]
+type PatrolScenarioConfigDto =
+    { BaseMoveSpeed: float32
+      ArrivalRadius: float32
+      MaxSightRange: float32
+      Soldiers: SoldierSpawnDto[]
+      Patrol: PatrolSpawnDto[] }
 
 type OrderKind =
     | Hold = 0
@@ -32,13 +45,33 @@ type SoldierSnapshotDto =
       MoveTarget: Vec3 }
 
 [<Struct>]
+type PatrolMemberSnapshotDto =
+    { Id: string
+      Position: Vec3
+      Hp: int
+      IsSpotted: bool }
+
+[<Struct>]
 type NavSteerEntryDto =
     { ActorId: string
       Steer: Vec3 }
 
-type SensorSnapshotDto(navSteers: NavSteerEntryDto[]) =
+[<Struct>]
+type SightlineEntryDto =
+    { ObserverId: string
+      TargetId: string
+      HasLineOfSight: bool
+      TargetCover: CoverGrade
+      Distance: float32 }
+
+type SensorSnapshotDto(navSteers: NavSteerEntryDto[], sightlines: SightlineEntryDto[]) =
+    new(navSteers: NavSteerEntryDto[]) = SensorSnapshotDto(navSteers, Array.empty)
+
     member _.NavSteers =
         if isNull (box navSteers) then Array.empty else navSteers
+
+    member _.Sightlines =
+        if isNull (box sightlines) then Array.empty else sightlines
 
 type PlayerCommandKind =
     | MoveSoldier = 0
@@ -58,9 +91,15 @@ type SimEventDto =
       ActorId: string
       Position: Vec3 }
 
-type SimulationSnapshotDto(elapsedSeconds: float32, soldiers: SoldierSnapshotDto[]) =
+type SimulationSnapshotDto(elapsedSeconds: float32, soldiers: SoldierSnapshotDto[], patrol: PatrolMemberSnapshotDto[]) =
+    new(elapsedSeconds: float32, soldiers: SoldierSnapshotDto[]) =
+        SimulationSnapshotDto(elapsedSeconds, soldiers, Array.empty)
+
     member _.ElapsedSeconds = elapsedSeconds
     member _.Soldiers = soldiers
+
+    member _.Patrol =
+        if isNull (box patrol) then Array.empty else patrol
 
 type StepResultDto(state: SimulationState, snapshot: SimulationSnapshotDto, events: SimEventDto[]) =
     member _.State = state
@@ -125,6 +164,20 @@ module Interop =
                { Id = "soldier-3"; Position = Vec3.create 2.0f 0.0f 6.0f }
                { Id = "soldier-4"; Position = Vec3.create 6.0f 0.0f 6.0f } |] }
 
+    let DefaultPatrolConfig () : PatrolScenarioConfigDto =
+        let baseConfig = DefaultConfig()
+        { BaseMoveSpeed = baseConfig.BaseMoveSpeed
+          ArrivalRadius = baseConfig.ArrivalRadius
+          MaxSightRange = Simulation.DefaultMaxSightRange
+          Soldiers = baseConfig.Spawns
+          Patrol =
+            [| { Id = "patrol-1"; Position = Vec3.create 9.5f 0.0f -10.0f }
+               { Id = "patrol-2"; Position = Vec3.create 12.0f 0.0f -4.0f }
+               { Id = "patrol-3"; Position = Vec3.create -13.0f 0.0f -6.0f }
+               { Id = "patrol-4"; Position = Vec3.create -4.5f 0.0f -14.5f }
+               { Id = "patrol-5"; Position = Vec3.create -3.0f 0.0f -15.0f }
+               { Id = "patrol-6"; Position = Vec3.create -1.8f 0.0f -14.5f } |] }
+
     let ToSnapshot (state: SimulationState) : SimulationSnapshotDto =
         let soldiers =
             state.Soldiers
@@ -147,7 +200,17 @@ module Interop =
                   MoveTarget = moveTarget })
             |> Seq.toArray
 
-        SimulationSnapshotDto(state.ElapsedSeconds, soldiers)
+        let patrol =
+            state.Patrol
+            |> Map.toSeq
+            |> Seq.map (fun (_, memberState) ->
+                { Id = ActorId.value memberState.Id
+                  Position = memberState.Position
+                  Hp = memberState.Hp
+                  IsSpotted = memberState.IsSpotted })
+            |> Seq.toArray
+
+        SimulationSnapshotDto(state.ElapsedSeconds, soldiers, patrol)
 
     let private toCommandList (commands: IReadOnlyList<PlayerCommandDto>) : PlayerCommand list =
         if isNull commands then
@@ -167,23 +230,51 @@ module Interop =
                 state
                 { DeltaSeconds = 0.0f
                   Commands = cmdList
-                  Sensors = { NavSteer = Map.empty } }
+                  Sensors =
+                    { NavSteer = Map.empty
+                      Sightlines = Map.empty } }
 
         ToSnapshot nextState
 
     let CreateScenario (config: ScenarioConfigDto) : SimulationState =
-        let spawns =
+        let spawns : SoldierSpawnConfig list =
             if isNull (box config.Spawns) then
                 []
             else
                 config.Spawns
-                |> Array.map (fun s -> { Id = ActorId s.Id; SpawnPosition = s.Position })
+                |> Array.map (fun s -> { SoldierSpawnConfig.Id = ActorId s.Id; SpawnPosition = s.Position })
                 |> Array.toList
 
         Simulation.createScenario
             { BaseMoveSpeed = config.BaseMoveSpeed
               ArrivalRadius = config.ArrivalRadius
-              Spawns = spawns }
+              MaxSightRange = Simulation.DefaultMaxSightRange
+              Spawns = spawns
+              PatrolSpawns = [] }
+
+    let CreatePatrolScenario (config: PatrolScenarioConfigDto) : SimulationState =
+        let soldierSpawns : SoldierSpawnConfig list =
+            if isNull (box config.Soldiers) then
+                []
+            else
+                config.Soldiers
+                |> Array.map (fun s -> { SoldierSpawnConfig.Id = ActorId s.Id; SpawnPosition = s.Position })
+                |> Array.toList
+
+        let patrolSpawns : PatrolSpawnConfig list =
+            if isNull (box config.Patrol) then
+                []
+            else
+                config.Patrol
+                |> Array.map (fun p -> { PatrolSpawnConfig.Id = ActorId p.Id; SpawnPosition = p.Position })
+                |> Array.toList
+
+        Simulation.createScenario
+            { BaseMoveSpeed = config.BaseMoveSpeed
+              ArrivalRadius = config.ArrivalRadius
+              MaxSightRange = config.MaxSightRange
+              Spawns = soldierSpawns
+              PatrolSpawns = patrolSpawns }
 
     let Step
         (state: SimulationState)
@@ -200,12 +291,29 @@ module Interop =
                 sensors.NavSteers
                 |> Array.fold (fun acc entry -> Map.add (ActorId entry.ActorId) entry.Steer acc) Map.empty
 
+        let sightlineMap =
+            if isNull (box sensors) then
+                Map.empty
+            else
+                sensors.Sightlines
+                |> Array.fold
+                    (fun acc entry ->
+                        Map.add
+                            (ActorId entry.ObserverId, ActorId entry.TargetId)
+                            { HasLineOfSight = entry.HasLineOfSight
+                              TargetCover = entry.TargetCover
+                              Distance = entry.Distance }
+                            acc)
+                    Map.empty
+
         let nextState, events =
             Simulation.step
                 state
                 { DeltaSeconds = deltaSeconds
                   Commands = cmdList
-                  Sensors = { NavSteer = navMap } }
+                  Sensors =
+                    { NavSteer = navMap
+                      Sightlines = sightlineMap } }
 
         let eventDtos =
             events

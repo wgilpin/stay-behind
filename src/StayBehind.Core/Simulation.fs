@@ -3,6 +3,7 @@ namespace StayBehind.Core
 module Simulation =
     let DefaultBaseMoveSpeed = 4.5f
     let DefaultArrivalRadius = 0.25f
+    let DefaultMaxSightRange = 28.0f
 
     let createScenario (config: ScenarioConfig) : SimulationState =
         let soldiers =
@@ -17,6 +18,16 @@ module Simulation =
                   ActiveOrder = Hold })
             |> Map.ofList
 
+        let patrol =
+            config.PatrolSpawns
+            |> List.map (fun spawn ->
+                spawn.Id,
+                { Id = spawn.Id
+                  Position = spawn.SpawnPosition
+                  Hp = 100
+                  IsSpotted = false })
+            |> Map.ofList
+
         { ElapsedSeconds = 0.0f
           BaseMoveSpeed =
             if config.BaseMoveSpeed > 0.0f then
@@ -28,9 +39,14 @@ module Simulation =
                 config.ArrivalRadius
             else
                 DefaultArrivalRadius
+          MaxSightRange =
+            if config.MaxSightRange > 0.0f then
+                config.MaxSightRange
+            else
+                DefaultMaxSightRange
           Weather = Clear
           Soldiers = soldiers
-          Patrol = Map.empty
+          Patrol = patrol
           Drone = None
           BergenCache = Uncached
           Outcome = InProgress }
@@ -82,6 +98,21 @@ module Simulation =
                 soldier, None
         | _ -> soldier, None
 
+    let private isPatrolMemberSpotted
+        (maxSightRange: float32)
+        (soldiers: Map<ActorId, SoldierState>)
+        (sightlines: Map<ActorId * ActorId, SightlineSample>)
+        (patrolId: ActorId)
+        : bool =
+        soldiers
+        |> Map.exists (fun soldierId soldier ->
+            if soldier.Hp <= 0 then
+                false
+            else
+                match Map.tryFind (soldierId, patrolId) sightlines with
+                | Some sample -> sample.HasLineOfSight && sample.Distance >= 0.0f && sample.Distance <= maxSightRange
+                | None -> false)
+
     let step (state: SimulationState) (input: StepInput) : SimulationState * SimEvent list =
         let soldiersWithCommands =
             input.Commands |> List.fold (applyCommand state.ArrivalRadius) state.Soldiers
@@ -104,7 +135,14 @@ module Simulation =
                         Map.add id updated accSoldiers, nextEvents)
                     (Map.empty, [])
 
+            let nextPatrol =
+                state.Patrol
+                |> Map.map (fun patrolId memberState ->
+                    { memberState with
+                        IsSpotted = isPatrolMemberSpotted state.MaxSightRange nextSoldiers input.Sensors.Sightlines patrolId })
+
             { state with
                 ElapsedSeconds = state.ElapsedSeconds + input.DeltaSeconds
-                Soldiers = nextSoldiers },
+                Soldiers = nextSoldiers
+                Patrol = nextPatrol },
             List.rev revEvents

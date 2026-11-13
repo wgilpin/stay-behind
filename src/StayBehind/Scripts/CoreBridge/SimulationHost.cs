@@ -32,14 +32,17 @@ public partial class SimulationHost : Node
     public SimulationSnapshotDto CurrentSnapshot =>
         _state != null
             ? Interop.ToSnapshot(_state)
-            : new SimulationSnapshotDto(0.0f, System.Array.Empty<SoldierSnapshotDto>());
+            : new SimulationSnapshotDto(
+                0.0f,
+                System.Array.Empty<SoldierSnapshotDto>(),
+                System.Array.Empty<PatrolMemberSnapshotDto>());
 
     public override void _Ready()
     {
         _sensorService = GetNode<SpatialSensorService>(SensorServicePath);
         _actorPresenter = GetNode<ActorPresenter>(ActorPresenterPath);
 
-        _state = Interop.CreateScenario(Interop.DefaultConfig());
+        _state = Interop.CreatePatrolScenario(Interop.DefaultPatrolConfig());
         _actorPresenter.Present(Interop.ToSnapshot(_state), System.Array.Empty<SimEventDto>());
     }
 

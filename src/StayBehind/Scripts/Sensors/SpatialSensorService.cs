@@ -6,6 +6,15 @@ namespace StayBehind.Sensors;
 
 public partial class SpatialSensorService : Node
 {
+    public const uint TerrainLayer = 1u;
+    public const uint SoldierLayer = 2u;
+    public const uint ObstacleLayer = 4u;
+    public const uint PatrolLayer = 8u;
+    public const uint CoverLayer = 16u;
+    public const float EyeHeight = 1.5f;
+    public const float WaistHeight = 0.7f;
+    public const float CoverCheckRadius = 1.6f;
+
     [Export]
     public NodePath NavigationRegionPath { get; set; } = new("../NavigationRegion3D");
 
@@ -22,16 +31,23 @@ public partial class SpatialSensorService : Node
 
     public SensorSnapshotDto Sample(SimulationSnapshotDto snapshot)
     {
+        var navEntries = SampleNavSteers(snapshot);
+        var sightlineEntries = SampleSightlines(snapshot);
+        return new SensorSnapshotDto(navEntries, sightlineEntries);
+    }
+
+    private NavSteerEntryDto[] SampleNavSteers(SimulationSnapshotDto snapshot)
+    {
         var entries = new List<NavSteerEntryDto>();
         if (_navigationRegion == null)
         {
-            return new SensorSnapshotDto(entries.ToArray());
+            return entries.ToArray();
         }
 
         var mapRid = _navigationRegion.GetNavigationMap();
         if (!mapRid.IsValid || NavigationServer3D.MapGetIterationId(mapRid) == 0)
         {
-            return new SensorSnapshotDto(entries.ToArray());
+            return entries.ToArray();
         }
 
         foreach (var soldier in snapshot.Soldiers)
@@ -78,6 +94,94 @@ public partial class SpatialSensorService : Node
             entries.Add(new NavSteerEntryDto(soldier.Id, steer));
         }
 
-        return new SensorSnapshotDto(entries.ToArray());
+        return entries.ToArray();
+    }
+
+    private SightlineEntryDto[] SampleSightlines(SimulationSnapshotDto snapshot)
+    {
+        if (snapshot.Soldiers.Length == 0 || snapshot.Patrol.Length == 0)
+        {
+            return System.Array.Empty<SightlineEntryDto>();
+        }
+
+        var world3d = _navigationRegion?.GetWorld3D() ?? GetViewport()?.FindWorld3D();
+        if (world3d == null)
+        {
+            return System.Array.Empty<SightlineEntryDto>();
+        }
+
+        var spaceState = world3d.DirectSpaceState;
+        var entries = new List<SightlineEntryDto>(snapshot.Soldiers.Length * snapshot.Patrol.Length);
+
+        for (int i = 0; i < snapshot.Soldiers.Length; i++)
+        {
+            var soldier = snapshot.Soldiers[i];
+            var soldierPos = new Vector3(soldier.Position.X, soldier.Position.Y, soldier.Position.Z);
+            var fromEye = soldierPos + new Vector3(0.0f, EyeHeight, 0.0f);
+
+            for (int j = 0; j < snapshot.Patrol.Length; j++)
+            {
+                var patrol = snapshot.Patrol[j];
+                var patrolPos = new Vector3(patrol.Position.X, patrol.Position.Y, patrol.Position.Z);
+                var toEye = patrolPos + new Vector3(0.0f, EyeHeight, 0.0f);
+                float distance = soldierPos.DistanceTo(patrolPos);
+
+                bool hasLos;
+                if (fromEye.DistanceSquaredTo(toEye) < 1e-6f)
+                {
+                    hasLos = true;
+                }
+                else
+                {
+                    var query = PhysicsRayQueryParameters3D.Create(fromEye, toEye, TerrainLayer | ObstacleLayer);
+                    var hit = spaceState.IntersectRay(query);
+                    hasLos = hit.Count == 0;
+                }
+
+                var coverGrade = CoverGrade.None;
+                if (hasLos && distance > 0.25f)
+                {
+                    coverGrade = SampleTargetCover(spaceState, soldierPos, patrolPos);
+                }
+
+                entries.Add(new SightlineEntryDto(soldier.Id, patrol.Id, hasLos, coverGrade, distance));
+            }
+        }
+
+        return entries.ToArray();
+    }
+
+    private static CoverGrade SampleTargetCover(PhysicsDirectSpaceState3D spaceState, Vector3 observerPos, Vector3 targetPos)
+    {
+        var toObserver = observerPos - targetPos;
+        toObserver.Y = 0.0f;
+        if (toObserver.LengthSquared() < 1e-6f)
+        {
+            return CoverGrade.None;
+        }
+
+        var dir = toObserver.Normalized();
+        var waistTarget = targetPos + new Vector3(0.0f, WaistHeight, 0.0f);
+        var waistProbe = waistTarget + dir * CoverCheckRadius;
+        var coverQuery = PhysicsRayQueryParameters3D.Create(waistProbe, waistTarget, CoverLayer | ObstacleLayer);
+        var hit = spaceState.IntersectRay(coverQuery);
+        if (hit.Count == 0 ||
+            !hit.TryGetValue("collider", out var colliderVariant) ||
+            colliderVariant.AsGodotObject() is not CollisionObject3D collider)
+        {
+            return CoverGrade.None;
+        }
+
+        if ((collider.CollisionLayer & ObstacleLayer) != 0)
+        {
+            return CoverGrade.High;
+        }
+
+        if ((collider.CollisionLayer & CoverLayer) != 0)
+        {
+            return CoverGrade.Partial;
+        }
+
+        return CoverGrade.None;
     }
 }
