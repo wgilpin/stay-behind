@@ -1,6 +1,6 @@
 # Phases — Stay-Behind UK (Slice 1)
 
-Slice 1 builds vertically from an end-to-end F#/Godot movement tracer (Phase 01), into the highest-risk 3D sightline, directional cover, and patrol firefight mechanics (Phase 02), then closes the full ground survival, wound, and bergen-extraction loop (Phase 03), and finishes with quadcopter recon, UK weather effects, and final farmstead map/HUD polish (Phase 04).
+Slice 1 builds vertically from an end-to-end F#/Godot movement tracer (Phase 01), into the highest-risk 3D sightline, directional cover, and patrol firefight mechanics (Phase 02), then closes the full ground survival, wound, and bergen-extraction loop (Phase 03), and finishes Slice 1 gameplay with quadcopter recon, UK weather effects, and final farmstead layout/HUD polish (Phase 04). A presentation-only Graphical Improvements track then upgrades `src/StayBehind` without touching `StayBehind.Core` or `Interop.fs`, moving sequentially through UK rural environment visuals (Phase 05), rigged humanoid soldiers and gear (Phase 06), and tactical shaders and atmosphere (Phase 07).
 
 ## Phase 01 — Isometric Squad Movement Tracer
 
@@ -41,3 +41,33 @@ Slice 1 builds vertically from an end-to-end F#/Godot movement tracer (Phase 01)
 **Not in this phase:** Electronic warfare, calibre-specific ammo, morale/suppression subsystems, civilian stealth, hideouts, or the regional campaign layer.
 
 **Depends on:** Phase 01, Phase 02, Phase 03
+
+## Phase 05 — UK Rural Environment
+
+**Goal:** Replace greybox CSG geometry on `FarmsteadSlice1` with low-poly UK rural terrain, hedgerows, stone walls, and a cutaway farm outbuilding using Godot 4.7 native workflows (`Terrain3D`, `GridMap`, `StandardMaterial3D` overrides) and CC0 `.glb` kits, without touching `StayBehind.Core` or `Interop.fs`.
+
+**Works after this phase:** Play Slice 1 on sculpted UK terrain with a sunken lane, hedgerows, stone walls, and a single-storey outbuilding whose roof cuts away via `Area3D`, while preserving Jolt cover/LOS collision layers and `NavigationRegion3D` baking.
+
+**Not in this phase:** Blender authoring, `StayBehind.Core` or `Interop.fs` changes, rigged character meshes, weapon attachments, bergen meshes, or fog/weather/drone shaders.
+
+**Depends on:** Phase 01, Phase 02, Phase 04
+
+## Phase 06 — Rigged Soldiers and Gear
+
+**Goal:** Upgrade capsule actor placeholders in `src/StayBehind` to `SkeletonProfileHumanoid`-retargeted CC0 `.glb` soldiers with Mixamo "In Place" `.fbx` `AnimationTree` blending, `BoneAttachment3D` rifles, and droppable `BergenStashActor` meshes, without modifying `StayBehind.Core` or `Interop.fs`.
+
+**Works after this phase:** Watch squadmates and patrol troops animate through idle, cover, fire, downed, and `HpRatio`-scaled movement down to a 25%-HP limp while holding attached rifles and dropping/caching physical bergen meshes.
+
+**Not in this phase:** Blender authoring, `StayBehind.Core` or `Interop.fs` changes, terrain/building swaps, fog-of-war terrain shaders, weather particles, or drone static shaders.
+
+**Depends on:** Phase 01, Phase 02, Phase 03, Phase 05
+
+## Phase 07 — Shaders and Atmosphere
+
+**Goal:** Add a 2D fog-of-war terrain dimming shader, `WorldEnvironment` + `GPUParticles3D` rain/fog/snow visuals, and presentation-only drone-view signal-degradation static inside `src/StayBehind`, keeping `StayBehind.Core` and `Interop.fs` untouched.
+
+**Works after this phase:** See unexplored/unseen terrain darken under the fog-of-war shader, observe rain/fog/snow atmosphere matching Phase 04 `Weather` state, and see visual-only signal static (range/battery/weather-driven) on the drone camera feed.
+
+**Not in this phase:** Blender authoring, `StayBehind.Core` or `Interop.fs` changes, EW jammer gameplay rules, or environment/character mesh replacements.
+
+**Depends on:** Phase 02, Phase 04, Phase 05, Phase 06

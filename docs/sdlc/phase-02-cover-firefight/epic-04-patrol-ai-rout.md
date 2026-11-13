@@ -48,3 +48,65 @@ Bergen extraction rally after patrol rout (`Victory(extracted, lost)` belongs to
 - Exact rout threshold from `docs/sdlc/architecture.md`: casualties **exceed** 50% of initial patrol strength (`downedCount * 2 > initialPatrolCount`, so 4 of 6 or 3 of 4, never 3 of 6).
 - `SpatialSensorService.cs` should sample `NavSteer` for moving patrol actors (`Patrolling` toward current waypoint, `Engaging` when closing into weapon range, and `Routing` toward the patrol retreat exit coordinate near the north map boundary).
 - Keep `TacticalHud.tscn` status banners (`PAUSED`, `PATROL ROUTED`, `SQUAD WIPED`) set to `MouseFilter = Ignore` so HUD banners never swallow terrain or actor clicks in `CommandController.cs`.
+
+---
+
+## Build note — 2026-11-13
+
+**Result:** green
+
+### Tasks done
+
+- Extended `Domain.fs` with `PatrolPosture` (`Patrolling | Engaging | Routing`), patrol waypoint/posture/cooldown fields on `PatrolMemberState`, `InitialPatrolCount` / `PatrolRetreatExit` / `IsPatrolRouted` on `SimulationState`, `PatrolRouted` and `SquadDefeated` `SimEvent` cases, and `Waypoints` / `PatrolRetreatExit` on spawn/scenario configs.
+- Added `Ai.selectNearestVisibleSoldierTarget` in `Ai.fs` to pick the nearest living squad soldier with `HasLineOfSight` within `MaxSightRange`.
+- Implemented patrol waypoint progression (`advanceTowardDestination` shared with soldier `MoveTo`), `Engaging` pursuit / cover-snap / cooldown-gated deterministic return fire, single-emission `Defeat` + `SquadDefeated` when all squadmates reach `0` HP, and the strict `> 50%` patrol casualty rout (`downedCount * 2 > initialPatrolCount`) in `Simulation.fs` that transitions living survivors to `Routing`, emits `PatrolRouted` once, silences patrol weapons on the rout tick and thereafter, and retreats survivors toward `PatrolRetreatExit`.
+- Extended `Interop.fs` with `PatrolPostureKind`, `MissionOutcomeKind`, `PatrolAiSpawnDto`, `PatrolAiScenarioConfigDto`, `DefaultPatrolAiConfig`, `CreatePatrolAiScenario`, `SimEventKind.PatrolRouted` / `SquadDefeated`, and snapshot properties while preserving backwards compatibility for all existing Phase 01/02 DTOs.
+- Updated `SpatialSensorService.cs` to emit directional `(patrolId, soldierId)` sightlines (computing soldier cover from the patrol observer's perspective) and `NavigationServer3D` `NavSteer` vectors for `Patrolling`, `Engaging`, and `Routing` patrol actors.
+- Updated `SimulationHost.cs` (seeded with `DefaultPatrolAiConfig`, added `PatrolRouted` / `SquadDefeated` signals and inspector helpers), `ActorPresenter.cs` (`[ROUTING]` label suffix), `TacticalHud.tscn`, and `TacticalHud.cs` (`PATROL ROUTED` and `SQUAD WIPED` banners stacked with `PAUSED`, all with `mouse_filter = 2`).
+
+### Tests added
+
+- `tests/StayBehind.Core.Tests/PatrolAiRoutTests.fs`: `Unrouted_patrol_walks_waypoints_then_engages_spotted_squad_with_cover_fire`
+- `tests/StayBehind.Core.Tests/PatrolAiRoutTests.fs`: `All_four_soldiers_downed_sets_Outcome_to_Defeat`
+- `tests/StayBehind.Core.Tests/PatrolAiRoutTests.fs`: `Exceeding_fifty_percent_patrol_casualties_transitions_survivors_to_Routing_and_halts_patrol_fire`
+
+### Suite result
+
+- `/usr/local/share/dotnet/dotnet test tests/StayBehind.Core.Tests --no-build`: `Passed!  - Failed:     0, Passed:    28, Skipped:     0, Total:    28, Duration: 21 ms - StayBehind.Core.Tests.dll (net10.0)`
+- `HOME=/tmp/godot_home /Applications/Godot_mono.app/Contents/MacOS/Godot --headless --fixed-fps 60 --path src/StayBehind --script /Users/will/.gemini/antigravity/brain/1ed520ab-4ccf-49ea-9941-80f71fc1b28e/scratch/verify_dc9.gd`: `VERIFY_DC9 PASSED: patrol waypoints, return fire + tracers, Spacebar freeze, >50% rout + retreat + PATROL ROUTED banner, and squad wipe + SQUAD WIPED banner verified.`
+
+### Deviations from the plan
+
+- `src/StayBehind/Scenes/Maps/FarmsteadSlice1.tscn` required no edits because its existing baked `NavigationMesh_farmstead` already covers the patrol waypoint routes and the north retreat exit `(0, 0, -26)`.
+
+### Follow-ups
+
+- None (bergen caching and `Victory(extracted, lost)` after patrol rout belong to Phase 03).
+
+---
+
+## Review — 2026-11-13
+
+**Verdict:** pass
+
+### Acceptance criteria
+
+| AC | Met | Proved by |
+|---|---|---|
+| AC-1 | yes | `PatrolAiRoutTests.Unrouted_patrol_walks_waypoints_then_engages_spotted_squad_with_cover_fire` |
+| AC-2 | yes | `PatrolAiRoutTests.Unrouted_patrol_walks_waypoints_then_engages_spotted_squad_with_cover_fire` |
+| AC-3 | yes | `PatrolAiRoutTests.All_four_soldiers_downed_sets_Outcome_to_Defeat` |
+| AC-4 | yes | `PatrolAiRoutTests.Exceeding_fifty_percent_patrol_casualties_transitions_survivors_to_Routing_and_halts_patrol_fire` |
+| AC-5 | yes | `Manual: DC-9 walkthrough (test-plan.md)` (`verify_dc9.gd` passed) |
+
+### Drift
+
+None.
+
+### Findings
+
+None.
+
+### Follow-ups
+
+None.

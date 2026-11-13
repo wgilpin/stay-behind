@@ -35,12 +35,21 @@ type SoldierState =
       Cover: CoverSlot option
       WeaponCooldown: float32 }
 
+type PatrolPosture =
+    | Patrolling
+    | Engaging
+    | Routing
+
 type PatrolMemberState =
     { Id: ActorId
       Position: Vec3
       Hp: int
       IsSpotted: bool
-      Cover: CoverSlot option }
+      Cover: CoverSlot option
+      Posture: PatrolPosture
+      Waypoints: Vec3 list
+      CurrentWaypointIndex: int
+      WeaponCooldown: float32 }
 
 [<Struct>]
 type SightlineSample =
@@ -80,6 +89,9 @@ type SimulationState =
       Weather: WeatherCondition
       Soldiers: Map<ActorId, SoldierState>
       Patrol: Map<ActorId, PatrolMemberState>
+      InitialPatrolCount: int
+      PatrolRetreatExit: Vec3
+      IsPatrolRouted: bool
       Drone: DroneState option
       BergenCache: BergenCacheState
       Outcome: MissionOutcome }
@@ -103,6 +115,8 @@ type SimEvent =
     | ShotFired of shooterId: ActorId * targetId: ActorId * shooterPos: Vec3 * targetPos: Vec3 * hit: bool
     | ActorDamaged of targetId: ActorId * attackerId: ActorId * damage: int * remainingHp: int * position: Vec3
     | ActorDowned of actorId: ActorId * position: Vec3
+    | PatrolRouted
+    | SquadDefeated
 
 type SoldierSpawnConfig =
     { Id: ActorId
@@ -110,7 +124,8 @@ type SoldierSpawnConfig =
 
 type PatrolSpawnConfig =
     { Id: ActorId
-      SpawnPosition: Vec3 }
+      SpawnPosition: Vec3
+      Waypoints: Vec3 list }
 
 type ScenarioConfig =
     { BaseMoveSpeed: float32
@@ -121,4 +136,5 @@ type ScenarioConfig =
       WeaponDamage: int
       Seed: uint32
       Spawns: SoldierSpawnConfig list
-      PatrolSpawns: PatrolSpawnConfig list }
+      PatrolSpawns: PatrolSpawnConfig list
+      PatrolRetreatExit: Vec3 }

@@ -11,6 +11,12 @@ public partial class SimulationHost : Node
     [Signal]
     public delegate void PauseChangedEventHandler(bool isPaused);
 
+    [Signal]
+    public delegate void PatrolRoutedEventHandler();
+
+    [Signal]
+    public delegate void SquadDefeatedEventHandler();
+
     [Export]
     public NodePath SensorServicePath { get; set; } = new("../SpatialSensorService");
 
@@ -29,6 +35,10 @@ public partial class SimulationHost : Node
 
     public float ElapsedSeconds => _state != null ? Interop.ToSnapshot(_state).ElapsedSeconds : 0.0f;
 
+    public bool IsPatrolRouted => _state != null && Interop.ToSnapshot(_state).IsPatrolRouted;
+
+    public int MissionOutcome => _state != null ? (int)Interop.ToSnapshot(_state).Outcome : (int)MissionOutcomeKind.InProgress;
+
     public SimulationSnapshotDto CurrentSnapshot =>
         _state != null
             ? (_pendingCommands.Count > 0
@@ -44,7 +54,7 @@ public partial class SimulationHost : Node
         _sensorService = GetNode<SpatialSensorService>(SensorServicePath);
         _actorPresenter = GetNode<ActorPresenter>(ActorPresenterPath);
 
-        _state = Interop.CreateCombatScenario(Interop.DefaultCombatConfig());
+        _state = Interop.CreatePatrolAiScenario(Interop.DefaultPatrolAiConfig());
         _actorPresenter.Present(Interop.ToSnapshot(_state), System.Array.Empty<SimEventDto>());
     }
 
@@ -75,6 +85,18 @@ public partial class SimulationHost : Node
         _state = result.State;
         _pendingCommands.Clear();
         _actorPresenter.Present(result.Snapshot, result.Events);
+
+        for (int i = 0; i < result.Events.Length; i++)
+        {
+            if (result.Events[i].Kind == SimEventKind.PatrolRouted)
+            {
+                EmitSignal(SignalName.PatrolRouted);
+            }
+            else if (result.Events[i].Kind == SimEventKind.SquadDefeated)
+            {
+                EmitSignal(SignalName.SquadDefeated);
+            }
+        }
     }
 
     public void SetPaused(bool paused)
@@ -130,5 +152,47 @@ public partial class SimulationHost : Node
         }
 
         return "";
+    }
+
+    public int GetSoldierHp(string actorId)
+    {
+        var snapshot = CurrentSnapshot;
+        for (int i = 0; i < snapshot.Soldiers.Length; i++)
+        {
+            if (snapshot.Soldiers[i].Id == actorId)
+            {
+                return snapshot.Soldiers[i].Hp;
+            }
+        }
+
+        return -1;
+    }
+
+    public int GetPatrolHp(string patrolId)
+    {
+        var snapshot = CurrentSnapshot;
+        for (int i = 0; i < snapshot.Patrol.Length; i++)
+        {
+            if (snapshot.Patrol[i].Id == patrolId)
+            {
+                return snapshot.Patrol[i].Hp;
+            }
+        }
+
+        return -1;
+    }
+
+    public int GetPatrolPosture(string patrolId)
+    {
+        var snapshot = CurrentSnapshot;
+        for (int i = 0; i < snapshot.Patrol.Length; i++)
+        {
+            if (snapshot.Patrol[i].Id == patrolId)
+            {
+                return (int)snapshot.Patrol[i].Posture;
+            }
+        }
+
+        return -1;
     }
 }
