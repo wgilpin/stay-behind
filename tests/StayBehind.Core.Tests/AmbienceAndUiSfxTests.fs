@@ -647,3 +647,273 @@ let ``AmbienceAndUiAudioPresenter_emits_staggered_onscreen_3D_squad_movement_mat
         Assert.True((limpIntervals |> Seq.distinct |> Seq.length) >= 2, "Expected uneven planting vs dragging intervals for 25%-HP limp")
     finally
         loadCtx.Unload()
+
+[<Fact>]
+let ``AmbienceAndUiAudioPresenter_drives_visible_3D_drone_takeoff_land_and_rotor_hum_across_Piloted_HoverLocked_and_Grounded`` () =
+    let repoRoot = findRepoRoot ()
+    let gameDir = Path.Combine(repoRoot, "src", "StayBehind")
+    let audioDir = Path.Combine(gameDir, "Assets", "Audio")
+    let provenancePath = Path.Combine(audioDir, "PROVENANCE.md")
+    Assert.True(File.Exists(provenancePath), $"Expected PROVENANCE.md at {provenancePath}")
+    let provenanceText = File.ReadAllText(provenancePath)
+
+    // 1. AC-1: Valid non-silent 16-bit PCM drone .wav assets + .wav.import + PROVENANCE.md
+    let rotorLoopPath = Path.Combine(audioDir, "sfx_drone_rotor_loop.wav")
+    assertValidPcm16NonSilentWav 1.0 5.0 rotorLoopPath
+    let rotorLoopImportPath = rotorLoopPath + ".import"
+    Assert.True(File.Exists(rotorLoopImportPath), $"Expected Godot import metadata at {rotorLoopImportPath}")
+    Assert.Contains("edit/loop_mode=1", File.ReadAllText(rotorLoopImportPath))
+    Assert.Contains("sfx_drone_rotor_loop.wav", provenanceText)
+
+    let takeoffPath = Path.Combine(audioDir, "sfx_drone_takeoff.wav")
+    assertValidPcm16NonSilentWav 0.20 1.50 takeoffPath
+    let takeoffImportPath = takeoffPath + ".import"
+    Assert.True(File.Exists(takeoffImportPath), $"Expected Godot import metadata at {takeoffImportPath}")
+    Assert.Contains("edit/loop_mode=0", File.ReadAllText(takeoffImportPath))
+    Assert.Contains("sfx_drone_takeoff.wav", provenanceText)
+
+    let landPath = Path.Combine(audioDir, "sfx_drone_land.wav")
+    assertValidPcm16NonSilentWav 0.20 1.50 landPath
+    let landImportPath = landPath + ".import"
+    Assert.True(File.Exists(landImportPath), $"Expected Godot import metadata at {landImportPath}")
+    Assert.Contains("edit/loop_mode=0", File.ReadAllText(landImportPath))
+    Assert.Contains("sfx_drone_land.wav", provenanceText)
+
+    let droneDigests =
+        [ rotorLoopPath; takeoffPath; landPath ]
+        |> List.map sha256Hex
+    Assert.Equal(3, droneDigests |> List.distinct |> List.length)
+
+    // 2. AC-2 / AC-3: AmbienceAndUiAudioPresenter.cs source invariants
+    let presenterPath = Path.Combine(gameDir, "Scripts", "Presentation", "AmbienceAndUiAudioPresenter.cs")
+    let presenterText = File.ReadAllText(presenterPath)
+    for token in [ "SquadSfx"; "AudioStreamPlayer3D"; "InverseDistance"; "DroneAltitude"
+                   "IsPositionInFrustum"; "sfx_drone_rotor_loop"; "sfx_drone_takeoff"; "sfx_drone_land"
+                   "DroneAudioTrackerState"; "DroneAudioEvaluation"; "EvaluateDroneAudioState"
+                   "DroneRotorPlayer"; "DroneTransitionPlayer"; "IsDroneRotorPlaying"
+                   "StreamPaused"; "PauseChanged" ] do
+        Assert.Contains(token, presenterText)
+
+    // 3. AC-2 / AC-3: Compiled StayBehind.dll reflection against real Interop snapshots
+    let binDir = Path.Combine(gameDir, ".godot", "mono", "temp", "bin", "Debug")
+    let stayBehindDll = Path.Combine(binDir, "StayBehind.dll")
+    Assert.True(File.Exists(stayBehindDll), $"Expected compiled StayBehind.dll at {stayBehindDll}")
+
+    let loadCtx = AssemblyLoadContext("StayBehindDroneRotorAudioTest", isCollectible = true)
+    loadCtx.add_Resolving(fun ctx name ->
+        if String.Equals(name.Name, "StayBehind.Core", StringComparison.Ordinal) then
+            null
+        else
+            let candidate = Path.Combine(binDir, name.Name + ".dll")
+            if File.Exists(candidate) then ctx.LoadFromAssemblyPath(candidate) else null)
+
+    try
+        let asm = loadCtx.LoadFromAssemblyPath(stayBehindDll)
+        let presenterType = asm.GetType("StayBehind.Presentation.AmbienceAndUiAudioPresenter", throwOnError = true)
+        let trackerType = asm.GetType("StayBehind.Presentation.AmbienceAndUiAudioPresenter+DroneAudioTrackerState", throwOnError = true)
+        let evalType = asm.GetType("StayBehind.Presentation.AmbienceAndUiAudioPresenter+DroneAudioEvaluation", throwOnError = true)
+        let sensorType = asm.GetType("StayBehind.Sensors.SpatialSensorService", throwOnError = true)
+
+        Assert.NotNull(presenterType.GetProperty("DroneRotorPlayer"))
+        Assert.NotNull(presenterType.GetProperty("DroneTransitionPlayer"))
+        Assert.NotNull(presenterType.GetProperty("IsDroneRotorPlaying"))
+
+        let droneAltitude = sensorType.GetField("DroneAltitude", BindingFlags.Public ||| BindingFlags.Static).GetValue(null) :?> float32
+        Assert.Equal(12.0f, droneAltitude, 3)
+
+        let evaluateMethod = presenterType.GetMethod("EvaluateDroneAudioState", BindingFlags.Public ||| BindingFlags.Static)
+        Assert.NotNull(evaluateMethod)
+
+        let isRotorActiveProp = evalType.GetProperty("IsRotorActive")
+        let worldPosProp = evalType.GetProperty("WorldPosition")
+        let pitchScaleProp = evalType.GetProperty("PitchScale")
+        let transitionCueProp = evalType.GetProperty("TransitionCueKey")
+        let flightModeProp = evalType.GetProperty("FlightMode")
+        Assert.NotNull(isRotorActiveProp)
+        Assert.NotNull(worldPosProp)
+        Assert.NotNull(pitchScaleProp)
+        Assert.NotNull(transitionCueProp)
+        Assert.NotNull(flightModeProp)
+
+        let createTracker () = Activator.CreateInstance(trackerType)
+
+        let evaluate (tracker: obj) (snap: SimulationSnapshotDto) (isOnScreenFn: Func<Vec3, bool>) =
+            let res = evaluateMethod.Invoke(null, [| tracker; box snap; box isOnScreenFn |])
+            (isRotorActiveProp.GetValue(res) :?> bool,
+             worldPosProp.GetValue(res) :?> Vec3,
+             pitchScaleProp.GetValue(res) :?> float32,
+             transitionCueProp.GetValue(res) :?> string,
+             flightModeProp.GetValue(res) :?> DroneFlightMode)
+
+        let cloneSnapWithDroneAndOutcome (drone: DroneSnapshotDto) (outcome: MissionOutcomeKind) (snap: SimulationSnapshotDto) =
+            SimulationSnapshotDto(
+                snap.ElapsedSeconds,
+                snap.Soldiers,
+                snap.Patrol,
+                snap.IsPatrolRouted,
+                outcome,
+                snap.PatrolRetreatExit,
+                snap.HasBergenCache,
+                snap.BergenCachePosition,
+                snap.FirstAidKits,
+                snap.ExtractedSoldierIds,
+                snap.LostSoldierIds,
+                drone,
+                snap.Weather,
+                snap.EffectiveSightRange,
+                snap.Roe,
+                snap.PatrolGoal,
+                snap.HasCampfire,
+                snap.CampfirePosition,
+                snap.PatrolFallbackState)
+
+        let emptySensors = SensorSnapshotDto(Array.empty)
+        let noCmds : System.Collections.Generic.IReadOnlyList<PlayerCommandDto> = Array.empty
+        let checkedAltitudes = ResizeArray<float32>()
+        let onScreen = Func<Vec3, bool>(fun pos -> checkedAltitudes.Add(pos.Y); true)
+        let offScreen = Func<Vec3, bool>(fun pos -> checkedAltitudes.Add(pos.Y); false)
+
+        let cfg = Interop.DefaultSlice1Config()
+        let mutable simState = Interop.CreateSlice1Scenario(cfg)
+        let tracker = createTracker ()
+
+        // Initial Grounded state (_Ready): silent, no takeoff or land cue
+        let initSnap = Interop.ToSnapshot(simState)
+        Assert.Equal(DroneFlightMode.Grounded, initSnap.Drone.FlightMode)
+        let (initActive, _, _, initCue, initMode) = evaluate tracker initSnap onScreen
+        Assert.False(initActive)
+        Assert.Equal<string>("", initCue)
+        Assert.Equal(DroneFlightMode.Grounded, initMode)
+
+        // Pause-preview launch (dt == 0 via PreviewCommands): Grounded -> Piloted emits takeoff once and activates rotor at DroneAltitude
+        let previewLaunchSnap = Interop.PreviewCommands simState [| PlayerCommandDto.PilotDrone("soldier-1", Vec3.create -6.0f 0.0f 5.0f) |]
+        Assert.Equal(DroneFlightMode.Piloted, previewLaunchSnap.Drone.FlightMode)
+        let (launchActive, launchPos, pilotedPitch, launchCue, launchMode) = evaluate tracker previewLaunchSnap onScreen
+        Assert.True(launchActive)
+        Assert.Equal("sfx_drone_takeoff", launchCue)
+        Assert.Equal(DroneFlightMode.Piloted, launchMode)
+        Assert.Equal(droneAltitude, launchPos.Y, 3)
+        Assert.Contains(droneAltitude, checkedAltitudes)
+
+        // Duplicate dt == 0 snapshot evaluation guard: does not re-emit sfx_drone_takeoff
+        let (dupActive, _, _, dupCue, _) = evaluate tracker previewLaunchSnap onScreen
+        Assert.True(dupActive)
+        Assert.Equal<string>("", dupCue)
+
+        // Step forward while Piloted
+        let step1 = Interop.Step simState 0.25f [| PlayerCommandDto.PilotDrone("soldier-1", Vec3.create 2.0f 0.0f 4.0f) |] emptySensors
+        simState <- step1.State
+        let (pilotedActive, pilotedPos, stepPilotedPitch, pilotedCue, _) = evaluate tracker step1.Snapshot onScreen
+        Assert.True(pilotedActive)
+        Assert.Equal<string>("", pilotedCue)
+        Assert.Equal(step1.Snapshot.Drone.Position.X, pilotedPos.X, 4)
+        Assert.Equal(droneAltitude, pilotedPos.Y, 4)
+        Assert.Equal(step1.Snapshot.Drone.Position.Z, pilotedPos.Z, 4)
+
+        // Ordering operator soldier-1 to Move transitions Piloted -> HoverLocked with lower pitch than Piloted
+        let stepHover = Interop.Step simState 0.1f [| PlayerCommandDto.Move("soldier-1", Vec3.create -5.0f 0.0f 12.0f) |] emptySensors
+        simState <- stepHover.State
+        Assert.Equal(DroneFlightMode.HoverLocked, stepHover.Snapshot.Drone.FlightMode)
+        let (hoverActive, _, hoverPitch, hoverCue, hoverMode) = evaluate tracker stepHover.Snapshot onScreen
+        Assert.True(hoverActive)
+        Assert.Equal<string>("", hoverCue)
+        Assert.Equal(DroneFlightMode.HoverLocked, hoverMode)
+        Assert.True(stepPilotedPitch > hoverPitch, $"Expected Piloted pitch ({stepPilotedPitch}) > HoverLocked pitch ({hoverPitch})")
+        Assert.True(pilotedPitch > hoverPitch)
+
+        // Panning camera off-screen mutes rotor loop without emitting land; panning back resumes without emitting takeoff
+        let (offActive, _, _, offCue, _) = evaluate tracker stepHover.Snapshot offScreen
+        Assert.False(offActive)
+        Assert.Equal<string>("", offCue)
+        let (backActive, _, _, backCue, _) = evaluate tracker stepHover.Snapshot onScreen
+        Assert.True(backActive)
+        Assert.Equal<string>("", backCue)
+
+        // Grounding via GroundDrone while on-screen stops rotor immediately and emits sfx_drone_land once
+        let stepGround = Interop.Step simState 0.1f [| PlayerCommandDto.GroundDrone("soldier-1") |] emptySensors
+        simState <- stepGround.State
+        Assert.Equal(DroneFlightMode.Grounded, stepGround.Snapshot.Drone.FlightMode)
+        let (groundActive, _, _, groundCue, _) = evaluate tracker stepGround.Snapshot onScreen
+        Assert.False(groundActive)
+        Assert.Equal("sfx_drone_land", groundCue)
+        let (groundRepeatActive, _, _, groundRepeatCue, _) = evaluate tracker stepGround.Snapshot onScreen
+        Assert.False(groundRepeatActive)
+        Assert.Equal<string>("", groundRepeatCue)
+
+        // Re-launch, then switch weather to Rain -> auto-grounds drone and emits sfx_drone_land
+        let stepRelaunch = Interop.Step simState 0.1f [| PlayerCommandDto.PilotDrone("soldier-1", Vec3.create -4.0f 0.0f 8.0f) |] emptySensors
+        simState <- stepRelaunch.State
+        let (relaunchActive, _, _, relaunchCue, _) = evaluate tracker stepRelaunch.Snapshot onScreen
+        Assert.True(relaunchActive)
+        Assert.Equal("sfx_drone_takeoff", relaunchCue)
+
+        let stepRain = Interop.Step simState 0.1f [| PlayerCommandDto.SetWeather(WeatherCondition.Rain) |] emptySensors
+        simState <- stepRain.State
+        Assert.Equal(DroneFlightMode.Grounded, stepRain.Snapshot.Drone.FlightMode)
+        let (rainActive, _, _, rainCue, _) = evaluate tracker stepRain.Snapshot onScreen
+        Assert.False(rainActive)
+        Assert.Equal("sfx_drone_land", rainCue)
+
+        // Switch back to Clear, re-launch, then test Fog auto-grounding
+        let stepFogRelaunch =
+            Interop.Step simState 0.1f
+                [| PlayerCommandDto.SetWeather(WeatherCondition.Clear)
+                   PlayerCommandDto.PilotDrone("soldier-1", Vec3.create -4.0f 0.0f 8.0f) |]
+                emptySensors
+        simState <- stepFogRelaunch.State
+        let (fogPreActive, _, _, fogPreCue, _) = evaluate tracker stepFogRelaunch.Snapshot onScreen
+        Assert.True(fogPreActive)
+        Assert.Equal("sfx_drone_takeoff", fogPreCue)
+
+        let stepFog = Interop.Step simState 0.1f [| PlayerCommandDto.SetWeather(WeatherCondition.Fog) |] emptySensors
+        simState <- stepFog.State
+        Assert.Equal(DroneFlightMode.Grounded, stepFog.Snapshot.Drone.FlightMode)
+        let (fogActive, _, _, fogCue, _) = evaluate tracker stepFog.Snapshot onScreen
+        Assert.False(fogActive)
+        Assert.Equal("sfx_drone_land", fogCue)
+
+        // Switch back to Clear, re-launch, and verify Battery == 0 -> Grounded / silent + sfx_drone_land
+        let stepBattRelaunch =
+            Interop.Step simState 0.1f
+                [| PlayerCommandDto.SetWeather(WeatherCondition.Clear)
+                   PlayerCommandDto.PilotDrone("soldier-1", Vec3.create -4.0f 0.0f 8.0f) |]
+                emptySensors
+        simState <- stepBattRelaunch.State
+        let (battPreActive, _, _, _, _) = evaluate tracker stepBattRelaunch.Snapshot onScreen
+        Assert.True(battPreActive)
+
+        let zeroBatteryDrone = { stepBattRelaunch.Snapshot.Drone with Battery = 0.0f; FlightMode = DroneFlightMode.Piloted }
+        let zeroBattSnap = cloneSnapWithDroneAndOutcome zeroBatteryDrone MissionOutcomeKind.InProgress stepBattRelaunch.Snapshot
+        let (zeroBattActive, _, _, zeroBattCue, _) = evaluate tracker zeroBattSnap onScreen
+        Assert.False(zeroBattActive)
+        Assert.Equal("sfx_drone_land", zeroBattCue)
+
+        // HasDrone == false and Outcome != InProgress keep rotor inactive
+        let noDroneSnap = cloneSnapWithDroneAndOutcome DroneSnapshotDto.Empty MissionOutcomeKind.InProgress stepBattRelaunch.Snapshot
+        let (noDroneActive, _, _, _, _) = evaluate tracker noDroneSnap onScreen
+        Assert.False(noDroneActive)
+
+        // Re-launch, then verify Victory/Defeat stops rotor without emitting land, and CyclePatrolGoal reset suppresses land
+        let resetTracker = createTracker ()
+        Assert.False(let (a, _, _, _, _) = evaluate resetTracker initSnap onScreen in a)
+        let airborneSnap = Interop.PreviewCommands (Interop.CreateSlice1Scenario(cfg)) [| PlayerCommandDto.PilotDrone("soldier-1", Vec3.create -4.0f 0.0f 8.0f) |]
+        let (airActive, _, _, airCue, _) = evaluate resetTracker airborneSnap onScreen
+        Assert.True(airActive)
+        Assert.Equal("sfx_drone_takeoff", airCue)
+
+        let victorySnap = cloneSnapWithDroneAndOutcome airborneSnap.Drone MissionOutcomeKind.Victory airborneSnap
+        let (vicActive, _, _, vicCue, _) = evaluate resetTracker victorySnap onScreen
+        Assert.False(vicActive)
+        Assert.Equal<string>("", vicCue)
+
+        // Rewind / CyclePatrolGoal scenario reset from airborne must NOT emit sfx_drone_land
+        let resetTracker2 = createTracker ()
+        evaluate resetTracker2 initSnap onScreen |> ignore
+        let stepAir = Interop.Step (Interop.CreateSlice1Scenario(cfg)) 0.2f [| PlayerCommandDto.PilotDrone("soldier-1", Vec3.create -4.0f 0.0f 8.0f) |] emptySensors
+        Assert.True(let (a, _, _, _, _) = evaluate resetTracker2 stepAir.Snapshot onScreen in a)
+        let cycledSnap = Interop.ToSnapshot(Interop.CreateSlice1Scenario(Interop.CreateSlice1ConfigForGoal(PatrolGoalKind.VillageSweep)))
+        let (cycledActive, _, _, cycledCue, _) = evaluate resetTracker2 cycledSnap onScreen
+        Assert.False(cycledActive)
+        Assert.Equal<string>("", cycledCue)
+    finally
+        loadCtx.Unload()

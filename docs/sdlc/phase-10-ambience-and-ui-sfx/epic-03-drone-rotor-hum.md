@@ -41,3 +41,60 @@ HUD/selection/order/toggle UI SFX (`Epic 04`), drone acoustic detection by patro
 - **Altitude-accurate frustum check:** `ActorPresenter.PresentDrone` places `DroneActor` at `(drone.Position.X, SpatialSensorService.DroneAltitude, drone.Position.Z)` (`Y = 12.0f`). Test `_camera.IsPositionInFrustum(droneWorldPos)` at `Y = SpatialSensorService.DroneAltitude` (not ground `Y = 0`) and position the rotor `AudioStreamPlayer3D` at that same world point (`Bus = "SquadSfx"`, `AttenuationModel = InverseDistance`, `UnitSize ~ 8.5f`, `MaxDistance ~ 46.0f`) so audio presence and stereo panning match the visible `DroneActor` mesh.
 - **Sourcing/synthesizing drone audio:** `src/StayBehind/Assets/Audio/drone takeoff.wav` (48 kHz stereo) is already staged in the repo; either extract/downsample mono 44.1 kHz PCM16 takeoff/loop segments or synthesize clean 44.1 kHz mono PCM16 quadcopter buzz + harmonic blade-pass cues (`sfx_drone_rotor_loop.wav` seamless loop with `edit/loop_mode=1`, `sfx_drone_takeoff.wav`, `sfx_drone_land.wav`), leaving `drone takeoff.wav` untouched and documenting all three new files in `PROVENANCE.md`.
 - **Pause-preview launch handling:** Pressing `Q` while paused enqueues `PilotDrone` via `Interop.PreviewCommands`, flipping `CurrentSnapshot.Drone.FlightMode` to `Piloted` while `_areWorldStreamsPaused` is `true`; ensure rotor/takeoff players honour `StreamPaused = _areWorldStreamsPaused` so they stay frozen while paused and spin up cleanly on unpause.
+
+---
+
+## Build note — 2026-11-14
+
+**Result:** green
+
+### Tasks done
+- Extracted and downsampled 3 mono 44.1 kHz 16-bit PCM drone `.wav` assets from `src/StayBehind/Assets/Audio/drone takeoff.wav` (`sfx_drone_rotor_loop.wav` `2.50s` equal-power crossfade loop with `edit/loop_mode=1`, `sfx_drone_takeoff.wav` `1.35s` with `edit/loop_mode=0`, and `sfx_drone_land.wav` `1.10s` with `edit/loop_mode=0`), imported via Godot 4.7.2 headless `--import`, and documented all three in `src/StayBehind/Assets/Audio/PROVENANCE.md` without modifying `drone takeoff.wav` or `src/StayBehind.Core/`.
+- Added `DroneAudioTrackerState`, `DroneAudioEvaluation`, and `EvaluateDroneAudioState` in `src/StayBehind/Scripts/Presentation/AmbienceAndUiAudioPresenter.cs` covering `HasDrone`, `Piloted`/`HoverLocked`/`Grounded` states, `Battery > 0.0f`, `MissionOutcomeKind.InProgress`, altitude-accurate frustum gating (`Y = SpatialSensorService.DroneAltitude`), `Piloted` (`1.12x`) vs `HoverLocked` (`0.96x`) pitch scaling, `dt == 0` duplicate-snapshot guard, and `CyclePatrolGoal` / rewind reset suppression of `sfx_drone_land`.
+- Added 3D `SquadSfx` `AudioStreamPlayer3D` nodes (`DroneRotor3DPlayer`, `DroneTransition3DPlayer`, `UnitSize = 8.5f`, `MaxDistance = 46.0f`, `InverseDistance`), `_Ready` / `_Process` / `_ExitTree` lifecycle wiring, `OnDroneRotorFinished` fallback loop, and `SimulationHost.PauseChanged` `StreamPaused` / pause-preview launch queuing in `AmbienceAndUiAudioPresenter.cs`.
+
+### Tests added
+- `tests/StayBehind.Core.Tests/AmbienceAndUiSfxTests.fs`:
+  - `AmbienceAndUiAudioPresenter_drives_visible_3D_drone_takeoff_land_and_rotor_hum_across_Piloted_HoverLocked_and_Grounded`
+
+### Suite result
+- `DOTNET_CLI_HOME=/tmp /usr/local/share/dotnet/dotnet build StayBehind.sln --no-restore -p:EnableSourceControlManagerQueries=false` -> `Build succeeded. 0 Warning(s), 0 Error(s)`
+- `DOTNET_CLI_HOME=/tmp /usr/local/share/dotnet/dotnet test --no-restore tests/StayBehind.Core.Tests -p:EnableSourceControlManagerQueries=false` -> `Passed!  - Failed:     0, Passed:   115, Skipped:     0, Total:   115, Duration: 125 ms - StayBehind.Core.Tests.dll (net10.0)`
+- `git diff --name-only -- src/StayBehind.Core/` -> empty (`0` core file diffs).
+
+### Godot walkthrough (`AC-4` / `DC-6`)
+- Command: `/Applications/Godot_mono.app/Contents/MacOS/Godot --headless --path src/StayBehind --script /Users/will/.gemini/antigravity/brain/7af2199d-cba6-40bb-88f8-55bedc869cd8/scratch/verify_drone_rotor_audio.gd`
+- Observed output: `ALL DRONE ROTOR AUDIO VERIFICATIONS PASSED!` (verified initial `Grounded` silence, `Q` launch `sfx_drone_takeoff` + `Piloted` rotor loop at `Y = 12.0` on `SquadSfx`, `soldier-1` move -> `HoverLocked` lower pitch, camera pan off-screen muting & pan-back resume without spurious cues, `Space` pause/resume, `G` grounding `sfx_drone_land`, pause-preview `Q` launch frozen until unpause, and `Rain` weather auto-grounding).
+
+### Deviations from the plan
+None.
+
+### Follow-ups
+None.
+
+---
+
+## Review — 2026-11-14
+
+**Verdict:** pass
+
+### Acceptance criteria
+
+| AC | Met | Proved by |
+|---|---|---|
+| AC-1 | yes | `AmbienceAndUiSfxTests.StayBehind_Core_and_Interop_remain_unmodified_in_Phase_10` & `AmbienceAndUiSfxTests.AmbienceAndUiAudioPresenter_drives_visible_3D_drone_takeoff_land_and_rotor_hum_across_Piloted_HoverLocked_and_Grounded` |
+| AC-2 | yes | `AmbienceAndUiSfxTests.AmbienceAndUiAudioPresenter_drives_visible_3D_drone_takeoff_land_and_rotor_hum_across_Piloted_HoverLocked_and_Grounded` |
+| AC-3 | yes | `AmbienceAndUiSfxTests.AmbienceAndUiAudioPresenter_drives_visible_3D_drone_takeoff_land_and_rotor_hum_across_Piloted_HoverLocked_and_Grounded` |
+| AC-4 | yes | `Manual: DC-6 walkthrough (test-plan.md)` (`verify_drone_rotor_audio.gd` headless Godot verification recorded in build note) |
+
+### Drift
+
+None.
+
+### Findings
+
+None.
+
+### Follow-ups
+
+None.
