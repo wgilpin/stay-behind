@@ -1,4 +1,4 @@
-[gd_scene load_steps=36 format=3 uid="uid://c8farmstead01"]
+[gd_scene load_steps=50 format=3 uid="uid://c8farmstead01"]
 
 [ext_resource type="Script" path="res://Scripts/CoreBridge/SimulationHost.cs" id="1_simhost"]
 [ext_resource type="Script" path="res://Scripts/Sensors/SpatialSensorService.cs" id="2_sensors"]
@@ -23,6 +23,7 @@
 [ext_resource type="PackedScene" path="res://Assets/Environment/uk_yard_trough.glb" id="21_trough_glb"]
 [ext_resource type="PackedScene" path="res://Assets/Environment/uk_hay_bale_stack.glb" id="22_bale_glb"]
 [ext_resource type="Material" path="res://Shaders/mat_fog_of_war.tres" id="23_fog_mat"]
+[ext_resource type="Script" path="res://Scripts/Presentation/WeatherAtmosphereController.cs" id="24_weather_ctrl"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_uk"]
 sky_top_color = Color(0.46, 0.52, 0.58, 1)
@@ -78,6 +79,101 @@ size = Vector3(2.7, 0.34, 0.65)
 
 [sub_resource type="BoxShape3D" id="Shape_barn_cutaway_area"]
 size = Vector3(5.7, 2.4, 3.8)
+
+[sub_resource type="Gradient" id="Gradient_soft_particle"]
+colors = PackedColorArray(1, 1, 1, 1, 1, 1, 1, 0)
+
+[sub_resource type="GradientTexture2D" id="GradientTexture2D_soft_particle"]
+gradient = SubResource("Gradient_soft_particle")
+width = 64
+height = 64
+fill = 1
+fill_from = Vector2(0.5, 0.5)
+fill_to = Vector2(0.5, 0)
+
+[sub_resource type="Gradient" id="Gradient_particle_fade"]
+offsets = PackedFloat32Array(0, 0.2, 0.8, 1)
+colors = PackedColorArray(1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0)
+
+[sub_resource type="GradientTexture1D" id="GradientTexture1D_particle_fade"]
+gradient = SubResource("Gradient_particle_fade")
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_rain"]
+transparency = 1
+cull_mode = 2
+shading_mode = 0
+vertex_color_use_as_albedo = true
+albedo_color = Color(0.76, 0.85, 0.96, 0.62)
+
+[sub_resource type="QuadMesh" id="QuadMesh_rain"]
+material = SubResource("StandardMaterial3D_rain")
+size = Vector2(0.05, 1.35)
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_rain"]
+particle_flag_align_y = true
+emission_shape = 3
+emission_box_extents = Vector3(28, 8, 28)
+direction = Vector3(-0.42, -1, 0.2)
+spread = 4.0
+initial_velocity_min = 20.0
+initial_velocity_max = 26.0
+gravity = Vector3(-7.5, -20, 3.5)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_fog"]
+transparency = 1
+depth_draw_mode = 2
+shading_mode = 0
+vertex_color_use_as_albedo = true
+albedo_color = Color(0.86, 0.9, 0.92, 0.34)
+albedo_texture = SubResource("GradientTexture2D_soft_particle")
+billboard_mode = 3
+billboard_keep_scale = true
+
+[sub_resource type="QuadMesh" id="QuadMesh_fog"]
+material = SubResource("StandardMaterial3D_fog")
+size = Vector2(10.5, 5.2)
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_fog"]
+emission_shape = 3
+emission_box_extents = Vector3(26, 1.6, 26)
+direction = Vector3(1, 0.04, 0.35)
+spread = 18.0
+initial_velocity_min = 0.8
+initial_velocity_max = 1.6
+gravity = Vector3(0, 0, 0)
+scale_min = 0.9
+scale_max = 1.6
+color = Color(0.9, 0.93, 0.95, 0.42)
+color_ramp = SubResource("GradientTexture1D_particle_fade")
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_snow"]
+transparency = 1
+depth_draw_mode = 2
+shading_mode = 0
+vertex_color_use_as_albedo = true
+albedo_color = Color(0.95, 0.97, 1, 0.92)
+albedo_texture = SubResource("GradientTexture2D_soft_particle")
+billboard_mode = 3
+billboard_keep_scale = true
+
+[sub_resource type="QuadMesh" id="QuadMesh_snow"]
+material = SubResource("StandardMaterial3D_snow")
+size = Vector2(0.24, 0.24)
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_snow"]
+emission_shape = 3
+emission_box_extents = Vector3(28, 8, 28)
+direction = Vector3(-0.25, -1, 0.15)
+spread = 24.0
+initial_velocity_min = 2.0
+initial_velocity_max = 3.5
+gravity = Vector3(-0.6, -2.5, 0.35)
+scale_min = 0.75
+scale_max = 1.45
+color_ramp = SubResource("GradientTexture1D_particle_fade")
+turbulence_enabled = true
+turbulence_noise_strength = 1.2
+turbulence_noise_scale = 2.5
 
 [node name="FarmsteadSlice1" type="Node3D"]
 
@@ -263,3 +359,36 @@ script = ExtResource("1_simhost")
 script = ExtResource("6_cmdctrl")
 
 [node name="TacticalHud" parent="." instance=ExtResource("7_hud")]
+
+[node name="WeatherAtmosphere" type="Node3D" parent="."]
+script = ExtResource("24_weather_ctrl")
+
+[node name="RainParticles" type="GPUParticles3D" parent="WeatherAtmosphere"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 11, 0)
+emitting = false
+amount = 650
+lifetime = 0.9
+preprocess = 0.5
+visibility_aabb = AABB(-35, -14, -35, 70, 28, 70)
+process_material = SubResource("ParticleProcessMaterial_rain")
+draw_pass_1 = SubResource("QuadMesh_rain")
+
+[node name="FogParticles" type="GPUParticles3D" parent="WeatherAtmosphere"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.6, 0)
+emitting = false
+amount = 140
+lifetime = 4.5
+preprocess = 2.0
+visibility_aabb = AABB(-35, -8, -35, 70, 20, 70)
+process_material = SubResource("ParticleProcessMaterial_fog")
+draw_pass_1 = SubResource("QuadMesh_fog")
+
+[node name="SnowParticles" type="GPUParticles3D" parent="WeatherAtmosphere"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 9, 0)
+emitting = false
+amount = 420
+lifetime = 3.2
+preprocess = 1.5
+visibility_aabb = AABB(-35, -14, -35, 70, 28, 70)
+process_material = SubResource("ParticleProcessMaterial_snow")
+draw_pass_1 = SubResource("QuadMesh_snow")

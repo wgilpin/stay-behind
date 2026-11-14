@@ -114,3 +114,77 @@ let ``FogOfWarRenderer_and_FarmsteadSlice1_wire_spatial_2D_fog_of_war_shader_wit
     Assert.Contains("res://Shaders/mat_fog_of_war.tres", tscnText)
     Assert.Contains("""[node name="FogOfWarRenderer" """, tscnText)
     Assert.Contains("""[sub_resource type="NavigationMesh" id="NavigationMesh_farmstead"]""", tscnText)
+
+[<Fact>]
+let ``FarmsteadSlice1_and_WeatherAtmosphereController_wire_Clear_Rain_Fog_and_Snow_environment_and_GPUParticles3D`` () =
+    let repoRoot = findRepoRoot ()
+    let controllerPath = Path.Combine(repoRoot, "src", "StayBehind", "Scripts", "Presentation", "WeatherAtmosphereController.cs")
+    let tscnPath = Path.Combine(repoRoot, "src", "StayBehind", "Scenes", "Maps", "FarmsteadSlice1.tscn")
+
+    // 1. AC-1 & AC-2: WeatherAtmosphereController.cs exists and handles SnapshotChanged, camera XZ tracking,
+    // WorldEnvironment duplication/fog/ambient, DirectionalLight3D, and all four WeatherCondition states.
+    Assert.True(File.Exists(controllerPath), $"Expected WeatherAtmosphereController.cs at {controllerPath}")
+    let controllerText = File.ReadAllText(controllerPath)
+    Assert.Contains("SimulationHost", controllerText)
+    Assert.Contains("SnapshotChanged", controllerText)
+    Assert.Contains("CurrentSnapshot.Weather", controllerText)
+    Assert.Contains("IsometricCameraRig", controllerText)
+    Assert.Contains("GlobalPosition", controllerText)
+    Assert.Contains("WorldEnvironment", controllerText)
+    Assert.Contains("DirectionalLight3D", controllerText)
+    Assert.Contains("GPUParticles3D", controllerText)
+    Assert.Contains("WeatherCondition.Clear", controllerText)
+    Assert.Contains("WeatherCondition.Rain", controllerText)
+    Assert.Contains("WeatherCondition.Fog", controllerText)
+    Assert.Contains("WeatherCondition.Snow", controllerText)
+    Assert.Contains("Duplicate(", controllerText)
+    Assert.Contains("FogEnabled", controllerText)
+    Assert.Contains("FogDensity", controllerText)
+    Assert.Contains("AmbientLightEnergy", controllerText)
+    Assert.Contains("LightEnergy", controllerText)
+    Assert.Contains("Emitting", controllerText)
+
+    // 2. AC-1 & AC-2: FarmsteadSlice1.tscn wires WeatherAtmosphere + RainParticles/FogParticles/SnowParticles
+    // outside NavigationRegion3D, with zero BoxMesh, zero collision shapes, and intact baseline Environment/Light/NavMesh.
+    let tscnText = File.ReadAllText(tscnPath)
+    Assert.DoesNotContain("BoxMesh", tscnText)
+    Assert.Contains("res://Scripts/Presentation/WeatherAtmosphereController.cs", tscnText)
+
+    let weatherNodeRx = Regex("""\[node name="WeatherAtmosphere" type="Node3D" parent="\."\]([\s\S]*?)(?=\n\[node |\z)""")
+    let weatherMatch = weatherNodeRx.Match(tscnText)
+    Assert.True(weatherMatch.Success, "WeatherAtmosphere Node3D must exist directly under root (outside NavigationRegion3D)")
+    Assert.DoesNotContain("""parent="NavigationRegion3D/WeatherAtmosphere""", tscnText)
+    Assert.DoesNotContain("""CollisionShape3D" parent="WeatherAtmosphere""", tscnText)
+
+    for emitterName in [ "RainParticles"; "FogParticles"; "SnowParticles" ] do
+        let emitterRx = Regex($"""\[node name="{emitterName}" type="GPUParticles3D" parent="WeatherAtmosphere"\]([\s\S]*?)(?=\n\[node |\z)""")
+        let emitterMatch = emitterRx.Match(tscnText)
+        Assert.True(emitterMatch.Success, $"Expected GPUParticles3D node {emitterName} under WeatherAtmosphere")
+        let emitterBlock = emitterMatch.Value
+        Assert.Contains("emitting = false", emitterBlock)
+        Assert.Contains("visibility_aabb = AABB(", emitterBlock)
+
+        let procMatch = Regex("""process_material = SubResource\("([^"]+)"\)""").Match(emitterBlock)
+        Assert.True(procMatch.Success, $"{emitterName} must assign process_material SubResource")
+        let procId = procMatch.Groups.[1].Value
+        Assert.Contains($"""[sub_resource type="ParticleProcessMaterial" id="{procId}"]""", tscnText)
+
+        let drawMatch = Regex("""draw_pass_1 = SubResource\("([^"]+)"\)""").Match(emitterBlock)
+        Assert.True(drawMatch.Success, $"{emitterName} must assign draw_pass_1 SubResource")
+        let drawId = drawMatch.Groups.[1].Value
+        let isValidDrawMesh =
+            tscnText.Contains($"""[sub_resource type="QuadMesh" id="{drawId}"]""") ||
+            tscnText.Contains($"""[sub_resource type="RibbonTrailMesh" id="{drawId}"]""")
+        Assert.True(isValidDrawMesh, $"{emitterName} draw_pass_1 ({drawId}) must be QuadMesh or RibbonTrailMesh (never BoxMesh)")
+
+    let envMatch = Regex("""\[sub_resource type="Environment" id="Environment_uk"\]([\s\S]*?)(?=\n\[)""").Match(tscnText)
+    Assert.True(envMatch.Success, "Environment_uk sub_resource missing")
+    Assert.Contains("tonemap_mode =", envMatch.Value)
+    Assert.Contains("ssao_enabled = true", envMatch.Value)
+
+    let dirLightMatch = Regex("""\[node name="DirectionalLight3D" type="DirectionalLight3D" parent="\."\]([\s\S]*?)(?=\n\[node )""").Match(tscnText)
+    Assert.True(dirLightMatch.Success, "DirectionalLight3D node missing")
+    Assert.Contains("shadow_enabled = true", dirLightMatch.Value)
+    Assert.Contains("light_color =", dirLightMatch.Value)
+    Assert.Contains("light_energy =", dirLightMatch.Value)
+    Assert.Contains("""[sub_resource type="NavigationMesh" id="NavigationMesh_farmstead"]""", tscnText)
