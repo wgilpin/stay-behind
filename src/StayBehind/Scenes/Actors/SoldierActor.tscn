@@ -1,4 +1,4 @@
-[gd_scene load_steps=15 format=3 uid="uid://c8soldieractor01"]
+[gd_scene load_steps=21 format=3 uid="uid://c8soldieractor01"]
 
 [ext_resource type="PackedScene" path="res://Assets/Characters/uk_soldier.glb" id="1_uk_model"]
 [ext_resource type="AnimationLibrary" path="res://Assets/Characters/humanoid_locomotion.tres" id="2_locomotion"]
@@ -36,22 +36,51 @@ animation = &"idle"
 [sub_resource type="AnimationNodeAnimation" id="AnimationNodeAnimation_move"]
 animation = &"move"
 
+[sub_resource type="AnimationNodeTimeScale" id="AnimationNodeTimeScale_move"]
+
+[sub_resource type="AnimationNodeBlendTree" id="AnimationNodeBlendTree_move"]
+graph_offset = Vector2(-180, 60)
+nodes/output/position = Vector2(360, 120)
+nodes/move_anim/node = SubResource("AnimationNodeAnimation_move")
+nodes/move_anim/position = Vector2(-80, 120)
+nodes/move_speed_scale/node = SubResource("AnimationNodeTimeScale_move")
+nodes/move_speed_scale/position = Vector2(140, 120)
+node_connections = [&"move_speed_scale", 0, &"move_anim", &"output", 0, &"move_speed_scale"]
+
+[sub_resource type="AnimationNodeAnimation" id="AnimationNodeAnimation_cover"]
+animation = &"cover"
+
+[sub_resource type="AnimationNodeAnimation" id="AnimationNodeAnimation_fire"]
+animation = &"fire"
+
+[sub_resource type="AnimationNodeAnimation" id="AnimationNodeAnimation_downed"]
+animation = &"downed"
+
 [sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_start"]
 advance_mode = 2
 
-[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_idle_to_move"]
-xfade_time = 0.15
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_loco"]
+xfade_time = 0.12
 
-[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_move_to_idle"]
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_fire"]
+xfade_time = 0.08
+
+[sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_downed"]
 xfade_time = 0.15
 
 [sub_resource type="AnimationNodeStateMachine" id="AnimationNodeStateMachine_locomotion"]
-states/Start/position = Vector2(180, 100)
+states/Start/position = Vector2(140, 140)
 states/idle/node = SubResource("AnimationNodeAnimation_idle")
-states/idle/position = Vector2(360, 100)
-states/move/node = SubResource("AnimationNodeAnimation_move")
-states/move/position = Vector2(560, 100)
-transitions = ["Start", "idle", SubResource("AnimationNodeStateMachineTransition_start"), "idle", "move", SubResource("AnimationNodeStateMachineTransition_idle_to_move"), "move", "idle", SubResource("AnimationNodeStateMachineTransition_move_to_idle")]
+states/idle/position = Vector2(320, 140)
+states/move/node = SubResource("AnimationNodeBlendTree_move")
+states/move/position = Vector2(540, 80)
+states/cover/node = SubResource("AnimationNodeAnimation_cover")
+states/cover/position = Vector2(540, 200)
+states/fire/node = SubResource("AnimationNodeAnimation_fire")
+states/fire/position = Vector2(320, 260)
+states/downed/node = SubResource("AnimationNodeAnimation_downed")
+states/downed/position = Vector2(720, 140)
+transitions = ["Start", "idle", SubResource("AnimationNodeStateMachineTransition_start"), "idle", "move", SubResource("AnimationNodeStateMachineTransition_loco"), "move", "idle", SubResource("AnimationNodeStateMachineTransition_loco"), "idle", "cover", SubResource("AnimationNodeStateMachineTransition_loco"), "cover", "idle", SubResource("AnimationNodeStateMachineTransition_loco"), "move", "cover", SubResource("AnimationNodeStateMachineTransition_loco"), "cover", "move", SubResource("AnimationNodeStateMachineTransition_loco"), "idle", "fire", SubResource("AnimationNodeStateMachineTransition_fire"), "fire", "idle", SubResource("AnimationNodeStateMachineTransition_loco"), "move", "fire", SubResource("AnimationNodeStateMachineTransition_fire"), "fire", "move", SubResource("AnimationNodeStateMachineTransition_loco"), "cover", "fire", SubResource("AnimationNodeStateMachineTransition_fire"), "fire", "cover", SubResource("AnimationNodeStateMachineTransition_loco"), "idle", "downed", SubResource("AnimationNodeStateMachineTransition_downed"), "move", "downed", SubResource("AnimationNodeStateMachineTransition_downed"), "cover", "downed", SubResource("AnimationNodeStateMachineTransition_downed"), "fire", "downed", SubResource("AnimationNodeStateMachineTransition_downed"), "downed", "idle", SubResource("AnimationNodeStateMachineTransition_downed")]
 
 [node name="SoldierActor" type="Node3D"]
 
