@@ -54,7 +54,7 @@ Updated: 2026-11-14
   - [x] epic-04-droppable-bergen-meshes — merged 2026-11-13
 - [ ] 07-shaders-and-atmosphere — in progress
   - [x] epic-01-fog-terrain-shader — merged 2026-11-14
-  - [ ] epic-02-weather-atmosphere-particles — pending
+  - [x] epic-02-weather-atmosphere-particles — merged 2026-11-14
   - [ ] epic-03-drone-feed-static — pending
 
 ## Notes for a fresh session
