@@ -69,10 +69,10 @@ Updated: 2026-11-14
   - [x] epic-02-vision-awareness-shock — merged 2026-11-14
   - [x] epic-03-patrol-cover-seeking — merged 2026-11-14
   - [x] epic-04-fallback-full-wipe — merged 2026-11-14
-- [ ] 09-off-screen-cues — in progress
+- [x] 09-off-screen-cues — done
   - [x] epic-01-campfire-crackle-tracer — merged 2026-11-14
   - [x] epic-02-patrol-threat-footsteps — merged 2026-11-14
-  - [x] epic-03-distant-patrol-gunfire — reviewed 2026-11-14
+  - [x] epic-03-distant-patrol-gunfire — merged 2026-11-14
 - [ ] 10-ambience-and-ui-sfx — pending
 
 ## Notes for a fresh session
