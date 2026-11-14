@@ -39,3 +39,56 @@ Modifying `CombatAudioPresenter.ResolveShotFiredCueKeys`, adding acoustic spotti
 - **Complementing `CombatAudioPresenter` without collision:** `CombatAudioPresenter` plays `sfx_impact_hit` / `sfx_impact_miss` at `ev.TargetPosition` (the targeted squadmate). `ThreatAudioPresenter` plays `sfx_patrol_distant_fire` / `sfx_patrol_distant_fire_2` at `ev.Position` (`groundY + 1.1f`, the unseen/off-screen shooter's origin) with wider propagation (`UnitSize ~ 13.0f`, `MaxDistance ~ 85.0f` on `ThreatCues`) so gunfire carries across the entire `60m x 60m` farmstead with clear stereo bearing toward the shooter.
 - **Hidden shooter world position:** When a patrol shooter is `!IsSpotted`, its `PatrolActor` node has `Visible = false`, though `ActorPresenter` still updates `node.GlobalPosition` to `(patrol.Position.X, groundY, patrol.Position.Z)`. Resolve shooter origin from `ev.Position` + `SpatialSensorService.SampleTerrainHeight` (or `ActorPresenter.GetPatrolNode(ev.ActorId)`) inside `ThreatAudioPresenter` without changing `node.Visible`.
 - **Pure static seam:** Expose `ResolveDistantPatrolShotCueKeys(SimulationSnapshotDto snapshot, SimEventDto ev, bool isPatrolShooterOnScreen)` and `ResolveThreatShooterWorldPosition` helpers on `ThreatAudioPresenter` so `OffScreenThreatAudioTests.fs` tests real `Interop.Step` `ShotFired` events directly via reflection.
+
+---
+
+## Build note — 2026-11-14
+
+**Result:** green
+
+### Tasks done
+- Synthesized 2 distinct CC0-compatible 16-bit signed PCM 44.1 kHz mono distant exterior AK rifle report assets (`sfx_patrol_distant_fire.wav` ~0.86s, `sfx_patrol_distant_fire_2.wav` ~0.96s) under `src/StayBehind/Assets/Audio/`, imported via Godot headless `--import` to generate `.wav.import` metadata, and documented both in `src/StayBehind/Assets/Audio/PROVENANCE.md`.
+- Extended `src/StayBehind/Scripts/Presentation/ThreatAudioPresenter.cs` with a pooled `AudioStreamPlayer3D` distant gunfire pool (`PatrolDistantGunfire3D_0..7`, `DistantGunfirePoolSize = 8`) on `ThreatCues` (`DistantGunfireUnitSize = 13.0f`, `DistantGunfireMaxDistance = 85.0f`, `InverseDistance`, positioned at `MuzzlePoint.GlobalPosition` or `groundY + 1.1f`), `StepEventsDispatched` `SimEventKind.ShotFired` routing exclusively for `patrol-*` shooters that are `!IsSpotted` or `!IsWorldPositionOnScreen`, `System.Random.Shared` variant/pitch variation, `PauseChanged` + `_Process` `StreamPaused` synchronization, scenario-reset cleanup, and pure static helpers `IsPatrolSpotted`, `ResolveDistantPatrolShotCueKeys`, `ResolveThreatShooterWorldPosition`, and `PickDistantGunfireVariant`, without touching `StayBehind.Core` or `CombatAudioPresenter.cs` or mutating `PatrolActor` visibility.
+- Added `ThreatAudioPresenter_routes_distant_3D_gunfire_only_for_unspotted_or_offscreen_patrol_ShotFired_events` to `tests/StayBehind.Core.Tests/OffScreenThreatAudioTests.fs` (DC-5 / AC-1..3) and ran the headless Godot walkthrough script `/Users/will/.gemini/antigravity/brain/66e27e18-cb8b-460a-a74d-69431ec73e20/scratch/verify_phase09_epic03.gd` (DC-6 / AC-4).
+
+### Tests added
+- `tests/StayBehind.Core.Tests/OffScreenThreatAudioTests.fs`:
+  - `ThreatAudioPresenter_routes_distant_3D_gunfire_only_for_unspotted_or_offscreen_patrol_ShotFired_events`
+
+### Suite result
+- `DOTNET_CLI_HOME=/tmp /usr/local/share/dotnet/dotnet build --no-restore StayBehind.sln -p:EnableSourceControlManagerQueries=false` → `Build succeeded. 0 Warning(s), 0 Error(s)`
+- `DOTNET_CLI_HOME=/tmp /usr/local/share/dotnet/dotnet test --no-restore tests/StayBehind.Core.Tests -p:EnableSourceControlManagerQueries=false` → `Passed!  - Failed:     0, Passed:   111, Skipped:     0, Total:   111, Duration: 125 ms - StayBehind.Core.Tests.dll (net10.0)`
+
+### Godot walkthrough (`AC-4` / `DC-6`)
+- Command: `/Applications/Godot_mono.app/Contents/MacOS/Godot --headless --fixed-fps 60 --path src/StayBehind --script /Users/will/.gemini/antigravity/brain/66e27e18-cb8b-460a-a74d-69431ec73e20/scratch/verify_phase09_epic03.gd`
+- Observed output:
+  - `WALKTHROUGH_PASS distant_pos=(-1.000915, 0.465714, -17.59534) footsteps=true impacts=true spotted_suppression=true patrol_routed=true outcome=1`
+
+### Deviations from the plan
+- Added `_Process` `ApplyPauseStateToPools(true)` enforcement in `ThreatAudioPresenter.cs` alongside `OnPauseChanged` because Godot 4.7.2 `AudioStreamPlayer3D.StreamPaused = true` can be ignored on the exact frame `Play()` starts before the audio backend populates internal stream playbacks.
+- Kept `System.Random.Shared` for pitch/variant randomization so static reflection calls in headless `dotnet test` do not construct native `GodotSharp` objects.
+
+### Follow-ups
+- None.
+
+## Review — 2026-11-14
+
+### Acceptance Criteria
+| AC | Met | Proved by | Reason for no |
+|---|---|---|---|
+| AC-1 | yes | `OffScreenThreatAudioTests.ThreatAudioPresenter_routes_distant_3D_gunfire_only_for_unspotted_or_offscreen_patrol_ShotFired_events`, `OffScreenThreatAudioTests.StayBehind_Core_and_Interop_remain_unmodified_in_Phase_09`, `CombatSfxTests.*` | — |
+| AC-2 | yes | `OffScreenThreatAudioTests.ThreatAudioPresenter_routes_distant_3D_gunfire_only_for_unspotted_or_offscreen_patrol_ShotFired_events` | — |
+| AC-3 | yes | `OffScreenThreatAudioTests.ThreatAudioPresenter_routes_distant_3D_gunfire_only_for_unspotted_or_offscreen_patrol_ShotFired_events`, `OffScreenThreatAudioTests.ThreatCues_bus_campfire_wav_and_ThreatAudioPresenter_wire_Bivouac_campfire_loop_and_pause_sync` | — |
+| AC-4 | yes | `Manual: DC-6 walkthrough (test-plan.md)` (`verify_phase09_epic03.gd`: `WALKTHROUGH_PASS`) | — |
+
+### Drift against concept and architecture
+None. (Both `_Process` `ApplyPauseStateToPools(true)` reinforcement and `System.Random.Shared` randomization are recorded in the build note and preserve the ADR 0001 `StayBehind.Core` boundary and untouched `CombatAudioPresenter.ResolveShotFiredCueKeys`.)
+
+### Correctness and security findings
+None.
+
+### Test suite
+111 passed, 0 failed (`DOTNET_CLI_HOME=/tmp /usr/local/share/dotnet/dotnet test --no-restore tests/StayBehind.Core.Tests -p:EnableSourceControlManagerQueries=false`).
+
+### Verdict
+pass
