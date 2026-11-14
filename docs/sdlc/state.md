@@ -68,7 +68,7 @@ Updated: 2026-11-14
   - [x] epic-01-patrol-goals-campfire — merged 2026-11-14
   - [x] epic-02-vision-awareness-shock — merged 2026-11-14
   - [x] epic-03-patrol-cover-seeking — merged 2026-11-14
-  - [ ] epic-04-fallback-full-wipe — pending
+  - [ ] epic-04-fallback-full-wipe — reviewed 2026-11-14
 - [ ] 09-off-screen-cues — pending
 - [ ] 10-ambience-and-ui-sfx — pending
 

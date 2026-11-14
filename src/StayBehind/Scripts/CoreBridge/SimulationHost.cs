@@ -80,6 +80,9 @@ public partial class SimulationHost : Node
 
     public PatrolGoalKind CurrentPatrolGoal => _state != null ? CurrentSnapshot.PatrolGoal : PatrolGoalKind.Bivouac;
 
+    public PatrolFallbackState CurrentPatrolFallbackState =>
+        _state != null ? CurrentSnapshot.PatrolFallbackState : PatrolFallbackState.NotTriggered;
+
     public bool HasCampfire => _state != null && CurrentSnapshot.HasCampfire;
 
     public float EffectiveSightRange => _state != null ? CurrentSnapshot.EffectiveSightRange : Simulation.DefaultMaxSightRange;

@@ -42,16 +42,16 @@ let ``DefaultSlice1Config_seeds_sunken_lane_squad_drone_operator_and_six_farmste
     Assert.Equal(DroneFlightMode.Grounded, snapshot.Drone.FlightMode)
     Assert.Equal(1.0f, snapshot.Drone.Battery, 4)
 
-    // Six Russian patrol members spawn with reduced HP (35), weaker weapons (10 dmg @ 1.15s cooldown), and farmstead waypoint loops
+    // Six Russian patrol members spawn with two-hit HP (60), weaker weapons (10 dmg @ 1.15s cooldown), and farmstead waypoint loops
     Assert.Equal(35, config.WeaponDamage)
     Assert.Equal(10, config.PatrolWeaponDamage)
     Assert.Equal(0.55f, config.SoldierWeaponCooldownSeconds, 4)
     Assert.Equal(1.15f, config.WeaponCooldownSeconds, 4)
-    Assert.Equal(35, config.PatrolHp)
+    Assert.Equal(60, config.PatrolHp)
 
     Assert.Equal(6, snapshot.Patrol.Length)
     for patrol in snapshot.Patrol do
-        Assert.Equal(35, patrol.Hp)
+        Assert.Equal(60, patrol.Hp)
         Assert.False(patrol.IsSpotted)
         Assert.Equal(PatrolPostureKind.Patrolling, patrol.Posture)
         Assert.True(patrol.HasWaypoint)
@@ -162,12 +162,14 @@ let ``Slice1_scenario_completes_cache_drone_recon_weather_rout_and_extraction_lo
     Assert.Equal(WeatherCondition.Clear, clearStep.Snapshot.Weather)
     Assert.Equal(Simulation.DefaultMaxSightRange, clearStep.Snapshot.EffectiveSightRange, 3)
 
-    // 4. Conduct ground cover combat to down >50% of the 6-member patrol (4 of 6 downed -> IsPatrolRouted = true)
-    let targets = [| "patrol-1"; "patrol-2"; "patrol-3"; "patrol-4" |]
+    // 4. Conduct ground cover combat until all 6 patrol members are eliminated (100% wipe -> IsPatrolRouted = true)
+    let targets = [| "patrol-1"; "patrol-2"; "patrol-3"; "patrol-4"; "patrol-5"; "patrol-6" |]
     let mutable routEventSeen = false
+    let mutable checkedFourDown = false
+    let mutable checkedFiveDown = false
     let mutable ticks = 0
 
-    while not (Interop.ToSnapshot state).IsPatrolRouted && ticks < 80 do
+    while not (Interop.ToSnapshot state).IsPatrolRouted && ticks < 120 do
         ticks <- ticks + 1
         let snap = Interop.ToSnapshot state
         let nextLivingTarget =
@@ -205,14 +207,22 @@ let ``Slice1_scenario_completes_cache_drone_recon_weather_rout_and_extraction_lo
 
         let stepRes = Interop.Step state 0.5f commands (SensorSnapshotDto(Array.empty, combatSightlines, combatCover))
         state <- stepRes.State
+        let downedSoFar = stepRes.Snapshot.Patrol |> Array.filter (fun p -> p.Hp <= 0) |> Array.length
+        if downedSoFar = 4 then
+            checkedFourDown <- true
+            Assert.False(stepRes.Snapshot.IsPatrolRouted)
+        elif downedSoFar = 5 then
+            checkedFiveDown <- true
+            Assert.False(stepRes.Snapshot.IsPatrolRouted)
         if stepRes.Events |> Array.exists (fun e -> e.Kind = SimEventKind.PatrolRouted) then
             routEventSeen <- true
 
     let routedSnap = Interop.ToSnapshot state
+    Assert.True(checkedFourDown || checkedFiveDown)
     Assert.True(routedSnap.IsPatrolRouted)
     Assert.True(routEventSeen)
     let downedPatrolCount = routedSnap.Patrol |> Array.filter (fun p -> p.Hp <= 0) |> Array.length
-    Assert.True(downedPatrolCount >= 4)
+    Assert.Equal(6, downedPatrolCount)
 
     // 5. Order squad Extract back to CachedAt and step until Victory
     let cachePos = routedSnap.BergenCachePosition
