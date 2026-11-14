@@ -162,7 +162,6 @@ let ``Audio_bus_listener_wav_assets_and_CombatAudioPresenter_wire_ShotFired_guns
 
     let requiredWavs =
         [ "sfx_rifle_uk.wav"
-          "sfx_rifle_patrol.wav"
           "sfx_impact_hit.wav"
           "sfx_impact_miss.wav" ]
 
@@ -271,26 +270,23 @@ let ``Audio_bus_listener_wav_assets_and_CombatAudioPresenter_wire_ShotFired_guns
         Assert.True(soldierShot.IsSome, "Expected Interop.Step to produce a soldier ShotFired event")
         Assert.True(patrolShot.IsSome, "Expected Interop.Step to produce a patrol ShotFired event")
 
-        // Soldier shot: UK rifle + hit/miss impact regardless of isPatrolOnScreen
+        // Soldier shot: outbound UK rifle only (player perspective)
         let sEv = soldierShot.Value
         let sCues = resolve latestSnapshot sEv false
-        Assert.Equal(2, sCues.Length)
+        Assert.Single(sCues) |> ignore
         Assert.Equal("sfx_rifle_uk", sCues.[0])
-        Assert.Equal((if sEv.Hit then "sfx_impact_hit" else "sfx_impact_miss"), sCues.[1])
 
-        // Spotted & on-screen patrol shot: patrol AK + hit/miss impact
+        // Patrol shot: inbound hit/miss cue from player perspective regardless of shooter visibility
         let pEv = patrolShot.Value
+        let expectedInboundCue = if pEv.Hit then "sfx_impact_hit" else "sfx_impact_miss"
         let pCuesVisible = resolve latestSnapshot pEv true
-        Assert.Equal(2, pCuesVisible.Length)
-        Assert.Equal("sfx_rifle_patrol", pCuesVisible.[0])
-        Assert.Equal((if pEv.Hit then "sfx_impact_hit" else "sfx_impact_miss"), pCuesVisible.[1])
+        Assert.Single(pCuesVisible) |> ignore
+        Assert.Equal(expectedInboundCue, pCuesVisible.[0])
 
-        // Spotted but off-screen patrol shot: shooter gunshot suppressed, impact still resolves
         let pCuesOffScreen = resolve latestSnapshot pEv false
         Assert.Single(pCuesOffScreen) |> ignore
-        Assert.Equal((if pEv.Hit then "sfx_impact_hit" else "sfx_impact_miss"), pCuesOffScreen.[0])
+        Assert.Equal(expectedInboundCue, pCuesOffScreen.[0])
 
-        // Unspotted patrol shot (even if on-screen): shooter gunshot suppressed
         let unspottedPatrol =
             latestSnapshot.Patrol
             |> Array.map (fun p -> { p with IsSpotted = false })
@@ -312,7 +308,7 @@ let ``Audio_bus_listener_wav_assets_and_CombatAudioPresenter_wire_ShotFired_guns
                 latestSnapshot.EffectiveSightRange)
         let pCuesUnspotted = resolve unspottedSnapshot pEv true
         Assert.Single(pCuesUnspotted) |> ignore
-        Assert.Equal((if pEv.Hit then "sfx_impact_hit" else "sfx_impact_miss"), pCuesUnspotted.[0])
+        Assert.Equal(expectedInboundCue, pCuesUnspotted.[0])
     finally
         loadCtx.Unload()
 
@@ -329,8 +325,13 @@ let ``CombatAudioPresenter_routes_ActorDamaged_grunts_ActorDowned_screams_and_Al
 
     let requiredWavs =
         [ "sfx_hit_grunt.wav"
+          "sfx_hit_grunt_2.wav"
+          "sfx_hit_grunt_3.wav"
+          "sfx_hit_grunt_4.wav"
           "sfx_downed_uk.wav"
-          "sfx_downed_patrol.wav"
+          "sfx_downed_uk_2.wav"
+          "sfx_downed_uk_3.wav"
+          "sfx_downed_uk_4.wav"
           "sfx_ally_revived.wav" ]
 
     for wavName in requiredWavs do
@@ -436,10 +437,7 @@ let ``CombatAudioPresenter_routes_ActorDamaged_grunts_ActorDowned_screams_and_Al
         Assert.Empty(resolveWound lSnap lEvents lDamaged true)
         let downedCues = resolveWound lSnap lEvents lDowned true
         Assert.Single(downedCues) |> ignore
-        let expectedScream =
-            if lDowned.ActorId.StartsWith("soldier-", StringComparison.Ordinal) then "sfx_downed_uk"
-            else "sfx_downed_patrol"
-        Assert.Equal(expectedScream, downedCues.[0])
+        Assert.Equal("sfx_downed_uk", downedCues.[0])
 
         // Synthetic UK & Patrol ActorDowned gating checks
         let ukDownedEv =
@@ -473,7 +471,7 @@ let ``CombatAudioPresenter_routes_ActorDamaged_grunts_ActorDowned_screams_and_Al
               Hit = false
               Damage = 0
               RemainingHp = 0 }
-        Assert.Equal<string[]>([| "sfx_downed_patrol" |], resolveWound lSnap [| patrolDownedEv |] patrolDownedEv true)
+        Assert.Equal<string[]>([| "sfx_downed_uk" |], resolveWound lSnap [| patrolDownedEv |] patrolDownedEv true)
         Assert.Empty(resolveWound lSnap [| patrolDownedEv |] patrolDownedEv false)
 
         let unspottedSnapshot =

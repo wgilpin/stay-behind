@@ -11,6 +11,9 @@ public partial class CombatAudioPresenter : Node3D
 {
     public const string CombatSfxBusName = "CombatSfx";
     public const string StingsBusName = "Stings";
+    public const float PatrolVocalVolumeDb = -9.0f;
+
+    private static readonly RandomNumberGenerator Rng = new();
 
     [Export]
     public NodePath SimulationHostPath { get; set; } = new("../SimulationHost");
@@ -80,17 +83,37 @@ public partial class CombatAudioPresenter : Node3D
     private static readonly (string Key, string Path)[] AudioCuePaths =
     {
         ("sfx_rifle_uk", "res://Assets/Audio/sfx_rifle_uk.wav"),
-        ("sfx_rifle_patrol", "res://Assets/Audio/sfx_rifle_patrol.wav"),
         ("sfx_impact_hit", "res://Assets/Audio/sfx_impact_hit.wav"),
         ("sfx_impact_miss", "res://Assets/Audio/sfx_impact_miss.wav"),
         ("sfx_hit_grunt", "res://Assets/Audio/sfx_hit_grunt.wav"),
+        ("sfx_hit_grunt_2", "res://Assets/Audio/sfx_hit_grunt_2.wav"),
+        ("sfx_hit_grunt_3", "res://Assets/Audio/sfx_hit_grunt_3.wav"),
+        ("sfx_hit_grunt_4", "res://Assets/Audio/sfx_hit_grunt_4.wav"),
         ("sfx_downed_uk", "res://Assets/Audio/sfx_downed_uk.wav"),
-        ("sfx_downed_patrol", "res://Assets/Audio/sfx_downed_patrol.wav"),
+        ("sfx_downed_uk_2", "res://Assets/Audio/sfx_downed_uk_2.wav"),
+        ("sfx_downed_uk_3", "res://Assets/Audio/sfx_downed_uk_3.wav"),
+        ("sfx_downed_uk_4", "res://Assets/Audio/sfx_downed_uk_4.wav"),
         ("sfx_ally_revived", "res://Assets/Audio/sfx_ally_revived.wav"),
         ("sfx_bergen_cache", "res://Assets/Audio/sfx_bergen_cache.wav"),
         ("sting_patrol_routed", "res://Assets/Audio/sting_patrol_routed.wav"),
         ("sting_mission_victory", "res://Assets/Audio/sting_mission_victory.wav"),
         ("sting_mission_defeat", "res://Assets/Audio/sting_mission_defeat.wav")
+    };
+
+    private static readonly string[] GruntCueVariants =
+    {
+        "sfx_hit_grunt",
+        "sfx_hit_grunt_2",
+        "sfx_hit_grunt_3",
+        "sfx_hit_grunt_4"
+    };
+
+    private static readonly string[] DownedCueVariants =
+    {
+        "sfx_downed_uk",
+        "sfx_downed_uk_2",
+        "sfx_downed_uk_3",
+        "sfx_downed_uk_4"
     };
 
     public override void _Ready()
@@ -129,23 +152,19 @@ public partial class CombatAudioPresenter : Node3D
             return Array.Empty<string>();
         }
 
-        var cues = new List<string>(2);
         string actorId = ev.ActorId ?? "";
 
         if (actorId.StartsWith("soldier-", StringComparison.Ordinal))
         {
-            cues.Add("sfx_rifle_uk");
-        }
-        else if (actorId.StartsWith("patrol-", StringComparison.Ordinal))
-        {
-            if (isPatrolShooterOnScreen && IsPatrolSpotted(snapshot, actorId))
-            {
-                cues.Add("sfx_rifle_patrol");
-            }
+            return new[] { "sfx_rifle_uk" };
         }
 
-        cues.Add(ev.Hit ? "sfx_impact_hit" : "sfx_impact_miss");
-        return cues.ToArray();
+        if (actorId.StartsWith("patrol-", StringComparison.Ordinal))
+        {
+            return new[] { ev.Hit ? "sfx_impact_hit" : "sfx_impact_miss" };
+        }
+
+        return Array.Empty<string>();
     }
 
     public static string[] ResolveWoundAndRevivalCueKeys(
@@ -187,7 +206,7 @@ public partial class CombatAudioPresenter : Node3D
                 if (actorId.StartsWith("patrol-", StringComparison.Ordinal))
                 {
                     return isPatrolActorOnScreen && IsPatrolSpotted(snapshot, actorId)
-                        ? new[] { "sfx_downed_patrol" }
+                        ? new[] { "sfx_downed_uk" }
                         : Array.Empty<string>();
                 }
 
@@ -419,10 +438,29 @@ public partial class CombatAudioPresenter : Node3D
         bool isPatrolOnScreen = !isPatrolActor || IsPositionOnScreen(actorPos);
 
         string[] cueKeys = ResolveWoundAndRevivalCueKeys(snapshot, tickEvents, ev, isPatrolOnScreen);
+        float volumeDb = isPatrolActor ? PatrolVocalVolumeDb : 0.0f;
+
         for (int i = 0; i < cueKeys.Length; i++)
         {
-            Play3DCue(cueKeys[i], actorPos);
+            string cueKey = PickVocalVariant(cueKeys[i]);
+            float pitch = Rng.RandfRange(0.95f, 1.05f);
+            Play3DCue(cueKey, actorPos, volumeDb, pitch);
         }
+    }
+
+    private static string PickVocalVariant(string baseCueKey)
+    {
+        if (string.Equals(baseCueKey, "sfx_hit_grunt", StringComparison.Ordinal))
+        {
+            return GruntCueVariants[Rng.RandiRange(0, GruntCueVariants.Length - 1)];
+        }
+
+        if (string.Equals(baseCueKey, "sfx_downed_uk", StringComparison.Ordinal))
+        {
+            return DownedCueVariants[Rng.RandiRange(0, DownedCueVariants.Length - 1)];
+        }
+
+        return baseCueKey;
     }
 
     private void HandleAllyRevived(SimulationSnapshotDto snapshot, SimEventDto[] tickEvents, SimEventDto ev)
@@ -511,7 +549,7 @@ public partial class CombatAudioPresenter : Node3D
         return _camera.IsPositionInFrustum(worldPos);
     }
 
-    private void Play3DCue(string cueKey, Vector3 worldPos)
+    private void Play3DCue(string cueKey, Vector3 worldPos, float volumeDb = 0.0f, float pitchScale = 1.0f)
     {
         _playedCueHistory.Add(cueKey);
 
@@ -526,6 +564,8 @@ public partial class CombatAudioPresenter : Node3D
         player.Stop();
         player.Stream = stream;
         player.GlobalPosition = worldPos;
+        player.VolumeDb = volumeDb;
+        player.PitchScale = pitchScale;
         player.StreamPaused = _areStreamsPaused;
         player.Play();
     }

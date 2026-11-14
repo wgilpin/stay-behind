@@ -1,16 +1,14 @@
 # Audio Assets Provenance (Phase 08 — Combat & Action SFX)
 
-All `.wav` files in `src/StayBehind/Assets/Audio/` were procedurally synthesized specifically for Stay-Behind UK (16-bit signed PCM, 44,100 Hz, mono) and are original project assets (CC0 / project-owned, zero third-party licensing restrictions).
+All `.wav` files in `src/StayBehind/Assets/Audio/` are 16-bit signed PCM, 44,100 Hz, mono. `sfx_rifle_uk.wav`, `sfx_impact_hit.wav`, `sfx_impact_miss.wav`, `sfx_hit_grunt*.wav`, and `sfx_downed_uk*.wav` were generated with ElevenLabs Sound Effects and converted to mono 44.1 kHz PCM16; the remaining action/sting cues were procedurally synthesized for Stay-Behind UK.
 
-| File | Cue Purpose | Format | Duration | Synthesis Notes |
+| File | Cue Purpose | Format | Duration | Source / Notes |
 |---|---|---|---|---|
-| `sfx_rifle_uk.wav` | UK squadmate `5.56mm` rifle fire | PCM16, 44.1 kHz, Mono | ~0.28s | Sharp supersonic crack transient + high-mid body + fast exponential decay |
-| `sfx_rifle_patrol.wav` | Patrol `5.45mm` AK rifle fire | PCM16, 44.1 kHz, Mono | ~0.34s | Lower-timbre punchy bark (~210 Hz body) + crisp transient + medium decay |
-| `sfx_impact_hit.wav` | Bullet hit impact (`Hit = true`) | PCM16, 44.1 kHz, Mono | ~0.18s | Damped low-frequency thud (~110 Hz) + short band-limited noise burst |
-| `sfx_impact_miss.wav` | Bullet miss ricochet (`Hit = false`) | PCM16, 44.1 kHz, Mono | ~0.24s | Gravel/dirt transient + frequency-swept stone ricochet ping (1650 Hz → 820 Hz) |
-| `sfx_hit_grunt.wav` | Non-lethal wound grunt (`ActorDamaged`, `RemainingHp > 0`) | PCM16, 44.1 kHz, Mono | ~0.24s | Short guttural formant-modulated grunt (~155 Hz → 115 Hz) + chest impact thud |
-| `sfx_downed_uk.wav` | UK squadmate knockdown (`ActorDowned`, `soldier-*`) | PCM16, 44.1 kHz, Mono | ~0.55s | Descending vocal groan (~230 Hz → 125 Hz) + webbing/kit collapse thud |
-| `sfx_downed_patrol.wav` | Patrol knockdown (`ActorDowned`, `patrol-*`) | PCM16, 44.1 kHz, Mono | ~0.52s | Harsh lower-register shout/groan (~185 Hz → 95 Hz) + heavy ground impact |
+| `sfx_rifle_uk.wav` | UK outbound single rifle fire (`ShotFired`, `soldier-*`) | PCM16, 44.1 kHz, Mono | ~2.00s | ElevenLabs Sound Effects (`rifle single outbound.wav`, converted mono 44.1 kHz) |
+| `sfx_impact_hit.wav` | Patrol inbound rifle shot hit (`ShotFired`, `patrol-*`, `Hit = true`) | PCM16, 44.1 kHz, Mono | ~3.00s | ElevenLabs Sound Effects (`rifle single inbound hit.wav`, converted mono 44.1 kHz) |
+| `sfx_impact_miss.wav` | Patrol inbound rifle shot miss (`ShotFired`, `patrol-*`, `Hit = false`) | PCM16, 44.1 kHz, Mono | ~2.00s | ElevenLabs Sound Effects (`rifle single inbound miss.wav`, converted mono 44.1 kHz) |
+| `sfx_hit_grunt.wav`, `sfx_hit_grunt_2.wav`, `sfx_hit_grunt_3.wav`, `sfx_hit_grunt_4.wav` | Non-lethal wound grunt variants (`ActorDamaged`, `RemainingHp > 0`; patrol played at `-9 dB`) | PCM16, 44.1 kHz, Mono | ~1.48s | ElevenLabs Sound Effects (`shot grunt 1..4.wav`, converted mono 44.1 kHz) |
+| `sfx_downed_uk.wav`, `sfx_downed_uk_2.wav`, `sfx_downed_uk_3.wav`, `sfx_downed_uk_4.wav` | Downed vocal cry variants (`ActorDowned`; patrol played at `-9 dB`) | PCM16, 44.1 kHz, Mono | ~2.00s | ElevenLabs Sound Effects (`shot cry 1..4.wav`, converted mono 44.1 kHz) |
 | `sfx_ally_revived.wav` | First-aid revival (`AllyRevived`, `25/25` HP) | PCM16, 44.1 kHz, Mono | ~0.48s | Crisp field-dressing cloth/bandage rip + wrap noise bursts + warm rising confirmation tone |
 | `sfx_bergen_cache.wav` | Bergen rucksack caching (`BergensCached`) | PCM16, 44.1 kHz, Mono | ~0.45s | Heavy canvas-and-webbing rucksack drop thud (~90 Hz → 52 Hz) + dirt/grass settle + metallic buckle clink |
 | `sting_patrol_routed.wav` | Patrol rout tactical sting (`PatrolRouted`) | PCM16, 44.1 kHz, Mono | ~1.20s | Crisp rising tactical brass/horn motif (D4 → F4 → A4) with tight percussion accent |
