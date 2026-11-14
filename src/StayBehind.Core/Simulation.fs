@@ -108,7 +108,10 @@ module Simulation =
                   RestStance = SoldierStance.Standing
                   IsCampfireWarmer = false
                   DwellRemainingSeconds = 0.0f
-                  MoveTarget = initialTarget })
+                  MoveTarget = initialTarget
+                  Awareness = 0.0f
+                  ShockRemainingSeconds = 0.0f
+                  KnownThreatPosition = None })
             |> Map.ofList
 
         { ElapsedSeconds = 0.0f
@@ -955,6 +958,175 @@ module Simulation =
         let updatedSoldier = { soldier with WeaponCooldown = state.SoldierWeaponCooldownSeconds }
         updatedSoldier, nextPatrol, rngAfterShot, eventsAfterHit
 
+    let private selectPatrolVisibleTarget
+        (state: SimulationState)
+        (effectiveSightRange: float32)
+        (sightlines: Map<ActorId * ActorId, SightlineSample>)
+        (soldiers: Map<ActorId, SoldierState>)
+        (memberState: PatrolMemberState)
+        : (SoldierState * SightlineSample) option =
+        if Ai.usesTacticalAwareness state.PatrolGoal then
+            if memberState.Awareness < 1.0f then
+                None
+            else
+                Ai.selectNearestConeVisibleSoldierTarget
+                    memberState
+                    effectiveSightRange
+                    state.Weather
+                    sightlines
+                    soldiers
+                |> Option.map (fun (soldier, sample, _) -> soldier, sample)
+        else
+            Ai.selectNearestVisibleSoldierTarget
+                memberState.Id
+                effectiveSightRange
+                state.Weather
+                sightlines
+                soldiers
+
+    let private stepPatrolAwareness
+        (dt: float32)
+        (effectiveSightRange: float32)
+        (weather: WeatherCondition)
+        (sightlines: Map<ActorId * ActorId, SightlineSample>)
+        (soldiers: Map<ActorId, SoldierState>)
+        (patrol: Map<ActorId, PatrolMemberState>)
+        : Map<ActorId, PatrolMemberState> =
+        let newlyAlerted = ResizeArray<ActorId * Vec3 * Vec3>()
+
+        let stepped =
+            patrol
+            |> Map.map (fun patrolId memberState ->
+                if memberState.Hp <= 0 then
+                    { memberState with
+                        Awareness = 0.0f
+                        ShockRemainingSeconds = 0.0f
+                        KnownThreatPosition = None }
+                else
+                    let cooledShock = max 0.0f (memberState.ShockRemainingSeconds - dt)
+                    match Ai.selectNearestConeVisibleSoldierTarget
+                              memberState
+                              effectiveSightRange
+                              weather
+                              sightlines
+                              soldiers with
+                    | Some(target, sample, band) ->
+                        if memberState.Awareness >= 1.0f then
+                            { memberState with
+                                Awareness = 1.0f
+                                ShockRemainingSeconds = cooledShock
+                                KnownThreatPosition = Some target.Position }
+                        else
+                            let gain = Ai.awarenessGainRatePerSecond band sample.Distance target.Stance * dt
+                            let nextAwareness = min 1.0f (memberState.Awareness + gain)
+                            if nextAwareness >= 1.0f then
+                                newlyAlerted.Add(patrolId, memberState.Position, target.Position)
+                                { memberState with
+                                    Awareness = 1.0f
+                                    ShockRemainingSeconds = cooledShock
+                                    KnownThreatPosition = Some target.Position }
+                            else
+                                { memberState with
+                                    Awareness = nextAwareness
+                                    ShockRemainingSeconds = cooledShock }
+                    | None ->
+                        let nextAwareness =
+                            if memberState.Awareness >= 1.0f then
+                                1.0f
+                            else
+                                max 0.0f (memberState.Awareness - Ai.AwarenessDecayPerSecond * dt)
+                        { memberState with
+                            Awareness = nextAwareness
+                            ShockRemainingSeconds = cooledShock })
+
+        if newlyAlerted.Count = 0 then
+            stepped
+        else
+            stepped
+            |> Map.map (fun mateId mateState ->
+                if mateState.Hp <= 0 || mateState.Awareness >= 1.0f then
+                    mateState
+                else
+                    let nearbyAlert =
+                        newlyAlerted
+                        |> Seq.tryPick (fun (alerterId, alerterPos, threatPos) ->
+                            if alerterId <> mateId
+                               && Vec3.distance (Vec3.flattenXZ mateState.Position) (Vec3.flattenXZ alerterPos) <= Ai.MateAlertRadius then
+                                Some threatPos
+                            else
+                                None)
+                    match nearbyAlert with
+                    | Some threatPos ->
+                        { mateState with
+                            Awareness = 1.0f
+                            KnownThreatPosition = Some threatPos
+                            Facing = directionXZ mateState.Position threatPos mateState.Facing }
+                    | None -> mateState)
+
+    let private applyAmbushContactShock
+        (soldierShots: (ActorId * ActorId * Vec3 * bool) list)
+        (patrol: Map<ActorId, PatrolMemberState>)
+        (rng: DeterministicRng)
+        : Map<ActorId, PatrolMemberState> * DeterministicRng =
+        if List.isEmpty soldierShots then
+            patrol, rng
+        else
+            let hitTargets =
+                soldierShots
+                |> List.choose (fun (_, targetId, _, hit) -> if hit then Some targetId else None)
+                |> Set.ofList
+
+            patrol
+            |> Map.fold
+                (fun (accPatrol, accRng) patrolId memberState ->
+                    if memberState.Hp <= 0 || memberState.Awareness >= 1.0f then
+                        Map.add patrolId memberState accPatrol, accRng
+                    else
+                        let shooterPos =
+                            match soldierShots |> List.tryFind (fun (_, targetId, _, _) -> targetId = patrolId) with
+                            | Some(_, _, pos, _) -> pos
+                            | None ->
+                                soldierShots
+                                |> List.minBy (fun (_, _, pos, _) ->
+                                    Vec3.distance (Vec3.flattenXZ memberState.Position) (Vec3.flattenXZ pos))
+                                |> fun (_, _, pos, _) -> pos
+
+                        let uShock, rng1 = DeterministicRng.nextFloat01 accRng
+                        let uAngle, rng2 = DeterministicRng.nextFloat01 rng1
+                        let uRadius, rng3 = DeterministicRng.nextFloat01 rng2
+
+                        let baseShock = Ai.ContactShockMinSeconds + uShock * Ai.ContactShockRangeSeconds
+                        let hitFlinch =
+                            if Set.contains patrolId hitTargets then
+                                Ai.ContactShockHitFlinchSeconds
+                            else
+                                0.0f
+                        let distToShooter = Vec3.distance (Vec3.flattenXZ memberState.Position) (Vec3.flattenXZ shooterPos)
+                        let rawRadius = Ai.GunshotOriginJitterMinRadius + uRadius * Ai.GunshotOriginJitterRangeRadius
+                        let jitterRadius =
+                            if distToShooter > 0.5f then
+                                min rawRadius (0.45f * distToShooter)
+                            else
+                                0.0f
+                        let angle = uAngle * 2.0f * System.MathF.PI
+                        let roughOrigin =
+                            Vec3.add
+                                shooterPos
+                                (Vec3.create (cos angle * jitterRadius) 0.0f (sin angle * jitterRadius))
+                        let facing = directionXZ memberState.Position roughOrigin memberState.Facing
+
+                        let shocked =
+                            { memberState with
+                                Awareness = 1.0f
+                                Posture = Engaging
+                                ShockRemainingSeconds = baseShock + hitFlinch
+                                KnownThreatPosition = Some roughOrigin
+                                Facing = facing
+                                Stance = SoldierStance.Kneeling
+                                MoveTarget = None }
+                        Map.add patrolId shocked accPatrol, rng3)
+                (Map.empty, rng)
+
     let private stepPatrolMember
         (state: SimulationState)
         (isPatrolRouted: bool)
@@ -968,7 +1140,10 @@ module Simulation =
                 Cover = None
                 WeaponCooldown = 0.0f
                 DwellRemainingSeconds = 0.0f
-                MoveTarget = None }
+                MoveTarget = None
+                Awareness = 0.0f
+                ShockRemainingSeconds = 0.0f
+                KnownThreatPosition = None }
         else
             let cooledCooldown = max 0.0f (memberState.WeaponCooldown - dt)
             let stepDistance = state.BaseMoveSpeed * dt
@@ -999,12 +1174,29 @@ module Simulation =
                     Facing = facing
                     Stance = SoldierStance.Standing
                     DwellRemainingSeconds = 0.0f
-                    MoveTarget = Some state.PatrolRetreatExit }
+                    MoveTarget = Some state.PatrolRetreatExit
+                    ShockRemainingSeconds = 0.0f }
+            elif Ai.usesTacticalAwareness state.PatrolGoal && memberState.ShockRemainingSeconds > 0.0f then
+                let facing =
+                    match memberState.KnownThreatPosition with
+                    | Some threatPos -> directionXZ memberState.Position threatPos memberState.Facing
+                    | None -> memberState.Facing
+                { memberState with
+                    Posture = Engaging
+                    Cover = Map.tryFind memberState.Id sensors.AdjacentCover
+                    WeaponCooldown = cooledCooldown
+                    Facing = facing
+                    Stance = SoldierStance.Kneeling
+                    DwellRemainingSeconds = 0.0f
+                    MoveTarget = None }
             else
-                match Ai.selectNearestVisibleSoldierTarget memberState.Id effectiveSightRange state.Weather sensors.Sightlines soldiers with
+                match selectPatrolVisibleTarget state effectiveSightRange sensors.Sightlines soldiers memberState with
                 | Some(target, sightline) ->
                     let targetPos = target.Position
                     let facing = directionXZ memberState.Position targetPos memberState.Facing
+                    let nextAwareness =
+                        if Ai.usesTacticalAwareness state.PatrolGoal then memberState.Awareness else 1.0f
+                    let nextThreat = Some targetPos
 
                     if sightline.Distance <= effectiveWeaponRange then
                         { memberState with
@@ -1014,7 +1206,9 @@ module Simulation =
                             Facing = facing
                             Stance = SoldierStance.Standing
                             DwellRemainingSeconds = 0.0f
-                            MoveTarget = None }
+                            MoveTarget = None
+                            Awareness = nextAwareness
+                            KnownThreatPosition = nextThreat }
                     else
                         let nextPos =
                             if hasSteer then
@@ -1029,13 +1223,16 @@ module Simulation =
                             Facing = facing
                             Stance = SoldierStance.Standing
                             DwellRemainingSeconds = 0.0f
-                            MoveTarget = Some targetPos }
+                            MoveTarget = Some targetPos
+                            Awareness = nextAwareness
+                            KnownThreatPosition = nextThreat }
                 | None ->
                     if memberState.IsCampfireWarmer then
                         let fireFacing pos =
-                            match state.CampfirePosition with
-                            | Some fp -> directionXZ pos fp memberState.Facing
-                            | None -> memberState.Facing
+                            match memberState.Awareness >= 1.0f, memberState.KnownThreatPosition, state.CampfirePosition with
+                            | true, Some threatPos, _ -> directionXZ pos threatPos memberState.Facing
+                            | _, _, Some fp -> directionXZ pos fp memberState.Facing
+                            | _ -> memberState.Facing
                         match List.tryHead memberState.Waypoints with
                         | Some seat when Vec3.distance (Vec3.flattenXZ memberState.Position) (Vec3.flattenXZ seat) > state.ArrivalRadius ->
                             let nextPos, arrived =
@@ -1299,7 +1496,7 @@ module Simulation =
             let movedSoldiersAfterDrone =
                 releasePilotOrderIfGrounded steppedDrone movedSoldiers
 
-            let spottedPatrol =
+            let rawSpottedPatrol =
                 state.Patrol
                 |> Map.map (fun patrolId memberState ->
                     { memberState with
@@ -1317,9 +1514,22 @@ module Simulation =
                             else
                                 None })
 
+            let spottedPatrol =
+                if Ai.usesTacticalAwareness stateAfterCommands.PatrolGoal then
+                    stepPatrolAwareness
+                        input.DeltaSeconds
+                        effectiveSightRange
+                        weatherAfterCommands
+                        input.Sensors.Sightlines
+                        movedSoldiersAfterDrone
+                        rawSpottedPatrol
+                else
+                    rawSpottedPatrol
+
             let isSquadCompromised =
                 if stateAfterCommands.Roe = SquadRoe.WeaponsTight then
-                    Ai.isSquadCompromised
+                    Ai.isSquadCompromisedForGoal
+                        stateAfterCommands.PatrolGoal
                         effectiveSightRange
                         weatherAfterCommands
                         input.Sensors.Sightlines
@@ -1328,7 +1538,7 @@ module Simulation =
                 else
                     false
 
-            let firedSoldiers, patrolAfterSoldierFire, rngAfterSoldierFire, revAfterSoldierFire =
+            let firedSoldiers, patrolAfterSoldierFireRaw, rngAfterSoldierFireRaw, revAfterSoldierFire =
                 movedSoldiersAfterDrone
                 |> Map.fold
                     (fun (accSoldiers, accPatrol, accRng, accEvents) id soldier ->
@@ -1363,6 +1573,23 @@ module Simulation =
                             Map.add id updatedSoldier accSoldiers, nextPatrol, rngAfterShot, eventsAfterHit
                         | None -> Map.add id soldier accSoldiers, accPatrol, accRng, accEvents)
                     (Map.empty, spottedPatrol, state.Rng, revEventsAfterRevival)
+
+            let patrolAfterSoldierFire, rngAfterSoldierFire =
+                if Ai.usesTacticalAwareness stateAfterCommands.PatrolGoal then
+                    let newEventCount = List.length revAfterSoldierFire - List.length revEventsAfterRevival
+                    let soldierShots =
+                        if newEventCount <= 0 then
+                            []
+                        else
+                            revAfterSoldierFire
+                            |> List.take newEventCount
+                            |> List.choose (function
+                                | ShotFired(shooterId, targetId, shooterPos, _, hit) ->
+                                    Some(shooterId, targetId, shooterPos, hit)
+                                | _ -> None)
+                    applyAmbushContactShock soldierShots patrolAfterSoldierFireRaw rngAfterSoldierFireRaw
+                else
+                    patrolAfterSoldierFireRaw, rngAfterSoldierFireRaw
 
             let soldiersAfterAttackClear =
                 firedSoldiers
@@ -1414,15 +1641,16 @@ module Simulation =
                             if isPatrolRouted
                                || memberState.Hp <= 0
                                || memberState.Posture <> Engaging
+                               || memberState.ShockRemainingSeconds > 0.0f
                                || memberState.WeaponCooldown > 0.0f then
                                 None
                             else
-                                match Ai.selectNearestVisibleSoldierTarget
-                                        id
+                                match selectPatrolVisibleTarget
+                                        stateAfterCommands
                                         effectiveSightRange
-                                        weatherAfterCommands
                                         input.Sensors.Sightlines
-                                        accSoldiers with
+                                        accSoldiers
+                                        memberState with
                                 | Some(target, sightline) when sightline.Distance <= effectiveWeaponRange ->
                                     Some(target, sightline)
                                 | _ -> None

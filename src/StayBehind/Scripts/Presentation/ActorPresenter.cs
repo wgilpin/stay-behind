@@ -344,14 +344,18 @@ void fragment() {
 
             float patrolHpRatio = patrol.Hp > 0 ? Mathf.Clamp(patrol.Hp / 100.0f, MinMoveSpeedScale, MaxMoveSpeedScale) : 1.0f;
             bool patrolSprinting = patrol.Posture == PatrolPostureKind.Routing;
-            bool patrolFiredThisTick = firedThisTick.Contains(patrol.Id);
+            bool isShocked = patrol.Hp > 0 && patrol.ShockRemainingSeconds > 0.0f;
+            bool patrolFiredThisTick = !isShocked && firedThisTick.Contains(patrol.Id);
             bool patrolActivelyEngaging =
-                patrol.Posture == PatrolPostureKind.Engaging ||
-                patrolFiredThisTick ||
-                (_shotFireTimers.TryGetValue(patrol.Id, out float pShotTimer) && pShotTimer > 0.0f);
+                !isShocked &&
+                (patrol.Posture == PatrolPostureKind.Engaging ||
+                 patrolFiredThisTick ||
+                 (_shotFireTimers.TryGetValue(patrol.Id, out float pShotTimer) && pShotTimer > 0.0f));
             Vector3? fireTarget = patrolActivelyEngaging
-                ? ResolvePatrolFireTarget(snapshot, patrol.Id, targetPos)
-                : null;
+                ? ResolvePatrolFireTarget(snapshot, patrol, targetPos)
+                : (isShocked && patrol.HasKnownThreat
+                    ? new Vector3(patrol.KnownThreatPosition.X, 0.0f, patrol.KnownThreatPosition.Z)
+                    : null);
 
             ApplyActorStateVisuals(
                 node,
@@ -362,7 +366,7 @@ void fragment() {
                 patrol.WeaponCooldown,
                 patrol.CoverGrade != CoverGrade.None,
                 patrol.CoverNormal,
-                patrol.Posture == PatrolPostureKind.Routing ? " [ROUTING]" : "",
+                FormatPatrolStatusSuffix(patrol),
                 revivedCap: 100,
                 disableColliderWhenDowned: true,
                 stance: patrol.Stance,
@@ -370,7 +374,8 @@ void fragment() {
                 firedThisTick: patrolFiredThisTick,
                 fireTargetPosition: fireTarget,
                 fallbackThreatPosition: fireTarget,
-                explicitFacing: patrol.Facing);
+                explicitFacing: patrol.Facing,
+                preferExplicitFacing: isShocked);
         }
 
         if (_fogOfWarRenderer != null)
@@ -446,11 +451,36 @@ void fragment() {
         return bestPos;
     }
 
-    private Vector3? ResolvePatrolFireTarget(SimulationSnapshotDto snapshot, string patrolId, Vector3 fromPos)
+    public static string FormatPatrolStatusSuffix(PatrolMemberSnapshotDto patrol)
     {
-        if (_shotTargetPositions.TryGetValue(patrolId, out var recordedTarget))
+        if (patrol.Posture == PatrolPostureKind.Routing)
+        {
+            return " [ROUTING]";
+        }
+
+        if (patrol.ShockRemainingSeconds > 0.0f)
+        {
+            return " [SHOCKED]";
+        }
+
+        if (patrol.Posture == PatrolPostureKind.Patrolling && patrol.Awareness > 0.05f && patrol.Awareness < 1.0f)
+        {
+            return $" [{Mathf.RoundToInt(patrol.Awareness * 100.0f)}%]";
+        }
+
+        return "";
+    }
+
+    private Vector3? ResolvePatrolFireTarget(SimulationSnapshotDto snapshot, PatrolMemberSnapshotDto patrol, Vector3 fromPos)
+    {
+        if (_shotTargetPositions.TryGetValue(patrol.Id, out var recordedTarget))
         {
             return recordedTarget;
+        }
+
+        if (patrol.HasKnownThreat)
+        {
+            return new Vector3(patrol.KnownThreatPosition.X, 0.0f, patrol.KnownThreatPosition.Z);
         }
 
         float bestDistSq = float.MaxValue;
@@ -952,7 +982,8 @@ void fragment() {
         bool carryingBergen = false,
         bool showHealthBarWhenInjured = false,
         int maxHp = SoldierMaxHp,
-        Vec3? explicitFacing = null)
+        Vec3? explicitFacing = null,
+        bool preferExplicitFacing = false)
     {
         bool isDowned = hp <= 0;
         var baseColor = _actorBaseColors.TryGetValue(id, out var color) ? color : Colors.White;
@@ -977,6 +1008,11 @@ void fragment() {
             {
                 var tp = fireTargetPosition.Value;
                 OrientRigTowardDirection(rig, tp.X - node.GlobalPosition.X, tp.Z - node.GlobalPosition.Z, 0.7f);
+            }
+            else if (preferExplicitFacing && !isDowned && !isMoving && explicitFacing.HasValue)
+            {
+                var ef = explicitFacing.Value;
+                OrientRigTowardDirection(rig, ef.X, ef.Z, 0.65f);
             }
             else if (inCover && (coverNormal.X * coverNormal.X + coverNormal.Z * coverNormal.Z) > 1e-6f)
             {

@@ -43,3 +43,60 @@ After this epic, patrol members detect squadmates through directional vision con
 - Keep legacy `PatrolGoalKind.WaypointPatrol` (`CreatePatrolAiScenario`, `CreateSurvivalScenario`, `CreateCombatScenario`, and struct-default custom `Slice1ScenarioConfigDto` test fixtures with `PatrolGoal = WaypointPatrol`) using immediate cone-free spotting unless tactical awareness is active (`Bivouac`, `VillageSweep`, or explicit config flag) so Phase 02–11 unit tests (`PatrolAiRoutTests.fs`, `SquadRoeTests.fs`, `CombatSfxTests.fs`) pass without changing their intent.
 - Update `MovementNavigationRegressionTests.Patrol_sensor_seam_prevents_Engaging_to_Patrolling_velocity_dropout_and_obstacle_shadow_oscillation` if `DefaultSlice1Config()` (`Bivouac`) requires awareness buildup at `30m`, seeding or stepping `patrol-5` to `Awareness = 1.0` before testing the `1/60s` LOS-drop navigation transition.
 - Expose `Awareness`, `ShockRemainingSeconds`, `HasKnownThreat`, and `KnownThreatPosition` on `PatrolMemberSnapshotDto` so Epic 03 `SpatialSensorService.SampleNearbyCover` can align candidate cover slots directly against `KnownThreatPosition`.
+
+
+---
+
+## Build note — 2026-11-14
+
+**Result:** green
+
+### Tasks done
+
+- Added `Awareness`, `ShockRemainingSeconds`, and `KnownThreatPosition` to `PatrolMemberState` in `src/StayBehind.Core/Domain.fs` and initialized them in `Simulation.createScenario`.
+- Exposed `Awareness`, `ShockRemainingSeconds`, `HasKnownThreat`, and `KnownThreatPosition` on `PatrolMemberSnapshotDto` in `src/StayBehind.Core/Interop.fs` (`Interop.ToSnapshot`).
+- Implemented directional vision cone geometry (`ForwardConeCosThreshold = 0.35f`, `PeripheralConeCosThreshold = -0.25f`, `PeripheralRangeMultiplier = 0.55f`, `RearCloseProximityRadius = 2.5f`), distance/stance/cone-scaled awareness gain and decay (`AwarenessDecayPerSecond = 0.35f`), mate alerting (`MateAlertRadius = 14.0f`), and goal-aware `isSquadCompromisedForGoal` in `src/StayBehind.Core/Ai.fs`.
+- Wired gradual awareness buildup/decay, mate alerting, deterministic RNG-staggered ambush contact shock (`0.60s..1.60s` + `0.45s` hit flinch) with jittered `KnownThreatPosition` (`1.5m..4.5m` clamped within `0.45x` shooter distance), ducking/facing toward `KnownThreatPosition`, and suppressed return fire during shock in `src/StayBehind.Core/Simulation.fs` (preserving immediate cone-free spotting for legacy `PatrolGoalKind.WaypointPatrol`).
+- Synced `SpatialSensorService.cs` (`IsPatrolDetectingSoldier`, awareness/engagement guards on `_patrolPursuitExpiries` pursuit lock and `SampleNavSteers`, and shock movement hold) and `ActorPresenter.cs` (`FormatPatrolStatusSuffix`, shocked facing override, and `KnownThreatPosition` threat orientation).
+- Updated `MovementNavigationRegressionTests.Patrol_sensor_seam_prevents_Engaging_to_Patrolling_velocity_dropout_and_obstacle_shadow_oscillation` to seed `patrol-5` at `Awareness = 1.0f` facing `soldier-4`, and set `PatrolGoal = PatrolGoalKind.WaypointPatrol` on legacy Phase 04/11 stance/crawl test fixtures (`SoldierStanceTests.fs`, `LeopardCrawlTests.fs`) that copied `DefaultSlice1Config()`.
+
+### Tests added
+
+- `tests/StayBehind.Core.Tests/PatrolAwarenessShockTests.fs`:
+  - `PatrolAwarenessShockTests.Directional_vision_cones_detect_in_front_reduce_peripheral_range_and_blind_rear_approaches`
+  - `PatrolAwarenessShockTests.Gradual_awareness_accumulates_under_exposure_decays_when_hidden_and_alerts_at_threshold`
+  - `PatrolAwarenessShockTests.Ambush_gunfire_triggers_RNG_staggered_contact_shock_and_turns_patrol_toward_rough_gunshot_origin`
+  - `PatrolAwarenessShockTests.SpatialSensorService_and_ActorPresenter_sync_patrol_facing_and_awareness_state`
+
+### Suite result
+
+`/usr/local/share/dotnet/dotnet build --no-restore StayBehind.sln && /usr/local/share/dotnet/dotnet test --no-restore tests/StayBehind.Core.Tests`
+`Passed!  - Failed:     0, Passed:    98, Skipped:     0, Total:    98, Duration: 88 ms - StayBehind.Core.Tests.dll (net10.0)`
+
+### Deviations from the plan
+
+- Updated `SoldierStanceTests.createStanceScenario` and `LeopardCrawlTests.createCrawlScenario` / `countPatrolHits` (Phase 04/11 stance detection-range and prone-cover tests that copy `Interop.DefaultSlice1Config()`) to explicitly specify `PatrolGoal = PatrolGoalKind.WaypointPatrol`, because Epic 01 changed `DefaultSlice1Config()` to `Bivouac` and those legacy tests assert immediate 0.25s/0.30s spotting at 24m or in stealth stances without changing any test assertions.
+
+### Follow-ups
+
+- None.
+
+## Review — 2026-11-14
+
+**Verdict:** pass
+
+### Pass 1 — Conformance
+- AC-1: `PatrolAwarenessShockTests.Directional_vision_cones_detect_in_front_reduce_peripheral_range_and_blind_rear_approaches` — verified (`Forward`, `0.55x` `Peripheral`, `> 2.5m` rear blind arc, `<= 2.5m` close proximity).
+- AC-2: `PatrolAwarenessShockTests.Gradual_awareness_accumulates_under_exposure_decays_when_hidden_and_alerts_at_threshold` — verified (partial buildup without premature fire, decay on broken LOS, `1.0` alert transition and mate alert radius).
+- AC-3: `PatrolAwarenessShockTests.Ambush_gunfire_triggers_RNG_staggered_contact_shock_and_turns_patrol_toward_rough_gunshot_origin` — verified (deterministic RNG-staggered shock + hit flinch, jittered `KnownThreatPosition` facing, suppressed return fire while shocked, staggered recovery).
+- AC-4: `PatrolAwarenessShockTests.SpatialSensorService_and_ActorPresenter_sync_patrol_facing_and_awareness_state` (+ legacy test goal preservation in `SoldierStanceTests.fs`, `LeopardCrawlTests.fs`, `MovementNavigationRegressionTests.fs`) — verified (`WeaponsTight` silence below `1.0`, `SpatialSensorService.IsPatrolDetectingSoldier`, `ActorPresenter.FormatPatrolStatusSuffix` / facing guards).
+- Suite: `Passed!  - Failed:     0, Passed:    98, Skipped:     0, Total:    98, Duration: 154 ms - StayBehind.Core.Tests.dll (net10.0)`
+
+### Pass 2 — Drift
+None. `StayBehind.Core` stays pure F# using `DeterministicRng`, DTOs stay snapshot-driven and backwards-compatible, and no Epic 03/04 mechanics were added.
+
+### Pass 3 — Correctness & Security
+None. `classifyVisionCone` guards zero-length vectors, `List.take newEventCount` isolates same-tick squad `ShotFired` events cleanly, shock timers cool monotonically before fire/move evaluation, and `ActorPresenter.ApplyActorStateVisuals` pairs `CrouchRigOffsetY` with `preferExplicitFacing` when shocked.
+
+### Follow-ups
+None.

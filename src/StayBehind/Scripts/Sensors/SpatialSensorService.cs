@@ -235,15 +235,21 @@ public partial class SpatialSensorService : Node
                 continue;
             }
 
+            bool isTacticalGoal = snapshot.PatrolGoal != PatrolGoalKind.WaypointPatrol;
             Vec3 toPos;
             if (snapshot.IsPatrolRouted || patrol.Posture == PatrolPostureKind.Routing)
             {
                 toPos = snapshot.PatrolRetreatExit;
             }
-            else if (TryGetNearestVisibleSoldierPosition(
+            else if (isTacticalGoal && patrol.ShockRemainingSeconds > 0.0f)
+            {
+                continue;
+            }
+            else if ((!isTacticalGoal || patrol.Awareness >= 1.0f || patrol.Posture == PatrolPostureKind.Engaging) &&
+                     TryGetNearestVisibleSoldierPosition(
                          snapshot,
                          sightlineEntries,
-                         patrol.Id,
+                         patrol,
                          out var soldierTargetPos,
                          out float sightDistance))
             {
@@ -382,10 +388,30 @@ public partial class SpatialSensorService : Node
         return snapshot.EffectiveSightRange * bergenMultiplier * stanceMultiplier * weatherMultiplier;
     }
 
+    public static bool IsPatrolDetectingSoldier(
+        SimulationSnapshotDto snapshot,
+        PatrolMemberSnapshotDto patrol,
+        SoldierSnapshotDto soldier,
+        float distance,
+        float soldierDetectionRange)
+    {
+        if (snapshot.PatrolGoal == PatrolGoalKind.WaypointPatrol)
+        {
+            return distance >= 0.0f && distance <= soldierDetectionRange;
+        }
+
+        return Ai.isTargetInPatrolVisionCone(
+            patrol.Position,
+            patrol.Facing,
+            soldier.Position,
+            distance,
+            soldierDetectionRange);
+    }
+
     private static bool TryGetNearestVisibleSoldierPosition(
         SimulationSnapshotDto snapshot,
         SightlineEntryDto[] sightlineEntries,
-        string patrolId,
+        PatrolMemberSnapshotDto patrol,
         out Vec3 position,
         out float sightDistance)
     {
@@ -397,7 +423,7 @@ public partial class SpatialSensorService : Node
         for (int i = 0; i < sightlineEntries.Length; i++)
         {
             var entry = sightlineEntries[i];
-            if (!entry.HasLineOfSight || entry.ObserverId != patrolId || entry.Distance < 0.0f)
+            if (!entry.HasLineOfSight || entry.ObserverId != patrol.Id || entry.Distance < 0.0f)
             {
                 continue;
             }
@@ -408,7 +434,7 @@ public partial class SpatialSensorService : Node
                 if (soldier.Id == entry.TargetId && soldier.Hp > 0)
                 {
                     float detectionRange = ComputeSoldierDetectionRange(snapshot, soldier);
-                    if (entry.Distance <= detectionRange &&
+                    if (IsPatrolDetectingSoldier(snapshot, patrol, soldier, entry.Distance, detectionRange) &&
                         (entry.Distance < bestDistance ||
                          (Mathf.IsEqualApprox(entry.Distance, bestDistance) &&
                           string.CompareOrdinal(soldier.Id, bestSoldierId) < 0)))
@@ -533,18 +559,23 @@ public partial class SpatialSensorService : Node
                 }
 
                 bool patrolHasLos = hasLos;
+                bool patrolCanDetect = IsPatrolDetectingSoldier(snapshot, patrol, soldier, distance, soldierDetectionRange);
+                bool patrolAlerted =
+                    snapshot.PatrolGoal == PatrolGoalKind.WaypointPatrol ||
+                    patrol.Awareness >= 1.0f ||
+                    patrol.Posture == PatrolPostureKind.Engaging;
                 var pursuitKey = (patrol.Id, soldier.Id);
-                if (soldier.Hp <= 0 || patrol.Hp <= 0 || snapshot.IsPatrolRouted)
+                if (soldier.Hp <= 0 || patrol.Hp <= 0 || snapshot.IsPatrolRouted || !patrolAlerted)
                 {
                     _patrolPursuitExpiries.Remove(pursuitKey);
                 }
-                else if (hasLos && distance <= soldierDetectionRange)
+                else if (hasLos && patrolCanDetect)
                 {
                     _patrolPursuitExpiries[pursuitKey] = snapshot.ElapsedSeconds + PatrolPursuitHoldSeconds;
                 }
                 else if (!hasLos &&
                          distance > effectiveWeaponRange &&
-                         distance <= soldierDetectionRange &&
+                         patrolCanDetect &&
                          _patrolPursuitExpiries.TryGetValue(pursuitKey, out float expiry))
                 {
                     if (snapshot.ElapsedSeconds <= expiry)
