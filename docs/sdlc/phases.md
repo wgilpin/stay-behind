@@ -1,6 +1,6 @@
 # Phases — Stay-Behind UK (Slice 1)
 
-Slice 1 builds vertically from an end-to-end F#/Godot movement tracer (Phase 01), into the highest-risk 3D sightline, directional cover, and patrol firefight mechanics (Phase 02), then closes the full ground survival, wound, and bergen-extraction loop (Phase 03), and finishes Slice 1 gameplay with quadcopter recon, UK weather effects, and final farmstead layout/HUD polish (Phase 04). A presentation-only Graphical Improvements track then upgrades `src/StayBehind` without touching `StayBehind.Core` or `Interop.fs`, moving sequentially through UK rural environment visuals (Phase 05), rigged humanoid soldiers and gear (Phase 06), and tactical shaders and atmosphere (Phase 07). A lightweight presentation-only Audio track finishes the slice inside `src/StayBehind` with combat/action SFX (Phase 08), spatialized off-screen threat cues (Phase 09), and on-screen movement, drone, ambience, and UI SFX (Phase 10).
+Slice 1 builds vertically from an end-to-end F#/Godot movement tracer (Phase 01), into the highest-risk 3D sightline, directional cover, and patrol firefight mechanics (Phase 02), then closes the initial ground survival, wound, and bergen-extraction loop (Phase 03), and layers quadcopter recon, UK weather effects, and farmstead layout/HUD polish (Phase 04). A presentation-only Graphical Improvements track upgrades `src/StayBehind` through UK rural environment visuals (Phase 05), rigged humanoid soldiers and gear (Phase 06), and tactical shaders and atmosphere (Phase 07), followed by combat/action SFX (Phase 08). Next, a Stealth & Tactical AI track deepens core skirmish play with crouch-walking, leopard crawling, and squad-wide `Weapons Hold / Tight / Free` ROE (Phase 11) and goal-driven patrol AI with awareness, shock, cover-seeking, fallback-and-regroup, and full-wipe extraction (Phase 12), before finishing Slice 1 audio with off-screen threat cues (Phase 09) and movement, drone, ambience, and UI SFX (Phase 10).
 
 ## Phase 01 — Isometric Squad Movement Tracer
 
@@ -82,22 +82,42 @@ Slice 1 builds vertically from an end-to-end F#/Godot movement tracer (Phase 01)
 
 **Depends on:** Phase 01, Phase 02, Phase 03, Phase 04
 
+## Phase 11 — Squad Stealth, Leopard Crawl, and ROE
+
+**Goal:** Let the squad crouch-walk unseen behind walls, leopard-crawl across low ground after caching bergens, and control ambush timing with squad-wide `Weapons Hold / Tight / Free` rules of engagement.
+
+**Works after this phase:** Cache bergens, set squad ROE via HUD buttons or hotkeys (`Hold`, `Tight`, `Free`), crouch-walk behind stone walls without standing up, leopard-crawl slowly into ambush range with procedural crawl animations, and trigger a synchronized opening volley.
+
+**Not in this phase:** Patrol campfire/sweep goals, enemy vision cones, recognition or shock delays, patrol cover-seeking, casualty fallback AI, or replacing the `>50%` rout rule.
+
+**Depends on:** Phase 01, Phase 02, Phase 03, Phase 04, Phase 05, Phase 06
+
+## Phase 12 — Patrol Goals, Awareness, and Fallback AI
+
+**Goal:** Upgrade the Russian patrol with campfire and building-sweep goals, directional awareness and contact shock, nearby cover-seeking, casualty fallback-and-regroup tactics, two-hit durability, and a full-wipe extraction requirement.
+
+**Works after this phase:** Scout patrols warming by a fire or sweeping village buildings toward the entry lane, exploit vision cones and staggered gunshot shock in an ambush, fight through two-hit patrol durability as survivors scramble to cover or fall back to deeper farmstead positions to fight again, and eliminate all patrol members to unlock extraction.
+
+**Not in this phase:** Post-fight runner escape consequences on hideouts/districts (Slice 2), off-screen threat audio, or squad/UI footstep and ambience SFX.
+
+**Depends on:** Phase 02, Phase 03, Phase 04, Phase 05, Phase 06, Phase 11
+
 ## Phase 09 — Off-Screen Threat Audio Cues
 
 **Goal:** Add lightweight presentation-only directional audio cues for unseen and off-screen threats using Godot `AudioStreamPlayer3D` panning and distance attenuation, without touching `StayBehind.Core` or `Interop.fs`.
 
-**Works after this phase:** Hear directional footsteps and distant patrol gunfire indicating off-screen or fogged threat direction and proximity while hidden enemies remain visually masked.
+**Works after this phase:** Hear directional footsteps, campfire crackle, and distant patrol gunfire indicating off-screen or fogged threat direction and proximity while hidden enemies remain visually masked.
 
 **Not in this phase:** `StayBehind.Core` acoustic-detection rules, `Interop.fs` changes, Jolt audio-occlusion raycasts, visual screen-edge sound chevrons, weather ambience loops, on-screen squad/UI sounds, or voice-acted radio dialogue trees.
 
-**Depends on:** Phase 02, Phase 04, Phase 08
+**Depends on:** Phase 02, Phase 04, Phase 08, Phase 12
 
 ## Phase 10 — Movement, Drone, Ambience, and UI SFX
 
-**Goal:** Add on-screen squad footsteps, visible drone rotor hum, weather ambience loops, and HUD/order-confirmation SFX in `src/StayBehind`, without touching `StayBehind.Core` or `Interop.fs`.
+**Goal:** Add on-screen squad movement cues, visible drone rotor hum, weather ambience loops, and HUD/order-confirmation SFX in `src/StayBehind`, without touching `StayBehind.Core` or `Interop.fs`.
 
-**Works after this phase:** Hear pace-matched squad footsteps (walk, sprint, 25%-HP limp), visible quadcopter hum, Clear/Rain/Fog/Snow ambient loops, and crisp audio feedback when selecting soldiers, issuing orders, or toggling pause/stance.
+**Works after this phase:** Hear pace- and stance-matched squad movement (walk, sprint, crouch, crawl, 25%-HP limp), visible quadcopter hum, Clear/Rain/Fog/Snow ambient loops, and crisp audio feedback when selecting soldiers, issuing orders, or toggling pause, stance, and ROE.
 
 **Not in this phase:** `StayBehind.Core` or `Interop.fs` changes, off-screen threat cues, combat/wound SFX, Jolt audio-occlusion raycasts, or adaptive music.
 
-**Depends on:** Phase 01, Phase 03, Phase 04, Phase 08
+**Depends on:** Phase 01, Phase 03, Phase 04, Phase 08, Phase 11

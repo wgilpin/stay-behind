@@ -2,7 +2,7 @@
 
 ## Goals
 
-- Prove the Slice 1 isometric real-time-with-pause firefight loop (readiness buffs, bergen caching, hover-lock drone, weather, cover/flanking combat, >50% patrol rout, and extraction) on one hand-authored rural UK map.
+- Prove the Slice 1 isometric real-time-with-pause firefight loop (readiness buffs, bergen caching, 3-stance stealth and leopard crawling, squad ROE, hover-lock drone, weather, goal-driven patrol AI with awareness/cover/fallback, full patrol elimination, and extraction) on one hand-authored rural UK map.
 - Keep all tactical and survival rules deterministic and testable headlessly in milliseconds via `dotnet test` without launching Godot.
 - Keep the scenario entry boundary clean so future hideout and regional insurgency layers can seed missions without refactoring combat code.
 
@@ -44,7 +44,7 @@ stay-behind/
 │   │   ├── Readiness.fs                 # Food+water -> decaying stamina; warmth+dryness -> accuracy
 │   │   ├── Weather.fs                   # Clear/rain/fog/snow -> sightline & drone limits
 │   │   ├── Combat.fs                    # Cover modifiers, hit rolls, HP->speed, 25% first-aid cap
-│   │   ├── Ai.fs                        # Stationary auto-cover/return fire, patrol AI, >50% rout
+│   │   ├── Ai.fs                        # Stealth/ROE fire discipline, patrol goals, awareness, cover/fallback AI
 │   │   ├── Simulation.fs                # Pure step: State -> StepInput -> State * SimEvent list
 │   │   └── Interop.fs                   # C#-friendly façade and blittable DTOs
 │   └── StayBehind/                      # Godot 4.7.2 C# host project
@@ -65,17 +65,19 @@ stay-behind/
 
 ## Data
 
-- **`SimulationState`:** Holds `ElapsedSeconds`, `Weather` (`Clear | Rain | Fog | Snow`), `Soldiers` (`Map<ActorId, SoldierState>`), `Patrol` (`Map<ActorId, PatrolMemberState>`), `Drone` (`DroneState option`), `BergenCache` (`Uncached | CachedAt of Vec3`), and `Outcome` (`InProgress | Victory of extracted: ActorId list * lost: ActorId list | Defeat`).
+- **`SimulationState`:** Holds `ElapsedSeconds`, `Weather` (`Clear | Rain | Fog | Snow`), squad-wide `Roe` (`WeaponsHold | WeaponsTight | WeaponsFree`), `Soldiers` (`Map<ActorId, SoldierState>`), `Patrol` (`Map<ActorId, PatrolMemberState>`), `Drone` (`DroneState option`), `BergenCache` (`Uncached | CachedAt of Vec3`), and `Outcome` (`InProgress | Victory of extracted: ActorId list * lost: ActorId list | Defeat`).
 - **`SoldierState`:**
   - `Hp` (`0..100`) and `RevivedCap` (`100` initially; set to `25` once revived from `0` HP with a first-aid kit). Movement speed scales linearly with `Hp / 100.0`; `0` HP is downed and immobile.
   - `Readiness`: `Food` and `Hydration` (`0.0..1.0`) decay over time and sum to set `MaxStamina`, which governs sprint duration; `Warmth` and `Dryness` (`0.0..1.0`) combine into a weapon accuracy multiplier only.
-  - `CarryingBergen` (`bool`): applies movement speed and stealth detection penalties until dropped at the squad cache.
+  - `CarryingBergen` (`bool`): applies movement speed and stealth detection penalties and blocks `Prone` leopard crawling until dropped at the squad cache.
+  - `Stance`: `Standing | Kneeling | Prone`, preserved across movement orders (`Kneeling` crouch-walks unseen behind `CoverLayer` walls; `Prone` leopard-crawls slowly with minimal detection profile once bergens are cached). Stationary soldiers auto-engage according to squad `Roe`.
   - `ActiveOrder`: `Hold | MoveTo of Vec3 | AttackTarget of ActorId | ReviveAlly of ActorId | CacheBergens | PilotDrone of Vec3 | Extract`.
 - **`DroneState`:** `OperatorId`, `Position`, `Battery` (`0.0..1.0`), `FlightMode` (`Piloted | HoverLocked | Grounded`). If the operator receives any movement order while `Piloted`, `FlightMode` transitions to `HoverLocked` in place (continuing battery drain as a fixed aerial camera) until piloted again or battery hits `0`.
-- **`PatrolState` & Rout Rule:** Tracks initial patrol count vs downed/dead count. Once casualties exceed 50% of initial strength, all surviving patrol members transition to `Routing` (fleeing toward map exit) and the extraction objective unlocks at `CachedAt`.
+- **`PatrolState` & Full-Wipe Rule:** Seeded with a patrol goal (`Bivouac` around a fire with perimeter sentry, or `VillageSweep` advancing toward the squad's arrival direction and dwelling at buildings). Tracks per-member `Facing` (vision cones), gradual `Awareness` (`0.0..1.0`), and RNG-staggered contact-shock delays toward rough gunshot origins. Uses `2-hit` patrol durability (`~55–60 HP`), scrambles to nearby cover or kneels in open ground, triggers a `Fallback` to deeper village cover on `2+` casualties before regrouping to fight again, and unlocks extraction at `CachedAt` once all patrol members are eliminated.
 - **`SensorSnapshot`:**
-  - `Sightlines`: pairwise `(ObserverId, TargetId) -> { HasLineOfSight: bool; TargetCover: CoverGrade; Distance: float32 }`.
-  - `AdjacentCover`: `ActorId -> CoverSlot option` (nearest low/high cover normal within snap radius for stationary soldiers).
+  - `Sightlines`: pairwise `(ObserverId, TargetId) -> { HasLineOfSight: bool; TargetCover: CoverGrade; Distance: float32 }` sampled at stance-specific eye heights.
+  - `AdjacentCover`: `ActorId -> CoverSlot option` (nearest low/high cover normal within snap radius for stationary actors).
+  - `NearbyCover`: `ActorId -> (Vec3 * CoverSlot) option` (nearest reachable cover position within `~6–8m` aligned toward known threat direction for alerted/fallback patrol members).
   - `NavSteer`: `ActorId -> Vec3` (normalized next-waypoint direction from `NavigationServer3D`).
 
 ## Key decisions
@@ -83,7 +85,7 @@ stay-behind/
 - **Pure F# Core + C# Godot Shell over all-C# MonoBehaviours:** Keeps combat, readiness, drone, and AI state transitions 100% deterministic and testable via `dotnet test` in milliseconds without starting Godot ([ADR 0001](../adr/0001-fsharp-core-sensor-snapshot.md)).
 - **Pre-sampled `SensorSnapshot` over callbacks or baked grids:** Keeps 3D level authoring inside Godot (`NavigationRegion3D` + Jolt colliders) while keeping `Simulation.step` a pure function ([ADR 0001](../adr/0001-fsharp-core-sensor-snapshot.md)).
 - **Deferred Electronic Warfare out of Slice 1:** Per approved `concept.md`, Slice 1 uses `Weather.fs` (rain/fog/snow sightline and drone limits) and omits EW noise/jammers.
-- **Unrevived 0-HP casualties lost on extraction:** Surviving squadmates can complete extraction at the cached bergens once the patrol routs; any `0` HP teammate left behind is recorded as lost in `Victory(extracted, lost)`.
+- **Full patrol elimination unlocks extraction; unrevived 0-HP casualties lost:** Surviving squadmates can complete extraction at the cached bergens once every patrol member is down; any `0` HP teammate left behind is recorded as lost in `Victory(extracted, lost)`. Post-fight runner escape consequences are deferred to Slice 2.
 
 ## Risks and spikes
 

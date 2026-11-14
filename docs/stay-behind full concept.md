@@ -49,7 +49,7 @@ A solo, two-layer survival and small-unit tactics game set in Russian-occupied B
 - **Three Seamless Tactical Modes**:
   1. **Grey-Man Stealth**: Walk into occupied towns wearing civilian coats over concealed pistols. Avoid checkpoints, informants, and prolonged scrutiny while trading, scouting, or meeting contacts.
   2. **Covert Scavenging & Prep**: Cache heavy bergens outside the target area, loot pharmacies or buried stay-behind bunkers, rig demolition charges, and set fields of fire.
-  3. **Small-Unit Combat**: Execute short, violent ambushes and break contact before Russian rapid-reaction forces, armoured patrols, or mortar fire lock down the map.
+  3. **Small-Unit Combat**: Execute short, violent ambushes and break contact before Russian rapid-reaction forces, armoured patrols, or mortar fire lock down the map. Mauled patrols fall back to cover to regroup and keep fighting, while lone or broken survivors try to bolt off-map as runners—eliminating the whole patrol leaves no witnesses, whereas any runner who escapes compromises the area, spikes hideout/district suspicion, and triggers post-fight QRF sweeps.
 
 ---
 
@@ -104,6 +104,6 @@ A solo, two-layer survival and small-unit tactics game set in Russian-occupied B
 
 ## 7. Incremental Build Roadmap
 1. **Slice 1 — Tactical Combat Sandbox**: One hand-authored rural UK map, four-person RTwP squad control, pre-set readiness buffs, physical bergen caching, LOS fog of war, weather shifts, drone + EW noise, and Russian patrol AI.
-2. **Slice 2 — Hideout Loop & Stitched POIs**: Persistent squad state across missions, covert shelter management (heat, food, wounds, signature compromise), ammo calibre scarcity, and stitched UK terrain chunks.
+2. **Slice 2 — Hideout Loop & Stitched POIs**: Persistent squad state across missions, post-fight runner escape consequences (escaped patrol survivors spiking local alert and hideout compromise), covert shelter management (heat, food, wounds, signature compromise), ammo calibre scarcity, and stitched UK terrain chunks.
 3. **Slice 3 — Regional OS Layer & Cell Seeding**: 8–12 district county map, Red-to-Amber cell handovers, buried Churchillian caches, Russian Administration vs Military escalation, and the autonomous national war simulation.
 4. **Slice 4 — Grey-Man Towns & Psych Profiles**: Occupied town maps, civilian disguise rules, paused recruitment/vetting dialogue, collaborator suspicion, and rival scavenger gangs.

@@ -13,9 +13,9 @@ Updated: 2026-11-14
 
 ## Stages
 
-- concept: approved 2026-11-12
+- concept: approved 2026-11-14
 - explore: skipped
-- architecture: approved 2026-11-12
+- architecture: approved 2026-11-14
 - design: pending
 - phases: approved 2026-11-14
 
@@ -60,6 +60,11 @@ Updated: 2026-11-14
   - [x] epic-01-gunshots-and-impacts — merged 2026-11-14
   - [x] epic-02-wounds-and-revivals — merged 2026-11-14
   - [x] epic-03-caching-and-stings — merged 2026-11-14
+- [ ] 11-stealth-and-roe — in progress
+  - [ ] epic-01-crouch-walk-stealth — pending
+  - [ ] epic-02-leopard-crawl-prone — pending
+  - [ ] epic-03-squad-roe-controls — pending
+- [ ] 12-patrol-tactical-ai — pending
 - [ ] 09-off-screen-cues — pending
 - [ ] 10-ambience-and-ui-sfx — pending
 
