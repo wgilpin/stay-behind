@@ -47,3 +47,65 @@ Per-soldier individual ROE overrides (ROE is intentionally squad-wide per design
 - Independent of `epic-02-leopard-crawl-prone.md` once `epic-01-crouch-walk-stealth.md` is merged; building after `epic-02` keeps edits in `Domain.fs`, `Simulation.fs`, `Interop.fs`, `CommandController.cs`, and `TacticalHud.cs` conflict-free.
 - Backwards-compatibility seam: keep legacy unit-test scenario builders (`CreateScenario`, `CreateCombatScenario`, `CreatePatrolAiScenario`, `CreateSurvivalScenario`) defaulting to `SquadRoe.WeaponsFree` so existing Phase 02–04 autonomous-fire tests remain green unchanged, while `DefaultSlice1Config()` defaults `InitialRoe = SquadRoe.WeaponsTight` (note `Slice1ScenarioTests.fs:346-377` already places `soldier-1` within `patrol-3`/`patrol-4` sightlines on tick 1 with `CoverGrade.None`, so `soldier-1` is already detected and returns fire on tick 1 under `WeaponsTight` as well).
 - Update `ShadersAtmosphereTests.fs:269` (`TacticalHud.tscn` `mouse_filter` scan) so `type="Button"` ROE controls explicitly require `mouse_filter = 0` (`Stop`) while every other `Control` node in `TacticalHud.tscn` requires `mouse_filter = 2` (`Ignore`). Also set `focus_mode = 0` (`FocusModeEnum.None`) on the three ROE `Button` nodes so Spacebar never re-presses a focused HUD button instead of toggling pause!
+
+---
+
+## Build note — 2026-11-14
+
+**Result:** green
+
+### Tasks done
+
+- Added `SquadRoe` (`WeaponsHold = 0 | WeaponsTight = 1 | WeaponsFree = 2`), `SimulationState.Roe`, and `PlayerCommand.SetSquadRoe` in `src/StayBehind.Core/Domain.fs`.
+- Extracted `Combat.shotHitProbabilityForStance` in `src/StayBehind.Core/Combat.fs` and reused it in `Combat.resolveShotWithAccuracyForStance` and `Ai.fs`.
+- Implemented `Ai.WeaponsTightMinHitChance = 0.25f`, `Ai.isSquadCompromised`, and `Ai.selectAutonomousPatrolTarget` in `src/StayBehind.Core/Ai.fs`, and wired `Simulation.applyCommand` (including `DeltaSeconds <= 0.0f` preview ticks) and `stepInProgress` in `src/StayBehind.Core/Simulation.fs` so `WeaponsHold` blocks autonomous fire while preserving explicit `OrderAttackTarget`, `WeaponsTight` holds fire until any living non-routing patrol member is `Engaging` or detects a squadmate on the tick's sightlines and filters to `>= 0.25f` hit chance, and `WeaponsFree` engages the nearest spotted patrol target immediately.
+- Extended `src/StayBehind.Core/Interop.fs` with `PlayerCommandKind.SetSquadRoe = 10`, `PlayerCommandDto.SetSquadRoe`, `Slice1ScenarioConfigDto.InitialRoe`, and `SimulationSnapshotDto.Roe`, keeping legacy scenario builders (`CreateScenario`, `CreatePatrolScenario`, `CreateCombatScenario`, `CreatePatrolAiScenario`, `CreateSurvivalScenario`) defaulting to `WeaponsFree` and `DefaultSlice1Config()` defaulting to `WeaponsTight`.
+- Bound `set_roe_hold` (`1`), `set_roe_tight` (`2`), and `set_roe_free` (`3`) in `src/StayBehind/project.godot` and `CommandController._UnhandledInput` (with `!CtrlPressed && !MetaPressed && !AltPressed` modifier guard via `IsUnmodifiedActionOrKey` and `HandleSetSquadRoe`), added `CurrentRoe` and `SetSquadRoe` to `SimulationHost.cs`, and added `RoeStatusLabel` + `RoeHoldButton`/`RoeTightButton`/`RoeFreeButton` (`mouse_filter = 0`, `focus_mode = 0`), active button/label highlighting, and `1/2/3 ROE` legend text in `TacticalHud.tscn` and `TacticalHud.cs`.
+- Updated `ShadersAtmosphereTests.fs` so `Button` nodes in `TacticalHud.tscn` assert `mouse_filter = 0` and `focus_mode = 0` while all other `Control` nodes assert `mouse_filter = 2`.
+
+### Tests added
+
+- `SquadRoeTests.WeaponsHold_suppresses_all_autonomous_fire_while_allowing_explicit_AttackTarget` (`tests/StayBehind.Core.Tests/SquadRoeTests.fs`)
+- `SquadRoeTests.WeaponsTight_holds_fire_while_unspotted_and_returns_fire_on_viable_shots_once_compromised` (`tests/StayBehind.Core.Tests/SquadRoeTests.fs`)
+- `SquadRoeTests.WeaponsFree_opens_synchronized_volley_and_PreviewCommands_updates_Roe_while_paused` (`tests/StayBehind.Core.Tests/SquadRoeTests.fs`)
+- `SquadRoeTests.TacticalHud_ROE_buttons_and_hotkeys_switch_posture_without_world_click_leak` (`tests/StayBehind.Core.Tests/SquadRoeTests.fs`)
+
+### Suite result
+
+- `/usr/local/share/dotnet/dotnet build --no-restore StayBehind.sln` -> `Build succeeded. 0 Warning(s), 0 Error(s)`
+- `/usr/local/share/dotnet/dotnet test --no-restore tests/StayBehind.Core.Tests` -> `Passed!  - Failed:     0, Passed:    90, Skipped:     0, Total:    90, Duration: 82 ms - StayBehind.Core.Tests.dll (net10.0)`
+
+### Deviations from the plan
+
+None.
+
+### Follow-ups
+
+None.
+
+---
+
+## Review — 2026-11-14
+
+**Verdict:** pass
+
+### Acceptance criteria
+
+| AC | Met | Proved by |
+|---|---|---|
+| AC-1 | yes | `SquadRoeTests.WeaponsHold_suppresses_all_autonomous_fire_while_allowing_explicit_AttackTarget` |
+| AC-2 | yes | `SquadRoeTests.WeaponsTight_holds_fire_while_unspotted_and_returns_fire_on_viable_shots_once_compromised` |
+| AC-3 | yes | `SquadRoeTests.WeaponsFree_opens_synchronized_volley_and_PreviewCommands_updates_Roe_while_paused` |
+| AC-4 | yes | `SquadRoeTests.TacticalHud_ROE_buttons_and_hotkeys_switch_posture_without_world_click_leak` |
+
+### Drift
+
+None.
+
+### Findings
+
+None.
+
+### Follow-ups
+
+None.

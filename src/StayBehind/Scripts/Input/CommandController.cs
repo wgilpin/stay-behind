@@ -158,14 +158,7 @@ public partial class CommandController : Node
             }
         }
 
-        bool noPrimaryModifiers = @event is not InputEventWithModifiers mod ||
-            (!mod.CtrlPressed && !mod.MetaPressed && !mod.AltPressed);
-        if (noPrimaryModifiers &&
-            (@event.IsActionPressed("toggle_stance", allowEcho: false) ||
-             (@event is InputEventKey stanceKey &&
-              stanceKey.Pressed &&
-              !stanceKey.Echo &&
-              (stanceKey.Keycode == Key.C || stanceKey.PhysicalKeycode == Key.C))))
+        if (IsUnmodifiedActionOrKey(@event, "toggle_stance", Key.C))
         {
             if (HandleToggleStance())
             {
@@ -174,14 +167,36 @@ public partial class CommandController : Node
             }
         }
 
-        if (noPrimaryModifiers &&
-            (@event.IsActionPressed("toggle_prone", allowEcho: false) ||
-             (@event is InputEventKey proneKey &&
-              proneKey.Pressed &&
-              !proneKey.Echo &&
-              (proneKey.Keycode == Key.X || proneKey.PhysicalKeycode == Key.X))))
+        if (IsUnmodifiedActionOrKey(@event, "toggle_prone", Key.X))
         {
             if (HandleToggleProne())
+            {
+                GetViewport()?.SetInputAsHandled();
+                return;
+            }
+        }
+
+        if (IsUnmodifiedActionOrKey(@event, "set_roe_hold", Key.Key1))
+        {
+            if (HandleSetSquadRoe(SquadRoe.WeaponsHold))
+            {
+                GetViewport()?.SetInputAsHandled();
+                return;
+            }
+        }
+
+        if (IsUnmodifiedActionOrKey(@event, "set_roe_tight", Key.Key2))
+        {
+            if (HandleSetSquadRoe(SquadRoe.WeaponsTight))
+            {
+                GetViewport()?.SetInputAsHandled();
+                return;
+            }
+        }
+
+        if (IsUnmodifiedActionOrKey(@event, "set_roe_free", Key.Key3))
+        {
+            if (HandleSetSquadRoe(SquadRoe.WeaponsFree))
             {
                 GetViewport()?.SetInputAsHandled();
                 return;
@@ -411,6 +426,31 @@ public partial class CommandController : Node
     public bool HandleToggleProne()
     {
         return TryApplySelectedStance(TryResolveToggleProne);
+    }
+
+    public bool HandleSetSquadRoe(SquadRoe roe)
+    {
+        if (_simulationHost == null ||
+            _simulationHost.MissionOutcome != (int)MissionOutcomeKind.InProgress ||
+            !System.Enum.IsDefined(typeof(SquadRoe), roe))
+        {
+            return false;
+        }
+
+        _simulationHost.EnqueueCommand(PlayerCommandDto.SetSquadRoe(roe));
+        return true;
+    }
+
+    private static bool IsUnmodifiedActionOrKey(InputEvent @event, string actionName, Key key)
+    {
+        bool noPrimaryModifiers = @event is not InputEventWithModifiers mod ||
+            (!mod.CtrlPressed && !mod.MetaPressed && !mod.AltPressed);
+        return noPrimaryModifiers &&
+            (@event.IsActionPressed(actionName, allowEcho: false) ||
+             (@event is InputEventKey keyEv &&
+              keyEv.Pressed &&
+              !keyEv.Echo &&
+              (keyEv.Keycode == key || keyEv.PhysicalKeycode == key)));
     }
 
     public bool HandleToggleSprint()

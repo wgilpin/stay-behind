@@ -30,6 +30,11 @@ type SoldierStance =
     | Kneeling = 1
     | Prone = 2
 
+type SquadRoe =
+    | WeaponsHold = 0
+    | WeaponsTight = 1
+    | WeaponsFree = 2
+
 [<Struct>]
 type ReadinessState =
     { Food: float32
@@ -106,6 +111,7 @@ type SimulationState =
       PatrolWeaponDamage: int
       Rng: DeterministicRng
       Weather: WeatherCondition
+      Roe: SquadRoe
       Soldiers: Map<ActorId, SoldierState>
       Patrol: Map<ActorId, PatrolMemberState>
       InitialPatrolCount: int
@@ -126,6 +132,7 @@ type PlayerCommand =
     | OrderPilotDrone of actorId: ActorId * destination: Vec3
     | OrderGroundDrone of actorId: ActorId option
     | SetWeather of weather: WeatherCondition
+    | SetSquadRoe of roe: SquadRoe
     | OrderExtract of actorId: ActorId
     | OrderExtractSquad
 
