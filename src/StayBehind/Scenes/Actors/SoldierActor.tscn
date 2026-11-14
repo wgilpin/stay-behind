@@ -1,8 +1,9 @@
-[gd_scene load_steps=22 format=3 uid="uid://c8soldieractor01"]
+[gd_scene load_steps=23 format=3 uid="uid://c8soldieractor01"]
 
 [ext_resource type="PackedScene" path="res://Assets/Characters/uk_soldier.glb" id="1_uk_model"]
 [ext_resource type="AnimationLibrary" path="res://Assets/Characters/humanoid_locomotion.tres" id="2_locomotion"]
 [ext_resource type="PackedScene" path="res://Assets/Gear/uk_service_rifle.glb" id="3_uk_rifle"]
+[ext_resource type="PackedScene" path="res://Assets/Gear/uk_bergen_pack.glb" id="4_uk_bergen"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_soldier"]
 radius = 0.4
@@ -99,6 +100,13 @@ transform = Transform3D(0.80064, 0.29099, -0.52375, 0.24613, 0.63725, 0.7303, 0.
 
 [node name="MuzzlePoint" type="Node3D" parent="CharacterRig/RifleAttachment"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.231612, 0.41265, 0.153539)
+
+[node name="BergenAttachment" type="BoneAttachment3D" parent="CharacterRig"]
+bone_name = "UpperChest"
+use_external_skeleton = true
+external_skeleton = NodePath("../Model/GeneralSkeleton")
+
+[node name="BergenMesh" parent="CharacterRig/BergenAttachment" instance=ExtResource("4_uk_bergen")]
 
 [node name="AnimationPlayer" type="AnimationPlayer" parent="CharacterRig"]
 libraries = {

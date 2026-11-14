@@ -381,3 +381,95 @@ let ``Soldier_and_Patrol_actors_attach_glb_rifles_via_RightHand_BoneAttachment3D
     Assert.Contains("RifleAttachment", presenterText)
     Assert.Contains("BoneAttachment3D", presenterText)
     Assert.Contains("Skeleton3D", presenterText)
+
+[<Fact>]
+let ``Squad_carries_BoneAttachment3D_bergens_and_BergenStashActor_replaces_greybox_box_with_glb_stash`` () =
+    let repoRoot = findRepoRoot ()
+    let gearDir = Path.Combine(repoRoot, "src", "StayBehind", "Assets", "Gear")
+    Assert.True(Directory.Exists(gearDir), $"Missing Gear asset directory: {gearDir}")
+
+    // 1. AC-1: Valid binary glTF 2.0 bergen .glb assets, external StandardMaterial3D .tres materials, .glb.import remappings, and PROVENANCE.md
+    let expectedBergenMats = [ "mat_uk_bergen_canvas.tres"; "mat_uk_webbing_strap.tres" ]
+
+    for matName in expectedBergenMats do
+        let matPath = Path.Combine(gearDir, matName)
+        Assert.True(File.Exists(matPath), $"Missing bergen StandardMaterial3D asset: {matPath}")
+        let matText = File.ReadAllText(matPath)
+        Assert.Contains("""[gd_resource type="StandardMaterial3D" """, matText)
+
+    for glbName in [ "uk_bergen_pack.glb"; "uk_bergen_stash.glb" ] do
+        let glbPath = Path.Combine(gearDir, glbName)
+        Assert.True(File.Exists(glbPath), $"Missing bergen .glb: {glbPath}")
+        let gltfJson = readGlbJson glbPath
+        use doc = JsonDocument.Parse(gltfJson)
+        let root = doc.RootElement
+
+        let mutable meshesElem = Unchecked.defaultof<JsonElement>
+        Assert.True(root.TryGetProperty("meshes", &meshesElem) && meshesElem.GetArrayLength() >= 1, $"{glbName} must contain at least one glTF mesh")
+
+        let importPath = glbPath + ".import"
+        Assert.True(File.Exists(importPath), $"Missing .glb.import file: {importPath}")
+        let importText = File.ReadAllText(importPath)
+        Assert.DoesNotContain("_subresources={}", importText)
+        Assert.Contains("\"use_external/enabled\": true", importText)
+        for matName in expectedBergenMats do
+            Assert.Contains($"\"use_external/path\": \"res://Assets/Gear/{matName}\"", importText)
+
+    let provenancePath = Path.Combine(gearDir, "PROVENANCE.md")
+    Assert.True(File.Exists(provenancePath), $"Missing PROVENANCE.md at {provenancePath}")
+    let provenanceText = File.ReadAllText(provenancePath)
+    for assetName in [ "uk_bergen_pack.glb"; "uk_bergen_stash.glb"; "mat_uk_bergen_canvas.tres"; "mat_uk_webbing_strap.tres" ] do
+        Assert.Contains(assetName, provenanceText)
+
+    // 2. AC-2: SoldierActor.tscn configures BergenAttachment (BoneAttachment3D on UpperChest/Chest) instancing uk_bergen_pack.glb
+    let soldierTscn = File.ReadAllText(Path.Combine(repoRoot, "src", "StayBehind", "Scenes", "Actors", "SoldierActor.tscn"))
+    let patrolTscn = File.ReadAllText(Path.Combine(repoRoot, "src", "StayBehind", "Scenes", "Actors", "PatrolActor.tscn"))
+    let stashTscn = File.ReadAllText(Path.Combine(repoRoot, "src", "StayBehind", "Scenes", "Actors", "BergenStashActor.tscn"))
+
+    Assert.Contains("""path="res://Assets/Gear/uk_bergen_pack.glb" """, soldierTscn)
+    Assert.Contains("""[node name="BergenAttachment" type="BoneAttachment3D" parent="CharacterRig"]""", soldierTscn)
+
+    let bergenAttachRx = Regex("""\[node name="BergenAttachment" type="BoneAttachment3D" parent="CharacterRig"\]([\s\S]*?)(?=\n\[node )""")
+    let bergenAttachMatch = bergenAttachRx.Match(soldierTscn)
+    Assert.True(bergenAttachMatch.Success, "SoldierActor.tscn missing BergenAttachment BoneAttachment3D block")
+    let bergenAttachFlat = bergenAttachMatch.Value.Replace("\n", " ")
+    Assert.True(
+        bergenAttachFlat.Contains("""bone_name = "UpperChest" """) || bergenAttachFlat.Contains("""bone_name = "Chest" """),
+        "BergenAttachment must bind to UpperChest or Chest")
+    Assert.Contains("use_external_skeleton = true", bergenAttachMatch.Value)
+    Assert.Contains("""external_skeleton = NodePath("../Model/GeneralSkeleton")""", bergenAttachMatch.Value)
+    Assert.Contains("""[node name="BergenMesh" parent="CharacterRig/BergenAttachment" """, soldierTscn)
+
+    // 3. AC-2: BergenStashActor.tscn removes BoxMesh_bergen_pack, instances uk_bergen_stash.glb, preserves InteractionBody & Label3D
+    Assert.DoesNotContain("BoxMesh_bergen_pack", stashTscn)
+    Assert.DoesNotContain("""type="BoxMesh" """, stashTscn)
+    Assert.Contains("""path="res://Assets/Gear/uk_bergen_stash.glb" """, stashTscn)
+    Assert.Contains("""[node name="RucksackStashMesh" parent="." """, stashTscn)
+
+    let interactionRx = Regex("""\[node name="InteractionBody" type="StaticBody3D" parent="\."\]([\s\S]*?)(?=\n\[node )""")
+    let interactionMatch = interactionRx.Match(stashTscn)
+    Assert.True(interactionMatch.Success, "BergenStashActor.tscn missing InteractionBody StaticBody3D")
+    Assert.Contains("collision_layer = 32", interactionMatch.Value)
+    Assert.Contains("collision_mask = 0", interactionMatch.Value)
+    Assert.Contains("metadata/bergen_cache = true", interactionMatch.Value)
+    Assert.Contains("""[node name="CollisionShape3D" type="CollisionShape3D" parent="InteractionBody"]""", stashTscn)
+    Assert.Contains("""[node name="Label3D" type="Label3D" parent="."]""", stashTscn)
+
+    // Confirm zero CapsuleMesh or actor-body/bergen BoxMesh placeholders remain across all three actor scenes (CoverIndicator excepted)
+    for label, tscnText in
+        [ "SoldierActor.tscn", soldierTscn
+          "PatrolActor.tscn", patrolTscn
+          "BergenStashActor.tscn", stashTscn ] do
+        Assert.False(tscnText.Contains("""type="CapsuleMesh" """), $"{label} still contains CapsuleMesh")
+        let boxMatches = Regex.Matches(tscnText, """\[sub_resource type="BoxMesh" id="([^"]+)"\]""")
+        for m in boxMatches do
+            let id = m.Groups.[1].Value
+            Assert.True(
+                id = "BoxMesh_cover" || id = "BoxMesh_patrol_cover",
+                $"{label} contains unexpected BoxMesh placeholder '{id}'")
+
+    // 4. AC-3: ActorPresenter defensively binds BergenAttachment and toggles visibility via CarryingBergen
+    let presenterPath = Path.Combine(repoRoot, "src", "StayBehind", "Scripts", "Presentation", "ActorPresenter.cs")
+    let presenterText = File.ReadAllText(presenterPath)
+    Assert.Contains("BergenAttachment", presenterText)
+    Assert.Contains("CarryingBergen", presenterText)

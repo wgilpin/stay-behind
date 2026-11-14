@@ -228,7 +228,8 @@ public partial class ActorPresenter : Node3D
                 isMoving: isMoving,
                 firedThisTick: firedThisTick.Contains(soldier.Id),
                 fireTargetPosition: fireTarget,
-                fallbackThreatPosition: threatDir);
+                fallbackThreatPosition: threatDir,
+                carryingBergen: soldier.CarryingBergen);
         }
 
         for (int i = 0; i < snapshot.Patrol.Length; i++)
@@ -531,19 +532,29 @@ public partial class ActorPresenter : Node3D
                 _currentAnimStates[id] = "idle";
             }
 
-            if (rig.GetNodeOrNull<BoneAttachment3D>("RifleAttachment") is BoneAttachment3D rifleAttachment &&
-                FindSkeleton3D(rig) is Skeleton3D skeleton)
+            if (FindSkeleton3D(rig) is Skeleton3D skeleton)
             {
-                rifleAttachment.UseExternalSkeleton = true;
-                rifleAttachment.ExternalSkeleton = rifleAttachment.GetPathTo(skeleton);
-                if (string.IsNullOrEmpty(rifleAttachment.BoneName))
-                {
-                    rifleAttachment.BoneName = "RightHand";
-                }
+                BindBoneAttachment(rig, skeleton, "RifleAttachment", "RightHand");
+                BindBoneAttachment(rig, skeleton, "BergenAttachment", "UpperChest");
             }
         }
 
         return node;
+    }
+
+    private static void BindBoneAttachment(Node3D rig, Skeleton3D skeleton, string attachmentName, string defaultBoneName)
+    {
+        if (rig.GetNodeOrNull<BoneAttachment3D>(attachmentName) is not BoneAttachment3D attachment)
+        {
+            return;
+        }
+
+        attachment.UseExternalSkeleton = true;
+        attachment.ExternalSkeleton = attachment.GetPathTo(skeleton);
+        if (string.IsNullOrEmpty(attachment.BoneName))
+        {
+            attachment.BoneName = defaultBoneName;
+        }
     }
 
     private static Skeleton3D FindSkeleton3D(Node root)
@@ -643,7 +654,8 @@ public partial class ActorPresenter : Node3D
         bool isMoving = false,
         bool firedThisTick = false,
         Vector3? fireTargetPosition = null,
-        Vector3? fallbackThreatPosition = null)
+        Vector3? fallbackThreatPosition = null,
+        bool carryingBergen = false)
     {
         bool isDowned = hp <= 0;
         var baseColor = _actorBaseColors.TryGetValue(id, out var color) ? color : Colors.White;
@@ -707,6 +719,11 @@ public partial class ActorPresenter : Node3D
             if (_actorAccentMaterials.TryGetValue(id, out var accentMat))
             {
                 accentMat.AlbedoColor = isDowned ? DownedColor : baseColor;
+            }
+
+            if (rig.GetNodeOrNull<BoneAttachment3D>("BergenAttachment") is BoneAttachment3D bergenAttachment)
+            {
+                bergenAttachment.Visible = carryingBergen;
             }
 
             if (rig.GetNodeOrNull<AnimationTree>("AnimationTree") is AnimationTree animTree)
