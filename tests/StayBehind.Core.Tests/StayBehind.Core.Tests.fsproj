@@ -43,6 +43,7 @@
     <Compile Include="PatrolAwarenessShockTests.fs" />
     <Compile Include="PatrolCoverSeekingTests.fs" />
     <Compile Include="PatrolFallbackWipeTests.fs" />
+    <Compile Include="OffScreenThreatAudioTests.fs" />
   </ItemGroup>
 
   <ItemGroup>

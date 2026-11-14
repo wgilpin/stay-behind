@@ -14,3 +14,4 @@ All `.wav` files in `src/StayBehind/Assets/Audio/` are 16-bit signed PCM, 44,100
 | `sting_patrol_routed.wav` | Patrol rout tactical sting (`PatrolRouted`) | PCM16, 44.1 kHz, Mono | ~1.20s | Crisp rising tactical brass/horn motif (D4 → F4 → A4) with tight percussion accent |
 | `sting_mission_victory.wav` | Extraction victory sting (`SquadExtracted`) | PCM16, 44.1 kHz, Mono | ~1.80s | Resolute major-fifth fanfare motif (D4 → A4 → D5) with warm harmonic sustain |
 | `sting_mission_defeat.wav` | Squad wiped defeat sting (`SquadDefeated`) | PCM16, 44.1 kHz, Mono | ~1.80s | Sombre descending minor triad (F3 → D3 → A2) with low-passed drone decay |
+| `sfx_campfire_crackle.wav` | Northern bivouac 3D campfire loop (`HasCampfire == true`, `ThreatCues` bus) | PCM16, 44.1 kHz, Mono | ~3.00s | Procedurally synthesized seamless loop: circular low hearth rumble, filtered ember hiss, and wood crackle pops |
