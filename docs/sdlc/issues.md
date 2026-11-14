@@ -68,3 +68,11 @@ Added billboarded overhead `HealthBar` (`QuadMesh` + `ShaderMaterial` with `fill
 **Lands in:** fixed on main
 
 Updated `OrderExtract` and `OrderExtractSquad` in `src/StayBehind.Core/Simulation.fs` via `startExtract` to set `Stance = SoldierStance.Standing` and `IsSprinting = true` (clamped by `normalizeSoldierPostCommand` / `stepMovementStamina` to each soldier's readiness and stamina); proved by `ExtractionVictoryTests.Extract_commands_stand_every_soldier_up_and_sprint_at_each_soldiers_max_speed` (`107/107` passing in `StayBehind.Core.Tests`).
+
+## ISS-9 — Verify 25%-HP limp audio and camera pan-back resumption in interactive desktop Godot walkthrough (`DC-4`).
+
+**Raised:** 2026-11-14
+**Status:** open
+**Lands in:** Phase 10 interactive listening QA (`backlog`)
+
+`AmbienceAndUiSfxTests` proves `EvaluateSquadMovementCues` `sfx_squad_limp_scuff` emission at `25%` HP and `isPositionOnScreen` resumption, and headless Godot (`verify_squad_movement_audio.gd`) verified `SquadMovement3D_*` 3D bus routing, walk/sprint/crouch/crawl playback, `Space` pause/resume, and off-screen muting, but did not trigger a `25%`-HP wounded revive or camera pan-back interactively. Run `godot --path src/StayBehind` manually once to confirm desktop stereo balance on `sfx_squad_limp_scuff.wav` and pan-back movement resumption.

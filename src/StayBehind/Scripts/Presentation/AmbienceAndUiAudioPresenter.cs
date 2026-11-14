@@ -1,6 +1,7 @@
 using Godot;
 using StayBehind.Core;
 using StayBehind.CoreBridge;
+using StayBehind.Sensors;
 using System;
 using System.Collections.Generic;
 
@@ -8,7 +9,8 @@ namespace StayBehind.Presentation;
 
 /// <summary>
 /// Drives non-positional UK weather ambience loops on the Ambience bus
-/// (and establishes the presentation seam for Phase 10 SquadSfx and UiSfx cues)
+/// and spatialized on-screen 3D squad movement cues on the SquadSfx bus
+/// (with presentation seams for Phase 10 Drone and UiSfx cues)
 /// without modifying StayBehind.Core.
 /// </summary>
 public partial class AmbienceAndUiAudioPresenter : Node3D
@@ -23,6 +25,26 @@ public partial class AmbienceAndUiAudioPresenter : Node3D
     public const string FogWeatherCueKey = "amb_weather_fog";
     public const string SnowWeatherCueKey = "amb_weather_snow";
 
+    public const float SquadMovementHeightOffsetY = 0.12f;
+    public const float SquadMovementUnitSize = 6.0f;
+    public const float SquadMovementMaxDistance = 34.0f;
+    public const float SquadWalkIntervalSeconds = 0.48f;
+    public const float SquadSprintIntervalSeconds = 0.31f;
+    public const float SquadCrouchIntervalSeconds = 0.62f;
+    public const float SquadCrawlIntervalSeconds = 0.72f;
+    public const float SquadBergenCadenceSlowdownMultiplier = 1.18f;
+    public const float SquadWoundedLimpThresholdHpRatio = 0.5f;
+    public const float SquadMovementMinDisplacementSq = 1e-7f;
+
+    public const float SquadStandingVolumeDb = 0.0f;
+    public const float SquadSprintVolumeDb = 1.5f;
+    public const float SquadBergenVolumeDb = 1.2f;
+    public const float SquadCrouchVolumeDb = -6.5f;
+    public const float SquadCrawlVolumeDb = -9.5f;
+    public const float SquadLimpScuffVolumeDb = -1.5f;
+
+    public const string LimpScuffCueKey = "sfx_squad_limp_scuff";
+
     private static readonly (string Key, string Path)[] WeatherCuePaths =
     {
         (ClearWeatherCueKey, "res://Assets/Audio/amb_weather_clear.wav"),
@@ -30,6 +52,86 @@ public partial class AmbienceAndUiAudioPresenter : Node3D
         (FogWeatherCueKey, "res://Assets/Audio/amb_weather_fog.wav"),
         (SnowWeatherCueKey, "res://Assets/Audio/amb_weather_snow.wav")
     };
+
+    private static readonly (string Key, string Path)[] SquadFootstepCuePaths =
+    {
+        ("sfx_squad_footstep_1", "res://Assets/Audio/sfx_squad_footstep_1.wav"),
+        ("sfx_squad_footstep_2", "res://Assets/Audio/sfx_squad_footstep_2.wav"),
+        ("sfx_squad_footstep_3", "res://Assets/Audio/sfx_squad_footstep_3.wav")
+    };
+
+    private static readonly (string Key, string Path)[] SquadCrouchCuePaths =
+    {
+        ("sfx_squad_crouch_step_1", "res://Assets/Audio/sfx_squad_crouch_step_1.wav"),
+        ("sfx_squad_crouch_step_2", "res://Assets/Audio/sfx_squad_crouch_step_2.wav")
+    };
+
+    private static readonly (string Key, string Path)[] SquadCrawlCuePaths =
+    {
+        ("sfx_squad_crawl_1", "res://Assets/Audio/sfx_squad_crawl_1.wav"),
+        ("sfx_squad_crawl_2", "res://Assets/Audio/sfx_squad_crawl_2.wav")
+    };
+
+    private static readonly (string Key, string Path)[] SquadLimpCuePaths =
+    {
+        (LimpScuffCueKey, "res://Assets/Audio/sfx_squad_limp_scuff.wav")
+    };
+
+    /// <summary>
+    /// Tracks per-soldier positions, phase accumulators, cue variant cycling, and limp step alternation.
+    /// </summary>
+    public sealed class SquadMovementTrackerState
+    {
+        public float LastElapsedSeconds { get; set; } = -1.0f;
+        public Dictionary<string, Vec3> PreviousPositions { get; } = new();
+        public Dictionary<string, float> PhaseAccumulators { get; } = new();
+        public Dictionary<string, int> VariantIndices { get; } = new();
+        public Dictionary<string, bool> LimpDragStepNext { get; } = new();
+
+        public void Reset()
+        {
+            LastElapsedSeconds = -1.0f;
+            PreviousPositions.Clear();
+            PhaseAccumulators.Clear();
+            VariantIndices.Clear();
+            LimpDragStepNext.Clear();
+        }
+    }
+
+    /// <summary>
+    /// Immutable description of a single resolved on-screen squad movement cue.
+    /// </summary>
+    public readonly struct SquadMovementCue
+    {
+        public SquadMovementCue(
+            string actorId,
+            string cueKey,
+            Vec3 position,
+            float intervalSeconds,
+            float volumeDb,
+            bool isSprintCadence,
+            bool isLimpScuff,
+            SoldierStance stance)
+        {
+            ActorId = actorId;
+            CueKey = cueKey;
+            Position = position;
+            IntervalSeconds = intervalSeconds;
+            VolumeDb = volumeDb;
+            IsSprintCadence = isSprintCadence;
+            IsLimpScuff = isLimpScuff;
+            Stance = stance;
+        }
+
+        public string ActorId { get; }
+        public string CueKey { get; }
+        public Vec3 Position { get; }
+        public float IntervalSeconds { get; }
+        public float VolumeDb { get; }
+        public bool IsSprintCadence { get; }
+        public bool IsLimpScuff { get; }
+        public SoldierStance Stance { get; }
+    }
 
     [Export]
     public NodePath SimulationHostPath { get; set; } = new("../SimulationHost");
@@ -43,18 +145,45 @@ public partial class AmbienceAndUiAudioPresenter : Node3D
     [Export]
     public NodePath CommandControllerPath { get; set; } = new("../CommandController");
 
+    [Export]
+    public int SquadMovementPoolSize { get; set; } = 10;
+
     private readonly Dictionary<string, AudioStream> _weatherStreams = new();
+    private readonly Dictionary<string, AudioStream> _squadMovementStreams = new();
+    private readonly List<AudioStreamPlayer3D> _squadMovementPool = new();
+    private readonly SquadMovementTrackerState _squadMovementTracker = new();
     private readonly List<string> _playedCueHistory = new();
 
     private SimulationHost _simulationHost;
+    private Camera3D _camera;
     private AudioStreamPlayer _weatherPlayer;
     private string _activeWeatherCueKey = "";
+    private int _nextSquadMovementPoolIndex;
     private bool _areWorldStreamsPaused;
 
     public string ActiveWeatherCueKey => _activeWeatherCueKey;
 
     public bool IsWeatherAmbiencePlaying =>
         _weatherPlayer != null && _weatherPlayer.Playing && !_weatherPlayer.StreamPaused;
+
+    public int ActiveSquadMovement3DPlayerCount
+    {
+        get
+        {
+            int count = 0;
+            for (int i = 0; i < _squadMovementPool.Count; i++)
+            {
+                if (_squadMovementPool[i].Playing)
+                {
+                    count++;
+                }
+            }
+
+            return count;
+        }
+    }
+
+    public IReadOnlyList<AudioStreamPlayer3D> SquadMovementPlayers => _squadMovementPool;
 
     public bool AreWorldStreamsPaused => _areWorldStreamsPaused;
 
@@ -65,6 +194,7 @@ public partial class AmbienceAndUiAudioPresenter : Node3D
     public override void _Ready()
     {
         _simulationHost = GetNodeOrNull<SimulationHost>(SimulationHostPath);
+        _camera = GetNodeOrNull<Camera3D>(CameraPath);
 
         _weatherPlayer = new AudioStreamPlayer
         {
@@ -75,7 +205,9 @@ public partial class AmbienceAndUiAudioPresenter : Node3D
         AddChild(_weatherPlayer);
         _weatherPlayer.Finished += OnWeatherFinished;
 
+        InitializeSquadMovementPool();
         LoadWeatherStreams();
+        LoadSquadMovementStreams();
 
         if (_simulationHost != null)
         {
@@ -89,9 +221,14 @@ public partial class AmbienceAndUiAudioPresenter : Node3D
 
     public override void _Process(double delta)
     {
-        if (_areWorldStreamsPaused && _weatherPlayer != null && !_weatherPlayer.StreamPaused)
+        if (_areWorldStreamsPaused)
         {
-            _weatherPlayer.StreamPaused = true;
+            if (_weatherPlayer != null && !_weatherPlayer.StreamPaused)
+            {
+                _weatherPlayer.StreamPaused = true;
+            }
+
+            ApplyPauseStateToSquadMovementPool(true);
         }
     }
 
@@ -127,6 +264,278 @@ public partial class AmbienceAndUiAudioPresenter : Node3D
         };
     }
 
+    /// <summary>
+    /// Computes a deterministic per-soldier initial phase offset in [0, intervalSeconds)
+    /// so squadmates moving together do not step in unison.
+    /// </summary>
+    public static float ComputeInitialMovementPhase(string actorId, float intervalSeconds)
+    {
+        if (intervalSeconds <= 0.0f)
+        {
+            return 0.0f;
+        }
+
+        uint hash = 2166136261u;
+        if (!string.IsNullOrEmpty(actorId))
+        {
+            for (int i = 0; i < actorId.Length; i++)
+            {
+                hash ^= actorId[i];
+                hash *= 16777619u;
+            }
+        }
+
+        float unit = (hash % 997u) / 997.0f;
+        return unit * intervalSeconds;
+    }
+
+    /// <summary>
+    /// Resolves step/crawl interval seconds from stance, sprint, bergen weight, and wounded HP ratio.
+    /// </summary>
+    public static float ResolveSquadMovementIntervalSeconds(SoldierSnapshotDto soldier, bool isDragLimpStep = false)
+    {
+        float interval = soldier.Stance switch
+        {
+            SoldierStance.Prone => SquadCrawlIntervalSeconds,
+            SoldierStance.Kneeling => SquadCrouchIntervalSeconds,
+            _ => soldier.IsSprinting ? SquadSprintIntervalSeconds : SquadWalkIntervalSeconds
+        };
+
+        if (soldier.CarryingBergen && soldier.Stance != SoldierStance.Prone)
+        {
+            interval *= SquadBergenCadenceSlowdownMultiplier;
+        }
+
+        if (soldier.HpRatio <= SquadWoundedLimpThresholdHpRatio)
+        {
+            float clampedHp = Math.Clamp(soldier.HpRatio, 0.25f, 1.0f);
+            // Scale speed between 0.475x at 25% HP (~2.1x slower) and 0.65x at 50% HP (~1.54x slower).
+            float speedFactor = 0.30f + 0.70f * clampedHp;
+            interval /= speedFactor;
+
+            if (soldier.Stance != SoldierStance.Prone)
+            {
+                interval *= isDragLimpStep ? 1.28f : 0.72f;
+            }
+        }
+
+        return interval;
+    }
+
+    /// <summary>
+    /// Resolves relative gain in dB for the soldier's stance, pace, load, and limp scuff state.
+    /// </summary>
+    public static float ResolveSquadMovementVolumeDb(SoldierSnapshotDto soldier, bool isLimpScuff = false)
+    {
+        if (soldier.Stance == SoldierStance.Prone)
+        {
+            return SquadCrawlVolumeDb;
+        }
+
+        if (soldier.Stance == SoldierStance.Kneeling)
+        {
+            return isLimpScuff ? SquadCrouchVolumeDb - 0.5f : SquadCrouchVolumeDb;
+        }
+
+        if (isLimpScuff)
+        {
+            return SquadLimpScuffVolumeDb;
+        }
+
+        if (soldier.IsSprinting)
+        {
+            return SquadSprintVolumeDb;
+        }
+
+        return soldier.CarryingBergen ? SquadBergenVolumeDb : SquadStandingVolumeDb;
+    }
+
+    /// <summary>
+    /// Evaluates one simulation snapshot delta to emit staggered, stance/pace/limp-matched
+    /// 3D movement cues exclusively for living, displaced, on-screen squadmates.
+    /// </summary>
+    public static List<SquadMovementCue> EvaluateSquadMovementCues(
+        SquadMovementTrackerState state,
+        SimulationSnapshotDto snapshot,
+        Func<Vec3, bool> isPositionOnScreen)
+    {
+        var cues = new List<SquadMovementCue>();
+        if (state == null || snapshot == null || snapshot.Soldiers == null)
+        {
+            return cues;
+        }
+
+        bool hasPriorSnapshot = state.LastElapsedSeconds >= 0.0f;
+        if (hasPriorSnapshot && snapshot.ElapsedSeconds < state.LastElapsedSeconds - 1e-4f)
+        {
+            state.Reset();
+            hasPriorSnapshot = false;
+        }
+
+        float snapshotDt = hasPriorSnapshot
+            ? Math.Max(0.0f, snapshot.ElapsedSeconds - state.LastElapsedSeconds)
+            : 0.0f;
+
+        if (hasPriorSnapshot && snapshotDt <= 1e-6f)
+        {
+            return cues;
+        }
+
+        state.LastElapsedSeconds = snapshot.ElapsedSeconds;
+
+        if (snapshot.Outcome != MissionOutcomeKind.InProgress)
+        {
+            return cues;
+        }
+
+        if (!hasPriorSnapshot)
+        {
+            SeedInitialSoldiers(state, snapshot.Soldiers);
+            return cues;
+        }
+
+        for (int i = 0; i < snapshot.Soldiers.Length; i++)
+        {
+            var soldier = snapshot.Soldiers[i];
+            if (string.IsNullOrEmpty(soldier.Id))
+            {
+                continue;
+            }
+
+            if (!state.PreviousPositions.TryGetValue(soldier.Id, out Vec3 prevPos))
+            {
+                SeedSoldier(state, soldier);
+                continue;
+            }
+
+            float dx = soldier.Position.X - prevPos.X;
+            float dz = soldier.Position.Z - prevPos.Z;
+            float distSq = dx * dx + dz * dz;
+            state.PreviousPositions[soldier.Id] = soldier.Position;
+
+            if (soldier.Hp <= 0 || distSq <= SquadMovementMinDisplacementSq)
+            {
+                continue;
+            }
+
+            bool isLimping = soldier.HpRatio <= SquadWoundedLimpThresholdHpRatio && soldier.Stance != SoldierStance.Prone;
+            bool isDragLimpStep = isLimping && state.LimpDragStepNext.TryGetValue(soldier.Id, out bool dragNext) && dragNext;
+            if (!isLimping)
+            {
+                state.LimpDragStepNext[soldier.Id] = false;
+            }
+
+            float interval = ResolveSquadMovementIntervalSeconds(soldier, isDragLimpStep);
+            float acc = state.PhaseAccumulators.TryGetValue(soldier.Id, out float existingAcc)
+                ? existingAcc
+                : ComputeInitialMovementPhase(soldier.Id, interval);
+            acc += snapshotDt;
+
+            if (acc < interval)
+            {
+                state.PhaseAccumulators[soldier.Id] = acc;
+                continue;
+            }
+
+            acc = (acc - interval) % interval;
+            state.PhaseAccumulators[soldier.Id] = acc;
+
+            if (isLimping)
+            {
+                state.LimpDragStepNext[soldier.Id] = !isDragLimpStep;
+            }
+
+            bool onScreen = isPositionOnScreen != null && isPositionOnScreen(soldier.Position);
+            if (!onScreen)
+            {
+                continue;
+            }
+
+            bool emitLimpScuff = isLimping && isDragLimpStep;
+            string cueKey = ResolveSquadMovementCueKey(state, soldier.Id, soldier.Stance, emitLimpScuff);
+            float volumeDb = ResolveSquadMovementVolumeDb(soldier, emitLimpScuff);
+            bool isSprintCadence = soldier.Stance == SoldierStance.Standing && soldier.IsSprinting && !isLimping;
+
+            cues.Add(new SquadMovementCue(
+                soldier.Id,
+                cueKey,
+                soldier.Position,
+                interval,
+                volumeDb,
+                isSprintCadence,
+                emitLimpScuff,
+                soldier.Stance));
+        }
+
+        return cues;
+    }
+
+    private static void SeedInitialSoldiers(SquadMovementTrackerState state, SoldierSnapshotDto[] soldiers)
+    {
+        for (int i = 0; i < soldiers.Length; i++)
+        {
+            SeedSoldier(state, soldiers[i]);
+        }
+    }
+
+    private static void SeedSoldier(SquadMovementTrackerState state, SoldierSnapshotDto soldier)
+    {
+        if (string.IsNullOrEmpty(soldier.Id))
+        {
+            return;
+        }
+
+        state.PreviousPositions[soldier.Id] = soldier.Position;
+        if (!state.PhaseAccumulators.ContainsKey(soldier.Id))
+        {
+            float initialInterval = ResolveSquadMovementIntervalSeconds(soldier, isDragLimpStep: false);
+            state.PhaseAccumulators[soldier.Id] = ComputeInitialMovementPhase(soldier.Id, initialInterval);
+        }
+    }
+
+    private static string ResolveSquadMovementCueKey(
+        SquadMovementTrackerState state,
+        string actorId,
+        SoldierStance stance,
+        bool isLimpScuff)
+    {
+        if (isLimpScuff)
+        {
+            return LimpScuffCueKey;
+        }
+
+        (string Key, string Path)[] family = stance switch
+        {
+            SoldierStance.Prone => SquadCrawlCuePaths,
+            SoldierStance.Kneeling => SquadCrouchCuePaths,
+            _ => SquadFootstepCuePaths
+        };
+
+        int variantIdx = state.VariantIndices.TryGetValue(actorId, out int idx) ? idx : 0;
+        string cueKey = family[variantIdx % family.Length].Key;
+        state.VariantIndices[actorId] = variantIdx + 1;
+        return cueKey;
+    }
+
+    private void InitializeSquadMovementPool()
+    {
+        int count = Math.Max(1, SquadMovementPoolSize);
+        for (int i = 0; i < count; i++)
+        {
+            var player = new AudioStreamPlayer3D
+            {
+                Name = $"SquadMovement3D_{i}",
+                Bus = SquadSfxBusName,
+                UnitSize = SquadMovementUnitSize,
+                MaxDistance = SquadMovementMaxDistance,
+                MaxDb = 0.0f,
+                AttenuationModel = AudioStreamPlayer3D.AttenuationModelEnum.InverseDistance
+            };
+            AddChild(player);
+            _squadMovementPool.Add(player);
+        }
+    }
+
     private void LoadWeatherStreams()
     {
         for (int i = 0; i < WeatherCuePaths.Length; i++)
@@ -155,9 +564,38 @@ public partial class AmbienceAndUiAudioPresenter : Node3D
         }
     }
 
+    private void LoadSquadMovementStreams()
+    {
+        LoadStreamGroup(SquadFootstepCuePaths, _squadMovementStreams);
+        LoadStreamGroup(SquadCrouchCuePaths, _squadMovementStreams);
+        LoadStreamGroup(SquadCrawlCuePaths, _squadMovementStreams);
+        LoadStreamGroup(SquadLimpCuePaths, _squadMovementStreams);
+    }
+
+    private static void LoadStreamGroup(
+        (string Key, string Path)[] entries,
+        Dictionary<string, AudioStream> target)
+    {
+        for (int i = 0; i < entries.Length; i++)
+        {
+            var (key, path) = entries[i];
+            if (!ResourceLoader.Exists(path))
+            {
+                continue;
+            }
+
+            var stream = ResourceLoader.Load<AudioStream>(path);
+            if (stream != null)
+            {
+                target[key] = stream;
+            }
+        }
+    }
+
     private void OnPauseChanged(bool isPaused)
     {
         _areWorldStreamsPaused = isPaused;
+        ApplyPauseStateToSquadMovementPool(isPaused);
 
         if (_weatherPlayer == null)
         {
@@ -171,6 +609,17 @@ public partial class AmbienceAndUiAudioPresenter : Node3D
             _weatherStreams.TryGetValue(_activeWeatherCueKey, out var stream))
         {
             StartWeatherPlayback(stream);
+        }
+    }
+
+    private void ApplyPauseStateToSquadMovementPool(bool isPaused)
+    {
+        for (int i = 0; i < _squadMovementPool.Count; i++)
+        {
+            if (_squadMovementPool[i].StreamPaused != isPaused)
+            {
+                _squadMovementPool[i].StreamPaused = isPaused;
+            }
         }
     }
 
@@ -201,6 +650,7 @@ public partial class AmbienceAndUiAudioPresenter : Node3D
     private void SyncFromSnapshot(SimulationSnapshotDto snapshot)
     {
         SyncWeatherFromSnapshot(snapshot);
+        SyncSquadMovementFromSnapshot(snapshot);
     }
 
     private void SyncWeatherFromSnapshot(SimulationSnapshotDto snapshot)
@@ -246,6 +696,90 @@ public partial class AmbienceAndUiAudioPresenter : Node3D
             _weatherStreams.TryGetValue(targetKey, out var activeStream))
         {
             StartWeatherPlayback(activeStream);
+        }
+    }
+
+    private void SyncSquadMovementFromSnapshot(SimulationSnapshotDto snapshot)
+    {
+        if (snapshot == null)
+        {
+            return;
+        }
+
+        bool isScenarioReset =
+            _squadMovementTracker.LastElapsedSeconds >= 0.0f &&
+            snapshot.ElapsedSeconds < _squadMovementTracker.LastElapsedSeconds - 1e-4f;
+        if (isScenarioReset)
+        {
+            StopAllSquadMovementPlayers();
+            _squadMovementTracker.Reset();
+        }
+
+        if (_areWorldStreamsPaused)
+        {
+            return;
+        }
+
+        var cues = EvaluateSquadMovementCues(_squadMovementTracker, snapshot, IsSimPositionOnScreen);
+        for (int i = 0; i < cues.Count; i++)
+        {
+            PlaySquadMovementCue(cues[i]);
+        }
+    }
+
+    private bool IsSimPositionOnScreen(Vec3 simPos)
+    {
+        if (_camera == null)
+        {
+            return false;
+        }
+
+        float groundY = SpatialSensorService.SampleTerrainHeight(
+            GetWorld3D()?.DirectSpaceState,
+            simPos.X,
+            simPos.Z);
+        return _camera.IsPositionInFrustum(new Vector3(simPos.X, groundY + 0.9f, simPos.Z));
+    }
+
+    private void PlaySquadMovementCue(SquadMovementCue cue)
+    {
+        _playedCueHistory.Add(cue.CueKey);
+
+        if (_squadMovementPool.Count == 0 || !_squadMovementStreams.TryGetValue(cue.CueKey, out var stream))
+        {
+            return;
+        }
+
+        float groundY = SpatialSensorService.SampleTerrainHeight(
+            GetWorld3D()?.DirectSpaceState,
+            cue.Position.X,
+            cue.Position.Z);
+
+        var player = _squadMovementPool[_nextSquadMovementPoolIndex];
+        _nextSquadMovementPoolIndex = (_nextSquadMovementPoolIndex + 1) % _squadMovementPool.Count;
+
+        player.Stop();
+        player.Stream = stream;
+        player.VolumeDb = cue.VolumeDb;
+        player.GlobalPosition = new Vector3(cue.Position.X, groundY + SquadMovementHeightOffsetY, cue.Position.Z);
+        player.PitchScale = cue.IsLimpScuff
+            ? 0.90f + Random.Shared.NextSingle() * 0.08f
+            : 0.94f + Random.Shared.NextSingle() * 0.12f;
+        player.StreamPaused = _areWorldStreamsPaused;
+        player.Play();
+        player.StreamPaused = _areWorldStreamsPaused;
+    }
+
+    private void StopAllSquadMovementPlayers()
+    {
+        for (int i = 0; i < _squadMovementPool.Count; i++)
+        {
+            if (_squadMovementPool[i].Playing)
+            {
+                _squadMovementPool[i].Stop();
+            }
+
+            _squadMovementPool[i].StreamPaused = _areWorldStreamsPaused;
         }
     }
 

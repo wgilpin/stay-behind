@@ -302,3 +302,348 @@ let ``Audio_buses_weather_wav_loops_and_AmbienceAndUiAudioPresenter_wire_Clear_R
         Assert.Equal("", resolveWeather (withOutcome MissionOutcomeKind.Defeat rainSnap))
     finally
         loadCtx.Unload()
+
+[<Fact>]
+let ``AmbienceAndUiAudioPresenter_emits_staggered_onscreen_3D_squad_movement_matched_to_stance_sprint_bergen_and_limp`` () =
+    let repoRoot = findRepoRoot ()
+    let gameDir = Path.Combine(repoRoot, "src", "StayBehind")
+    let audioDir = Path.Combine(gameDir, "Assets", "Audio")
+    let provenancePath = Path.Combine(audioDir, "PROVENANCE.md")
+    Assert.True(File.Exists(provenancePath), $"Expected PROVENANCE.md at {provenancePath}")
+    let provenanceText = File.ReadAllText(provenancePath)
+
+    // 1. AC-1: 8 distinct non-silent 16-bit PCM movement .wav files + .wav.import + PROVENANCE.md
+    let movementFiles =
+        [ "sfx_squad_footstep_1.wav"
+          "sfx_squad_footstep_2.wav"
+          "sfx_squad_footstep_3.wav"
+          "sfx_squad_crouch_step_1.wav"
+          "sfx_squad_crouch_step_2.wav"
+          "sfx_squad_crawl_1.wav"
+          "sfx_squad_crawl_2.wav"
+          "sfx_squad_limp_scuff.wav" ]
+
+    let wavDigests =
+        movementFiles
+        |> List.map (fun fileName ->
+            let wavPath = Path.Combine(audioDir, fileName)
+            assertValidPcm16NonSilentWav 0.08 0.75 wavPath
+            let importPath = wavPath + ".import"
+            Assert.True(File.Exists(importPath), $"Expected Godot import metadata at {importPath}")
+            let importText = File.ReadAllText(importPath)
+            Assert.Contains("edit/loop_mode=0", importText)
+            Assert.Contains(fileName, provenanceText)
+            sha256Hex wavPath)
+
+    Assert.Equal(8, wavDigests |> List.distinct |> List.length)
+
+    // 2. AC-2 / AC-3: AmbienceAndUiAudioPresenter.cs source invariants
+    let presenterPath = Path.Combine(gameDir, "Scripts", "Presentation", "AmbienceAndUiAudioPresenter.cs")
+    let presenterText = File.ReadAllText(presenterPath)
+    Assert.Contains("SquadSfx", presenterText)
+    Assert.Contains("AudioStreamPlayer3D", presenterText)
+    Assert.Contains("InverseDistance", presenterText)
+    Assert.Contains("SquadMovementUnitSize", presenterText)
+    Assert.Contains("SquadMovementMaxDistance", presenterText)
+    Assert.Contains("SquadMovementPoolSize", presenterText)
+    Assert.Contains("ActiveSquadMovement3DPlayerCount", presenterText)
+    Assert.Contains("SquadMovementPlayers", presenterText)
+    Assert.Contains("SquadMovementTrackerState", presenterText)
+    Assert.Contains("SquadMovementCue", presenterText)
+    Assert.Contains("EvaluateSquadMovementCues", presenterText)
+    Assert.Contains("ComputeInitialMovementPhase", presenterText)
+    Assert.Contains("ResolveSquadMovementIntervalSeconds", presenterText)
+    Assert.Contains("ResolveSquadMovementVolumeDb", presenterText)
+    for key in [ "sfx_squad_footstep_1"; "sfx_squad_footstep_2"; "sfx_squad_footstep_3"
+                 "sfx_squad_crouch_step_1"; "sfx_squad_crouch_step_2"
+                 "sfx_squad_crawl_1"; "sfx_squad_crawl_2"; "sfx_squad_limp_scuff" ] do
+        Assert.Contains(key, presenterText)
+
+    // 3. AC-2 / AC-3: Compiled StayBehind.dll reflection against real Interop snapshots
+    let binDir = Path.Combine(gameDir, ".godot", "mono", "temp", "bin", "Debug")
+    let stayBehindDll = Path.Combine(binDir, "StayBehind.dll")
+    Assert.True(File.Exists(stayBehindDll), $"Expected compiled StayBehind.dll at {stayBehindDll}")
+
+    let loadCtx = AssemblyLoadContext("StayBehindSquadMovementSfxTest", isCollectible = true)
+    loadCtx.add_Resolving(fun ctx name ->
+        if String.Equals(name.Name, "StayBehind.Core", StringComparison.Ordinal) then
+            null
+        else
+            let candidate = Path.Combine(binDir, name.Name + ".dll")
+            if File.Exists(candidate) then ctx.LoadFromAssemblyPath(candidate) else null)
+
+    try
+        let asm = loadCtx.LoadFromAssemblyPath(stayBehindDll)
+        let presenterType = asm.GetType("StayBehind.Presentation.AmbienceAndUiAudioPresenter", throwOnError = true)
+        let trackerType = asm.GetType("StayBehind.Presentation.AmbienceAndUiAudioPresenter+SquadMovementTrackerState", throwOnError = true)
+        let cueType = asm.GetType("StayBehind.Presentation.AmbienceAndUiAudioPresenter+SquadMovementCue", throwOnError = true)
+
+        let computePhaseMethod = presenterType.GetMethod("ComputeInitialMovementPhase", BindingFlags.Public ||| BindingFlags.Static)
+        let resolveIntervalMethod = presenterType.GetMethod("ResolveSquadMovementIntervalSeconds", BindingFlags.Public ||| BindingFlags.Static)
+        let resolveVolumeMethod = presenterType.GetMethod("ResolveSquadMovementVolumeDb", BindingFlags.Public ||| BindingFlags.Static)
+        let evaluateMethod = presenterType.GetMethod("EvaluateSquadMovementCues", BindingFlags.Public ||| BindingFlags.Static)
+        Assert.NotNull(computePhaseMethod)
+        Assert.NotNull(resolveIntervalMethod)
+        Assert.NotNull(resolveVolumeMethod)
+        Assert.NotNull(evaluateMethod)
+
+        let actorIdProp = cueType.GetProperty("ActorId")
+        let cueKeyProp = cueType.GetProperty("CueKey")
+        let intervalProp = cueType.GetProperty("IntervalSeconds")
+        let volumeProp = cueType.GetProperty("VolumeDb")
+        let isSprintProp = cueType.GetProperty("IsSprintCadence")
+        let isLimpProp = cueType.GetProperty("IsLimpScuff")
+        let stanceProp = cueType.GetProperty("Stance")
+        let lastElapsedProp = trackerType.GetProperty("LastElapsedSeconds")
+        Assert.NotNull(actorIdProp)
+        Assert.NotNull(cueKeyProp)
+        Assert.NotNull(intervalProp)
+        Assert.NotNull(volumeProp)
+        Assert.NotNull(isSprintProp)
+        Assert.NotNull(isLimpProp)
+        Assert.NotNull(stanceProp)
+        Assert.NotNull(lastElapsedProp)
+
+        let computePhase (actorId: string) (intervalSec: float32) =
+            computePhaseMethod.Invoke(null, [| box actorId; box intervalSec |]) :?> float32
+
+        let resolveInterval (soldier: SoldierSnapshotDto) (isDragLimpStep: bool) =
+            resolveIntervalMethod.Invoke(null, [| box soldier; box isDragLimpStep |]) :?> float32
+
+        let resolveVolume (soldier: SoldierSnapshotDto) (isLimpScuff: bool) =
+            resolveVolumeMethod.Invoke(null, [| box soldier; box isLimpScuff |]) :?> float32
+
+        let createTracker () = Activator.CreateInstance(trackerType)
+
+        let evaluate (tracker: obj) (snap: SimulationSnapshotDto) (isOnScreenFn: Func<Vec3, bool>) =
+            let rawList = evaluateMethod.Invoke(null, [| tracker; box snap; box isOnScreenFn |]) :?> System.Collections.IEnumerable
+            [ for item in rawList do
+                yield
+                    (actorIdProp.GetValue(item) :?> string,
+                     cueKeyProp.GetValue(item) :?> string,
+                     intervalProp.GetValue(item) :?> float32,
+                     volumeProp.GetValue(item) :?> float32,
+                     isSprintProp.GetValue(item) :?> bool,
+                     isLimpProp.GetValue(item) :?> bool,
+                     stanceProp.GetValue(item) :?> SoldierStance) ]
+
+        let cloneSnapWith (soldiers: SoldierSnapshotDto[]) (outcome: MissionOutcomeKind) (snap: SimulationSnapshotDto) =
+            SimulationSnapshotDto(
+                snap.ElapsedSeconds,
+                soldiers,
+                snap.Patrol,
+                snap.IsPatrolRouted,
+                outcome,
+                snap.PatrolRetreatExit,
+                snap.HasBergenCache,
+                snap.BergenCachePosition,
+                snap.FirstAidKits,
+                snap.ExtractedSoldierIds,
+                snap.LostSoldierIds,
+                snap.Drone,
+                snap.Weather,
+                snap.EffectiveSightRange,
+                snap.Roe,
+                snap.PatrolGoal,
+                snap.HasCampfire,
+                snap.CampfirePosition,
+                snap.PatrolFallbackState)
+
+        let sensorsForSoldiers (state: SimulationState) =
+            let snap = Interop.ToSnapshot(state)
+            let steers =
+                snap.Soldiers
+                |> Array.choose (fun s ->
+                    if s.Hp > 0 && s.OrderKind = OrderKind.MoveTo then
+                        let delta = Vec3.flattenXZ (Vec3.sub s.MoveTarget s.Position)
+                        if Vec3.lengthSq delta > 1e-6f then
+                            Some { ActorId = s.Id; Steer = Vec3.normalize delta }
+                        else
+                            None
+                    else
+                        None)
+            SensorSnapshotDto(steers)
+
+        let baseCfg = Interop.DefaultSlice1Config()
+        let mutable simState = Interop.CreateSlice1Scenario(baseCfg)
+        let initSnap = Interop.ToSnapshot(simState)
+        let baseSoldier = initSnap.Soldiers.[0]
+
+        // AC-3: Cadence and volume ordering across stance / sprint / bergen / 25%-HP limp
+        let walkUnencumbered = { baseSoldier with CarryingBergen = false; IsSprinting = false; Stance = SoldierStance.Standing; Hp = 100; HpRatio = 1.0f }
+        let walkBergen = { walkUnencumbered with CarryingBergen = true }
+        let sprintUnencumbered = { walkUnencumbered with IsSprinting = true }
+        let kneelUnencumbered = { walkUnencumbered with Stance = SoldierStance.Kneeling }
+        let kneelBergen = { kneelUnencumbered with CarryingBergen = true }
+        let proneUnencumbered = { walkUnencumbered with Stance = SoldierStance.Prone }
+        let woundedHalf = { walkUnencumbered with Hp = 50; HpRatio = 0.5f }
+        let revivedQuarter = { walkUnencumbered with Hp = 25; RevivedCap = 25; HpRatio = 0.25f }
+
+        let walkInt = resolveInterval walkUnencumbered false
+        let walkBergenInt = resolveInterval walkBergen false
+        let sprintInt = resolveInterval sprintUnencumbered false
+        let kneelInt = resolveInterval kneelUnencumbered false
+        let kneelBergenInt = resolveInterval kneelBergen false
+        let proneInt = resolveInterval proneUnencumbered false
+        let halfPlantInt = resolveInterval woundedHalf false
+        let quarterPlantInt = resolveInterval revivedQuarter false
+        let quarterDragInt = resolveInterval revivedQuarter true
+
+        Assert.True(sprintInt < walkInt, $"Expected sprint ({sprintInt}) faster than walk ({walkInt})")
+        Assert.True(walkBergenInt > walkInt, $"Expected CarryingBergen walk ({walkBergenInt}) slower than unencumbered ({walkInt})")
+        Assert.True(kneelBergenInt > kneelInt, $"Expected CarryingBergen kneel ({kneelBergenInt}) slower than unencumbered ({kneelInt})")
+        Assert.True(kneelInt > walkInt, $"Expected Kneeling ({kneelInt}) slower than Standing ({walkInt})")
+        Assert.True(proneInt > kneelInt, $"Expected Prone ({proneInt}) slower than Kneeling ({kneelInt})")
+        Assert.True(quarterPlantInt > halfPlantInt, $"Expected 25%% HP ({quarterPlantInt}) slower than 50%% HP ({halfPlantInt})")
+        Assert.True(quarterDragInt > quarterPlantInt, $"Expected limp dragging step ({quarterDragInt}) longer than planting step ({quarterPlantInt})")
+
+        let standVol = resolveVolume walkUnencumbered false
+        let kneelVol = resolveVolume kneelUnencumbered false
+        let proneVol = resolveVolume proneUnencumbered false
+        Assert.True(kneelVol < standVol, $"Expected Kneeling volume ({kneelVol}) quieter than Standing ({standVol})")
+        Assert.True(proneVol <= kneelVol, $"Expected Prone volume ({proneVol}) at or below Kneeling ({kneelVol})")
+
+        // AC-2: Deterministic distinct phase offsets for soldier-1..4
+        let phases1 = [ 1 .. 4 ] |> List.map (fun i -> computePhase $"soldier-{i}" walkInt)
+        let phases2 = [ 1 .. 4 ] |> List.map (fun i -> computePhase $"soldier-{i}" walkInt)
+        Assert.Equal<float32 list>(phases1, phases2)
+        Assert.True(phases1 |> List.forall (fun p -> p >= 0.0f && p < walkInt))
+        Assert.Equal(4, phases1 |> List.distinct |> List.length)
+
+        let onScreen = Func<Vec3, bool>(fun _ -> true)
+        let offScreen = Func<Vec3, bool>(fun _ -> false)
+        let noCmds : System.Collections.Generic.IReadOnlyList<PlayerCommandDto> = Array.empty
+
+        // AC-2: Stationary Hold / PilotDrone soldiers emit 0 cues; dt == 0 preview emits 0 cues
+        let tracker = createTracker ()
+        Assert.Empty(evaluate tracker initSnap onScreen)
+        for _ in 1 .. 15 do
+            let cmds =
+                if simState.ElapsedSeconds = 0.0f then
+                    [| PlayerCommandDto.PilotDrone("soldier-1", Vec3.create -6.0f 0.0f 12.0f) |] :> System.Collections.Generic.IReadOnlyList<_>
+                else
+                    noCmds
+            let res = Interop.Step simState 0.1f cmds (sensorsForSoldiers simState)
+            simState <- res.State
+            Assert.Empty(evaluate tracker res.Snapshot onScreen)
+
+        let previewSnap = Interop.PreviewCommands simState [| PlayerCommandDto.Move("soldier-1", Vec3.create -6.0f 0.0f 15.0f) |]
+        Assert.Empty(evaluate tracker previewSnap onScreen)
+
+        // AC-2: Living on-screen moving soldiers emit staggered cues; off-screen / 0-HP downed / non-InProgress stay silent
+        let moveCmds : System.Collections.Generic.IReadOnlyList<PlayerCommandDto> =
+            [| PlayerCommandDto.Move("soldier-1", Vec3.create -6.0f 0.0f -10.0f)
+               PlayerCommandDto.Move("soldier-2", Vec3.create -2.0f 0.0f -10.0f)
+               PlayerCommandDto.Move("soldier-3", Vec3.create 2.0f 0.0f -10.0f)
+               PlayerCommandDto.Move("soldier-4", Vec3.create 6.0f 0.0f -10.0f) |]
+
+        let tickFireCounts = ResizeArray<int>()
+        let emittedBySoldier = System.Collections.Generic.Dictionary<string, int>()
+        let walkCueKeys = Set.ofList [ "sfx_squad_footstep_1"; "sfx_squad_footstep_2"; "sfx_squad_footstep_3" ]
+
+        for tick in 1 .. 40 do
+            let cmds = if tick = 1 then moveCmds else noCmds
+            let res = Interop.Step simState 0.05f cmds (sensorsForSoldiers simState)
+            simState <- res.State
+            // soldier-4 downed (Hp=0), soldier-3 off-screen
+            let modifiedSoldiers =
+                res.Snapshot.Soldiers
+                |> Array.map (fun s -> if s.Id = "soldier-4" then { s with Hp = 0; HpRatio = 0.0f } else s)
+            let modifiedSnap = cloneSnapWith modifiedSoldiers MissionOutcomeKind.InProgress res.Snapshot
+            let screenGate = Func<Vec3, bool>(fun pos ->
+                let s3 = modifiedSnap.Soldiers |> Array.find (fun s -> s.Id = "soldier-3")
+                abs (pos.X - s3.Position.X) + abs (pos.Z - s3.Position.Z) > 0.01f)
+            let cues = evaluate tracker modifiedSnap screenGate
+            if not (List.isEmpty cues) then
+                tickFireCounts.Add(cues.Length)
+            for (actorId, cueKey, _, _, _, isLimp, stance) in cues do
+                Assert.NotEqual<string>("soldier-3", actorId)
+                Assert.NotEqual<string>("soldier-4", actorId)
+                Assert.Contains(cueKey, walkCueKeys)
+                Assert.False(isLimp)
+                Assert.Equal(SoldierStance.Standing, stance)
+                let prev = match emittedBySoldier.TryGetValue(actorId) with true, v -> v | _ -> 0
+                emittedBySoldier.[actorId] <- prev + 1
+
+        Assert.True(emittedBySoldier.["soldier-1"] >= 2)
+        Assert.True(emittedBySoldier.["soldier-2"] >= 2)
+        Assert.True(tickFireCounts |> Seq.exists (fun c -> c < 2), "Expected staggered phases so soldier-1 and soldier-2 do not always fire on the same tick")
+
+        // Outcome != InProgress emits 0 cues; offScreen emits 0 cues
+        let nextRes = Interop.Step simState 0.6f noCmds (sensorsForSoldiers simState)
+        Assert.Empty(evaluate tracker (cloneSnapWith nextRes.Snapshot.Soldiers MissionOutcomeKind.Victory nextRes.Snapshot) onScreen)
+        Assert.Empty(evaluate tracker nextRes.Snapshot offScreen)
+
+        // AC-2 / AC-3: Rewind resets cleanly + Kneeling, Prone, and 25%-HP revived limp cues
+        let mutable stanceState = Interop.CreateSlice1Scenario(baseCfg)
+        let stanceTracker = createTracker ()
+        Assert.Empty(evaluate stanceTracker (Interop.ToSnapshot(stanceState)) onScreen)
+        // Verify rewind on main tracker
+        Assert.Empty(evaluate tracker (Interop.ToSnapshot(stanceState)) onScreen)
+        Assert.Equal(0.0f, lastElapsedProp.GetValue(tracker) :?> float32, 4)
+
+        let setupCmds : System.Collections.Generic.IReadOnlyList<PlayerCommandDto> =
+            [| PlayerCommandDto.CacheBergens("soldier-1")
+               PlayerCommandDto.SetStance("soldier-1", SoldierStance.Kneeling)
+               PlayerCommandDto.Move("soldier-1", Vec3.create -6.0f 0.0f -12.0f)
+               PlayerCommandDto.Move("soldier-2", Vec3.create -2.0f 0.0f -12.0f)
+               PlayerCommandDto.Move("soldier-3", Vec3.create 2.0f 0.0f -12.0f)
+               PlayerCommandDto.Move("soldier-4", Vec3.create 6.0f 0.0f -12.0f) |]
+        let sprintCmds : System.Collections.Generic.IReadOnlyList<PlayerCommandDto> =
+            [| PlayerCommandDto.SetSprint("soldier-2", true) |]
+
+        let crouchKeys = Set.ofList [ "sfx_squad_crouch_step_1"; "sfx_squad_crouch_step_2" ]
+        let crawlKeys = Set.ofList [ "sfx_squad_crawl_1"; "sfx_squad_crawl_2" ]
+        let mutable sawCrouch = false
+        let mutable sawSprint = false
+        let mutable sawCrawl = false
+        let mutable sawLimpScuff = false
+        let mutable sawLimpNormalStep = false
+        let limpIntervals = ResizeArray<float32>()
+
+        for tick in 1 .. 60 do
+            let cmds =
+                if tick = 1 then setupCmds
+                elif tick = 2 then sprintCmds
+                else noCmds
+            let res = Interop.Step stanceState 0.1f cmds (sensorsForSoldiers stanceState)
+            stanceState <- res.State
+            let tweakedSoldiers =
+                res.Snapshot.Soldiers
+                |> Array.map (fun s ->
+                    if s.Id = "soldier-3" then
+                        { s with CarryingBergen = false; Stance = SoldierStance.Prone }
+                    elif s.Id = "soldier-4" then
+                        { s with Hp = 25; RevivedCap = 25; HpRatio = 0.25f; Stance = SoldierStance.Standing; CarryingBergen = false }
+                    else
+                        s)
+            let tweakedSnap = cloneSnapWith tweakedSoldiers MissionOutcomeKind.InProgress res.Snapshot
+            let cues = evaluate stanceTracker tweakedSnap onScreen
+            for (actorId, cueKey, intervalSec, _, isSprint, isLimp, stance) in cues do
+                if actorId = "soldier-1" && stance = SoldierStance.Kneeling then
+                    Assert.Contains(cueKey, crouchKeys)
+                    sawCrouch <- true
+                elif actorId = "soldier-2" && isSprint then
+                    Assert.Contains(cueKey, walkCueKeys)
+                    sawSprint <- true
+                elif actorId = "soldier-3" then
+                    Assert.Contains(cueKey, crawlKeys)
+                    Assert.False(isLimp)
+                    sawCrawl <- true
+                elif actorId = "soldier-4" then
+                    limpIntervals.Add(intervalSec)
+                    if isLimp then
+                        Assert.Equal("sfx_squad_limp_scuff", cueKey)
+                        sawLimpScuff <- true
+                    else
+                        Assert.Contains(cueKey, walkCueKeys)
+                        sawLimpNormalStep <- true
+
+        Assert.True(sawCrouch, "Expected Kneeling soldier-1 to emit sfx_squad_crouch_step_*")
+        Assert.True(sawSprint, "Expected sprinting soldier-2 to emit sprint cadence cues")
+        Assert.True(sawCrawl, "Expected Prone soldier-3 to emit sfx_squad_crawl_*")
+        Assert.True(sawLimpScuff, "Expected 25%-HP soldier-4 to emit sfx_squad_limp_scuff")
+        Assert.True(sawLimpNormalStep, "Expected 25%-HP soldier-4 to alternate planting footstep and dragging scuff")
+        Assert.True((limpIntervals |> Seq.distinct |> Seq.length) >= 2, "Expected uneven planting vs dragging intervals for 25%-HP limp")
+    finally
+        loadCtx.Unload()
