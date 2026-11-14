@@ -644,3 +644,195 @@ let ``ThreatAudioPresenter_emits_staggered_3D_footsteps_only_for_moving_living_u
             Assert.True(isSprint)
     finally
         loadCtx.Unload()
+
+[<Fact>]
+let ``ThreatAudioPresenter_routes_distant_3D_gunfire_only_for_unspotted_or_offscreen_patrol_ShotFired_events`` () =
+    let repoRoot = findRepoRoot ()
+    let gameDir = Path.Combine(repoRoot, "src", "StayBehind")
+    let audioDir = Path.Combine(gameDir, "Assets", "Audio")
+    let provenancePath = Path.Combine(audioDir, "PROVENANCE.md")
+    Assert.True(File.Exists(provenancePath), $"Expected PROVENANCE.md at {provenancePath}")
+    let provenanceText = File.ReadAllText(provenancePath)
+
+    // 1. AC-1: 2 distinct non-silent 16-bit PCM .wav distant rifle report files + .wav.import + PROVENANCE.md
+    let distantFireFiles =
+        [ "sfx_patrol_distant_fire.wav"
+          "sfx_patrol_distant_fire_2.wav" ]
+
+    let wavDigests =
+        distantFireFiles
+        |> List.map (fun fileName ->
+            let wavPath = Path.Combine(audioDir, fileName)
+            assertValidPcm16NonSilentWav 0.20 2.50 wavPath
+            let importPath = wavPath + ".import"
+            Assert.True(File.Exists(importPath), $"Expected Godot import metadata at {importPath}")
+            Assert.Contains(fileName, provenanceText)
+            sha256Hex wavPath)
+
+    Assert.Equal(2, wavDigests |> List.distinct |> List.length)
+
+    // 2. AC-2 / AC-3: ThreatAudioPresenter.cs source invariants & CombatAudioPresenter untouched
+    let presenterPath = Path.Combine(gameDir, "Scripts", "Presentation", "ThreatAudioPresenter.cs")
+    let presenterText = File.ReadAllText(presenterPath)
+    Assert.Contains("DistantGunfireUnitSize", presenterText)
+    Assert.Contains("DistantGunfireMaxDistance", presenterText)
+    Assert.Contains("DistantGunfireHeightOffsetY", presenterText)
+    Assert.Contains("ResolveDistantPatrolShotCueKeys", presenterText)
+    Assert.Contains("ResolveThreatShooterWorldPosition", presenterText)
+    Assert.Contains("ActiveDistantGunfire3DPlayerCount", presenterText)
+    Assert.Contains("DistantGunfirePlayers", presenterText)
+    Assert.Contains("sfx_patrol_distant_fire", presenterText)
+    Assert.Contains("sfx_patrol_distant_fire_2", presenterText)
+    Assert.Contains("SimEventKind.ShotFired", presenterText)
+    Assert.DoesNotContain(".Visible =", presenterText)
+
+    // 3. AC-2 / AC-3: Compiled StayBehind.dll reflection against real Interop.Step ShotFired events
+    let binDir = Path.Combine(gameDir, ".godot", "mono", "temp", "bin", "Debug")
+    let stayBehindDll = Path.Combine(binDir, "StayBehind.dll")
+    Assert.True(File.Exists(stayBehindDll), $"Expected compiled StayBehind.dll at {stayBehindDll}")
+
+    let loadCtx = AssemblyLoadContext("StayBehindDistantGunfireTest", isCollectible = true)
+    loadCtx.add_Resolving(fun ctx name ->
+        if String.Equals(name.Name, "StayBehind.Core", StringComparison.Ordinal) then
+            null
+        else
+            let candidate = Path.Combine(binDir, name.Name + ".dll")
+            if File.Exists(candidate) then ctx.LoadFromAssemblyPath(candidate) else null)
+
+    try
+        let asm = loadCtx.LoadFromAssemblyPath(stayBehindDll)
+        let presenterType = asm.GetType("StayBehind.Presentation.ThreatAudioPresenter", throwOnError = true)
+        let combatPresenterType = asm.GetType("StayBehind.Presentation.CombatAudioPresenter", throwOnError = true)
+
+        let maxDistField = presenterType.GetField("DistantGunfireMaxDistance", BindingFlags.Public ||| BindingFlags.Static)
+        Assert.NotNull(maxDistField)
+        let maxDistance = maxDistField.GetValue(null) :?> float32
+        Assert.True(maxDistance >= 75.0f, $"Expected DistantGunfireMaxDistance >= 75.0f, got {maxDistance}")
+
+        let resolveDistantMethod =
+            presenterType.GetMethod("ResolveDistantPatrolShotCueKeys", BindingFlags.Public ||| BindingFlags.Static)
+        let resolveShooterPosMethod =
+            presenterType.GetMethod("ResolveThreatShooterWorldPosition", BindingFlags.Public ||| BindingFlags.Static)
+        let combatResolveMethod =
+            combatPresenterType.GetMethod("ResolveShotFiredCueKeys", BindingFlags.Public ||| BindingFlags.Static)
+        Assert.NotNull(resolveDistantMethod)
+        Assert.NotNull(resolveShooterPosMethod)
+        Assert.NotNull(combatResolveMethod)
+
+        let resolveDistant (snapshot: SimulationSnapshotDto) (ev: SimEventDto) (isOnScreen: bool) =
+            resolveDistantMethod.Invoke(null, [| box snapshot; box ev; box isOnScreen |]) :?> string[]
+
+        let resolveShooterPos (ev: SimEventDto) (groundY: float32) =
+            resolveShooterPosMethod.Invoke(null, [| box ev; box groundY |]) :?> Vec3
+
+        let resolveCombat (snapshot: SimulationSnapshotDto) (ev: SimEventDto) (isOnScreen: bool) =
+            combatResolveMethod.Invoke(null, [| box snapshot; box ev; box isOnScreen |]) :?> string[]
+
+        // Run real Interop.Step to produce soldier-* and patrol-* ShotFired events
+        let cfg : CombatScenarioConfigDto =
+            { BaseMoveSpeed = 4.0f
+              ArrivalRadius = 0.25f
+              MaxSightRange = 30.0f
+              WeaponRange = 25.0f
+              WeaponCooldownSeconds = 0.5f
+              WeaponDamage = 15
+              Seed = 77u
+              Soldiers = [| { Id = "soldier-1"; Position = Vec3.create 0.0f 0.0f 5.0f } |]
+              Patrol = [| { Id = "patrol-1"; Position = Vec3.create 3.0f 0.0f -12.0f } |] }
+
+        let mutable state = Interop.CreateCombatScenario(cfg)
+        let sensors =
+            SensorSnapshotDto(
+                Array.empty,
+                [| { ObserverId = "soldier-1"; TargetId = "patrol-1"; HasLineOfSight = true; TargetCover = CoverGrade.None; Distance = 17.26f }
+                   { ObserverId = "patrol-1"; TargetId = "soldier-1"; HasLineOfSight = true; TargetCover = CoverGrade.None; Distance = 17.26f } |])
+
+        let mutable soldierShot : SimEventDto option = None
+        let mutable patrolShot : SimEventDto option = None
+        let mutable latestSnapshot = Interop.ToSnapshot(state)
+
+        for _ in 1 .. 25 do
+            let step = Interop.Step state 0.1f Array.empty sensors
+            state <- step.State
+            latestSnapshot <- step.Snapshot
+            for ev in step.Events do
+                if ev.Kind = SimEventKind.ShotFired then
+                    if ev.ActorId.StartsWith("soldier-", StringComparison.Ordinal) && soldierShot.IsNone then
+                        soldierShot <- Some ev
+                    elif ev.ActorId.StartsWith("patrol-", StringComparison.Ordinal) && patrolShot.IsNone then
+                        patrolShot <- Some ev
+
+        Assert.True(soldierShot.IsSome, "Expected Interop.Step to produce a soldier ShotFired event")
+        Assert.True(patrolShot.IsSome, "Expected Interop.Step to produce a patrol ShotFired event")
+
+        let sEv = soldierShot.Value
+        let pEv = patrolShot.Value
+
+        let withPatrolSpotted (isSpotted: bool) (snap: SimulationSnapshotDto) =
+            let updatedPatrol =
+                snap.Patrol
+                |> Array.map (fun p -> { p with IsSpotted = isSpotted })
+            SimulationSnapshotDto(
+                snap.ElapsedSeconds,
+                snap.Soldiers,
+                updatedPatrol,
+                snap.IsPatrolRouted,
+                snap.Outcome,
+                snap.PatrolRetreatExit,
+                snap.HasBergenCache,
+                snap.BergenCachePosition,
+                snap.FirstAidKits,
+                snap.ExtractedSoldierIds,
+                snap.LostSoldierIds,
+                snap.Drone,
+                snap.Weather,
+                snap.EffectiveSightRange,
+                snap.Roe,
+                snap.PatrolGoal,
+                snap.HasCampfire,
+                snap.CampfirePosition,
+                snap.PatrolFallbackState)
+
+        let unspottedSnap = withPatrolSpotted false latestSnapshot
+        let spottedSnap = withPatrolSpotted true latestSnapshot
+        let validDistantKeys = Set.ofList [ "sfx_patrol_distant_fire"; "sfx_patrol_distant_fire_2" ]
+
+        // Soldier ShotFired: always suppressed in ThreatAudioPresenter
+        Assert.Empty(resolveDistant unspottedSnap sEv false)
+        Assert.Empty(resolveDistant spottedSnap sEv true)
+
+        // Patrol ShotFired:
+        // 1) Unspotted + on-screen -> plays distant cue
+        let unspottedOnScreenCues = resolveDistant unspottedSnap pEv true
+        Assert.Single(unspottedOnScreenCues) |> ignore
+        Assert.Contains(unspottedOnScreenCues.[0], validDistantKeys)
+
+        // 2) Spotted + off-screen -> plays distant cue
+        let spottedOffScreenCues = resolveDistant spottedSnap pEv false
+        Assert.Single(spottedOffScreenCues) |> ignore
+        Assert.Contains(spottedOffScreenCues.[0], validDistantKeys)
+
+        // 3) Unspotted + off-screen -> plays distant cue
+        let unspottedOffScreenCues = resolveDistant unspottedSnap pEv false
+        Assert.Single(unspottedOffScreenCues) |> ignore
+        Assert.Contains(unspottedOffScreenCues.[0], validDistantKeys)
+
+        // 4) Spotted + on-screen -> suppressed (no duplicate distant cue)
+        Assert.Empty(resolveDistant spottedSnap pEv true)
+
+        // Non-ShotFired events -> suppressed
+        let nonShotEv = { pEv with Kind = SimEventKind.ActorDamaged }
+        Assert.Empty(resolveDistant unspottedSnap nonShotEv false)
+
+        // Shooter origin resolution at ev.Position + muzzle height
+        let worldPos = resolveShooterPos pEv 0.75f
+        Assert.Equal(pEv.Position.X, worldPos.X, 4)
+        Assert.Equal(0.75f + 1.1f, worldPos.Y, 4)
+        Assert.Equal(pEv.Position.Z, worldPos.Z, 4)
+
+        // CombatAudioPresenter remains unchanged (returns only inbound impact for patrol-*, rifle for soldier-*)
+        let expectedImpact = if pEv.Hit then "sfx_impact_hit" else "sfx_impact_miss"
+        Assert.Equal<string[]>([| expectedImpact |], resolveCombat unspottedSnap pEv false)
+        Assert.Equal<string[]>([| "sfx_rifle_uk" |], resolveCombat spottedSnap sEv true)
+    finally
+        loadCtx.Unload()
