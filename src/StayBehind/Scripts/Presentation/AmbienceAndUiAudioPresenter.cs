@@ -1,6 +1,7 @@
 using Godot;
 using StayBehind.Core;
 using StayBehind.CoreBridge;
+using StayBehind.PlayerInput;
 using StayBehind.Sensors;
 using System;
 using System.Collections.Generic;
@@ -8,9 +9,9 @@ using System.Collections.Generic;
 namespace StayBehind.Presentation;
 
 /// <summary>
-/// Drives non-positional UK weather ambience loops on the Ambience bus
-/// and spatialized on-screen 3D squad movement cues on the SquadSfx bus
-/// (with presentation seams for Phase 10 Drone and UiSfx cues)
+/// Drives non-positional UK weather ambience loops on the Ambience bus,
+/// spatialized on-screen 3D squad movement and airborne drone cues on the SquadSfx bus,
+/// and unpaused non-positional HUD/selection/order feedback on the UiSfx bus
 /// without modifying StayBehind.Core.
 /// </summary>
 public partial class AmbienceAndUiAudioPresenter : Node3D
@@ -55,6 +56,16 @@ public partial class AmbienceAndUiAudioPresenter : Node3D
     public const float DronePilotedPitchScale = 1.12f;
     public const float DroneHoverLockedPitchScale = 0.96f;
 
+    public const int UiPoolSize = 6;
+    public const float UiSfxVolumeDb = -3.0f;
+    public const string UiSelectCueKey = "sfx_ui_select";
+    public const string UiOrderMoveCueKey = "sfx_ui_order_move";
+    public const string UiOrderAttackCueKey = "sfx_ui_order_attack";
+    public const string UiStanceCueKey = "sfx_ui_stance";
+    public const string UiRoeCueKey = "sfx_ui_roe";
+    public const string UiPauseOnCueKey = "sfx_ui_pause_on";
+    public const string UiPauseOffCueKey = "sfx_ui_pause_off";
+
     private static readonly (string Key, string Path)[] WeatherCuePaths =
     {
         (ClearWeatherCueKey, "res://Assets/Audio/amb_weather_clear.wav"),
@@ -92,6 +103,17 @@ public partial class AmbienceAndUiAudioPresenter : Node3D
         (DroneRotorLoopCueKey, "res://Assets/Audio/sfx_drone_rotor_loop.wav"),
         (DroneTakeoffCueKey, "res://Assets/Audio/sfx_drone_takeoff.wav"),
         (DroneLandCueKey, "res://Assets/Audio/sfx_drone_land.wav")
+    };
+
+    private static readonly (string Key, string Path)[] UiCuePaths =
+    {
+        (UiSelectCueKey, "res://Assets/Audio/sfx_ui_select.wav"),
+        (UiOrderMoveCueKey, "res://Assets/Audio/sfx_ui_order_move.wav"),
+        (UiOrderAttackCueKey, "res://Assets/Audio/sfx_ui_order_attack.wav"),
+        (UiStanceCueKey, "res://Assets/Audio/sfx_ui_stance.wav"),
+        (UiRoeCueKey, "res://Assets/Audio/sfx_ui_roe.wav"),
+        (UiPauseOnCueKey, "res://Assets/Audio/sfx_ui_pause_on.wav"),
+        (UiPauseOffCueKey, "res://Assets/Audio/sfx_ui_pause_off.wav")
     };
 
     /// <summary>
@@ -218,18 +240,23 @@ public partial class AmbienceAndUiAudioPresenter : Node3D
     private readonly Dictionary<string, AudioStream> _weatherStreams = new();
     private readonly Dictionary<string, AudioStream> _squadMovementStreams = new();
     private readonly Dictionary<string, AudioStream> _droneStreams = new();
+    private readonly Dictionary<string, AudioStream> _uiStreams = new();
     private readonly List<AudioStreamPlayer3D> _squadMovementPool = new();
+    private readonly List<AudioStreamPlayer> _uiPool = new();
     private readonly SquadMovementTrackerState _squadMovementTracker = new();
     private readonly DroneAudioTrackerState _droneAudioTracker = new();
     private readonly List<string> _playedCueHistory = new();
 
     private SimulationHost _simulationHost;
+    private CommandController _commandController;
     private Camera3D _camera;
     private AudioStreamPlayer _weatherPlayer;
     private AudioStreamPlayer3D _droneRotorPlayer;
     private AudioStreamPlayer3D _droneTransitionPlayer;
     private string _activeWeatherCueKey = "";
     private int _nextSquadMovementPoolIndex;
+    private int _nextUiPoolIndex;
+    private string _lastSelectedSoldierId = "";
     private bool _areWorldStreamsPaused;
     private bool _isDroneRotorExpectedActive;
     private Vec3 _lastDroneWorldPosition;
@@ -262,6 +289,8 @@ public partial class AmbienceAndUiAudioPresenter : Node3D
 
     public IReadOnlyList<AudioStreamPlayer3D> SquadMovementPlayers => _squadMovementPool;
 
+    public IReadOnlyList<AudioStreamPlayer> UiSfxPlayers => _uiPool;
+
     public bool AreWorldStreamsPaused => _areWorldStreamsPaused;
 
     public IReadOnlyList<string> PlayedCueHistory => _playedCueHistory;
@@ -280,6 +309,7 @@ public partial class AmbienceAndUiAudioPresenter : Node3D
     public override void _Ready()
     {
         _simulationHost = GetNodeOrNull<SimulationHost>(SimulationHostPath);
+        _commandController = GetNodeOrNull<CommandController>(CommandControllerPath);
         _camera = GetNodeOrNull<Camera3D>(CameraPath);
 
         _weatherPlayer = new AudioStreamPlayer
@@ -293,16 +323,25 @@ public partial class AmbienceAndUiAudioPresenter : Node3D
 
         InitializeDronePlayers();
         InitializeSquadMovementPool();
+        InitializeUiSfxPool();
         LoadWeatherStreams();
         LoadSquadMovementStreams();
         LoadDroneStreams();
+        LoadUiStreams();
+
+        if (_commandController != null)
+        {
+            _lastSelectedSoldierId = _commandController.SelectedSoldierId ?? "";
+            _commandController.SelectionChanged += OnSelectionChanged;
+        }
 
         if (_simulationHost != null)
         {
             _simulationHost.StepEventsDispatched += OnStepEventsDispatched;
             _simulationHost.SnapshotChanged += OnSnapshotChanged;
             _simulationHost.PauseChanged += OnPauseChanged;
-            OnPauseChanged(_simulationHost.IsPaused);
+            _simulationHost.CommandEnqueued += OnCommandEnqueued;
+            ApplyPauseState(_simulationHost.IsPaused, playUiCue: false);
             SyncFromSnapshot(_simulationHost.CurrentSnapshot);
         }
     }
@@ -324,6 +363,8 @@ public partial class AmbienceAndUiAudioPresenter : Node3D
             ApplyPauseStateToSquadMovementPool(true);
             ApplyPauseStateToDronePlayers(true);
         }
+
+        EnsureUiSfxPlayersUnpaused();
     }
 
     public override void _ExitTree()
@@ -338,11 +379,17 @@ public partial class AmbienceAndUiAudioPresenter : Node3D
             _droneRotorPlayer.Finished -= OnDroneRotorFinished;
         }
 
+        if (_commandController != null)
+        {
+            _commandController.SelectionChanged -= OnSelectionChanged;
+        }
+
         if (_simulationHost != null)
         {
             _simulationHost.StepEventsDispatched -= OnStepEventsDispatched;
             _simulationHost.SnapshotChanged -= OnSnapshotChanged;
             _simulationHost.PauseChanged -= OnPauseChanged;
+            _simulationHost.CommandEnqueued -= OnCommandEnqueued;
         }
     }
 
@@ -361,6 +408,86 @@ public partial class AmbienceAndUiAudioPresenter : Node3D
             WeatherCondition.Snow => SnowWeatherCueKey,
             _ => ""
         };
+    }
+
+    /// <summary>
+    /// Maps an accepted PlayerCommandDto to its crisp UiSfx cue key (empty for SetWeather).
+    /// </summary>
+    public static string ResolveCommandUiCueKey(PlayerCommandDto command)
+    {
+        return ResolveUiCueKeyForCommand(command.Kind);
+    }
+
+    /// <summary>
+    /// Maps a PlayerCommandKind to its UiSfx cue key (empty for SetWeather).
+    /// </summary>
+    public static string ResolveUiCueKeyForCommand(PlayerCommandKind kind)
+    {
+        return kind switch
+        {
+            PlayerCommandKind.MoveSoldier => UiOrderMoveCueKey,
+            PlayerCommandKind.SetSprint => UiOrderMoveCueKey,
+            PlayerCommandKind.CacheBergens => UiOrderMoveCueKey,
+            PlayerCommandKind.Revive => UiOrderMoveCueKey,
+            PlayerCommandKind.Extract => UiOrderMoveCueKey,
+            PlayerCommandKind.PilotDrone => UiOrderMoveCueKey,
+            PlayerCommandKind.GroundDrone => UiOrderMoveCueKey,
+            PlayerCommandKind.AttackTarget => UiOrderAttackCueKey,
+            PlayerCommandKind.SetStance => UiStanceCueKey,
+            PlayerCommandKind.SetSquadRoe => UiRoeCueKey,
+            PlayerCommandKind.SetWeather => "",
+            _ => ""
+        };
+    }
+
+    /// <summary>
+    /// Resolves selection UI feedback while suppressing redundant re-selects,
+    /// empty-ground clicks with no prior selection, and 0-HP casualty auto-deselects.
+    /// </summary>
+    public static string ResolveSelectionUiCueKey(
+        SimulationSnapshotDto snapshot,
+        string previousSelectedId,
+        string nextSelectedId)
+    {
+        string prev = previousSelectedId ?? "";
+        string next = nextSelectedId ?? "";
+        if (string.Equals(prev, next, StringComparison.Ordinal))
+        {
+            return "";
+        }
+
+        if (!string.IsNullOrEmpty(next))
+        {
+            return IsSoldierAlive(snapshot, next) ? UiSelectCueKey : "";
+        }
+
+        return IsSoldierAlive(snapshot, prev) ? UiSelectCueKey : "";
+    }
+
+    /// <summary>
+    /// Maps a Spacebar pause toggle state to its distinct UiSfx engage/resume cue key.
+    /// </summary>
+    public static string ResolvePauseUiCueKey(bool isPaused)
+    {
+        return isPaused ? UiPauseOnCueKey : UiPauseOffCueKey;
+    }
+
+    private static bool IsSoldierAlive(SimulationSnapshotDto snapshot, string actorId)
+    {
+        if (snapshot?.Soldiers == null || string.IsNullOrEmpty(actorId))
+        {
+            return false;
+        }
+
+        for (int i = 0; i < snapshot.Soldiers.Length; i++)
+        {
+            if (snapshot.Soldiers[i].Id == actorId)
+            {
+                return snapshot.Soldiers[i].Hp > 0;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -741,6 +868,27 @@ public partial class AmbienceAndUiAudioPresenter : Node3D
         }
     }
 
+    private void InitializeUiSfxPool()
+    {
+        for (int i = 0; i < UiPoolSize; i++)
+        {
+            var player = new AudioStreamPlayer
+            {
+                Name = $"UiSfx2D_{i}",
+                Bus = UiSfxBusName,
+                VolumeDb = UiSfxVolumeDb,
+                StreamPaused = false
+            };
+            AddChild(player);
+            _uiPool.Add(player);
+        }
+    }
+
+    private void LoadUiStreams()
+    {
+        LoadStreamGroup(UiCuePaths, _uiStreams);
+    }
+
     private void LoadWeatherStreams()
     {
         for (int i = 0; i < WeatherCuePaths.Length; i++)
@@ -813,9 +961,15 @@ public partial class AmbienceAndUiAudioPresenter : Node3D
 
     private void OnPauseChanged(bool isPaused)
     {
+        ApplyPauseState(isPaused, playUiCue: true);
+    }
+
+    private void ApplyPauseState(bool isPaused, bool playUiCue)
+    {
         _areWorldStreamsPaused = isPaused;
         ApplyPauseStateToSquadMovementPool(isPaused);
         ApplyPauseStateToDronePlayers(isPaused);
+        EnsureUiSfxPlayersUnpaused();
 
         if (!isPaused)
         {
@@ -836,18 +990,74 @@ public partial class AmbienceAndUiAudioPresenter : Node3D
             }
         }
 
-        if (_weatherPlayer == null)
+        if (_weatherPlayer != null)
+        {
+            _weatherPlayer.StreamPaused = isPaused;
+            if (!isPaused &&
+                !string.IsNullOrEmpty(_activeWeatherCueKey) &&
+                !_weatherPlayer.Playing &&
+                _weatherStreams.TryGetValue(_activeWeatherCueKey, out var stream))
+            {
+                StartWeatherPlayback(stream);
+            }
+        }
+
+        if (playUiCue)
+        {
+            PlayUiCue(ResolvePauseUiCueKey(isPaused));
+        }
+    }
+
+    private void OnCommandEnqueued(PlayerCommandDto command)
+    {
+        PlayUiCue(ResolveCommandUiCueKey(command));
+    }
+
+    private void OnSelectionChanged(string actorId)
+    {
+        string nextSelected = actorId ?? "";
+        string cueKey = ResolveSelectionUiCueKey(
+            _simulationHost?.CurrentSnapshot,
+            _lastSelectedSoldierId,
+            nextSelected);
+        _lastSelectedSoldierId = nextSelected;
+        PlayUiCue(cueKey);
+    }
+
+    private void PlayUiCue(string cueKey)
+    {
+        if (string.IsNullOrEmpty(cueKey))
         {
             return;
         }
 
-        _weatherPlayer.StreamPaused = isPaused;
-        if (!isPaused &&
-            !string.IsNullOrEmpty(_activeWeatherCueKey) &&
-            !_weatherPlayer.Playing &&
-            _weatherStreams.TryGetValue(_activeWeatherCueKey, out var stream))
+        _playedCueHistory.Add(cueKey);
+
+        if (_uiPool.Count == 0 || !_uiStreams.TryGetValue(cueKey, out var stream))
         {
-            StartWeatherPlayback(stream);
+            return;
+        }
+
+        var player = _uiPool[_nextUiPoolIndex];
+        _nextUiPoolIndex = (_nextUiPoolIndex + 1) % _uiPool.Count;
+
+        player.Stop();
+        player.Stream = stream;
+        player.VolumeDb = UiSfxVolumeDb;
+        player.PitchScale = 1.0f;
+        player.StreamPaused = false;
+        player.Play();
+        player.StreamPaused = false;
+    }
+
+    private void EnsureUiSfxPlayersUnpaused()
+    {
+        for (int i = 0; i < _uiPool.Count; i++)
+        {
+            if (_uiPool[i].StreamPaused)
+            {
+                _uiPool[i].StreamPaused = false;
+            }
         }
     }
 

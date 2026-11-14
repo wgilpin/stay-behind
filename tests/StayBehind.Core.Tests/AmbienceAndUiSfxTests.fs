@@ -917,3 +917,174 @@ let ``AmbienceAndUiAudioPresenter_drives_visible_3D_drone_takeoff_land_and_rotor
         Assert.Equal<string>("", cycledCue)
     finally
         loadCtx.Unload()
+
+[<Fact>]
+let ``SimulationHost_CommandEnqueued_and_AmbienceAndUiAudioPresenter_route_unpaused_UiSfx_for_selection_orders_pause_stance_and_roe`` () =
+    let repoRoot = findRepoRoot ()
+    let gameDir = Path.Combine(repoRoot, "src", "StayBehind")
+    let audioDir = Path.Combine(gameDir, "Assets", "Audio")
+    let provenancePath = Path.Combine(audioDir, "PROVENANCE.md")
+    Assert.True(File.Exists(provenancePath), $"Expected PROVENANCE.md at {provenancePath}")
+    let provenanceText = File.ReadAllText(provenancePath)
+
+    // 1. AC-1: Valid non-silent 16-bit PCM UI .wav files + .wav.import (edit/loop_mode=0) + PROVENANCE.md
+    let uiWavFiles =
+        [ "sfx_ui_select.wav"
+          "sfx_ui_order_move.wav"
+          "sfx_ui_order_attack.wav"
+          "sfx_ui_stance.wav"
+          "sfx_ui_roe.wav"
+          "sfx_ui_pause_on.wav"
+          "sfx_ui_pause_off.wav" ]
+
+    let uiDigests =
+        uiWavFiles
+        |> List.map (fun fileName ->
+            let wavPath = Path.Combine(audioDir, fileName)
+            assertValidPcm16NonSilentWav 0.05 0.60 wavPath
+            let importPath = wavPath + ".import"
+            Assert.True(File.Exists(importPath), $"Expected Godot import metadata at {importPath}")
+            let importText = File.ReadAllText(importPath)
+            Assert.Contains("edit/loop_mode=0", importText)
+            Assert.Contains(fileName, provenanceText)
+            sha256Hex wavPath)
+
+    Assert.Equal(7, uiDigests |> List.distinct |> List.length)
+
+    // 2. AC-1: TacticalHud.tscn preserves mouse_filter = 2 on non-button Controls and mouse_filter = 0 / focus_mode = 0 on ROE buttons
+    let hudTscnText = File.ReadAllText(Path.Combine(gameDir, "Scenes", "Ui", "TacticalHud.tscn"))
+    for btnName, btnLabel in [ "RoeHoldButton", "HOLD"; "RoeTightButton", "TIGHT"; "RoeFreeButton", "FREE" ] do
+        let btnRx = Regex($"""\[node name="{btnName}" type="Button"[^\]]*\]([\s\S]*?)(?=\n\[node |\z)""")
+        let btnMatch = btnRx.Match(hudTscnText)
+        Assert.True(btnMatch.Success, $"Expected Button node {btnName} in TacticalHud.tscn")
+        let block = btnMatch.Value
+        Assert.Contains("mouse_filter = 0", block)
+        Assert.Contains("focus_mode = 0", block)
+        Assert.Contains($"text = \"{btnLabel}\"", block)
+
+    let nonControlTypes = Set.ofList [ "CanvasLayer"; "SubViewport"; "Camera3D" ]
+    let nodeBlockRx = Regex("""\[node name="([^"]+)" type="([^"]+)"[^\]]*\]([\s\S]*?)(?=\n\[node |\z)""")
+    for m in nodeBlockRx.Matches(hudTscnText) do
+        let nodeName = m.Groups.[1].Value
+        let nodeType = m.Groups.[2].Value
+        let body = m.Groups.[3].Value
+        if not (nonControlTypes.Contains(nodeType)) && nodeType <> "Button" then
+            Assert.True(body.Contains("mouse_filter = 2"), $"Non-button Control {nodeName} ({nodeType}) must retain mouse_filter = 2")
+
+    // 3. AC-2 / AC-3: SimulationHost.cs & AmbienceAndUiAudioPresenter.cs source invariants
+    let simHostPath = Path.Combine(gameDir, "Scripts", "CoreBridge", "SimulationHost.cs")
+    let simHostText = File.ReadAllText(simHostPath)
+    Assert.Contains("event System.Action<PlayerCommandDto> CommandEnqueued", simHostText)
+    let enqueueRx = Regex("""public void EnqueueCommand\(PlayerCommandDto command\)[\s\S]*?\n    \}""")
+    let enqueueMatch = enqueueRx.Match(simHostText)
+    Assert.True(enqueueMatch.Success, "Expected EnqueueCommand in SimulationHost.cs")
+    Assert.Contains("CommandEnqueued?.Invoke(command)", enqueueMatch.Value)
+
+    let presenterPath = Path.Combine(gameDir, "Scripts", "Presentation", "AmbienceAndUiAudioPresenter.cs")
+    let presenterText = File.ReadAllText(presenterPath)
+    for token in [ "UiSfxBusName"; "UiPoolSize"; "UiSfxPlayers"
+                   "sfx_ui_select"; "sfx_ui_order_move"; "sfx_ui_order_attack"
+                   "sfx_ui_stance"; "sfx_ui_roe"; "sfx_ui_pause_on"; "sfx_ui_pause_off"
+                   "ResolveCommandUiCueKey"; "ResolveSelectionUiCueKey"; "ResolvePauseUiCueKey"
+                   "CommandEnqueued"; "SelectionChanged"; "PauseChanged"
+                   "StreamPaused = false" ] do
+        Assert.Contains(token, presenterText)
+
+    // 4. AC-2 / AC-3: Compiled StayBehind.dll reflection against real Interop snapshots and PlayerCommandKind cases
+    let binDir = Path.Combine(gameDir, ".godot", "mono", "temp", "bin", "Debug")
+    let stayBehindDll = Path.Combine(binDir, "StayBehind.dll")
+    Assert.True(File.Exists(stayBehindDll), $"Expected compiled StayBehind.dll at {stayBehindDll}")
+
+    let loadCtx = AssemblyLoadContext("StayBehindHudUiSfxTest", isCollectible = true)
+    loadCtx.add_Resolving(fun ctx name ->
+        if String.Equals(name.Name, "StayBehind.Core", StringComparison.Ordinal) then
+            null
+        else
+            let candidate = Path.Combine(binDir, name.Name + ".dll")
+            if File.Exists(candidate) then ctx.LoadFromAssemblyPath(candidate) else null)
+
+    try
+        let asm = loadCtx.LoadFromAssemblyPath(stayBehindDll)
+        let hostType = asm.GetType("StayBehind.CoreBridge.SimulationHost", throwOnError = true)
+        let commandEnqueuedEvent = hostType.GetEvent("CommandEnqueued", BindingFlags.Public ||| BindingFlags.Instance)
+        Assert.NotNull(commandEnqueuedEvent)
+        Assert.Equal(typeof<Action<PlayerCommandDto>>, commandEnqueuedEvent.EventHandlerType)
+
+        let presenterType = asm.GetType("StayBehind.Presentation.AmbienceAndUiAudioPresenter", throwOnError = true)
+        let uiPoolSizeField = presenterType.GetField("UiPoolSize", BindingFlags.Public ||| BindingFlags.Static)
+        Assert.NotNull(uiPoolSizeField)
+        Assert.Equal(6, uiPoolSizeField.GetValue(null) :?> int)
+        Assert.NotNull(presenterType.GetProperty("UiSfxPlayers"))
+
+        let resolveCmdMethod = presenterType.GetMethod("ResolveCommandUiCueKey", BindingFlags.Public ||| BindingFlags.Static)
+        let resolveSelMethod = presenterType.GetMethod("ResolveSelectionUiCueKey", BindingFlags.Public ||| BindingFlags.Static)
+        let resolvePauseMethod = presenterType.GetMethod("ResolvePauseUiCueKey", BindingFlags.Public ||| BindingFlags.Static)
+        Assert.NotNull(resolveCmdMethod)
+        Assert.NotNull(resolveSelMethod)
+        Assert.NotNull(resolvePauseMethod)
+
+        let resolveCmd (cmd: PlayerCommandDto) =
+            resolveCmdMethod.Invoke(null, [| box cmd |]) :?> string
+        let resolveSel (snap: SimulationSnapshotDto) (prevId: string) (nextId: string) =
+            resolveSelMethod.Invoke(null, [| box snap; box prevId; box nextId |]) :?> string
+        let resolvePause (isPaused: bool) =
+            resolvePauseMethod.Invoke(null, [| box isPaused |]) :?> string
+
+        // Every PlayerCommandKind case maps cleanly
+        Assert.Equal("sfx_ui_order_move", resolveCmd (PlayerCommandDto.Move("soldier-1", Vec3.create 1.0f 0.0f 2.0f)))
+        Assert.Equal("sfx_ui_order_move", resolveCmd (PlayerCommandDto.SetSprint("soldier-1", true)))
+        Assert.Equal("sfx_ui_order_move", resolveCmd (PlayerCommandDto.CacheBergens("soldier-1")))
+        Assert.Equal("sfx_ui_order_move", resolveCmd (PlayerCommandDto.Revive("soldier-1", "soldier-2")))
+        Assert.Equal("sfx_ui_order_move", resolveCmd (PlayerCommandDto.ExtractSquad()))
+        Assert.Equal("sfx_ui_order_move", resolveCmd (PlayerCommandDto.PilotDrone("soldier-1", Vec3.create 0.0f 0.0f 5.0f)))
+        Assert.Equal("sfx_ui_order_move", resolveCmd (PlayerCommandDto.GroundDrone()))
+        Assert.Equal("sfx_ui_order_attack", resolveCmd (PlayerCommandDto.Attack("soldier-1", "patrol-1")))
+        Assert.Equal("sfx_ui_stance", resolveCmd (PlayerCommandDto.SetStance("soldier-1", SoldierStance.Kneeling)))
+        Assert.Equal("sfx_ui_roe", resolveCmd (PlayerCommandDto.SetSquadRoe(SquadRoe.WeaponsFree)))
+        Assert.Equal<string>("", resolveCmd (PlayerCommandDto.SetWeather(WeatherCondition.Rain)))
+
+        let allCommandKinds = Enum.GetValues(typeof<PlayerCommandKind>) :?> PlayerCommandKind[]
+        Assert.Equal(11, allCommandKinds.Length)
+
+        // Selection cue mapping against real Interop snapshot + 0-HP downed auto-deselect guard
+        let snap = Interop.ToSnapshot(Interop.CreateSlice1Scenario(Interop.DefaultSlice1Config()))
+        Assert.Equal("sfx_ui_select", resolveSel snap "" "soldier-1")
+        Assert.Equal("sfx_ui_select", resolveSel snap "soldier-1" "soldier-2")
+        Assert.Equal<string>("", resolveSel snap "soldier-1" "soldier-1")
+        Assert.Equal<string>("", resolveSel snap "" "")
+        Assert.Equal<string>("", resolveSel snap "" "nonexistent")
+        Assert.Equal("sfx_ui_select", resolveSel snap "soldier-1" "")
+
+        let downedSoldiers =
+            snap.Soldiers
+            |> Array.map (fun s -> if s.Id = "soldier-1" then { s with Hp = 0; HpRatio = 0.0f } else s)
+        let downedSnap =
+            SimulationSnapshotDto(
+                snap.ElapsedSeconds,
+                downedSoldiers,
+                snap.Patrol,
+                snap.IsPatrolRouted,
+                snap.Outcome,
+                snap.PatrolRetreatExit,
+                snap.HasBergenCache,
+                snap.BergenCachePosition,
+                snap.FirstAidKits,
+                snap.ExtractedSoldierIds,
+                snap.LostSoldierIds,
+                snap.Drone,
+                snap.Weather,
+                snap.EffectiveSightRange,
+                snap.Roe,
+                snap.PatrolGoal,
+                snap.HasCampfire,
+                snap.CampfirePosition,
+                snap.PatrolFallbackState)
+
+        Assert.Equal<string>("", resolveSel downedSnap "" "soldier-1")
+        Assert.Equal<string>("", resolveSel downedSnap "soldier-1" "")
+
+        // Pause cue mapping
+        Assert.Equal("sfx_ui_pause_on", resolvePause true)
+        Assert.Equal("sfx_ui_pause_off", resolvePause false)
+    finally
+        loadCtx.Unload()
