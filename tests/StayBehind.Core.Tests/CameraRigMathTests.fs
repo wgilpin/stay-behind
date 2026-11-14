@@ -1,6 +1,9 @@
 module StayBehind.Core.Tests.CameraRigMathTests
 
 open System
+open System.IO
+open System.Reflection
+open System.Runtime.Loader
 open StayBehind.Core
 open Xunit
 
@@ -103,3 +106,78 @@ let ``StepZoom_clamps_orthographic_size_between_min_and_max`` () =
     Assert.Equal(16.0f, zoomOutSteps.[0], 4)
     Assert.Equal(40.0f, zoomOutSteps.[3], 4)
     Assert.Equal(40.0f, zoomOutSteps.[5], 4)
+
+[<Fact>]
+let ``EdgePanInput_scrolls_at_edges_and_corners_only_when_fullscreen`` () =
+    let rec findRepoRoot (dir: DirectoryInfo) =
+        if isNull dir then
+            failwith "Could not locate repository root containing StayBehind.sln"
+        elif File.Exists(Path.Combine(dir.FullName, "StayBehind.sln")) then
+            dir.FullName
+        else
+            findRepoRoot dir.Parent
+
+    let repoRoot = findRepoRoot (DirectoryInfo(AppContext.BaseDirectory))
+    let binDir = Path.Combine(repoRoot, "src", "StayBehind", ".godot", "mono", "temp", "bin", "Debug")
+    let stayBehindDll = Path.Combine(binDir, "StayBehind.dll")
+    Assert.True(File.Exists(stayBehindDll), $"Expected compiled StayBehind.dll at {stayBehindDll}; build StayBehind.sln first.")
+
+    let loadCtx = AssemblyLoadContext("StayBehindCameraRigTest", isCollectible = true)
+    loadCtx.add_Resolving(fun ctx name ->
+        if String.Equals(name.Name, "StayBehind.Core", StringComparison.Ordinal) then
+            null
+        else
+            let candidate = Path.Combine(binDir, name.Name + ".dll")
+            if File.Exists(candidate) then ctx.LoadFromAssemblyPath(candidate) else null)
+
+    try
+        let asm = loadCtx.LoadFromAssemblyPath(stayBehindDll)
+        let rigType = asm.GetType("StayBehind.Camera.IsometricCameraRig", throwOnError = true)
+        let edgePanMethod = rigType.GetMethod("ComputeFullscreenEdgePan", BindingFlags.Public ||| BindingFlags.Static)
+        let combineMethod = rigType.GetMethod("CombinePanInput", BindingFlags.Public ||| BindingFlags.Static)
+        Assert.NotNull(edgePanMethod)
+        Assert.NotNull(combineMethod)
+
+        let invokeEdgePan (isFullscreen: bool) (mousePos: Vec2) (viewportSize: Vec2) (margin: float32) =
+            edgePanMethod.Invoke(null, [| box isFullscreen; box mousePos; box viewportSize; box margin |]) :?> Vec2
+
+        let invokeCombine (keyboard: Vec2) (edge: Vec2) =
+            combineMethod.Invoke(null, [| box keyboard; box edge |]) :?> Vec2
+
+        let viewport = Vec2.create 1280.0f 720.0f
+        let margin = 16.0f
+
+        Assert.Equal(Vec2.create -1.0f 0.0f, invokeEdgePan true (Vec2.create 0.0f 360.0f) viewport margin)
+        Assert.Equal(Vec2.create 1.0f 0.0f, invokeEdgePan true (Vec2.create 1280.0f 360.0f) viewport margin)
+        Assert.Equal(Vec2.create 0.0f 1.0f, invokeEdgePan true (Vec2.create 640.0f 0.0f) viewport margin)
+        Assert.Equal(Vec2.create 0.0f -1.0f, invokeEdgePan true (Vec2.create 640.0f 720.0f) viewport margin)
+        Assert.Equal(Vec2.create 1.0f 1.0f, invokeEdgePan true (Vec2.create 1275.0f 5.0f) viewport margin)
+        Assert.Equal(Vec2.create -1.0f -1.0f, invokeEdgePan true (Vec2.create 5.0f 715.0f) viewport margin)
+
+        Assert.Equal(Vec2.zero, invokeEdgePan true (Vec2.create 640.0f 360.0f) viewport margin)
+        Assert.Equal(Vec2.zero, invokeEdgePan true (Vec2.create 17.0f 17.0f) viewport margin)
+        Assert.Equal(Vec2.zero, invokeEdgePan true (Vec2.create -5.0f 360.0f) viewport margin)
+        Assert.Equal(Vec2.zero, invokeEdgePan true (Vec2.create 1285.0f 360.0f) viewport margin)
+
+        Assert.Equal(Vec2.zero, invokeEdgePan false (Vec2.create 0.0f 360.0f) viewport margin)
+        Assert.Equal(Vec2.zero, invokeEdgePan false (Vec2.create 1280.0f 720.0f) viewport margin)
+
+        let combined = invokeCombine (Vec2.create 0.0f 1.0f) (Vec2.create 1.0f 1.0f)
+        Assert.Equal(Vec2.create 1.0f 1.0f, combined)
+
+        let bounds = { MinX = -26.0f; MaxX = 26.0f; MinZ = -26.0f; MaxZ = 26.0f }
+        let origin = Vec3.zero
+        let edgeUp = invokeEdgePan true (Vec2.create 640.0f 0.0f) viewport margin
+        let panned = Interop.CameraMath.StepPan origin edgeUp 45.0f 10.0f 1.0f bounds
+        let expectedUp = Interop.CameraMath.StepPan origin (Vec2.create 0.0f 1.0f) 45.0f 10.0f 1.0f bounds
+        Assert.Equal(expectedUp.X, panned.X, 4)
+        Assert.Equal(expectedUp.Z, panned.Z, 4)
+
+        let rigPath = Path.Combine(repoRoot, "src", "StayBehind", "Scripts", "Camera", "IsometricCameraRig.cs")
+        let rigText = File.ReadAllText(rigPath)
+        Assert.Contains("SampleFullscreenEdgePan", rigText)
+        Assert.Contains("CombinePanInput", rigText)
+        Assert.Contains("Window.ModeEnum.Fullscreen", rigText)
+        Assert.Contains("Window.ModeEnum.ExclusiveFullscreen", rigText)
+    finally
+        loadCtx.Unload()

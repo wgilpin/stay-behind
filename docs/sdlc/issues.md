@@ -44,3 +44,11 @@ Needs a toggle keybind (`C`) switching soldiers between `Standing` and `Kneeling
 **Lands in:** fixed on main
 
 Three C# shell seam defects caused UK squad soldiers and Russian patrol members to stall and flicker poses mid-move: (1) `SpatialSensorService.ComputeNavSteer` (and `CommandController.ProjectOntoNavMesh`) passed terrain-snapped 3D points (`~0.58m` below sloped `NavigationMesh_farmstead` triangles) into `NavigationServer3D.MapGetPath` with a `50mm` corner-skip radius, shifting `path[0]` `~0.10m` downhill in XZ and reversing steering 180° every tick across sloped polygon portals; (2) `SpatialSensorService.SampleNavSteers` / `SampleSightlines` omitted `Ai.effectiveSoldierDetectionRange` parity, dropped fallback waypoint `NavSteer` on the `Engaging -> Patrolling` transition tick, and oscillated every 2 ticks across obstacle raycast shadows (`FarmShed`) when closing from `22m..35m`; and (3) `SimulationHost.EnqueueCommand` called `ActorPresenter.Present(Interop.PreviewCommands(...))` with `dt = 0`, overwriting `_previousPositions` and dropping moving units out of `"move"` on player input or 1-tick `WeaponRange` boundary pauses. Fixed in `SpatialSensorService.cs`, `CommandController.cs`, and `ActorPresenter.cs` without modifying `StayBehind.Core`; covered by `MovementNavigationRegressionTests.fs` and headless Godot multi-scenario verification.
+
+## ISS-6 — When the game is full screen, moving the mouse to a screen edge should scroll the camera in that direction.
+
+**Raised:** 2026-11-14
+**Status:** fixed 2026-11-14
+**Lands in:** fixed on main
+
+Added `EdgePanMarginPx` (`16.0f`), `FullscreenEdgePanEnabled`, `ComputeFullscreenEdgePan`, `CombinePanInput`, and focused fullscreen-window edge sampling in `src/StayBehind/Scripts/Camera/IsometricCameraRig.cs` without modifying `StayBehind.Core` or `Interop.fs`; proved by `CameraRigMathTests.EdgePanInput_scrolls_at_edges_and_corners_only_when_fullscreen` (`75/75` passing in `StayBehind.Core.Tests`).

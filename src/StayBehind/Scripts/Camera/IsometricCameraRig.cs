@@ -46,6 +46,12 @@ public partial class IsometricCameraRig : Node3D
     [Export]
     public float Smoothing { get; set; } = 14.0f;
 
+    [Export]
+    public float EdgePanMarginPx { get; set; } = 16.0f;
+
+    [Export]
+    public bool FullscreenEdgePanEnabled { get; set; } = true;
+
     private Camera3D _camera;
     private Vector3 _targetPosition;
     private float _targetOrthoSize;
@@ -99,10 +105,13 @@ public partial class IsometricCameraRig : Node3D
         float dt = (float)delta;
         float panX = Input.GetAxis("camera_pan_left", "camera_pan_right");
         float panY = Input.GetAxis("camera_pan_down", "camera_pan_up");
+        var panInput = CombinePanInput(
+            new Vec2(panX, panY),
+            SampleFullscreenEdgePan());
 
         var nextTarget = Interop.CameraMath.StepPan(
             ToVec3(_targetPosition),
-            new Vec2(panX, panY),
+            panInput,
             YawDegrees,
             PanSpeed,
             dt,
@@ -125,6 +134,75 @@ public partial class IsometricCameraRig : Node3D
     private void ApplyZoomDelta(float delta)
     {
         _targetOrthoSize = Interop.CameraMath.StepZoom(_targetOrthoSize, delta, MinOrthoSize, MaxOrthoSize);
+    }
+
+    public static Vec2 ComputeFullscreenEdgePan(bool isFullscreen, Vec2 mousePos, Vec2 viewportSize, float edgeMarginPx)
+    {
+        if (!isFullscreen ||
+            edgeMarginPx <= 0.0f ||
+            viewportSize.X <= 0.0f ||
+            viewportSize.Y <= 0.0f ||
+            mousePos.X < 0.0f ||
+            mousePos.X > viewportSize.X ||
+            mousePos.Y < 0.0f ||
+            mousePos.Y > viewportSize.Y)
+        {
+            return new Vec2(0.0f, 0.0f);
+        }
+
+        float x = (mousePos.X <= edgeMarginPx ? -1.0f : 0.0f) +
+                  (mousePos.X >= viewportSize.X - edgeMarginPx ? 1.0f : 0.0f);
+        float y = (mousePos.Y <= edgeMarginPx ? 1.0f : 0.0f) +
+                  (mousePos.Y >= viewportSize.Y - edgeMarginPx ? -1.0f : 0.0f);
+        return new Vec2(x, y);
+    }
+
+    public static Vec2 CombinePanInput(Vec2 keyboardInput, Vec2 edgeInput)
+    {
+        return new Vec2(
+            Math.Clamp(keyboardInput.X + edgeInput.X, -1.0f, 1.0f),
+            Math.Clamp(keyboardInput.Y + edgeInput.Y, -1.0f, 1.0f));
+    }
+
+    private Vec2 SampleFullscreenEdgePan()
+    {
+        if (!FullscreenEdgePanEnabled || !IsFullscreenWindow())
+        {
+            return new Vec2(0.0f, 0.0f);
+        }
+
+        var viewport = GetViewport();
+        if (viewport == null)
+        {
+            return new Vec2(0.0f, 0.0f);
+        }
+
+        var viewportSize = viewport.GetVisibleRect().Size;
+        var mousePos = viewport.GetMousePosition();
+        return ComputeFullscreenEdgePan(
+            true,
+            new Vec2(mousePos.X, mousePos.Y),
+            new Vec2(viewportSize.X, viewportSize.Y),
+            EdgePanMarginPx);
+    }
+
+    private bool IsFullscreenWindow()
+    {
+        var window = GetWindow();
+        if (window == null || !window.HasFocus())
+        {
+            return false;
+        }
+
+        if (window.Mode == Window.ModeEnum.Fullscreen ||
+            window.Mode == Window.ModeEnum.ExclusiveFullscreen)
+        {
+            return true;
+        }
+
+        var displayMode = DisplayServer.WindowGetMode();
+        return displayMode == DisplayServer.WindowMode.Fullscreen ||
+               displayMode == DisplayServer.WindowMode.ExclusiveFullscreen;
     }
 
     private MapBounds GetMapBounds()
