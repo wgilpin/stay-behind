@@ -27,8 +27,12 @@ public partial class ActorPresenter : Node3D
     private readonly Dictionary<string, Color> _actorBaseColors = new();
     private readonly Dictionary<string, Vector3> _previousPositions = new();
     private readonly Dictionary<string, string> _currentAnimStates = new();
+    private readonly Dictionary<string, float> _actorMoveSpeedScales = new();
+    private readonly Dictionary<string, float> _shotFireTimers = new();
+    private readonly Dictionary<string, Vector3> _shotTargetPositions = new();
     private readonly Dictionary<string, StandardMaterial3D> _actorAccentMaterials = new();
     private readonly List<ActiveTracer> _activeTracers = new();
+    private readonly List<string> _expiredFireTimerKeys = new();
     private FogOfWarRenderer _fogOfWarRenderer;
     private Node3D _bergenStashNode;
     private Node3D _droneNode;
@@ -54,6 +58,10 @@ public partial class ActorPresenter : Node3D
     private static readonly Color PatrolColor = new(0.68f, 0.22f, 0.20f);
     private static readonly Color DownedColor = new(0.28f, 0.25f, 0.25f);
     private const float TracerDurationSeconds = 0.18f;
+    private const float ShotFireWindowSeconds = 0.35f;
+    private const float MinMoveSpeedScale = 0.25f;
+    private const float MaxMoveSpeedScale = 1.0f;
+    private const float SprintSpeedMultiplier = 1.45f;
 
     public override void _Ready()
     {
@@ -63,7 +71,7 @@ public partial class ActorPresenter : Node3D
     public override void _Process(double delta)
     {
         float dt = (float)delta;
-        if (dt <= 0.0f || _activeTracers.Count == 0)
+        if (dt <= 0.0f)
         {
             return;
         }
@@ -76,6 +84,28 @@ public partial class ActorPresenter : Node3D
             {
                 tracer.Mesh.QueueFree();
                 _activeTracers.RemoveAt(i);
+            }
+        }
+
+        if (_shotFireTimers.Count > 0)
+        {
+            _expiredFireTimerKeys.Clear();
+            foreach (var kvp in _shotFireTimers)
+            {
+                float remaining = kvp.Value - dt;
+                if (remaining <= 0.0f)
+                {
+                    _expiredFireTimerKeys.Add(kvp.Key);
+                }
+                else
+                {
+                    _shotFireTimers[kvp.Key] = remaining;
+                }
+            }
+
+            for (int i = 0; i < _expiredFireTimerKeys.Count; i++)
+            {
+                _shotFireTimers.Remove(_expiredFireTimerKeys[i]);
             }
         }
     }
@@ -100,6 +130,20 @@ public partial class ActorPresenter : Node3D
             : null;
     }
 
+    public string GetActorAnimState(string actorId)
+    {
+        return !string.IsNullOrEmpty(actorId) && _currentAnimStates.TryGetValue(actorId, out var state)
+            ? state
+            : "";
+    }
+
+    public float GetActorMoveSpeedScale(string actorId)
+    {
+        return !string.IsNullOrEmpty(actorId) && _actorMoveSpeedScales.TryGetValue(actorId, out var scale)
+            ? scale
+            : 1.0f;
+    }
+
     public Node3D GetBergenStashNode()
     {
         return _bergenStashNode;
@@ -120,6 +164,22 @@ public partial class ActorPresenter : Node3D
         PresentBergenStash(snapshot);
         PresentDrone(snapshot);
 
+        var firedThisTick = new HashSet<string>();
+        if (events != null)
+        {
+            for (int i = 0; i < events.Length; i++)
+            {
+                var ev = events[i];
+                if (ev.Kind == SimEventKind.ShotFired)
+                {
+                    firedThisTick.Add(ev.ActorId);
+                    _shotFireTimers[ev.ActorId] = ShotFireWindowSeconds;
+                    _shotTargetPositions[ev.ActorId] = new Vector3(ev.TargetPosition.X, 0.0f, ev.TargetPosition.Z);
+                    SpawnShotTracer(ev.ActorId, ev.TargetId, ev.Position, ev.TargetPosition, ev.Hit);
+                }
+            }
+        }
+
         for (int i = 0; i < snapshot.Soldiers.Length; i++)
         {
             var soldier = snapshot.Soldiers[i];
@@ -139,8 +199,15 @@ public partial class ActorPresenter : Node3D
                 soldier.Position.X,
                 SampleGroundY(soldier.Position.X, soldier.Position.Z),
                 soldier.Position.Z);
-            bool isMoving = UpdateLocomotionAndYaw(node, soldier.Id, targetPos, soldier.Hp > 0 && soldier.OrderKind != OrderKind.Hold, soldier.Hp <= 0);
+            bool hasMoveOrder = soldier.OrderKind == OrderKind.MoveTo ||
+                                soldier.OrderKind == OrderKind.ReviveAlly ||
+                                soldier.OrderKind == OrderKind.Extract ||
+                                soldier.OrderKind == OrderKind.AttackTarget;
+            bool isMoving = UpdateLocomotionAndYaw(node, soldier.Id, targetPos, soldier.Hp > 0 && hasMoveOrder, soldier.Hp <= 0);
             node.GlobalPosition = targetPos;
+
+            Vector3? fireTarget = ResolveSoldierFireTarget(snapshot, soldier);
+            Vector3? threatDir = ResolveNearestSpottedPatrolPos(snapshot, targetPos);
 
             string pilotSuffix = soldier.OrderKind == OrderKind.PilotDrone ? " [PILOT]" : "";
             string stanceSuffix = soldier.Stance == SoldierStance.Kneeling ? " [KNEEL]" : "";
@@ -148,13 +215,19 @@ public partial class ActorPresenter : Node3D
                 node,
                 soldier.Id,
                 soldier.Hp,
+                soldier.HpRatio,
+                soldier.IsSprinting,
+                soldier.WeaponCooldown,
                 soldier.InCover,
                 soldier.CoverNormal,
                 pilotSuffix + stanceSuffix,
                 revivedCap: soldier.RevivedCap,
                 disableColliderWhenDowned: false,
                 stance: soldier.Stance,
-                isMoving: isMoving);
+                isMoving: isMoving,
+                firedThisTick: firedThisTick.Contains(soldier.Id),
+                fireTargetPosition: fireTarget,
+                fallbackThreatPosition: threatDir);
         }
 
         for (int i = 0; i < snapshot.Patrol.Length; i++)
@@ -179,16 +252,26 @@ public partial class ActorPresenter : Node3D
             bool isMoving = UpdateLocomotionAndYaw(node, patrol.Id, targetPos, patrol.Hp > 0, patrol.Hp <= 0);
             node.GlobalPosition = targetPos;
 
+            float patrolHpRatio = patrol.Hp > 0 ? Mathf.Clamp(patrol.Hp / 100.0f, MinMoveSpeedScale, MaxMoveSpeedScale) : 1.0f;
+            bool patrolSprinting = patrol.Posture == PatrolPostureKind.Routing;
+            Vector3? fireTarget = ResolvePatrolFireTarget(snapshot, patrol.Id, targetPos);
+
             ApplyActorStateVisuals(
                 node,
                 patrol.Id,
                 patrol.Hp,
+                patrolHpRatio,
+                patrolSprinting,
+                patrol.WeaponCooldown,
                 patrol.CoverGrade != CoverGrade.None,
                 patrol.CoverNormal,
                 patrol.Posture == PatrolPostureKind.Routing ? " [ROUTING]" : "",
                 revivedCap: 100,
                 disableColliderWhenDowned: true,
-                isMoving: isMoving);
+                isMoving: isMoving,
+                firedThisTick: firedThisTick.Contains(patrol.Id),
+                fireTargetPosition: fireTarget,
+                fallbackThreatPosition: fireTarget);
         }
 
         if (_fogOfWarRenderer != null)
@@ -207,20 +290,85 @@ public partial class ActorPresenter : Node3D
             }
         }
 
-        if (events != null)
+        UpdateSelectionRings(snapshot);
+        UpdateFocusReticles(snapshot);
+    }
+
+    private Vector3? ResolveSoldierFireTarget(SimulationSnapshotDto snapshot, SoldierSnapshotDto soldier)
+    {
+        if (_shotTargetPositions.TryGetValue(soldier.Id, out var recordedTarget))
         {
-            for (int i = 0; i < events.Length; i++)
+            return recordedTarget;
+        }
+
+        if (!string.IsNullOrEmpty(soldier.AttackTargetId))
+        {
+            for (int i = 0; i < snapshot.Patrol.Length; i++)
             {
-                var ev = events[i];
-                if (ev.Kind == SimEventKind.ShotFired)
+                var patrol = snapshot.Patrol[i];
+                if (patrol.Id == soldier.AttackTargetId)
                 {
-                    SpawnShotTracer(ev.ActorId, ev.TargetId, ev.Position, ev.TargetPosition, ev.Hit);
+                    return new Vector3(patrol.Position.X, 0.0f, patrol.Position.Z);
                 }
             }
         }
 
-        UpdateSelectionRings(snapshot);
-        UpdateFocusReticles(snapshot);
+        return ResolveNearestSpottedPatrolPos(snapshot, new Vector3(soldier.Position.X, 0.0f, soldier.Position.Z));
+    }
+
+    private static Vector3? ResolveNearestSpottedPatrolPos(SimulationSnapshotDto snapshot, Vector3 fromPos)
+    {
+        float bestDistSq = float.MaxValue;
+        Vector3? bestPos = null;
+        for (int i = 0; i < snapshot.Patrol.Length; i++)
+        {
+            var patrol = snapshot.Patrol[i];
+            if (patrol.Hp <= 0 || !patrol.IsSpotted)
+            {
+                continue;
+            }
+
+            float dx = patrol.Position.X - fromPos.X;
+            float dz = patrol.Position.Z - fromPos.Z;
+            float distSq = dx * dx + dz * dz;
+            if (distSq < bestDistSq)
+            {
+                bestDistSq = distSq;
+                bestPos = new Vector3(patrol.Position.X, 0.0f, patrol.Position.Z);
+            }
+        }
+
+        return bestPos;
+    }
+
+    private Vector3? ResolvePatrolFireTarget(SimulationSnapshotDto snapshot, string patrolId, Vector3 fromPos)
+    {
+        if (_shotTargetPositions.TryGetValue(patrolId, out var recordedTarget))
+        {
+            return recordedTarget;
+        }
+
+        float bestDistSq = float.MaxValue;
+        Vector3? bestPos = null;
+        for (int i = 0; i < snapshot.Soldiers.Length; i++)
+        {
+            var soldier = snapshot.Soldiers[i];
+            if (soldier.Hp <= 0)
+            {
+                continue;
+            }
+
+            float dx = soldier.Position.X - fromPos.X;
+            float dz = soldier.Position.Z - fromPos.Z;
+            float distSq = dx * dx + dz * dz;
+            if (distSq < bestDistSq)
+            {
+                bestDistSq = distSq;
+                bestPos = new Vector3(soldier.Position.X, 0.0f, soldier.Position.Z);
+            }
+        }
+
+        return bestPos;
     }
 
     private void PresentDrone(SimulationSnapshotDto snapshot)
@@ -336,6 +484,7 @@ public partial class ActorPresenter : Node3D
         AddChild(node);
 
         _actorBaseColors[id] = color;
+        _actorMoveSpeedScales[id] = 1.0f;
 
         if (node.GetNodeOrNull<StaticBody3D>("SelectionBody") is StaticBody3D selectionBody)
         {
@@ -349,6 +498,8 @@ public partial class ActorPresenter : Node3D
 
         if (node.GetNodeOrNull<Node3D>("CharacterRig") is Node3D rig)
         {
+            rig.Position = Vector3.Zero;
+            rig.Scale = Vector3.One;
             rig.Rotation = new Vector3(0.0f, initialYaw, 0.0f);
 
             if (applySquadAccentOverride && FindFirstMeshInstance(rig) is MeshInstance3D rigMesh)
@@ -366,6 +517,7 @@ public partial class ActorPresenter : Node3D
             if (rig.GetNodeOrNull<AnimationTree>("AnimationTree") is AnimationTree animTree)
             {
                 animTree.Active = true;
+                animTree.Set("parameters/move/move_speed_scale/scale", 1.0f);
                 var playback = animTree.Get("parameters/playback").As<AnimationNodeStateMachinePlayback>();
                 playback?.Start("idle");
                 animTree.Advance(0.0);
@@ -427,33 +579,94 @@ public partial class ActorPresenter : Node3D
         return true;
     }
 
+    private static void OrientRigTowardDirection(Node3D rig, float dx, float dz, float blend = 0.45f)
+    {
+        if (dx * dx + dz * dz <= 1e-6f)
+        {
+            return;
+        }
+
+        float desiredYaw = Mathf.Atan2(dx, dz);
+        float smoothedYaw = Mathf.LerpAngle(rig.Rotation.Y, desiredYaw, blend);
+        rig.Rotation = new Vector3(0.0f, smoothedYaw, 0.0f);
+    }
+
     private void ApplyActorStateVisuals(
         Node3D node,
         string id,
         int hp,
+        float hpRatio,
+        bool isSprinting,
+        float weaponCooldown,
         bool inCover,
         Vec3 coverNormal,
         string statusSuffix = "",
         int revivedCap = 100,
         bool disableColliderWhenDowned = true,
         SoldierStance stance = SoldierStance.Standing,
-        bool isMoving = false)
+        bool isMoving = false,
+        bool firedThisTick = false,
+        Vector3? fireTargetPosition = null,
+        Vector3? fallbackThreatPosition = null)
     {
         bool isDowned = hp <= 0;
         var baseColor = _actorBaseColors.TryGetValue(id, out var color) ? color : Colors.White;
 
+        float moveSpeedScale = Mathf.Clamp(hpRatio, MinMoveSpeedScale, MaxMoveSpeedScale) *
+                               (isSprinting ? SprintSpeedMultiplier : 1.0f);
+        _actorMoveSpeedScales[id] = moveSpeedScale;
+
+        bool hasShotTimer = _shotFireTimers.TryGetValue(id, out float shotTimer) && shotTimer > 0.0f;
+        bool isFiring = !isDowned && (firedThisTick || (!isMoving && (hasShotTimer || weaponCooldown > 0.25f)));
+        bool isCovering = !isDowned && !isFiring && !isMoving && (inCover || stance == SoldierStance.Kneeling);
+
+        string targetAnim;
+        if (isDowned)
+        {
+            targetAnim = "downed";
+            _shotFireTimers.Remove(id);
+        }
+        else if (isFiring)
+        {
+            targetAnim = "fire";
+        }
+        else if (isMoving)
+        {
+            targetAnim = "move";
+        }
+        else if (isCovering)
+        {
+            targetAnim = "cover";
+        }
+        else
+        {
+            targetAnim = "idle";
+        }
+
         if (node.GetNodeOrNull<Node3D>("CharacterRig") is Node3D rig)
         {
-            if (isDowned)
+            rig.Position = Vector3.Zero;
+            rig.Scale = Vector3.One;
+
+            if (targetAnim == "fire" && fireTargetPosition.HasValue)
             {
-                rig.Position = new Vector3(0.0f, 0.14f, 0.0f);
-                rig.Rotation = new Vector3(Mathf.Pi * 0.5f, rig.Rotation.Y, 0.0f);
+                var tp = fireTargetPosition.Value;
+                OrientRigTowardDirection(rig, tp.X - node.GlobalPosition.X, tp.Z - node.GlobalPosition.Z, 0.7f);
             }
-            else
+            else if (targetAnim == "cover")
             {
-                rig.Position = Vector3.Zero;
-                rig.Rotation = new Vector3(0.0f, rig.Rotation.Y, 0.0f);
+                if (inCover && (coverNormal.X * coverNormal.X + coverNormal.Z * coverNormal.Z) > 1e-6f)
+                {
+                    OrientRigTowardDirection(rig, coverNormal.X, coverNormal.Z, 0.45f);
+                }
+                else if (fallbackThreatPosition.HasValue)
+                {
+                    var tp = fallbackThreatPosition.Value;
+                    OrientRigTowardDirection(rig, tp.X - node.GlobalPosition.X, tp.Z - node.GlobalPosition.Z, 0.35f);
+                }
             }
+
+            rig.Rotation = new Vector3(0.0f, rig.Rotation.Y, 0.0f);
 
             if (_actorAccentMaterials.TryGetValue(id, out var accentMat))
             {
@@ -467,7 +680,8 @@ public partial class ActorPresenter : Node3D
                     animTree.Active = true;
                 }
 
-                string targetAnim = !isDowned && isMoving ? "move" : "idle";
+                animTree.Set("parameters/move/move_speed_scale/scale", moveSpeedScale);
+
                 if (!_currentAnimStates.TryGetValue(id, out var currentAnim) || currentAnim != targetAnim)
                 {
                     var playback = animTree.Get("parameters/playback").As<AnimationNodeStateMachinePlayback>();

@@ -49,7 +49,7 @@ Updated: 2026-11-13
   - [x] epic-04-rural-farmstead-polish — merged 2026-11-13
 - [ ] 06-rigged-soldiers-gear — in progress
   - [x] epic-01-rigged-humanoid-tracer — merged 2026-11-13
-  - [ ] epic-02-combat-wounds-animation — pending
+  - [x] epic-02-combat-wounds-animation — merged 2026-11-13
   - [ ] epic-03-bone-attached-rifles — pending
   - [ ] epic-04-droppable-bergen-meshes — pending
 - [ ] 07-shaders-and-atmosphere — pending

@@ -239,3 +239,74 @@ let ``Soldier_and_Patrol_actors_replace_capsules_with_SkeletonProfileHumanoid_gl
     Assert.Contains("parameters/playback", presenterText)
     Assert.Contains("\"idle\"", presenterText)
     Assert.Contains("\"move\"", presenterText)
+
+[<Fact>]
+let ``Humanoid_animation_library_and_ActorPresenter_drive_cover_fire_downed_and_HpRatio_limp_states`` () =
+    let repoRoot = findRepoRoot ()
+    let charsDir = Path.Combine(repoRoot, "src", "StayBehind", "Assets", "Characters")
+
+    // 1. AC-1: Mixamo-schema "In Place" .fbx clips and AnimationLibrary .tres for cover, fire, and downed
+    for fbxName in [ "idle.fbx"; "move.fbx"; "cover.fbx"; "fire.fbx"; "downed.fbx" ] do
+        let fbxPath = Path.Combine(charsDir, fbxName)
+        Assert.True(File.Exists(fbxPath), $"Missing Mixamo-compatible FBX clip: {fbxPath}")
+        let header = File.ReadAllBytes(fbxPath)
+        Assert.True(header.Length > 64, $"{fbxName} appears empty")
+        let magic = Encoding.ASCII.GetString(header, 0, 20)
+        Assert.Equal("Kaydara FBX Binary  ", magic)
+
+        let fbxImportPath = fbxPath + ".import"
+        Assert.True(File.Exists(fbxImportPath), $"Missing .fbx.import file: {fbxImportPath}")
+
+    let animLibPath = Path.Combine(charsDir, "humanoid_locomotion.tres")
+    Assert.True(File.Exists(animLibPath), $"Missing AnimationLibrary resource: {animLibPath}")
+    let animLibText = File.ReadAllText(animLibPath)
+    for clip in [ "idle"; "move"; "cover"; "fire"; "downed" ] do
+        Assert.Contains($"&\"{clip}\"", animLibText)
+
+    let provenanceText = File.ReadAllText(Path.Combine(charsDir, "PROVENANCE.md"))
+    for assetName in [ "cover.fbx"; "fire.fbx"; "downed.fbx" ] do
+        Assert.Contains(assetName, provenanceText)
+
+    // 2. AC-1: SoldierActor.tscn and PatrolActor.tscn wire cover, fire, downed states and TimeScale move_speed_scale
+    let soldierTscn = File.ReadAllText(Path.Combine(repoRoot, "src", "StayBehind", "Scenes", "Actors", "SoldierActor.tscn"))
+    let patrolTscn = File.ReadAllText(Path.Combine(repoRoot, "src", "StayBehind", "Scenes", "Actors", "PatrolActor.tscn"))
+
+    for label, tscnText in [ "SoldierActor.tscn", soldierTscn; "PatrolActor.tscn", patrolTscn ] do
+        for stateName in [ "idle"; "move"; "cover"; "fire"; "downed" ] do
+            Assert.True(
+                tscnText.Contains($"states/{stateName}/node ="),
+                $"{label} missing AnimationTree state '{stateName}'")
+
+        Assert.True(
+            tscnText.Contains("""type="AnimationNodeTimeScale" """),
+            $"{label} missing AnimationNodeTimeScale node in AnimationTree")
+        Assert.True(
+            tscnText.Contains("move_speed_scale"),
+            $"{label} missing move_speed_scale parameter node in AnimationTree")
+
+    // 3. AC-2: ActorPresenter removes legacy capsule tilt/squash hacks and drives state priority + HpRatio limp scaling
+    let presenterPath = Path.Combine(repoRoot, "src", "StayBehind", "Scripts", "Presentation", "ActorPresenter.cs")
+    let presenterText = File.ReadAllText(presenterPath)
+
+    Assert.DoesNotContain("new Vector3(0.0f, 0.0f, 90.0f)", presenterText)
+    Assert.DoesNotContain("Mathf.Pi * 0.5f", presenterText)
+    Assert.DoesNotContain("new Vector3(1.12f, 0.56f, 1.12f)", presenterText)
+    Assert.DoesNotContain("new Vector3(1.05f, 0.72f, 1.05f)", presenterText)
+    Assert.DoesNotContain("new Vector3(0.0f, 0.14f, 0.0f)", presenterText)
+
+    for requiredToken in
+        [ "\"idle\""
+          "\"move\""
+          "\"cover\""
+          "\"fire\""
+          "\"downed\""
+          "parameters/move/move_speed_scale/scale"
+          "SimEventKind.ShotFired"
+          "HpRatio"
+          "IsSprinting"
+          "SoldierStance.Kneeling"
+          "GetActorAnimState"
+          "GetActorMoveSpeedScale"
+          "0.25f"
+          "1.45f" ] do
+        Assert.Contains(requiredToken, presenterText)
