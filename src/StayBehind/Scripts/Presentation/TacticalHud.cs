@@ -410,7 +410,8 @@ public partial class TacticalHud : CanvasLayer
                     _ => "HOLD"
                 };
                 string flags = "";
-                if (s.Stance == StayBehind.Core.SoldierStance.Kneeling) flags += " [KNEEL]";
+                if (s.Stance == StayBehind.Core.SoldierStance.Prone) flags += " [PRONE]";
+                else if (s.Stance == StayBehind.Core.SoldierStance.Kneeling) flags += " [KNEEL]";
                 if (s.IsSprinting) flags += " [SPR]";
                 if (s.InCover) flags += " [COV]";
                 if (s.CarryingBergen) flags += " [B]";
@@ -529,9 +530,12 @@ public partial class TacticalHud : CanvasLayer
 
         if (_selectedStanceLabel != null)
         {
-            _selectedStanceLabel.Text = soldier.Stance == StayBehind.Core.SoldierStance.Kneeling
-                ? "STANCE: KNEEL"
-                : "STANCE: STAND";
+            _selectedStanceLabel.Text = soldier.Stance switch
+            {
+                StayBehind.Core.SoldierStance.Prone => "STANCE: PRONE",
+                StayBehind.Core.SoldierStance.Kneeling => "STANCE: KNEEL",
+                _ => "STANCE: STAND",
+            };
         }
 
         if (_selectedHpLabel != null)

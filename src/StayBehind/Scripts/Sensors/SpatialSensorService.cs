@@ -13,6 +13,7 @@ public partial class SpatialSensorService : Node
     public const uint CoverLayer = 16u;
     public const float EyeHeight = 1.5f;
     public const float KneelingHeight = 0.85f;
+    public const float ProneHeight = 0.30f;
     public const float WaistHeight = 0.7f;
     public const float CoverCheckRadius = 1.6f;
     public const float CoverSampleHeight = 0.6f;
@@ -27,12 +28,17 @@ public partial class SpatialSensorService : Node
 
     public static float GetSightlineEyeHeight(SoldierStance stance)
     {
-        return stance == SoldierStance.Kneeling ? KneelingHeight : EyeHeight;
+        return stance switch
+        {
+            SoldierStance.Prone => ProneHeight,
+            SoldierStance.Kneeling => KneelingHeight,
+            _ => EyeHeight,
+        };
     }
 
     public static uint GetSightlineCollisionMask(SoldierStance stance)
     {
-        return stance == SoldierStance.Kneeling
+        return stance != SoldierStance.Standing
             ? TerrainLayer | ObstacleLayer | CoverLayer
             : TerrainLayer | ObstacleLayer;
     }
@@ -366,7 +372,12 @@ public partial class SpatialSensorService : Node
         SoldierSnapshotDto soldier)
     {
         float bergenMultiplier = soldier.CarryingBergen ? Ai.BergenDetectionRangeMultiplier : 1.0f;
-        float stanceMultiplier = soldier.Stance == SoldierStance.Kneeling ? Ai.KneelingDetectionRangeMultiplier : 1.0f;
+        float stanceMultiplier = soldier.Stance switch
+        {
+            SoldierStance.Kneeling => Ai.KneelingDetectionRangeMultiplier,
+            SoldierStance.Prone => Ai.ProneDetectionRangeMultiplier,
+            _ => 1.0f
+        };
         float weatherMultiplier = Weather.patrolDetectionMultiplier(snapshot.Weather);
         return snapshot.EffectiveSightRange * bergenMultiplier * stanceMultiplier * weatherMultiplier;
     }

@@ -273,7 +273,12 @@ void fragment() {
             Vector3? threatDir = ResolveNearestSpottedPatrolPos(snapshot, targetPos);
 
             string pilotSuffix = soldier.OrderKind == OrderKind.PilotDrone ? " [PILOT]" : "";
-            string stanceSuffix = soldier.Stance == SoldierStance.Kneeling ? " [KNEEL]" : "";
+            string stanceSuffix = soldier.Stance switch
+            {
+                SoldierStance.Prone => " [PRONE]",
+                SoldierStance.Kneeling => " [KNEEL]",
+                _ => "",
+            };
             ApplyActorStateVisuals(
                 node,
                 soldier.Id,
@@ -605,6 +610,7 @@ void fragment() {
             {
                 animTree.Active = true;
                 animTree.Set("parameters/move/move_speed_scale/scale", 1.0f);
+                animTree.Set("parameters/crawl/crawl_speed_scale/scale", 1.0f);
                 var playback = animTree.Get("parameters/playback").As<AnimationNodeStateMachinePlayback>();
                 playback?.Start("idle");
                 animTree.Advance(0.0);
@@ -754,9 +760,12 @@ void fragment() {
 
     public static float ComputeMoveSpeedScale(float hpRatio, bool isSprinting, SoldierStance stance)
     {
-        float stanceMultiplier = stance == SoldierStance.Kneeling
-            ? Simulation.KneelingMoveSpeedMultiplier
-            : 1.0f;
+        float stanceMultiplier = stance switch
+        {
+            SoldierStance.Prone => Simulation.ProneMoveSpeedMultiplier,
+            SoldierStance.Kneeling => Simulation.KneelingMoveSpeedMultiplier,
+            _ => 1.0f,
+        };
         float sprintMultiplier = isSprinting && stance == SoldierStance.Standing
             ? SprintSpeedMultiplier
             : 1.0f;
@@ -775,6 +784,10 @@ void fragment() {
         if (isDowned)
         {
             return "downed";
+        }
+        if (stance == SoldierStance.Prone)
+        {
+            return isMoving ? "crawl" : "prone";
         }
         if (isFiring)
         {
@@ -840,7 +853,7 @@ void fragment() {
             rig.Position = new Vector3(0.0f, ComputeRigOffsetY(stance, targetAnim), 0.0f);
             rig.Scale = Vector3.One;
 
-            if (targetAnim == "fire" && fireTargetPosition.HasValue)
+            if ((targetAnim == "fire" || (targetAnim == "prone" && isFiring)) && fireTargetPosition.HasValue)
             {
                 var tp = fireTargetPosition.Value;
                 OrientRigTowardDirection(rig, tp.X - node.GlobalPosition.X, tp.Z - node.GlobalPosition.Z, 0.7f);
@@ -878,6 +891,7 @@ void fragment() {
                 }
 
                 animTree.Set("parameters/move/move_speed_scale/scale", moveSpeedScale);
+                animTree.Set("parameters/crawl/crawl_speed_scale/scale", moveSpeedScale);
 
                 if (!_currentAnimStates.TryGetValue(id, out var currentAnim) || currentAnim != targetAnim)
                 {

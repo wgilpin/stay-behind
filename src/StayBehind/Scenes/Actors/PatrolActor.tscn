@@ -1,4 +1,4 @@
-[gd_scene load_steps=21 format=3 uid="uid://c8patrolactor01"]
+[gd_scene load_steps=25 format=3 uid="uid://c8patrolactor01"]
 
 [ext_resource type="PackedScene" path="res://Assets/Characters/patrol_soldier.glb" id="1_patrol_model"]
 [ext_resource type="AnimationLibrary" path="res://Assets/Characters/humanoid_locomotion.tres" id="2_locomotion"]
@@ -53,6 +53,23 @@ animation = &"fire"
 [sub_resource type="AnimationNodeAnimation" id="AnimationNodeAnimation_downed"]
 animation = &"downed"
 
+[sub_resource type="AnimationNodeAnimation" id="AnimationNodeAnimation_prone"]
+animation = &"prone"
+
+[sub_resource type="AnimationNodeAnimation" id="AnimationNodeAnimation_crawl"]
+animation = &"crawl"
+
+[sub_resource type="AnimationNodeTimeScale" id="AnimationNodeTimeScale_crawl"]
+
+[sub_resource type="AnimationNodeBlendTree" id="AnimationNodeBlendTree_crawl"]
+graph_offset = Vector2(-180, 60)
+nodes/output/position = Vector2(360, 120)
+nodes/crawl_anim/node = SubResource("AnimationNodeAnimation_crawl")
+nodes/crawl_anim/position = Vector2(-80, 120)
+nodes/crawl_speed_scale/node = SubResource("AnimationNodeTimeScale_crawl")
+nodes/crawl_speed_scale/position = Vector2(140, 120)
+node_connections = [&"crawl_speed_scale", 0, &"crawl_anim", &"output", 0, &"crawl_speed_scale"]
+
 [sub_resource type="AnimationNodeStateMachineTransition" id="AnimationNodeStateMachineTransition_start"]
 advance_mode = 2
 
@@ -75,9 +92,13 @@ states/cover/node = SubResource("AnimationNodeAnimation_cover")
 states/cover/position = Vector2(540, 200)
 states/fire/node = SubResource("AnimationNodeAnimation_fire")
 states/fire/position = Vector2(320, 260)
+states/prone/node = SubResource("AnimationNodeAnimation_prone")
+states/prone/position = Vector2(540, 310)
+states/crawl/node = SubResource("AnimationNodeBlendTree_crawl")
+states/crawl/position = Vector2(720, 260)
 states/downed/node = SubResource("AnimationNodeAnimation_downed")
 states/downed/position = Vector2(720, 140)
-transitions = ["Start", "idle", SubResource("AnimationNodeStateMachineTransition_start"), "idle", "move", SubResource("AnimationNodeStateMachineTransition_loco"), "move", "idle", SubResource("AnimationNodeStateMachineTransition_loco"), "idle", "cover", SubResource("AnimationNodeStateMachineTransition_loco"), "cover", "idle", SubResource("AnimationNodeStateMachineTransition_loco"), "move", "cover", SubResource("AnimationNodeStateMachineTransition_loco"), "cover", "move", SubResource("AnimationNodeStateMachineTransition_loco"), "idle", "fire", SubResource("AnimationNodeStateMachineTransition_fire"), "fire", "idle", SubResource("AnimationNodeStateMachineTransition_loco"), "move", "fire", SubResource("AnimationNodeStateMachineTransition_fire"), "fire", "move", SubResource("AnimationNodeStateMachineTransition_loco"), "cover", "fire", SubResource("AnimationNodeStateMachineTransition_fire"), "fire", "cover", SubResource("AnimationNodeStateMachineTransition_loco"), "idle", "downed", SubResource("AnimationNodeStateMachineTransition_downed"), "move", "downed", SubResource("AnimationNodeStateMachineTransition_downed"), "cover", "downed", SubResource("AnimationNodeStateMachineTransition_downed"), "fire", "downed", SubResource("AnimationNodeStateMachineTransition_downed"), "downed", "idle", SubResource("AnimationNodeStateMachineTransition_downed")]
+transitions = ["Start", "idle", SubResource("AnimationNodeStateMachineTransition_start"), "idle", "move", SubResource("AnimationNodeStateMachineTransition_loco"), "move", "idle", SubResource("AnimationNodeStateMachineTransition_loco"), "idle", "cover", SubResource("AnimationNodeStateMachineTransition_loco"), "cover", "idle", SubResource("AnimationNodeStateMachineTransition_loco"), "move", "cover", SubResource("AnimationNodeStateMachineTransition_loco"), "cover", "move", SubResource("AnimationNodeStateMachineTransition_loco"), "idle", "fire", SubResource("AnimationNodeStateMachineTransition_fire"), "fire", "idle", SubResource("AnimationNodeStateMachineTransition_loco"), "move", "fire", SubResource("AnimationNodeStateMachineTransition_fire"), "fire", "move", SubResource("AnimationNodeStateMachineTransition_loco"), "cover", "fire", SubResource("AnimationNodeStateMachineTransition_fire"), "fire", "cover", SubResource("AnimationNodeStateMachineTransition_loco"), "idle", "prone", SubResource("AnimationNodeStateMachineTransition_loco"), "prone", "idle", SubResource("AnimationNodeStateMachineTransition_loco"), "move", "prone", SubResource("AnimationNodeStateMachineTransition_loco"), "prone", "move", SubResource("AnimationNodeStateMachineTransition_loco"), "cover", "prone", SubResource("AnimationNodeStateMachineTransition_loco"), "prone", "cover", SubResource("AnimationNodeStateMachineTransition_loco"), "fire", "prone", SubResource("AnimationNodeStateMachineTransition_loco"), "prone", "fire", SubResource("AnimationNodeStateMachineTransition_fire"), "prone", "crawl", SubResource("AnimationNodeStateMachineTransition_loco"), "crawl", "prone", SubResource("AnimationNodeStateMachineTransition_loco"), "idle", "crawl", SubResource("AnimationNodeStateMachineTransition_loco"), "crawl", "idle", SubResource("AnimationNodeStateMachineTransition_loco"), "move", "crawl", SubResource("AnimationNodeStateMachineTransition_loco"), "crawl", "move", SubResource("AnimationNodeStateMachineTransition_loco"), "cover", "crawl", SubResource("AnimationNodeStateMachineTransition_loco"), "crawl", "cover", SubResource("AnimationNodeStateMachineTransition_loco"), "idle", "downed", SubResource("AnimationNodeStateMachineTransition_downed"), "move", "downed", SubResource("AnimationNodeStateMachineTransition_downed"), "cover", "downed", SubResource("AnimationNodeStateMachineTransition_downed"), "fire", "downed", SubResource("AnimationNodeStateMachineTransition_downed"), "prone", "downed", SubResource("AnimationNodeStateMachineTransition_downed"), "crawl", "downed", SubResource("AnimationNodeStateMachineTransition_downed"), "downed", "idle", SubResource("AnimationNodeStateMachineTransition_downed")]
 
 [node name="PatrolActor" type="Node3D"]
 

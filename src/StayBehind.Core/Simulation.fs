@@ -7,6 +7,7 @@ module Simulation =
     let DefaultPatrolRetreatExit = Vec3.create 0.0f 0.0f -26.0f
     let BergenMoveSpeedMultiplier = 0.75f
     let KneelingMoveSpeedMultiplier = 0.65f
+    let ProneMoveSpeedMultiplier = 0.30f
     let DefaultRevivalRange = 1.25f
     let DefaultExtractionRadius = 1.75f
     let DroneObserverId = "drone"
@@ -327,9 +328,12 @@ module Simulation =
         | SetStance(actorId, nextStance) ->
             let nextSoldiers =
                 match Map.tryFind actorId soldiers with
-                | Some soldier when soldier.Hp > 0 && not (isPilotDroneOrder soldier.ActiveOrder) ->
+                | Some soldier when
+                    soldier.Hp > 0
+                    && not (isPilotDroneOrder soldier.ActiveOrder)
+                    && not (nextStance = SoldierStance.Prone && soldier.CarryingBergen) ->
                     let nextIsSprinting =
-                        if nextStance = SoldierStance.Kneeling then false else soldier.IsSprinting
+                        if nextStance <> SoldierStance.Standing then false else soldier.IsSprinting
                     Map.add
                         actorId
                         { soldier with
@@ -426,7 +430,7 @@ module Simulation =
         let shouldClearSprint =
             soldier.Hp <= 0
             || clampedStamina <= 0.0f
-            || soldier.Stance = SoldierStance.Kneeling
+            || soldier.Stance <> SoldierStance.Standing
             || match soldier.ActiveOrder with
                | Hold
                | PilotDrone _ -> true
@@ -513,10 +517,10 @@ module Simulation =
                 else
                     1.0f
             let stanceMultiplier =
-                if soldier.Stance = SoldierStance.Kneeling then
-                    KneelingMoveSpeedMultiplier
-                else
-                    1.0f
+                match soldier.Stance with
+                | SoldierStance.Kneeling -> KneelingMoveSpeedMultiplier
+                | SoldierStance.Prone -> ProneMoveSpeedMultiplier
+                | _ -> 1.0f
             let canSprint = soldier.IsSprinting && soldier.Stance = SoldierStance.Standing
             let baseEffectiveMoveSpeed =
                 state.BaseMoveSpeed * bergenMultiplier * stanceMultiplier * Combat.hpRatio soldier.Hp
@@ -1004,11 +1008,12 @@ module Simulation =
         (accEvents: SimEvent list)
         : PatrolMemberState * Map<ActorId, SoldierState> * DeterministicRng * SimEvent list =
         let hit, rngAfterShot =
-            Combat.resolveShot
+            Combat.resolveShotForStance
                 memberState.Position
                 target.Position
                 target.Cover
                 sightline.TargetCover
+                target.Stance
                 sightline.Distance
                 state.WeaponRange
                 accRng

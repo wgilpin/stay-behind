@@ -3,6 +3,7 @@ namespace StayBehind.Core
 module Ai =
     let BergenDetectionRangeMultiplier = 1.25f
     let KneelingDetectionRangeMultiplier = 0.70f
+    let ProneDetectionRangeMultiplier = 0.25f
 
     let effectiveSoldierDetectionRange
         (weather: WeatherCondition)
@@ -15,10 +16,10 @@ module Ai =
             else
                 1.0f
         let stanceMultiplier =
-            if soldier.Stance = SoldierStance.Kneeling then
-                KneelingDetectionRangeMultiplier
-            else
-                1.0f
+            match soldier.Stance with
+            | SoldierStance.Kneeling -> KneelingDetectionRangeMultiplier
+            | SoldierStance.Prone -> ProneDetectionRangeMultiplier
+            | _ -> 1.0f
         effectiveSightRange * bergenMultiplier * stanceMultiplier * Weather.patrolDetectionMultiplier weather
 
     let private tryFindEngageableSightline

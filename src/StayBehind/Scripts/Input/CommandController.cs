@@ -158,13 +158,30 @@ public partial class CommandController : Node
             }
         }
 
-        if (@event.IsActionPressed("toggle_stance", allowEcho: false) ||
-            (@event is InputEventKey stanceKey &&
-             stanceKey.Pressed &&
-             !stanceKey.Echo &&
-             (stanceKey.Keycode == Key.C || stanceKey.PhysicalKeycode == Key.C)))
+        bool noPrimaryModifiers = @event is not InputEventWithModifiers mod ||
+            (!mod.CtrlPressed && !mod.MetaPressed && !mod.AltPressed);
+        if (noPrimaryModifiers &&
+            (@event.IsActionPressed("toggle_stance", allowEcho: false) ||
+             (@event is InputEventKey stanceKey &&
+              stanceKey.Pressed &&
+              !stanceKey.Echo &&
+              (stanceKey.Keycode == Key.C || stanceKey.PhysicalKeycode == Key.C))))
         {
             if (HandleToggleStance())
+            {
+                GetViewport()?.SetInputAsHandled();
+                return;
+            }
+        }
+
+        if (noPrimaryModifiers &&
+            (@event.IsActionPressed("toggle_prone", allowEcho: false) ||
+             (@event is InputEventKey proneKey &&
+              proneKey.Pressed &&
+              !proneKey.Echo &&
+              (proneKey.Keycode == Key.X || proneKey.PhysicalKeycode == Key.X))))
+        {
+            if (HandleToggleProne())
             {
                 GetViewport()?.SetInputAsHandled();
                 return;
@@ -317,7 +334,33 @@ public partial class CommandController : Node
         EmitSignal(SignalName.DroneControlModeChanged, _isDroneControlMode);
     }
 
-    public bool HandleToggleStance()
+    public static SoldierStance NextStanceForCycle(SoldierStance currentStance, bool carryingBergen)
+    {
+        return currentStance switch
+        {
+            SoldierStance.Standing => SoldierStance.Kneeling,
+            SoldierStance.Kneeling => carryingBergen ? SoldierStance.Standing : SoldierStance.Prone,
+            _ => SoldierStance.Standing,
+        };
+    }
+
+    public static bool TryResolveToggleProne(SoldierStance currentStance, bool carryingBergen, out SoldierStance nextStance)
+    {
+        if (carryingBergen)
+        {
+            nextStance = currentStance;
+            return false;
+        }
+
+        nextStance = currentStance == SoldierStance.Prone
+            ? SoldierStance.Standing
+            : SoldierStance.Prone;
+        return true;
+    }
+
+    private delegate bool StanceTransitionResolver(SoldierStance currentStance, bool carryingBergen, out SoldierStance nextStance);
+
+    private bool TryApplySelectedStance(StanceTransitionResolver resolveNextStance)
     {
         if (string.IsNullOrEmpty(_selectedSoldierId) ||
             _simulationHost == null ||
@@ -343,15 +386,31 @@ public partial class CommandController : Node
                     return false;
                 }
 
-                var nextStance = soldier.Stance == SoldierStance.Kneeling
-                    ? SoldierStance.Standing
-                    : SoldierStance.Kneeling;
+                if (!resolveNextStance(soldier.Stance, soldier.CarryingBergen, out var nextStance))
+                {
+                    return false;
+                }
+
                 _simulationHost.EnqueueCommand(PlayerCommandDto.SetStance(_selectedSoldierId, nextStance));
                 return true;
             }
         }
 
         return false;
+    }
+
+    public bool HandleToggleStance()
+    {
+        return TryApplySelectedStance((SoldierStance current, bool carryingBergen, out SoldierStance next) =>
+        {
+            next = NextStanceForCycle(current, carryingBergen);
+            return true;
+        });
+    }
+
+    public bool HandleToggleProne()
+    {
+        return TryApplySelectedStance(TryResolveToggleProne);
     }
 
     public bool HandleToggleSprint()

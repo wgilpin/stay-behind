@@ -644,7 +644,7 @@ public partial class FogOfWarRenderer : Node
         Span<Vector3> soldierEyes = soldierCount <= 16
             ? stackalloc Vector3[soldierCount]
             : new Vector3[soldierCount];
-        Span<bool> soldierKneeling = soldierCount <= 16
+        Span<bool> soldierCheckCover = soldierCount <= 16
             ? stackalloc bool[soldierCount]
             : new bool[soldierCount];
         Span<bool> soldierAlive = soldierCount <= 16
@@ -676,10 +676,10 @@ public partial class FogOfWarRenderer : Node
             float groundY = _terrainHeightsReady
                 ? _terrainHeights[WorldToGridIndex(s.Position.X, s.Position.Z)]
                 : 0.0f;
-            bool kneeling = s.Stance == SoldierStance.Kneeling;
+            bool checkCover = s.Stance != SoldierStance.Standing;
             float eyeH = SpatialSensorService.GetSightlineEyeHeight(s.Stance);
             soldierEyes[i] = new Vector3(s.Position.X, groundY + eyeH, s.Position.Z);
-            soldierKneeling[i] = kneeling;
+            soldierCheckCover[i] = checkCover;
 
             minGx = Math.Min(minGx, WorldXToGrid(s.Position.X - sightRange));
             maxGx = Math.Max(maxGx, WorldXToGrid(s.Position.X + sightRange));
@@ -747,7 +747,7 @@ public partial class FogOfWarRenderer : Node
                                 continue;
                             }
 
-                            if (HasGridLos(eye, targetPos, idx, soldierKneeling[i]))
+                            if (HasGridLos(eye, targetPos, idx, soldierCheckCover[i]))
                             {
                                 bestVis = candidate;
                                 if (bestVis >= 0.999f)

@@ -54,3 +54,64 @@ Squad-wide `Weapons Hold / Tight / Free` ROE rules and clickable HUD ROE buttons
 - Depends on `epic-01-crouch-walk-stealth.md`.
 - Follow the exact procedural binary FBX 7.4 + `humanoid_locomotion.tres` `SkeletonProfileHumanoid` bone-track convention documented in `src/StayBehind/Assets/Characters/PROVENANCE.md` and verified in `RiggedSoldiersGearTests.fs` (`%GeneralSkeleton:Hips`, `Spine`, `Chest`, `UpperChest`, `Neck`, `Head`, shoulders/arms/legs, `BoneAttachment3D` rifle compatibility, and `AnimationNodeTimeScale` for `crawl`).
 - Include `!key.CtrlPressed && !key.MetaPressed && !key.AltPressed` modifier guards on `C` and `X` key handling in `CommandController.cs`.
+
+---
+
+## Build note — 2026-11-14
+
+### Tasks done
+
+- Extended `SoldierStance` in `src/StayBehind.Core/Domain.fs` with `Prone = 2`.
+- Updated `SetStance` and `normalizeSoldierPostCommand` in `src/StayBehind.Core/Simulation.fs` to reject `Prone` while `CarryingBergen = true` or `PilotDrone`, clear `IsSprinting` when entering `Prone`, scale prone movement speed by `Simulation.ProneMoveSpeedMultiplier = 0.30f` (with `SetSprint(_, true)` standing the soldier up into sprint), and pass shooter/target context to `Combat.resolveShotForStance`.
+- Updated `Ai.effectiveSoldierDetectionRange` (`src/StayBehind.Core/Ai.fs`) and `SpatialSensorService.ComputeSoldierDetectionRange` (`src/StayBehind/Scripts/Sensors/SpatialSensorService.cs`) to scale prone detection range by `Ai.ProneDetectionRangeMultiplier = 0.25f`.
+- Added `Combat.ProneRangedCoverMinDistance = 4.0f`, `Combat.effectiveCoverGradeForStance`, `Combat.resolveShotWithAccuracyForStance`, and `Combat.resolveShotForStance` in `src/StayBehind.Core/Combat.fs` so prone soldiers attacked from `Distance >= 4.0f` receive a `CoverGrade.Partial` floor while keeping `CoverGrade.High` intact and leaving close-quarters shots `< 4.0f` unbuffed.
+- Updated `SpatialSensorService.GetSightlineEyeHeight` (`ProneHeight = 0.30f`) and `GetSightlineCollisionMask` (`TerrainLayer | ObstacleLayer | CoverLayer` for any non-`Standing` stance), and updated `FogOfWarRenderer.cs` to apply cover-layer occlusion checks for all non-`Standing` stances.
+- Generated Mixamo-schema binary FBX 7.4 clips `src/StayBehind/Assets/Characters/prone.fbx` and `src/StayBehind/Assets/Characters/crawl.fbx` (and generated Godot `.import` metadata via Godot 4.7.2 headless import), added `Animation_prone` and `Animation_crawl` to `src/StayBehind/Assets/Characters/humanoid_locomotion.tres`, and documented both clips in `src/StayBehind/Assets/Characters/PROVENANCE.md`.
+- Wired `prone` and `crawl` (with `AnimationNodeTimeScale` `crawl_speed_scale`) states and transitions into `src/StayBehind/Scenes/Actors/SoldierActor.tscn` and `src/StayBehind/Scenes/Actors/PatrolActor.tscn`, and updated `ActorPresenter.cs` (`ComputeMoveSpeedScale`, `ResolveTargetAnimState`, `parameters/crawl/crawl_speed_scale/scale`, ` [PRONE]` nameplate suffix).
+- Added `toggle_prone` (`X`) in `src/StayBehind/project.godot`, implemented `NextStanceForCycle`, `TryResolveToggleProne`, `HandleToggleProne`, shared `TryApplySelectedStance`, and `!CtrlPressed && !MetaPressed && !AltPressed` modifier guards in `CommandController.cs`, and updated `TacticalHud.cs` (` [PRONE]`, `STANCE: PRONE`) and `TacticalHud.tscn` (`X Prone`).
+
+### Tests added
+
+- `LeopardCrawlTests.Prone_stance_requires_cached_bergen_and_rejects_carrying_bergen_or_drone_piloting` (`tests/StayBehind.Core.Tests/LeopardCrawlTests.fs`)
+- `LeopardCrawlTests.Prone_persists_across_movement_at_leopard_crawl_speed_and_stands_on_sprint` (`tests/StayBehind.Core.Tests/LeopardCrawlTests.fs`)
+- `LeopardCrawlTests.Prone_reduces_open_ground_detection_to_quarter_range_and_grants_ranged_partial_cover_floor` (`tests/StayBehind.Core.Tests/LeopardCrawlTests.fs`)
+- `LeopardCrawlTests.Prone_sightline_height_animation_library_and_hotkey_wiring_are_configured` (`tests/StayBehind.Core.Tests/LeopardCrawlTests.fs`)
+
+### Verification
+
+- `/Applications/Godot_mono.app/Contents/MacOS/Godot --headless --path src/StayBehind --import --quit` -> exit code `0` (imported `prone.fbx` and `crawl.fbx` cleanly).
+- `/usr/local/share/dotnet/dotnet build --no-restore StayBehind.sln` -> `Build succeeded. 0 Warning(s), 0 Error(s)`
+- `/usr/local/share/dotnet/dotnet test --no-restore tests/StayBehind.Core.Tests` -> `Passed! - Failed: 0, Passed: 86, Skipped: 0, Total: 86, Duration: 97 ms`
+
+### Deviations & follow-ups
+
+- Deviations: Placed `prone.fbx` and `crawl.fbx` directly under `src/StayBehind/Assets/Characters/` rather than `src/StayBehind/Assets/Characters/Animations/` listed in `## Files` / `AC-5`, matching the existing repository layout (`idle.fbx`–`downed.fbx`, `humanoid_locomotion.tres`, `PROVENANCE.md`, and `RiggedSoldiersGearTests.fs`).
+- Follow-ups: None.
+
+---
+
+## Review — 2026-11-14
+
+**Verdict:** pass
+
+### Acceptance criteria
+
+| AC | Met | Proved by |
+|---|---|---|
+| AC-1 | yes | `LeopardCrawlTests.Prone_stance_requires_cached_bergen_and_rejects_carrying_bergen_or_drone_piloting` |
+| AC-2 | yes | `LeopardCrawlTests.Prone_persists_across_movement_at_leopard_crawl_speed_and_stands_on_sprint` |
+| AC-3 | yes | `LeopardCrawlTests.Prone_reduces_open_ground_detection_to_quarter_range_and_grants_ranged_partial_cover_floor` |
+| AC-4 | yes | `LeopardCrawlTests.Prone_sightline_height_animation_library_and_hotkey_wiring_are_configured` |
+| AC-5 | yes | `LeopardCrawlTests.Prone_sightline_height_animation_library_and_hotkey_wiring_are_configured` |
+
+### Drift
+
+None.
+
+### Findings
+
+None.
+
+### Follow-ups
+
+None.
