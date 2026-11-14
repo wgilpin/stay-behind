@@ -44,6 +44,7 @@
     <Compile Include="PatrolCoverSeekingTests.fs" />
     <Compile Include="PatrolFallbackWipeTests.fs" />
     <Compile Include="OffScreenThreatAudioTests.fs" />
+    <Compile Include="AmbienceAndUiSfxTests.fs" />
   </ItemGroup>
 
   <ItemGroup>
