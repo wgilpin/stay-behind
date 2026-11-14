@@ -65,7 +65,11 @@ public partial class CombatAudioPresenter : Node3D
         ("sfx_rifle_uk", "res://Assets/Audio/sfx_rifle_uk.wav"),
         ("sfx_rifle_patrol", "res://Assets/Audio/sfx_rifle_patrol.wav"),
         ("sfx_impact_hit", "res://Assets/Audio/sfx_impact_hit.wav"),
-        ("sfx_impact_miss", "res://Assets/Audio/sfx_impact_miss.wav")
+        ("sfx_impact_miss", "res://Assets/Audio/sfx_impact_miss.wav"),
+        ("sfx_hit_grunt", "res://Assets/Audio/sfx_hit_grunt.wav"),
+        ("sfx_downed_uk", "res://Assets/Audio/sfx_downed_uk.wav"),
+        ("sfx_downed_patrol", "res://Assets/Audio/sfx_downed_patrol.wav"),
+        ("sfx_ally_revived", "res://Assets/Audio/sfx_ally_revived.wav")
     };
 
     public override void _Ready()
@@ -121,6 +125,111 @@ public partial class CombatAudioPresenter : Node3D
 
         cues.Add(ev.Hit ? "sfx_impact_hit" : "sfx_impact_miss");
         return cues.ToArray();
+    }
+
+    public static string[] ResolveWoundAndRevivalCueKeys(
+        SimulationSnapshotDto snapshot,
+        SimEventDto[] tickEvents,
+        SimEventDto ev,
+        bool isPatrolActorOnScreen)
+    {
+        string actorId = ev.ActorId ?? "";
+
+        switch (ev.Kind)
+        {
+            case SimEventKind.ActorDamaged:
+                if (ev.RemainingHp <= 0 || HasActorDownedInTick(tickEvents, actorId))
+                {
+                    return Array.Empty<string>();
+                }
+
+                if (actorId.StartsWith("soldier-", StringComparison.Ordinal))
+                {
+                    return new[] { "sfx_hit_grunt" };
+                }
+
+                if (actorId.StartsWith("patrol-", StringComparison.Ordinal))
+                {
+                    return isPatrolActorOnScreen && IsPatrolSpotted(snapshot, actorId)
+                        ? new[] { "sfx_hit_grunt" }
+                        : Array.Empty<string>();
+                }
+
+                return Array.Empty<string>();
+
+            case SimEventKind.ActorDowned:
+                if (actorId.StartsWith("soldier-", StringComparison.Ordinal))
+                {
+                    return new[] { "sfx_downed_uk" };
+                }
+
+                if (actorId.StartsWith("patrol-", StringComparison.Ordinal))
+                {
+                    return isPatrolActorOnScreen && IsPatrolSpotted(snapshot, actorId)
+                        ? new[] { "sfx_downed_patrol" }
+                        : Array.Empty<string>();
+                }
+
+                return Array.Empty<string>();
+
+            case SimEventKind.AllyRevived:
+                return new[] { "sfx_ally_revived" };
+
+            default:
+                return Array.Empty<string>();
+        }
+    }
+
+    public static Vec3 ResolveAllyRevivedSimPosition(SimulationSnapshotDto snapshot, SimEventDto ev)
+    {
+        if (snapshot?.Soldiers != null)
+        {
+            if (!string.IsNullOrEmpty(ev.TargetId) && TryFindSoldierPosition(snapshot.Soldiers, ev.TargetId, out Vec3 targetPos))
+            {
+                return targetPos;
+            }
+
+            if (!string.IsNullOrEmpty(ev.ActorId) && TryFindSoldierPosition(snapshot.Soldiers, ev.ActorId, out Vec3 actorPos))
+            {
+                return actorPos;
+            }
+        }
+
+        return ev.Position;
+    }
+
+    private static bool HasActorDownedInTick(SimEventDto[] tickEvents, string actorId)
+    {
+        if (tickEvents == null || string.IsNullOrEmpty(actorId))
+        {
+            return false;
+        }
+
+        for (int i = 0; i < tickEvents.Length; i++)
+        {
+            if (tickEvents[i].Kind == SimEventKind.ActorDowned &&
+                string.Equals(tickEvents[i].ActorId, actorId, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool TryFindSoldierPosition(SoldierSnapshotDto[] soldiers, string soldierId, out Vec3 position)
+    {
+        for (int i = 0; i < soldiers.Length; i++)
+        {
+            if (string.Equals(soldiers[i].Id, soldierId, StringComparison.Ordinal))
+            {
+                position = soldiers[i].Position;
+                return true;
+            }
+        }
+
+        position = default;
+        return false;
     }
 
     private static bool IsPatrolSpotted(SimulationSnapshotDto snapshot, string patrolId)
@@ -212,11 +321,61 @@ public partial class CombatAudioPresenter : Node3D
         for (int i = 0; i < events.Length; i++)
         {
             var ev = events[i];
-            if (ev.Kind == SimEventKind.ShotFired)
+            switch (ev.Kind)
             {
-                HandleShotFired(snapshot, ev);
+                case SimEventKind.ShotFired:
+                    HandleShotFired(snapshot, ev);
+                    break;
+                case SimEventKind.ActorDamaged:
+                case SimEventKind.ActorDowned:
+                    HandleWoundOrDowned(snapshot, events, ev);
+                    break;
+                case SimEventKind.AllyRevived:
+                    HandleAllyRevived(snapshot, events, ev);
+                    break;
             }
         }
+    }
+
+    private void HandleWoundOrDowned(SimulationSnapshotDto snapshot, SimEventDto[] tickEvents, SimEventDto ev)
+    {
+        Vector3 actorPos = ResolveActorChestWorldPosition(ev.ActorId, ev.Position);
+        bool isPatrolActor = (ev.ActorId ?? "").StartsWith("patrol-", StringComparison.Ordinal);
+        bool isPatrolOnScreen = !isPatrolActor || IsPositionOnScreen(actorPos);
+
+        string[] cueKeys = ResolveWoundAndRevivalCueKeys(snapshot, tickEvents, ev, isPatrolOnScreen);
+        for (int i = 0; i < cueKeys.Length; i++)
+        {
+            Play3DCue(cueKeys[i], actorPos);
+        }
+    }
+
+    private void HandleAllyRevived(SimulationSnapshotDto snapshot, SimEventDto[] tickEvents, SimEventDto ev)
+    {
+        Vec3 simPos = ResolveAllyRevivedSimPosition(snapshot, ev);
+        string posActorId = !string.IsNullOrEmpty(ev.TargetId) ? ev.TargetId : ev.ActorId;
+        Vector3 revivePos = ResolveActorChestWorldPosition(posActorId, simPos);
+
+        string[] cueKeys = ResolveWoundAndRevivalCueKeys(snapshot, tickEvents, ev, true);
+        for (int i = 0; i < cueKeys.Length; i++)
+        {
+            Play3DCue(cueKeys[i], revivePos);
+        }
+    }
+
+    private Vector3 ResolveActorChestWorldPosition(string actorId, Vec3 fallbackPos)
+    {
+        if (_actorPresenter != null && !string.IsNullOrEmpty(actorId))
+        {
+            Node3D actorNode = _actorPresenter.GetSoldierNode(actorId) ?? _actorPresenter.GetPatrolNode(actorId);
+            if (actorNode != null)
+            {
+                return actorNode.GlobalPosition + new Vector3(0.0f, 1.0f, 0.0f);
+            }
+        }
+
+        float groundY = SpatialSensorService.SampleTerrainHeight(GetWorld3D()?.DirectSpaceState, fallbackPos.X, fallbackPos.Z);
+        return new Vector3(fallbackPos.X, groundY + 1.0f, fallbackPos.Z);
     }
 
     private void HandleShotFired(SimulationSnapshotDto snapshot, SimEventDto ev)

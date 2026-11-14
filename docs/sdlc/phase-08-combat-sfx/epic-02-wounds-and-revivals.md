@@ -37,3 +37,56 @@ Bergen-caching SFX and patrol-rout / victory / defeat stings (`Epic 03`), off-sc
 
 - **Lethal-hit de-duplication:** In `Simulation.fs` / `Interop.fs`, a shot that drops an actor to `0` HP emits both `ActorDamaged(..., RemainingHp = 0)` and `ActorDowned(actorId, pos)` in the same tick's `SimEventDto[]`. Gate hit grunts on `ev.RemainingHp > 0` (and/or absence of `ActorDowned` for `ev.ActorId` in the same tick) so lethal hits play a clean single `ActorDowned` scream instead of overlapping two vocal clips on the same character.
 - **Resolving `AllyRevived` world position:** `Interop.fs` populates `SimEventKind.AllyRevived` with `ActorId = rescuerId`, `TargetId = allyId`, `RemainingHp = restoredHp`, and `Position = Vec3.zero`. Look up `allyId` (falling back to `rescuerId`) in `SimulationSnapshotDto.Soldiers` / `ActorPresenter.GetSoldierNode(allyId)` so the 3D revival cue plays at the revived soldier's actual terrain-snapped world position rather than `(0, 0, 0)`.
+
+## Build note — 2026-11-14
+
+### Tasks done
+- Synthesized 4 non-silent 16-bit PCM 44.1 kHz mono `.wav` assets in `src/StayBehind/Assets/Audio/`: `sfx_hit_grunt.wav`, `sfx_downed_uk.wav`, `sfx_downed_patrol.wav`, and `sfx_ally_revived.wav`, imported them via Godot (`*.wav.import`), and documented them in `src/StayBehind/Assets/Audio/PROVENANCE.md`.
+- Extended `src/StayBehind/Scripts/Presentation/CombatAudioPresenter.cs` with `ResolveWoundAndRevivalCueKeys`, `ResolveAllyRevivedSimPosition`, and `OnStepEventsDispatched` handlers for `ActorDamaged` (non-lethal `RemainingHp > 0` without same-tick `ActorDowned`), `ActorDowned` (faction-distinct `sfx_downed_uk` vs spotted/on-screen `sfx_downed_patrol`), and `AllyRevived` (`sfx_ally_revived` at the revived `TargetId` squadmate's world position).
+- Left `src/StayBehind.Core/` completely untouched (verified by SHA-256 baseline test).
+
+### Tests added
+- `tests/StayBehind.Core.Tests/CombatSfxTests.fs`: `CombatAudioPresenter_routes_ActorDamaged_grunts_ActorDowned_screams_and_AllyRevived_without_lethal_double_stack` (`AC-1`, `AC-2`).
+
+### Suite & verification results
+- `DOTNET_CLI_HOME=/tmp /usr/local/share/dotnet/dotnet build --no-restore StayBehind.sln -p:EnableSourceControlManagerQueries=false` → `Build succeeded. 0 Warning(s), 0 Error(s)`
+- `DOTNET_CLI_HOME=/tmp /usr/local/share/dotnet/dotnet test --no-restore tests/StayBehind.Core.Tests -p:EnableSourceControlManagerQueries=false` → `Passed! - Failed: 0, Passed: 79, Skipped: 0, Total: 79, Duration: 84 ms - StayBehind.Core.Tests.dll (net10.0)`
+- Godot `AC-3` headless walkthrough:
+  - Command: `/Applications/Godot_mono.app/Contents/MacOS/Godot --headless --path src/StayBehind --script /Users/will/.gemini/antigravity/brain/ac431214-7473-4161-9c6e-11cc801973fe/scratch/verify_epic02_wounds.gd`
+  - Output:
+    - `Loaded stream OK: res://Assets/Audio/sfx_hit_grunt.wav (AudioStreamWAV, len=0.24s)`
+    - `Loaded stream OK: res://Assets/Audio/sfx_downed_uk.wav (AudioStreamWAV, len=0.55s)`
+    - `Loaded stream OK: res://Assets/Audio/sfx_downed_patrol.wav (AudioStreamWAV, len=0.52s)`
+    - `Loaded stream OK: res://Assets/Audio/sfx_ally_revived.wav (AudioStreamWAV, len=0.48s)`
+    - `Space pause OK: IsPaused=true, AreStreamsPaused=true`
+    - `Space resume OK: IsPaused=false, AreStreamsPaused=false`
+    - `Godot FarmsteadSlice1 Epic 02 walkthrough PASSED.`
+
+### Deviations from the plan
+None.
+
+---
+
+## Review — 2026-11-14
+
+**Verdict:** pass
+
+### Acceptance criteria
+
+| AC | Met | Proved by |
+|---|---|---|
+| AC-1 | yes | `CombatSfxTests.CombatAudioPresenter_routes_ActorDamaged_grunts_ActorDowned_screams_and_AllyRevived_without_lethal_double_stack` and `CombatSfxTests.StayBehind_Core_and_Interop_remain_unmodified_in_Phase_08` |
+| AC-2 | yes | `CombatSfxTests.CombatAudioPresenter_routes_ActorDamaged_grunts_ActorDowned_screams_and_AllyRevived_without_lethal_double_stack` |
+| AC-3 | yes | `Manual: DC-4 walkthrough (test-plan.md)` (`verify_epic02_wounds.gd` recorded in build note) |
+
+### Drift
+
+None.
+
+### Findings
+
+None.
+
+### Follow-ups
+
+None.
