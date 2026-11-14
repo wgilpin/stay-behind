@@ -28,6 +28,7 @@ type CoverSlot =
 type SoldierStance =
     | Standing = 0
     | Kneeling = 1
+    | Prone = 2
 
 [<Struct>]
 type ReadinessState =

@@ -62,7 +62,7 @@ Updated: 2026-11-14
   - [x] epic-03-caching-and-stings — merged 2026-11-14
 - [ ] 11-stealth-and-roe — in progress
   - [x] epic-01-crouch-walk-stealth — merged 2026-11-14
-  - [ ] epic-02-leopard-crawl-prone — pending
+  - [x] epic-02-leopard-crawl-prone — reviewed 2026-11-14
   - [ ] epic-03-squad-roe-controls — pending
 - [ ] 12-patrol-tactical-ai — pending
 - [ ] 09-off-screen-cues — pending
