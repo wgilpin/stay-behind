@@ -1,6 +1,6 @@
 # Phases — Stay-Behind UK (Slice 1)
 
-Slice 1 builds vertically from an end-to-end F#/Godot movement tracer (Phase 01), into the highest-risk 3D sightline, directional cover, and patrol firefight mechanics (Phase 02), then closes the full ground survival, wound, and bergen-extraction loop (Phase 03), and finishes Slice 1 gameplay with quadcopter recon, UK weather effects, and final farmstead layout/HUD polish (Phase 04). A presentation-only Graphical Improvements track then upgrades `src/StayBehind` without touching `StayBehind.Core` or `Interop.fs`, moving sequentially through UK rural environment visuals (Phase 05), rigged humanoid soldiers and gear (Phase 06), and tactical shaders and atmosphere (Phase 07).
+Slice 1 builds vertically from an end-to-end F#/Godot movement tracer (Phase 01), into the highest-risk 3D sightline, directional cover, and patrol firefight mechanics (Phase 02), then closes the full ground survival, wound, and bergen-extraction loop (Phase 03), and finishes Slice 1 gameplay with quadcopter recon, UK weather effects, and final farmstead layout/HUD polish (Phase 04). A presentation-only Graphical Improvements track then upgrades `src/StayBehind` without touching `StayBehind.Core` or `Interop.fs`, moving sequentially through UK rural environment visuals (Phase 05), rigged humanoid soldiers and gear (Phase 06), and tactical shaders and atmosphere (Phase 07). A lightweight presentation-only Audio track finishes the slice inside `src/StayBehind` with combat/action SFX (Phase 08), spatialized off-screen threat cues (Phase 09), and on-screen movement, drone, ambience, and UI SFX (Phase 10).
 
 ## Phase 01 — Isometric Squad Movement Tracer
 
@@ -71,3 +71,33 @@ Slice 1 builds vertically from an end-to-end F#/Godot movement tracer (Phase 01)
 **Not in this phase:** Blender authoring, `StayBehind.Core` or `Interop.fs` changes, EW jammer gameplay rules, or environment/character mesh replacements.
 
 **Depends on:** Phase 02, Phase 04, Phase 05, Phase 06
+
+## Phase 08 — Combat and Action SFX
+
+**Goal:** Add Godot-side spatialized combat, wound, and mission-event SFX in `src/StayBehind` driven by existing `SimEvent` and actor state, without modifying `StayBehind.Core` or `Interop.fs`.
+
+**Works after this phase:** Hear gunshots, bullet impacts, hit/downed screams, first-aid revivals, bergen caching, and victory/defeat/rout stings in sync with tactical events, pausing cleanly when spacebar pause is active.
+
+**Not in this phase:** `StayBehind.Core` or `Interop.fs` changes, off-screen threat cues, footsteps, drone rotor loops, weather ambience loops, UI/order sounds, or Jolt audio-occlusion raycasts.
+
+**Depends on:** Phase 01, Phase 02, Phase 03, Phase 04
+
+## Phase 09 — Off-Screen Threat Audio Cues
+
+**Goal:** Add lightweight presentation-only directional audio cues for unseen and off-screen threats using Godot `AudioStreamPlayer3D` panning and distance attenuation, without touching `StayBehind.Core` or `Interop.fs`.
+
+**Works after this phase:** Hear directional footsteps and distant patrol gunfire indicating off-screen or fogged threat direction and proximity while hidden enemies remain visually masked.
+
+**Not in this phase:** `StayBehind.Core` acoustic-detection rules, `Interop.fs` changes, Jolt audio-occlusion raycasts, visual screen-edge sound chevrons, weather ambience loops, on-screen squad/UI sounds, or voice-acted radio dialogue trees.
+
+**Depends on:** Phase 02, Phase 04, Phase 08
+
+## Phase 10 — Movement, Drone, Ambience, and UI SFX
+
+**Goal:** Add on-screen squad footsteps, visible drone rotor hum, weather ambience loops, and HUD/order-confirmation SFX in `src/StayBehind`, without touching `StayBehind.Core` or `Interop.fs`.
+
+**Works after this phase:** Hear pace-matched squad footsteps (walk, sprint, 25%-HP limp), visible quadcopter hum, Clear/Rain/Fog/Snow ambient loops, and crisp audio feedback when selecting soldiers, issuing orders, or toggling pause/stance.
+
+**Not in this phase:** `StayBehind.Core` or `Interop.fs` changes, off-screen threat cues, combat/wound SFX, Jolt audio-occlusion raycasts, or adaptive music.
+
+**Depends on:** Phase 01, Phase 03, Phase 04, Phase 08
