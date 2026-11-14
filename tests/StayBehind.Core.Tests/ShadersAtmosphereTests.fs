@@ -188,3 +188,104 @@ let ``FarmsteadSlice1_and_WeatherAtmosphereController_wire_Clear_Rain_Fog_and_Sn
     Assert.Contains("light_color =", dirLightMatch.Value)
     Assert.Contains("light_energy =", dirLightMatch.Value)
     Assert.Contains("""[sub_resource type="NavigationMesh" id="NavigationMesh_farmstead"]""", tscnText)
+
+[<Fact>]
+let ``TacticalHud_and_DroneFeedPresenter_wire_SubViewport_feed_and_range_battery_weather_static_shader`` () =
+    let repoRoot = findRepoRoot ()
+    let shadersDir = Path.Combine(repoRoot, "src", "StayBehind", "Shaders")
+    let shaderPath = Path.Combine(shadersDir, "drone_static.gdshader")
+    let materialPath = Path.Combine(shadersDir, "mat_drone_static.tres")
+    let presenterPath = Path.Combine(repoRoot, "src", "StayBehind", "Scripts", "Presentation", "DroneFeedPresenter.cs")
+    let hudTscnPath = Path.Combine(repoRoot, "src", "StayBehind", "Scenes", "Ui", "TacticalHud.tscn")
+
+    // 1. AC-1: CanvasItem static shader & ShaderMaterial on disk with static/range/battery/weather uniforms
+    Assert.True(File.Exists(shaderPath), $"Expected canvas_item static shader at {shaderPath}")
+    let shaderText = File.ReadAllText(shaderPath)
+    Assert.Contains("shader_type canvas_item;", shaderText)
+    Assert.Contains("uniform float static_intensity", shaderText)
+    Assert.Contains("uniform float scanline_strength", shaderText)
+    Assert.Contains("uniform float noise_strength", shaderText)
+    Assert.Contains("uniform float range_ratio", shaderText)
+    Assert.Contains("uniform float battery_level", shaderText)
+    Assert.Contains("uniform float weather_degradation", shaderText)
+
+    Assert.True(File.Exists(materialPath), $"Expected ShaderMaterial .tres at {materialPath}")
+    let materialText = File.ReadAllText(materialPath)
+    Assert.Contains("""[gd_resource type="ShaderMaterial" """, materialText)
+    Assert.Contains("res://Shaders/drone_static.gdshader", materialText)
+
+    // 2. AC-2: TacticalHud.tscn defines non-overlapping DroneFeedPanel (1280x720 right-middle band),
+    // SubViewportContainer(stretch=true) -> SubViewport -> Camera3D + ColorRect bound to mat_drone_static.tres,
+    // and mouse_filter = 2 on every Control node.
+    let hudText = File.ReadAllText(hudTscnPath)
+    Assert.Contains("res://Shaders/mat_drone_static.tres", hudText)
+    Assert.Contains("res://Scripts/Presentation/DroneFeedPresenter.cs", hudText)
+
+    let feedPanelRx = Regex("""\[node name="DroneFeedPanel" type="PanelContainer" parent="\."\]([\s\S]*?)(?=\n\[node |\z)""")
+    let feedPanelMatch = feedPanelRx.Match(hudText)
+    Assert.True(feedPanelMatch.Success, "Expected DroneFeedPanel PanelContainer directly under TacticalHud")
+    let feedBlock = feedPanelMatch.Value
+    Assert.Contains("anchor_left = 1.0", feedBlock)
+    Assert.Contains("anchor_right = 1.0", feedBlock)
+
+    let parseFloatProp (propName: string) (block: string) =
+        let m = Regex($"""{propName} = (-?\d+(?:\.\d+)?)""").Match(block)
+        Assert.True(m.Success, $"Expected numeric property {propName} in DroneFeedPanel")
+        float m.Groups.[1].Value
+
+    let offsetLeft = parseFloatProp "offset_left" feedBlock
+    let offsetRight = parseFloatProp "offset_right" feedBlock
+    let offsetTop = parseFloatProp "offset_top" feedBlock
+    let offsetBottom = parseFloatProp "offset_bottom" feedBlock
+
+    let feedLeft = 1280.0 + offsetLeft
+    let feedRight = 1280.0 + offsetRight
+    Assert.True(offsetTop >= 196.0, $"DroneFeedPanel offset_top ({offsetTop}) must clear TopRight (190)")
+    Assert.True(offsetBottom <= 656.0, $"DroneFeedPanel offset_bottom ({offsetBottom}) must clear BottomRight (664)")
+    Assert.True(feedLeft > 380.0 && feedRight <= 1260.0 && feedLeft < feedRight, $"DroneFeedPanel X [{feedLeft}, {feedRight}] must sit in right band")
+
+    let subViewportContainerRx = Regex("""\[node name="DroneSubViewportContainer" type="SubViewportContainer" [^\]]+\]([\s\S]*?)(?=\n\[node |\z)""")
+    let svcMatch = subViewportContainerRx.Match(hudText)
+    Assert.True(svcMatch.Success, "Expected DroneSubViewportContainer under DroneFeedPanel")
+    Assert.Contains("stretch = true", svcMatch.Value)
+
+    Assert.True(
+        Regex.IsMatch(hudText, """\[node name="DroneSubViewport" type="SubViewport" parent="DroneFeedPanel/[^"]*DroneSubViewportContainer"\]"""),
+        "Expected DroneSubViewport child under DroneSubViewportContainer")
+    Assert.True(
+        Regex.IsMatch(hudText, """\[node name="DroneCamera3D" type="Camera3D" parent="DroneFeedPanel/[^"]*DroneSubViewport"\]"""),
+        "Expected DroneCamera3D child under DroneSubViewport")
+    Assert.True(
+        Regex.IsMatch(hudText, """\[node name="StaticOverlay" type="ColorRect" parent="DroneFeedPanel/[^"]+"\]"""),
+        "Expected StaticOverlay ColorRect under DroneFeedPanel feed frame")
+
+    let nodeBlockRx = Regex("""\[node name="([^"]+)" type="([^"]+)"[^\]]*\]([\s\S]*?)(?=\n\[node |\z)""")
+    let nonControlTypes = Set.ofList [ "CanvasLayer"; "SubViewport"; "Camera3D" ]
+    for m in nodeBlockRx.Matches(hudText) do
+        let nodeName = m.Groups.[1].Value
+        let nodeType = m.Groups.[2].Value
+        let body = m.Groups.[3].Value
+        if not (nonControlTypes.Contains(nodeType)) then
+            Assert.True(body.Contains("mouse_filter = 2"), $"Control node {nodeName} ({nodeType}) in TacticalHud.tscn must set mouse_filter = 2")
+
+    // 3. AC-3: DroneFeedPresenter.cs binds World3D, sets DroneCamera3D.Current = true, toggles SubViewport.UpdateMode,
+    // tracks DroneAltitude, duplicates ShaderMaterial, and exposes static computation + read-only properties.
+    Assert.True(File.Exists(presenterPath), $"Expected DroneFeedPresenter.cs at {presenterPath}")
+    let presenterText = File.ReadAllText(presenterPath)
+    Assert.Contains("SimulationHost", presenterText)
+    Assert.Contains("SnapshotChanged", presenterText)
+    Assert.Contains("FindWorld3D()", presenterText)
+    Assert.Contains("Current = true", presenterText)
+    Assert.Contains("UpdateMode.WhenVisible", presenterText)
+    Assert.Contains("UpdateMode.Disabled", presenterText)
+    Assert.Contains("DroneAltitude", presenterText)
+    Assert.Contains("Duplicate()", presenterText)
+    Assert.Contains("SetShaderParameter", presenterText)
+    Assert.Contains("DroneFlightMode.Piloted", presenterText)
+    Assert.Contains("DroneFlightMode.HoverLocked", presenterText)
+    Assert.Contains("WeatherCondition.Snow", presenterText)
+    Assert.Contains("CurrentStaticIntensity", presenterText)
+    Assert.Contains("RangeRatio", presenterText)
+    Assert.Contains("BatteryLevel", presenterText)
+    Assert.Contains("WeatherFactor", presenterText)
+    Assert.Contains("ComputeStaticIntensity", presenterText)

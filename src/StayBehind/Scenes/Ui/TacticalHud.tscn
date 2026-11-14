@@ -1,6 +1,8 @@
-[gd_scene load_steps=8 format=3 uid="uid://c8tacticalhud01"]
+[gd_scene load_steps=10 format=3 uid="uid://c8tacticalhud01"]
 
 [ext_resource type="Script" path="res://Scripts/Presentation/TacticalHud.cs" id="1_hud"]
+[ext_resource type="Script" path="res://Scripts/Presentation/DroneFeedPresenter.cs" id="2_drone_feed"]
+[ext_resource type="Material" path="res://Shaders/mat_drone_static.tres" id="3_mat_drone_static"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_pause_banner"]
 bg_color = Color(0.08, 0.09, 0.11, 0.86)
@@ -440,3 +442,82 @@ theme_override_colors/font_color = Color(0.86, 0.9, 0.84, 1)
 theme_override_font_sizes/font_size = 14
 text = "LMB Select | RMB Order | SPACE Pause | B Bergens | C Stance | SHIFT Sprint | Q/G Drone | V Weather | E Extract"
 horizontal_alignment = 2
+
+[node name="DroneFeedPanel" type="PanelContainer" parent="."]
+visible = false
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -280.0
+offset_top = 204.0
+offset_right = -20.0
+offset_bottom = 414.0
+grow_horizontal = 0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_status_panel")
+script = ExtResource("2_drone_feed")
+
+[node name="MarginContainer" type="MarginContainer" parent="DroneFeedPanel"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 8
+theme_override_constants/margin_top = 6
+theme_override_constants/margin_right = 8
+theme_override_constants/margin_bottom = 6
+
+[node name="FeedStack" type="VBoxContainer" parent="DroneFeedPanel/MarginContainer"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="FeedHeaderLabel" type="Label" parent="DroneFeedPanel/MarginContainer/FeedStack"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.55, 0.88, 0.96, 1)
+theme_override_font_sizes/font_size = 14
+text = "DRONE FEED [PILOT]"
+
+[node name="FeedFrame" type="Control" parent="DroneFeedPanel/MarginContainer/FeedStack"]
+clip_contents = true
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+
+[node name="DroneSubViewportContainer" type="SubViewportContainer" parent="DroneFeedPanel/MarginContainer/FeedStack/FeedFrame"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+stretch = true
+
+[node name="DroneSubViewport" type="SubViewport" parent="DroneFeedPanel/MarginContainer/FeedStack/FeedFrame/DroneSubViewportContainer"]
+handle_input_locally = false
+size = Vector2i(242, 152)
+render_target_update_mode = 0
+
+[node name="DroneCamera3D" type="Camera3D" parent="DroneFeedPanel/MarginContainer/FeedStack/FeedFrame/DroneSubViewportContainer/DroneSubViewport"]
+transform = Transform3D(1, 0, 0, 0, 0.069756, 0.997564, 0, -0.997564, 0.069756, 0, 12, 0)
+current = true
+fov = 72.0
+near = 0.6
+far = 80.0
+
+[node name="StaticOverlay" type="ColorRect" parent="DroneFeedPanel/MarginContainer/FeedStack/FeedFrame"]
+material = ExtResource("3_mat_drone_static")
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="FeedTelemetryLabel" type="Label" parent="DroneFeedPanel/MarginContainer/FeedStack"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.76, 0.86, 0.88, 1)
+theme_override_font_sizes/font_size = 13
+text = "RNG 0m | BAT 100% | STAT 5%"
