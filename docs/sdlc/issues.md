@@ -52,3 +52,11 @@ Three C# shell seam defects caused UK squad soldiers and Russian patrol members 
 **Lands in:** fixed on main
 
 Added `EdgePanMarginPx` (`16.0f`), `FullscreenEdgePanEnabled`, `ComputeFullscreenEdgePan`, `CombinePanInput`, and focused fullscreen-window edge sampling in `src/StayBehind/Scripts/Camera/IsometricCameraRig.cs` without modifying `StayBehind.Core` or `Interop.fs`; proved by `CameraRigMathTests.EdgePanInput_scrolls_at_edges_and_corners_only_when_fullscreen` (`75/75` passing in `StayBehind.Core.Tests`).
+
+## ISS-7 — Player units do not display a small red overhead health bar showing current vs. max HP above their heads (hidden when at full health).
+
+**Raised:** 2026-11-14
+**Status:** fixed 2026-11-14
+**Lands in:** fixed on main
+
+Added billboarded overhead `HealthBar` (`QuadMesh` + `ShaderMaterial` with `fill_ratio`, positioned at `Y = 2.24` above `Label3D`, hidden at `100/100` HP and rendering red current vs. dark `max - current` track when injured or downed) in `src/StayBehind/Scripts/Presentation/ActorPresenter.cs` without modifying `StayBehind.Core` or `Interop.fs`; proved by `RiggedSoldiersGearTests.Soldier_overhead_health_bar_shows_red_current_vs_max_only_when_injured` (`76/76` passing in `StayBehind.Core.Tests`) and headless Godot verification (`verify_iss7.gd`).

@@ -2,6 +2,8 @@ module StayBehind.Core.Tests.RiggedSoldiersGearTests
 
 open System
 open System.IO
+open System.Reflection
+open System.Runtime.Loader
 open System.Security.Cryptography
 open System.Text
 open System.Text.Json
@@ -473,3 +475,59 @@ let ``Squad_carries_BoneAttachment3D_bergens_and_BergenStashActor_replaces_greyb
     let presenterText = File.ReadAllText(presenterPath)
     Assert.Contains("BergenAttachment", presenterText)
     Assert.Contains("CarryingBergen", presenterText)
+
+[<Fact>]
+let ``Soldier_overhead_health_bar_shows_red_current_vs_max_only_when_injured`` () =
+    let repoRoot = findRepoRoot ()
+    let binDir = Path.Combine(repoRoot, "src", "StayBehind", ".godot", "mono", "temp", "bin", "Debug")
+    let stayBehindDll = Path.Combine(binDir, "StayBehind.dll")
+    Assert.True(File.Exists(stayBehindDll), $"Expected compiled StayBehind.dll at {stayBehindDll}; build StayBehind.sln first.")
+
+    let loadCtx = AssemblyLoadContext("StayBehindHealthBarTest", isCollectible = true)
+    loadCtx.add_Resolving(fun ctx name ->
+        if String.Equals(name.Name, "StayBehind.Core", StringComparison.Ordinal) then
+            null
+        else
+            let candidate = Path.Combine(binDir, name.Name + ".dll")
+            if File.Exists(candidate) then ctx.LoadFromAssemblyPath(candidate) else null)
+
+    try
+        let asm = loadCtx.LoadFromAssemblyPath(stayBehindDll)
+        let presenterType = asm.GetType("StayBehind.Presentation.ActorPresenter", throwOnError = true)
+        let shouldShowMethod = presenterType.GetMethod("ShouldShowHealthBar", BindingFlags.Public ||| BindingFlags.Static)
+        let fillRatioMethod = presenterType.GetMethod("ComputeHealthBarFillRatio", BindingFlags.Public ||| BindingFlags.Static)
+        Assert.NotNull(shouldShowMethod)
+        Assert.NotNull(fillRatioMethod)
+
+        let shouldShow (hp: int) (maxHp: int) =
+            shouldShowMethod.Invoke(null, [| box hp; box maxHp |]) :?> bool
+
+        let fillRatio (hp: int) (maxHp: int) =
+            fillRatioMethod.Invoke(null, [| box hp; box maxHp |]) :?> float32
+
+        // Full health: hidden, full fill ratio
+        Assert.False(shouldShow 100 100)
+        Assert.Equal(1.0f, fillRatio 100 100, 4)
+
+        // Damaged / revived (< 100): visible, fractional red current vs max
+        Assert.True(shouldShow 75 100)
+        Assert.Equal(0.75f, fillRatio 75 100, 4)
+
+        Assert.True(shouldShow 25 100)
+        Assert.Equal(0.25f, fillRatio 25 100, 4)
+
+        // Downed (0 HP): visible empty bar (0.0 fill), clamped safely
+        Assert.True(shouldShow 0 100)
+        Assert.Equal(0.0f, fillRatio 0 100, 4)
+        Assert.Equal(0.0f, fillRatio -10 100, 4)
+        Assert.Equal(1.0f, fillRatio 120 100, 4)
+        Assert.False(shouldShow 120 100)
+
+        let presenterPath = Path.Combine(repoRoot, "src", "StayBehind", "Scripts", "Presentation", "ActorPresenter.cs")
+        let presenterText = File.ReadAllText(presenterPath)
+        Assert.Contains("HealthBar", presenterText)
+        Assert.Contains("fill_ratio", presenterText)
+        Assert.Contains("ShouldShowHealthBar", presenterText)
+        Assert.Contains("ComputeHealthBarFillRatio", presenterText)
+    finally
+        loadCtx.Unload()

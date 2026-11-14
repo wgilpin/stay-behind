@@ -33,9 +33,11 @@ public partial class ActorPresenter : Node3D
     private readonly Dictionary<string, float> _shotFireTimers = new();
     private readonly Dictionary<string, Vector3> _shotTargetPositions = new();
     private readonly Dictionary<string, StandardMaterial3D> _actorAccentMaterials = new();
+    private readonly Dictionary<string, ShaderMaterial> _soldierHealthBarMaterials = new();
     private readonly List<ActiveTracer> _activeTracers = new();
     private readonly List<string> _expiredFireTimerKeys = new();
     private FogOfWarRenderer _fogOfWarRenderer;
+    private Shader _healthBarShader;
     private Node3D _bergenStashNode;
     private Node3D _droneNode;
     private string _selectedSoldierId;
@@ -66,6 +68,38 @@ public partial class ActorPresenter : Node3D
     private const float MinMoveSpeedScale = 0.25f;
     private const float MaxMoveSpeedScale = 1.0f;
     private const float SprintSpeedMultiplier = 1.45f;
+    private const int SoldierMaxHp = 100;
+    private const float HealthBarHeight = 2.24f;
+    private static readonly Vector2 HealthBarSize = new(0.95f, 0.12f);
+    private const string HealthBarShaderCode = @"
+shader_type spatial;
+render_mode unshaded, depth_test_disabled, cull_disabled;
+
+uniform float fill_ratio : hint_range(0.0, 1.0) = 1.0;
+
+void vertex() {
+    MODELVIEW_MATRIX = VIEW_MATRIX * mat4(
+        INV_VIEW_MATRIX[0],
+        INV_VIEW_MATRIX[1],
+        INV_VIEW_MATRIX[2],
+        MODEL_MATRIX[3]
+    );
+    MODELVIEW_NORMAL_MATRIX = mat3(MODELVIEW_MATRIX);
+}
+
+void fragment() {
+    float bx = 0.025;
+    float by = 0.16;
+    if (UV.x < bx || UV.x > 1.0 - bx || UV.y < by || UV.y > 1.0 - by) {
+        ALBEDO = vec3(0.03, 0.03, 0.03);
+    } else {
+        float inner_x = (UV.x - bx) / (1.0 - 2.0 * bx);
+        ALBEDO = inner_x <= fill_ratio
+            ? vec3(0.92, 0.18, 0.16)
+            : vec3(0.12, 0.08, 0.08);
+    }
+}
+";
 
     public override void _Ready()
     {
@@ -211,7 +245,8 @@ public partial class ActorPresenter : Node3D
                     SquadColors[i % SquadColors.Length],
                     initiallyVisible: true,
                     applySquadAccentOverride: true,
-                    initialYaw: Mathf.Pi);
+                    initialYaw: Mathf.Pi,
+                    enableHealthBar: true);
                 _soldierNodes[soldier.Id] = node;
             }
 
@@ -255,7 +290,9 @@ public partial class ActorPresenter : Node3D
                 firedThisTick: firedThisTick.Contains(soldier.Id),
                 fireTargetPosition: fireTarget,
                 fallbackThreatPosition: threatDir,
-                carryingBergen: soldier.CarryingBergen);
+                carryingBergen: soldier.CarryingBergen,
+                showHealthBarWhenInjured: true,
+                maxHp: SoldierMaxHp);
         }
 
         for (int i = 0; i < snapshot.Patrol.Length; i++)
@@ -516,7 +553,8 @@ public partial class ActorPresenter : Node3D
         Color color,
         bool initiallyVisible,
         bool applySquadAccentOverride,
-        float initialYaw)
+        float initialYaw,
+        bool enableHealthBar = false)
     {
         var node = scene != null
             ? scene.Instantiate<Node3D>()
@@ -537,6 +575,11 @@ public partial class ActorPresenter : Node3D
         if (node.GetNodeOrNull<Label3D>("Label3D") is Label3D label)
         {
             label.Text = id;
+        }
+
+        if (enableHealthBar)
+        {
+            EnsureHealthBar(node, id);
         }
 
         if (node.GetNodeOrNull<Node3D>("CharacterRig") is Node3D rig)
@@ -725,7 +768,9 @@ public partial class ActorPresenter : Node3D
         bool firedThisTick = false,
         Vector3? fireTargetPosition = null,
         Vector3? fallbackThreatPosition = null,
-        bool carryingBergen = false)
+        bool carryingBergen = false,
+        bool showHealthBarWhenInjured = false,
+        int maxHp = SoldierMaxHp)
     {
         bool isDowned = hp <= 0;
         var baseColor = _actorBaseColors.TryGetValue(id, out var color) ? color : Colors.White;
@@ -868,6 +913,72 @@ public partial class ActorPresenter : Node3D
                 label.Text = $"{id}{statusSuffix}";
             }
         }
+
+        if (node.GetNodeOrNull<MeshInstance3D>("HealthBar") is MeshInstance3D healthBar)
+        {
+            bool showBar = showHealthBarWhenInjured && ShouldShowHealthBar(hp, maxHp);
+            healthBar.Visible = showBar;
+            if (showBar)
+            {
+                float fillRatio = ComputeHealthBarFillRatio(hp, maxHp);
+                if (_soldierHealthBarMaterials.TryGetValue(id, out var barMat))
+                {
+                    barMat.SetShaderParameter("fill_ratio", fillRatio);
+                }
+                else if (healthBar.MaterialOverride is ShaderMaterial overrideMat)
+                {
+                    overrideMat.SetShaderParameter("fill_ratio", fillRatio);
+                }
+            }
+        }
+    }
+
+    public static bool ShouldShowHealthBar(int hp, int maxHp)
+    {
+        return maxHp > 0 && hp < maxHp;
+    }
+
+    public static float ComputeHealthBarFillRatio(int hp, int maxHp)
+    {
+        if (maxHp <= 0)
+        {
+            return 0.0f;
+        }
+
+        return Mathf.Clamp((float)hp / maxHp, 0.0f, 1.0f);
+    }
+
+    private void EnsureHealthBar(Node3D actorNode, string id)
+    {
+        if (actorNode.GetNodeOrNull<MeshInstance3D>("HealthBar") is MeshInstance3D existing)
+        {
+            if (existing.MaterialOverride is ShaderMaterial existingMat)
+            {
+                _soldierHealthBarMaterials[id] = existingMat;
+            }
+            return;
+        }
+
+        _healthBarShader ??= new Shader { Code = HealthBarShaderCode };
+        var barMat = new ShaderMaterial
+        {
+            Shader = _healthBarShader,
+            RenderPriority = 10
+        };
+        barMat.SetShaderParameter("fill_ratio", 1.0f);
+
+        var healthBar = new MeshInstance3D
+        {
+            Name = "HealthBar",
+            Position = new Vector3(0.0f, HealthBarHeight, 0.0f),
+            Mesh = new QuadMesh { Size = HealthBarSize },
+            MaterialOverride = barMat,
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            Visible = false
+        };
+
+        actorNode.AddChild(healthBar);
+        _soldierHealthBarMaterials[id] = barMat;
     }
 
     private void SpawnShotTracer(string shooterId, string targetId, Vec3 shooterPos, Vec3 targetPos, bool hit)
