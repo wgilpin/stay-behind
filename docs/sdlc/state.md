@@ -61,7 +61,7 @@ Updated: 2026-11-14
   - [x] epic-02-wounds-and-revivals — merged 2026-11-14
   - [x] epic-03-caching-and-stings — merged 2026-11-14
 - [ ] 11-stealth-and-roe — in progress
-  - [x] epic-01-crouch-walk-stealth — reviewed 2026-11-14
+  - [x] epic-01-crouch-walk-stealth — merged 2026-11-14
   - [ ] epic-02-leopard-crawl-prone — pending
   - [ ] epic-03-squad-roe-controls — pending
 - [ ] 12-patrol-tactical-ai — pending
