@@ -75,7 +75,7 @@ Updated: 2026-11-14
   - [x] epic-03-distant-patrol-gunfire — merged 2026-11-14
 - [ ] 10-ambience-and-ui-sfx — in progress
   - [x] epic-01-weather-ambience-loops — merged 2026-11-14
-  - [ ] epic-02-squad-movement-sfx — pending
+  - [x] epic-02-squad-movement-sfx — reviewed 2026-11-14
   - [ ] epic-03-drone-rotor-hum — pending
   - [ ] epic-04-hud-and-order-ui-sfx — pending
 
