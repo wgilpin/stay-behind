@@ -17,64 +17,159 @@ let private createStanceScenario (withDrone: bool) : SimulationState =
     Interop.CreateSlice1Scenario cfg
 
 [<Fact>]
-let ``Toggle_stance_transitions_between_Standing_and_Kneeling_while_respecting_movement_and_drone_lock`` () =
+let ``Kneeling_persists_across_MoveTo_ReviveAlly_Extract_and_AttackTarget_at_crouch_walk_speed`` () =
     let initial = createStanceScenario true
 
-    // While moving, SetStance(Kneeling) halts movement into stationary Hold + Kneeling and clears sprint
-    let movingStep =
+    // Compare 1 tick of MoveTo while Standing vs Kneeling under identical Hp & CarryingBergen
+    let standMoveStep =
         Interop.Step
             initial
-            0.25f
-            [| PlayerCommandDto.Move("soldier-2", Vec3.create 4.0f 0.0f -10.0f)
-               PlayerCommandDto.SetSprint("soldier-2", true) |]
+            0.5f
+            [| PlayerCommandDto.Move("soldier-2", Vec3.create 4.0f 0.0f -10.0f) |]
             (SensorSnapshotDto([| { ActorId = "soldier-2"; Steer = Vec3.create 0.0f 0.0f -1.0f } |]))
+    let s2StandBefore = initial.Soldiers |> Map.find (ActorId "soldier-2")
+    let s2StandAfter = standMoveStep.Snapshot.Soldiers |> Array.find (fun s -> s.Id = "soldier-2")
+    let standDisplacement = Vec3.distance s2StandBefore.Position s2StandAfter.Position
 
-    let kneelStep =
+    let kneelThenMoveStep =
         Interop.Step
-            movingStep.State
-            0.25f
-            [| PlayerCommandDto.SetStance("soldier-2", SoldierStance.Kneeling) |]
-            (SensorSnapshotDto(Array.empty))
-    let s2Kneel = kneelStep.Snapshot.Soldiers |> Array.find (fun s -> s.Id = "soldier-2")
-    Assert.Equal(SoldierStance.Kneeling, s2Kneel.Stance)
-    Assert.Equal(OrderKind.Hold, s2Kneel.OrderKind)
-    Assert.False(s2Kneel.IsSprinting)
+            initial
+            0.5f
+            [| PlayerCommandDto.SetStance("soldier-2", SoldierStance.Kneeling)
+               PlayerCommandDto.Move("soldier-2", Vec3.create 4.0f 0.0f -10.0f) |]
+            (SensorSnapshotDto([| { ActorId = "soldier-2"; Steer = Vec3.create 0.0f 0.0f -1.0f } |]))
+    let s2KneelAfter = kneelThenMoveStep.Snapshot.Soldiers |> Array.find (fun s -> s.Id = "soldier-2")
+    let kneelDisplacement = Vec3.distance s2StandBefore.Position s2KneelAfter.Position
+
+    Assert.Equal(SoldierStance.Kneeling, s2KneelAfter.Stance)
+    Assert.Equal(OrderKind.MoveTo, s2KneelAfter.OrderKind)
+    Assert.False(s2KneelAfter.IsSprinting)
+    Assert.Equal(0.65f, kneelDisplacement / standDisplacement, 3)
 
     // Kneeling persists across idle ticks
-    let idleStep = Interop.Step kneelStep.State 0.5f Array.empty (SensorSnapshotDto(Array.empty))
+    let idleStep = Interop.Step kneelThenMoveStep.State 0.25f Array.empty (SensorSnapshotDto(Array.empty))
     let s2Idle = idleStep.Snapshot.Soldiers |> Array.find (fun s -> s.Id = "soldier-2")
     Assert.Equal(SoldierStance.Kneeling, s2Idle.Stance)
 
-    // Manual SetStance(Standing) restores Standing
-    let standStep =
+    // Kneeling persists across AttackTarget movement
+    let attackStep =
         Interop.Step
             idleStep.State
             0.25f
-            [| PlayerCommandDto.SetStance("soldier-2", SoldierStance.Standing) |]
-            (SensorSnapshotDto(Array.empty))
-    let s2Stand = standStep.Snapshot.Soldiers |> Array.find (fun s -> s.Id = "soldier-2")
-    Assert.Equal(SoldierStance.Standing, s2Stand.Stance)
+            [| PlayerCommandDto.Attack("soldier-2", "patrol-1") |]
+            (SensorSnapshotDto([| { ActorId = "soldier-2"; Steer = Vec3.create 0.0f 0.0f -1.0f } |]))
+    let s2Attack = attackStep.Snapshot.Soldiers |> Array.find (fun s -> s.Id = "soldier-2")
+    Assert.Equal(OrderKind.AttackTarget, s2Attack.OrderKind)
+    Assert.Equal(SoldierStance.Kneeling, s2Attack.Stance)
 
-    // MoveTo after kneeling automatically stands up
-    let reKneelStep =
+    // Kneeling persists across ReviveAlly movement toward a downed ally
+    let baseWithDownedAlly =
+        let downedSoldier =
+            { (attackStep.State.Soldiers |> Map.find (ActorId "soldier-1")) with Hp = 0 }
+        { attackStep.State with
+            Soldiers = Map.add (ActorId "soldier-1") downedSoldier attackStep.State.Soldiers }
+    let reviveStep =
         Interop.Step
-            standStep.State
+            baseWithDownedAlly
+            0.25f
+            [| PlayerCommandDto.Revive("soldier-2", "soldier-1") |]
+            (SensorSnapshotDto([| { ActorId = "soldier-2"; Steer = Vec3.create -1.0f 0.0f 0.0f } |]))
+    let s2Revive = reviveStep.Snapshot.Soldiers |> Array.find (fun s -> s.Id = "soldier-2")
+    Assert.Equal(OrderKind.ReviveAlly, s2Revive.OrderKind)
+    Assert.Equal(SoldierStance.Kneeling, s2Revive.Stance)
+
+    // Kneeling persists across CacheBergens, Extract, and ExtractSquad
+    let cacheAndExtractState =
+        let aliveS1 =
+            { (reviveStep.State.Soldiers |> Map.find (ActorId "soldier-1")) with Hp = 100 }
+        let routedPatrol =
+            reviveStep.State.Patrol
+            |> Map.map (fun _ p -> { p with Hp = 0 })
+        { reviveStep.State with
+            Soldiers = Map.add (ActorId "soldier-1") aliveS1 reviveStep.State.Soldiers
+            Patrol = routedPatrol }
+    let cacheStep =
+        Interop.Step
+            cacheAndExtractState
+            0.1f
+            [| PlayerCommandDto.CacheBergens("soldier-2") |]
+            (SensorSnapshotDto(Array.empty))
+    let s2Cached = cacheStep.Snapshot.Soldiers |> Array.find (fun s -> s.Id = "soldier-2")
+    Assert.Equal(SoldierStance.Kneeling, s2Cached.Stance)
+
+    let extractStep =
+        Interop.Step
+            cacheStep.State
+            0.25f
+            [| PlayerCommandDto.Extract("soldier-2") |]
+            (SensorSnapshotDto([| { ActorId = "soldier-2"; Steer = Vec3.create 0.0f 0.0f 1.0f } |]))
+    let s2Extract = extractStep.Snapshot.Soldiers |> Array.find (fun s -> s.Id = "soldier-2")
+    Assert.Equal(OrderKind.Extract, s2Extract.OrderKind)
+    Assert.Equal(SoldierStance.Kneeling, s2Extract.Stance)
+
+    let extractSquadStep =
+        Interop.Step
+            cacheStep.State
+            0.25f
+            [| PlayerCommandDto.ExtractSquad() |]
+            (SensorSnapshotDto([| { ActorId = "soldier-2"; Steer = Vec3.create 0.0f 0.0f 1.0f } |]))
+    let s2SquadExtract = extractSquadStep.Snapshot.Soldiers |> Array.find (fun s -> s.Id = "soldier-2")
+    Assert.Equal(OrderKind.Extract, s2SquadExtract.OrderKind)
+    Assert.Equal(SoldierStance.Kneeling, s2SquadExtract.Stance)
+
+[<Fact>]
+let ``SetSprint_stands_kneeling_soldier_up_and_SetStance_Kneeling_clears_sprint_without_cancelling_MoveTo`` () =
+    let initial = createStanceScenario true
+
+    // While sprinting on a MoveTo order, SetStance(Kneeling) clears IsSprinting and preserves MoveTo
+    let sprintingMoveStep =
+        Interop.Step
+            initial
+            0.25f
+            [| PlayerCommandDto.Move("soldier-2", Vec3.create 4.0f 0.0f -15.0f)
+               PlayerCommandDto.SetSprint("soldier-2", true) |]
+            (SensorSnapshotDto([| { ActorId = "soldier-2"; Steer = Vec3.create 0.0f 0.0f -1.0f } |]))
+    let s2Sprinting = sprintingMoveStep.Snapshot.Soldiers |> Array.find (fun s -> s.Id = "soldier-2")
+    Assert.True(s2Sprinting.IsSprinting)
+    Assert.Equal(SoldierStance.Standing, s2Sprinting.Stance)
+
+    // PreviewCommands while paused immediately reflects SetStance(Kneeling) without losing MoveTo
+    let previewWhilePaused =
+        Interop.PreviewCommands
+            sprintingMoveStep.State
+            [| PlayerCommandDto.SetStance("soldier-2", SoldierStance.Kneeling) |]
+    let s2Preview = previewWhilePaused.Soldiers |> Array.find (fun s -> s.Id = "soldier-2")
+    Assert.Equal(SoldierStance.Kneeling, s2Preview.Stance)
+    Assert.Equal(OrderKind.MoveTo, s2Preview.OrderKind)
+    Assert.False(s2Preview.IsSprinting)
+
+    let kneelWhileMovingStep =
+        Interop.Step
+            sprintingMoveStep.State
             0.25f
             [| PlayerCommandDto.SetStance("soldier-2", SoldierStance.Kneeling) |]
-            (SensorSnapshotDto(Array.empty))
-    let moveAgainStep =
-        Interop.Step
-            reKneelStep.State
-            0.25f
-            [| PlayerCommandDto.Move("soldier-2", Vec3.create 4.0f 0.0f -5.0f) |]
-            (SensorSnapshotDto(Array.empty))
-    let s2MoveAgain = moveAgainStep.Snapshot.Soldiers |> Array.find (fun s -> s.Id = "soldier-2")
-    Assert.Equal(SoldierStance.Standing, s2MoveAgain.Stance)
+            (SensorSnapshotDto([| { ActorId = "soldier-2"; Steer = Vec3.create 0.0f 0.0f -1.0f } |]))
+    let s2CrouchWalking = kneelWhileMovingStep.Snapshot.Soldiers |> Array.find (fun s -> s.Id = "soldier-2")
+    Assert.Equal(SoldierStance.Kneeling, s2CrouchWalking.Stance)
+    Assert.Equal(OrderKind.MoveTo, s2CrouchWalking.OrderKind)
+    Assert.False(s2CrouchWalking.IsSprinting)
 
-    // PilotDrone locks soldier-1 Kneeling; manual SetStance(Standing) is rejected until GroundDrone
+    // Pressing sprint while crouch-walking stands the soldier up and engages sprint on the active MoveTo
+    let sprintFromKneelStep =
+        Interop.Step
+            kneelWhileMovingStep.State
+            0.25f
+            [| PlayerCommandDto.SetSprint("soldier-2", true) |]
+            (SensorSnapshotDto([| { ActorId = "soldier-2"; Steer = Vec3.create 0.0f 0.0f -1.0f } |]))
+    let s2StandSprint = sprintFromKneelStep.Snapshot.Soldiers |> Array.find (fun s -> s.Id = "soldier-2")
+    Assert.Equal(SoldierStance.Standing, s2StandSprint.Stance)
+    Assert.Equal(OrderKind.MoveTo, s2StandSprint.OrderKind)
+    Assert.True(s2StandSprint.IsSprinting)
+
+    // PilotDrone still locks soldier-1 Kneeling; manual SetStance(Standing) is rejected until GroundDrone
     let pilotStep =
         Interop.Step
-            moveAgainStep.State
+            sprintFromKneelStep.State
             0.25f
             [| PlayerCommandDto.PilotDrone("soldier-1", Vec3.create 0.0f 0.0f -10.0f) |]
             (SensorSnapshotDto(Array.empty))

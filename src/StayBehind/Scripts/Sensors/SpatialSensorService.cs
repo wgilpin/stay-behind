@@ -25,6 +25,18 @@ public partial class SpatialSensorService : Node
     private const float OffMeshArrivalMarginSq = 0.5625f;
     private const float PatrolPursuitHoldSeconds = 4.0f;
 
+    public static float GetSightlineEyeHeight(SoldierStance stance)
+    {
+        return stance == SoldierStance.Kneeling ? KneelingHeight : EyeHeight;
+    }
+
+    public static uint GetSightlineCollisionMask(SoldierStance stance)
+    {
+        return stance == SoldierStance.Kneeling
+            ? TerrainLayer | ObstacleLayer | CoverLayer
+            : TerrainLayer | ObstacleLayer;
+    }
+
     private static readonly Vector3[] CoverProbeDirections =
     {
         new Vector3(1.0f, 0.0f, 0.0f),
@@ -477,12 +489,9 @@ public partial class SpatialSensorService : Node
         {
             var soldier = snapshot.Soldiers[i];
             var soldierPos = SnapToTerrain(spaceState, soldier.Position);
-            bool isKneeling = soldier.Stance == SoldierStance.Kneeling;
-            float soldierHeight = isKneeling ? KneelingHeight : EyeHeight;
+            float soldierHeight = GetSightlineEyeHeight(soldier.Stance);
             var fromEye = soldierPos + new Vector3(0.0f, soldierHeight, 0.0f);
-            uint losMask = isKneeling
-                ? TerrainLayer | ObstacleLayer | CoverLayer
-                : TerrainLayer | ObstacleLayer;
+            uint losMask = GetSightlineCollisionMask(soldier.Stance);
             float soldierDetectionRange = ComputeSoldierDetectionRange(snapshot, soldier);
 
             for (int j = 0; j < snapshot.Patrol.Length; j++)
