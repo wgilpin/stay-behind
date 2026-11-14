@@ -21,7 +21,6 @@ public partial class AmbienceAndUiAudioPresenter : Node3D
     public const string UiSfxBusName = "UiSfx";
     public const float WeatherAmbienceVolumeDb = -8.5f;
 
-    public const string ClearWeatherCueKey = "amb_weather_clear";
     public const string RainWeatherCueKey = "amb_weather_rain";
     public const string FogWeatherCueKey = "amb_weather_fog";
     public const string SnowWeatherCueKey = "amb_weather_snow";
@@ -68,7 +67,6 @@ public partial class AmbienceAndUiAudioPresenter : Node3D
 
     private static readonly (string Key, string Path)[] WeatherCuePaths =
     {
-        (ClearWeatherCueKey, "res://Assets/Audio/amb_weather_clear.wav"),
         (RainWeatherCueKey, "res://Assets/Audio/amb_weather_rain.wav"),
         (FogWeatherCueKey, "res://Assets/Audio/amb_weather_fog.wav"),
         (SnowWeatherCueKey, "res://Assets/Audio/amb_weather_snow.wav")
@@ -402,7 +400,7 @@ public partial class AmbienceAndUiAudioPresenter : Node3D
 
         return snapshot.Weather switch
         {
-            WeatherCondition.Clear => ClearWeatherCueKey,
+            WeatherCondition.Clear => "",
             WeatherCondition.Rain => RainWeatherCueKey,
             WeatherCondition.Fog => FogWeatherCueKey,
             WeatherCondition.Snow => SnowWeatherCueKey,

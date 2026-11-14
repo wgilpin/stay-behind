@@ -172,10 +172,11 @@ let ``Audio_buses_weather_wav_loops_and_AmbienceAndUiAudioPresenter_wire_Clear_R
     let provenanceText = File.ReadAllText(provenancePath)
 
     let weatherWavFiles =
-        [ "amb_weather_clear.wav"
-          "amb_weather_rain.wav"
+        [ "amb_weather_rain.wav"
           "amb_weather_fog.wav"
           "amb_weather_snow.wav" ]
+
+    Assert.False(File.Exists(Path.Combine(audioDir, "amb_weather_clear.wav")), "Clear weather should stay silent with no loop asset")
 
     let weatherDigests =
         weatherWavFiles
@@ -189,7 +190,7 @@ let ``Audio_buses_weather_wav_loops_and_AmbienceAndUiAudioPresenter_wire_Clear_R
             Assert.Contains(fileName, provenanceText)
             sha256Hex wavPath)
 
-    Assert.Equal(4, weatherDigests |> List.distinct |> List.length)
+    Assert.Equal(3, weatherDigests |> List.distinct |> List.length)
 
     // 3. AC-2: FarmsteadSlice1.tscn mounts AmbienceAndUiAudioPresenter directly under root outside NavigationRegion3D
     let tscnPath = Path.Combine(gameDir, "Scenes", "Maps", "FarmsteadSlice1.tscn")
@@ -259,7 +260,7 @@ let ``Audio_buses_weather_wav_loops_and_AmbienceAndUiAudioPresenter_wire_Clear_R
         let clearSnap = Interop.ToSnapshot(baseState)
         Assert.Equal(WeatherCondition.Clear, clearSnap.Weather)
         Assert.Equal(MissionOutcomeKind.InProgress, clearSnap.Outcome)
-        Assert.Equal("amb_weather_clear", resolveWeather clearSnap)
+        Assert.Equal("", resolveWeather clearSnap)
 
         let rainSnap = Interop.PreviewCommands baseState [| PlayerCommandDto.SetWeather(WeatherCondition.Rain) |]
         Assert.Equal(WeatherCondition.Rain, rainSnap.Weather)
@@ -274,7 +275,7 @@ let ``Audio_buses_weather_wav_loops_and_AmbienceAndUiAudioPresenter_wire_Clear_R
         Assert.Equal("amb_weather_snow", resolveWeather snowSnap)
 
         let cycleClearSnap = Interop.PreviewCommands baseState [| PlayerCommandDto.SetWeather(WeatherCondition.Clear) |]
-        Assert.Equal("amb_weather_clear", resolveWeather cycleClearSnap)
+        Assert.Equal("", resolveWeather cycleClearSnap)
 
         let withOutcome (outcome: MissionOutcomeKind) (snap: SimulationSnapshotDto) =
             SimulationSnapshotDto(
