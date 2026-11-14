@@ -315,3 +315,198 @@ let ``Audio_bus_listener_wav_assets_and_CombatAudioPresenter_wire_ShotFired_guns
         Assert.Equal((if pEv.Hit then "sfx_impact_hit" else "sfx_impact_miss"), pCuesUnspotted.[0])
     finally
         loadCtx.Unload()
+
+[<Fact>]
+let ``CombatAudioPresenter_routes_ActorDamaged_grunts_ActorDowned_screams_and_AllyRevived_without_lethal_double_stack`` () =
+    let repoRoot = findRepoRoot ()
+    let gameDir = Path.Combine(repoRoot, "src", "StayBehind")
+
+    // 1. AC-1: Assets/Audio/*.wav, .wav.import, PROVENANCE.md
+    let audioDir = Path.Combine(gameDir, "Assets", "Audio")
+    let provenancePath = Path.Combine(audioDir, "PROVENANCE.md")
+    Assert.True(File.Exists(provenancePath), $"Expected PROVENANCE.md at {provenancePath}")
+    let provenanceText = File.ReadAllText(provenancePath)
+
+    let requiredWavs =
+        [ "sfx_hit_grunt.wav"
+          "sfx_downed_uk.wav"
+          "sfx_downed_patrol.wav"
+          "sfx_ally_revived.wav" ]
+
+    for wavName in requiredWavs do
+        let wavPath = Path.Combine(audioDir, wavName)
+        assertValidPcm16NonSilentWav wavPath
+        let importPath = wavPath + ".import"
+        Assert.True(File.Exists(importPath), $"Expected Godot import metadata at {importPath}")
+        Assert.Contains(wavName, provenanceText)
+
+    // 2. AC-2: CombatAudioPresenter.cs methods & compiled StayBehind.dll routing
+    let presenterPath = Path.Combine(gameDir, "Scripts", "Presentation", "CombatAudioPresenter.cs")
+    let presenterText = File.ReadAllText(presenterPath)
+    Assert.Contains("ActorDamaged", presenterText)
+    Assert.Contains("ActorDowned", presenterText)
+    Assert.Contains("AllyRevived", presenterText)
+    Assert.Contains("ResolveWoundAndRevivalCueKeys", presenterText)
+    Assert.Contains("ResolveAllyRevivedSimPosition", presenterText)
+
+    let binDir = Path.Combine(gameDir, ".godot", "mono", "temp", "bin", "Debug")
+    let stayBehindDll = Path.Combine(binDir, "StayBehind.dll")
+    Assert.True(File.Exists(stayBehindDll), $"Expected compiled StayBehind.dll at {stayBehindDll}")
+
+    let loadCtx = AssemblyLoadContext("StayBehindWoundsSfxTest", isCollectible = true)
+    loadCtx.add_Resolving(fun ctx name ->
+        if String.Equals(name.Name, "StayBehind.Core", StringComparison.Ordinal) then
+            null
+        else
+            let candidate = Path.Combine(binDir, name.Name + ".dll")
+            if File.Exists(candidate) then ctx.LoadFromAssemblyPath(candidate) else null)
+
+    try
+        let asm = loadCtx.LoadFromAssemblyPath(stayBehindDll)
+        let presenterType = asm.GetType("StayBehind.Presentation.CombatAudioPresenter", throwOnError = true)
+        let resolveWoundMethod = presenterType.GetMethod("ResolveWoundAndRevivalCueKeys", BindingFlags.Public ||| BindingFlags.Static)
+        Assert.NotNull(resolveWoundMethod)
+        let resolveRevivePosMethod = presenterType.GetMethod("ResolveAllyRevivedSimPosition", BindingFlags.Public ||| BindingFlags.Static)
+        Assert.NotNull(resolveRevivePosMethod)
+
+        let resolveWound (snapshot: SimulationSnapshotDto) (tickEvents: SimEventDto[]) (ev: SimEventDto) (isPatrolOnScreen: bool) =
+            resolveWoundMethod.Invoke(null, [| box snapshot; box tickEvents; box ev; box isPatrolOnScreen |]) :?> string[]
+
+        let resolveRevivePos (snapshot: SimulationSnapshotDto) (ev: SimEventDto) =
+            resolveRevivePosMethod.Invoke(null, [| box snapshot; box ev |]) :?> Vec3
+
+        // Run real Interop.Step to produce non-lethal ActorDamaged, lethal ActorDamaged + ActorDowned, and AllyRevived
+        let cfg : SurvivalScenarioConfigDto =
+            { BaseMoveSpeed = 4.0f
+              ArrivalRadius = 0.25f
+              MaxSightRange = 30.0f
+              WeaponRange = 25.0f
+              WeaponCooldownSeconds = 0.25f
+              WeaponDamage = 35
+              Seed = 7u
+              PatrolRetreatExit = Vec3.create 0.0f 0.0f -40.0f
+              StartCarryingBergens = false
+              FirstAidKits = 2
+              Soldiers =
+                  [| { Id = "soldier-1"; Position = Vec3.create 5.0f 0.0f 5.0f }
+                     { Id = "soldier-2"; Position = Vec3.create 6.0f 0.0f 5.0f } |]
+              Patrol =
+                  [| { Id = "patrol-1"; Position = Vec3.create 5.0f 0.0f -5.0f; Waypoints = [| Vec3.create 5.0f 0.0f -5.0f |] } |] }
+
+        let mutable state = Interop.CreateSurvivalScenario(cfg)
+        let sensors =
+            SensorSnapshotDto(
+                Array.empty,
+                [| { ObserverId = "soldier-1"; TargetId = "patrol-1"; HasLineOfSight = true; TargetCover = CoverGrade.None; Distance = 10.0f }
+                   { ObserverId = "soldier-2"; TargetId = "patrol-1"; HasLineOfSight = true; TargetCover = CoverGrade.None; Distance = 10.0f }
+                   { ObserverId = "patrol-1"; TargetId = "soldier-1"; HasLineOfSight = true; TargetCover = CoverGrade.None; Distance = 10.0f }
+                   { ObserverId = "patrol-1"; TargetId = "soldier-2"; HasLineOfSight = true; TargetCover = CoverGrade.None; Distance = 10.0f } |])
+
+        let mutable nonLethalBatch : (SimulationSnapshotDto * SimEventDto[] * SimEventDto) option = None
+        let mutable lethalBatch : (SimulationSnapshotDto * SimEventDto[] * SimEventDto * SimEventDto) option = None
+
+        for _ in 1 .. 60 do
+            let step = Interop.Step state 0.1f Array.empty sensors
+            state <- step.State
+            let damaged = step.Events |> Array.filter (fun e -> e.Kind = SimEventKind.ActorDamaged)
+            let downed = step.Events |> Array.filter (fun e -> e.Kind = SimEventKind.ActorDowned)
+
+            for d in damaged do
+                if d.RemainingHp > 0 && nonLethalBatch.IsNone then
+                    nonLethalBatch <- Some (step.Snapshot, step.Events, d)
+                elif d.RemainingHp = 0 && lethalBatch.IsNone then
+                    match downed |> Array.tryFind (fun k -> k.ActorId = d.ActorId) with
+                    | Some k -> lethalBatch <- Some (step.Snapshot, step.Events, d, k)
+                    | None -> ()
+
+        Assert.True(nonLethalBatch.IsSome, "Expected Interop.Step to produce a non-lethal ActorDamaged event")
+        Assert.True(lethalBatch.IsSome, "Expected Interop.Step to produce a lethal ActorDamaged + ActorDowned pair")
+
+        // Non-lethal ActorDamaged emits hit grunt (if patrol, gated by spotted + on-screen)
+        let (nlSnap, nlEvents, nlDamaged) = nonLethalBatch.Value
+        let nlCuesVisible = resolveWound nlSnap nlEvents nlDamaged true
+        Assert.Single(nlCuesVisible) |> ignore
+        Assert.Equal("sfx_hit_grunt", nlCuesVisible.[0])
+
+        if nlDamaged.ActorId.StartsWith("patrol-", StringComparison.Ordinal) then
+            Assert.Empty(resolveWound nlSnap nlEvents nlDamaged false)
+
+        // Lethal ActorDamaged + ActorDowned in same tick: ActorDamaged suppressed, only ActorDowned scream plays
+        let (lSnap, lEvents, lDamaged, lDowned) = lethalBatch.Value
+        Assert.Empty(resolveWound lSnap lEvents lDamaged true)
+        let downedCues = resolveWound lSnap lEvents lDowned true
+        Assert.Single(downedCues) |> ignore
+        let expectedScream =
+            if lDowned.ActorId.StartsWith("soldier-", StringComparison.Ordinal) then "sfx_downed_uk"
+            else "sfx_downed_patrol"
+        Assert.Equal(expectedScream, downedCues.[0])
+
+        // Synthetic UK & Patrol ActorDowned gating checks
+        let ukDownedEv =
+            { Kind = SimEventKind.ActorDowned
+              ActorId = "soldier-1"
+              TargetId = ""
+              Position = Vec3.create 5.0f 0.0f 5.0f
+              TargetPosition = Vec3.zero
+              Hit = false
+              Damage = 0
+              RemainingHp = 0 }
+        let ukDamagedLethalEv =
+            { Kind = SimEventKind.ActorDamaged
+              ActorId = "soldier-1"
+              TargetId = ""
+              Position = Vec3.create 5.0f 0.0f 5.0f
+              TargetPosition = Vec3.zero
+              Hit = true
+              Damage = 100
+              RemainingHp = 0 }
+        let ukBatch = [| ukDamagedLethalEv; ukDownedEv |]
+        Assert.Empty(resolveWound lSnap ukBatch ukDamagedLethalEv true)
+        Assert.Equal<string[]>([| "sfx_downed_uk" |], resolveWound lSnap ukBatch ukDownedEv true)
+
+        let patrolDownedEv =
+            { Kind = SimEventKind.ActorDowned
+              ActorId = "patrol-1"
+              TargetId = ""
+              Position = Vec3.create 5.0f 0.0f -5.0f
+              TargetPosition = Vec3.zero
+              Hit = false
+              Damage = 0
+              RemainingHp = 0 }
+        Assert.Equal<string[]>([| "sfx_downed_patrol" |], resolveWound lSnap [| patrolDownedEv |] patrolDownedEv true)
+        Assert.Empty(resolveWound lSnap [| patrolDownedEv |] patrolDownedEv false)
+
+        let unspottedSnapshot =
+            SimulationSnapshotDto(
+                lSnap.ElapsedSeconds,
+                lSnap.Soldiers,
+                lSnap.Patrol |> Array.map (fun p -> { p with IsSpotted = false }),
+                lSnap.IsPatrolRouted,
+                lSnap.Outcome,
+                lSnap.PatrolRetreatExit,
+                lSnap.HasBergenCache,
+                lSnap.BergenCachePosition,
+                lSnap.FirstAidKits,
+                lSnap.ExtractedSoldierIds,
+                lSnap.LostSoldierIds,
+                lSnap.Drone,
+                lSnap.Weather,
+                lSnap.EffectiveSightRange)
+        Assert.Empty(resolveWound unspottedSnapshot [| patrolDownedEv |] patrolDownedEv true)
+
+        // AllyRevived cue + target position resolution
+        let revivedEv =
+            { Kind = SimEventKind.AllyRevived
+              ActorId = "soldier-1"
+              TargetId = "soldier-2"
+              Position = Vec3.zero
+              TargetPosition = Vec3.zero
+              Hit = false
+              Damage = 0
+              RemainingHp = 25 }
+        Assert.Equal<string[]>([| "sfx_ally_revived" |], resolveWound lSnap [| revivedEv |] revivedEv true)
+        let resolvedPos = resolveRevivePos lSnap revivedEv
+        Assert.Equal(6.0f, resolvedPos.X, 2)
+        Assert.Equal(5.0f, resolvedPos.Z, 2)
+    finally
+        loadCtx.Unload()
