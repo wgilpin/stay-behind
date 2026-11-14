@@ -35,6 +35,7 @@
     <Compile Include="RiggedSoldiersGearTests.fs" />
     <Compile Include="ShadersAtmosphereTests.fs" />
     <Compile Include="MovementNavigationRegressionTests.fs" />
+    <Compile Include="CombatSfxTests.fs" />
   </ItemGroup>
 
   <ItemGroup>
