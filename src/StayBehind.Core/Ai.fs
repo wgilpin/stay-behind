@@ -8,6 +8,28 @@ type VisionConeBand =
     | RearClose = 2
     | Blind = 3
 
+[<Struct>]
+type NearbyCoverCandidate =
+    { Position: Vec3
+      Grade: CoverGrade
+      Normal: Vec3 }
+
+[<Struct>]
+type CoverAssignmentRequest =
+    { ActorId: string
+      ActorPosition: Vec3
+      ThreatPosition: Vec3
+      HasPreferredPosition: bool
+      PreferredPosition: Vec3
+      Candidates: NearbyCoverCandidate[] }
+
+[<Struct>]
+type CoverAssignmentResult =
+    { ActorId: string
+      Position: Vec3
+      Grade: CoverGrade
+      Normal: Vec3 }
+
 module Ai =
     let BergenDetectionRangeMultiplier = 1.25f
     let KneelingDetectionRangeMultiplier = 0.70f
@@ -23,11 +45,137 @@ module Ai =
     let ContactShockMinSeconds = 0.60f
     let ContactShockRangeSeconds = 1.00f
     let ContactShockHitFlinchSeconds = 0.45f
+    let ContactShockInitialFlinchSeconds = 0.35f
     let GunshotOriginJitterMinRadius = 1.50f
     let GunshotOriginJitterRangeRadius = 3.00f
+    let NearbyCoverSearchRadius = 8.0f
+    let NearbyCoverMinSeparation = 1.2f
 
     let usesTacticalAwareness (patrolGoal: PatrolGoalKind) : bool =
         patrolGoal <> PatrolGoalKind.WaypointPatrol
+
+    let isCoverAlignedWithThreat
+        (actorPos: Vec3)
+        (threatPos: Vec3)
+        (cover: CoverSlot option)
+        : bool =
+        match cover with
+        | Some slot when slot.Grade <> CoverGrade.None ->
+            let toThreat = Vec3.flattenXZ (Vec3.sub threatPos actorPos)
+            let coverDir = Vec3.flattenXZ slot.Normal
+            if Vec3.lengthSq toThreat <= 1e-6f || Vec3.lengthSq coverDir <= 1e-6f then
+                false
+            else
+                Vec3.dot (Vec3.normalize coverDir) (Vec3.normalize toThreat) > Combat.CoverAlignmentThreshold
+        | _ -> false
+
+    let IsCoverAlignedWithThreat
+        (actorPos: Vec3)
+        (threatPos: Vec3)
+        (grade: CoverGrade)
+        (normal: Vec3)
+        : bool =
+        if grade = CoverGrade.None then
+            false
+        else
+            isCoverAlignedWithThreat actorPos threatPos (Some { Grade = grade; Normal = normal })
+
+    let tryGetAlignedNearbyCover
+        (actorPos: Vec3)
+        (threatPos: Vec3)
+        (nearbyCover: (Vec3 * CoverSlot) option)
+        : (Vec3 * CoverSlot) option =
+        match nearbyCover with
+        | Some(coverPos, slot) when
+            slot.Grade <> CoverGrade.None
+            && Vec3.distance (Vec3.flattenXZ actorPos) (Vec3.flattenXZ coverPos) <= NearbyCoverSearchRadius
+            && isCoverAlignedWithThreat coverPos threatPos (Some slot) ->
+            Some(coverPos, slot)
+        | _ -> None
+
+    let assignNonOverlappingNearbyCoverWithReserved
+        (minSeparation: float32)
+        (reservedPositions: Vec3[])
+        (requests: CoverAssignmentRequest[])
+        : CoverAssignmentResult[] =
+        if isNull (box requests) || requests.Length = 0 then
+            Array.empty
+        else
+            let safeMinSep = max 0.0f minSeparation
+            let minSepSq = max 0.0f (safeMinSep - 1e-4f) * max 0.0f (safeMinSep - 1e-4f)
+            let reserved = ResizeArray<Vec3>()
+            if not (isNull (box reservedPositions)) then
+                for p in reservedPositions do
+                    reserved.Add(Vec3.flattenXZ p)
+
+            let sortedRequests =
+                requests
+                |> Array.sortBy (fun r -> r.ActorId)
+
+            let results = ResizeArray<CoverAssignmentResult>(sortedRequests.Length)
+            for req in sortedRequests do
+                let candidates =
+                    if isNull (box req.Candidates) then Array.empty else req.Candidates
+                let actorFlat = Vec3.flattenXZ req.ActorPosition
+                let threatFlat = Vec3.flattenXZ req.ThreatPosition
+
+                let bestOpt =
+                    candidates
+                    |> Array.choose (fun cand ->
+                        if cand.Grade = CoverGrade.None then
+                            None
+                        else
+                            let candFlat = Vec3.flattenXZ cand.Position
+                            let moveDist = Vec3.distance actorFlat candFlat
+                            if moveDist > NearbyCoverSearchRadius then
+                                None
+                            else
+                                let toThreat = Vec3.sub threatFlat candFlat
+                                let coverDir = Vec3.flattenXZ cand.Normal
+                                if Vec3.lengthSq toThreat <= 1e-6f || Vec3.lengthSq coverDir <= 1e-6f then
+                                    None
+                                else
+                                    let normCover = Vec3.normalize coverDir
+                                    let alignmentDot = Vec3.dot normCover (Vec3.normalize toThreat)
+                                    if alignmentDot <= Combat.CoverAlignmentThreshold then
+                                        None
+                                    else
+                                        let overlapsReserved =
+                                            reserved
+                                            |> Seq.exists (fun r ->
+                                                let dx = candFlat.X - r.X
+                                                let dz = candFlat.Z - r.Z
+                                                dx * dx + dz * dz < minSepSq)
+                                        if overlapsReserved then
+                                            None
+                                        else
+                                            let isPreferred =
+                                                req.HasPreferredPosition
+                                                && Vec3.distance candFlat (Vec3.flattenXZ req.PreferredPosition) <= 0.35f
+                                            let gradeBonus = if cand.Grade = CoverGrade.High then 0.75f else 0.0f
+                                            let prefBonus = if isPreferred then 1.50f else 0.0f
+                                            let score = moveDist - alignmentDot * 2.0f - gradeBonus - prefBonus
+                                            Some(score, cand.Position.X, cand.Position.Z, cand, normCover))
+                    |> Array.sortBy (fun (score, x, z, _, _) -> score, x, z)
+                    |> Array.tryHead
+
+                match bestOpt with
+                | Some(_, _, _, cand, normCover) ->
+                    reserved.Add(Vec3.flattenXZ cand.Position)
+                    results.Add(
+                        { ActorId = req.ActorId
+                          Position = cand.Position
+                          Grade = cand.Grade
+                          Normal = normCover })
+                | None -> ()
+
+            results.ToArray()
+
+    let assignNonOverlappingNearbyCover
+        (minSeparation: float32)
+        (requests: CoverAssignmentRequest[])
+        : CoverAssignmentResult[] =
+        assignNonOverlappingNearbyCoverWithReserved minSeparation Array.empty requests
 
     let effectiveSoldierDetectionRange
         (weather: WeatherCondition)
@@ -317,7 +465,7 @@ module Ai =
                                 target.Position
                                 target.Cover
                                 sample.TargetCover
-                                SoldierStance.Standing
+                                target.Stance
                                 sample.Distance
                                 weaponRange
                                 accuracyMultiplier

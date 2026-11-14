@@ -207,17 +207,28 @@ type AdjacentCoverEntryDto =
       Grade: CoverGrade
       Normal: Vec3 }
 
+[<Struct>]
+type NearbyCoverEntryDto =
+    { ActorId: string
+      Position: Vec3
+      Grade: CoverGrade
+      Normal: Vec3 }
+
 type SensorSnapshotDto
     (
         navSteers: NavSteerEntryDto[],
         sightlines: SightlineEntryDto[],
-        adjacentCover: AdjacentCoverEntryDto[]
+        adjacentCover: AdjacentCoverEntryDto[],
+        nearbyCover: NearbyCoverEntryDto[]
     ) =
+    new(navSteers: NavSteerEntryDto[], sightlines: SightlineEntryDto[], adjacentCover: AdjacentCoverEntryDto[]) =
+        SensorSnapshotDto(navSteers, sightlines, adjacentCover, Array.empty)
+
     new(navSteers: NavSteerEntryDto[], sightlines: SightlineEntryDto[]) =
-        SensorSnapshotDto(navSteers, sightlines, Array.empty)
+        SensorSnapshotDto(navSteers, sightlines, Array.empty, Array.empty)
 
     new(navSteers: NavSteerEntryDto[]) =
-        SensorSnapshotDto(navSteers, Array.empty, Array.empty)
+        SensorSnapshotDto(navSteers, Array.empty, Array.empty, Array.empty)
 
     member _.NavSteers =
         if isNull (box navSteers) then Array.empty else navSteers
@@ -227,6 +238,9 @@ type SensorSnapshotDto
 
     member _.AdjacentCover =
         if isNull (box adjacentCover) then Array.empty else adjacentCover
+
+    member _.NearbyCover =
+        if isNull (box nearbyCover) then Array.empty else nearbyCover
 
 type PlayerCommandKind =
     | MoveSoldier = 0
@@ -1155,7 +1169,8 @@ module Interop =
                   Sensors =
                     { NavSteer = Map.empty
                       Sightlines = Map.empty
-                      AdjacentCover = Map.empty } }
+                      AdjacentCover = Map.empty
+                      NearbyCover = Map.empty } }
 
         ToSnapshot nextState
 
@@ -1415,6 +1430,24 @@ module Interop =
                                 acc)
                     Map.empty
 
+        let nearbyCoverMap =
+            if isNull (box sensors) then
+                Map.empty
+            else
+                sensors.NearbyCover
+                |> Array.fold
+                    (fun acc entry ->
+                        if entry.Grade = CoverGrade.None || String.IsNullOrWhiteSpace entry.ActorId then
+                            acc
+                        else
+                            Map.add
+                                (ActorId entry.ActorId)
+                                (entry.Position,
+                                 { Grade = entry.Grade
+                                   Normal = Vec3.normalize (Vec3.flattenXZ entry.Normal) })
+                                acc)
+                    Map.empty
+
         let nextState, events =
             Simulation.step
                 state
@@ -1423,7 +1456,8 @@ module Interop =
                   Sensors =
                     { NavSteer = navMap
                       Sightlines = sightlineMap
-                      AdjacentCover = coverMap } }
+                      AdjacentCover = coverMap
+                      NearbyCover = nearbyCoverMap } }
 
         let eventDtos =
             events

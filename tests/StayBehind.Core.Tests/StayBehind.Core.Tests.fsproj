@@ -41,6 +41,7 @@
     <Compile Include="SquadRoeTests.fs" />
     <Compile Include="PatrolGoalsTests.fs" />
     <Compile Include="PatrolAwarenessShockTests.fs" />
+    <Compile Include="PatrolCoverSeekingTests.fs" />
   </ItemGroup>
 
   <ItemGroup>

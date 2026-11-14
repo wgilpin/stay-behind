@@ -67,7 +67,7 @@ Updated: 2026-11-14
 - [ ] 12-patrol-tactical-ai — in progress
   - [x] epic-01-patrol-goals-campfire — merged 2026-11-14
   - [x] epic-02-vision-awareness-shock — merged 2026-11-14
-  - [ ] epic-03-patrol-cover-seeking — pending
+  - [ ] epic-03-patrol-cover-seeking — reviewed 2026-11-14
   - [ ] epic-04-fallback-full-wipe — pending
 - [ ] 09-off-screen-cues — pending
 - [ ] 10-ambience-and-ui-sfx — pending

@@ -111,6 +111,7 @@ module Simulation =
                   MoveTarget = initialTarget
                   Awareness = 0.0f
                   ShockRemainingSeconds = 0.0f
+                  ShockFlinchRemainingSeconds = 0.0f
                   KnownThreatPosition = None })
             |> Map.ofList
 
@@ -925,11 +926,12 @@ module Simulation =
         (accEvents: SimEvent list)
         : SoldierState * Map<ActorId, PatrolMemberState> * DeterministicRng * SimEvent list =
         let hit, rngAfterShot =
-            Combat.resolveShotWithAccuracy
+            Combat.resolveShotWithAccuracyForStance
                 soldier.Position
                 target.Position
                 target.Cover
                 sightline.TargetCover
+                target.Stance
                 sightline.Distance
                 state.WeaponRange
                 (Readiness.accuracyMultiplier soldier.Readiness)
@@ -1001,9 +1003,11 @@ module Simulation =
                     { memberState with
                         Awareness = 0.0f
                         ShockRemainingSeconds = 0.0f
+                        ShockFlinchRemainingSeconds = 0.0f
                         KnownThreatPosition = None }
                 else
                     let cooledShock = max 0.0f (memberState.ShockRemainingSeconds - dt)
+                    let cooledFlinch = max 0.0f (memberState.ShockFlinchRemainingSeconds - dt)
                     match Ai.selectNearestConeVisibleSoldierTarget
                               memberState
                               effectiveSightRange
@@ -1015,6 +1019,7 @@ module Simulation =
                             { memberState with
                                 Awareness = 1.0f
                                 ShockRemainingSeconds = cooledShock
+                                ShockFlinchRemainingSeconds = cooledFlinch
                                 KnownThreatPosition = Some target.Position }
                         else
                             let gain = Ai.awarenessGainRatePerSecond band sample.Distance target.Stance * dt
@@ -1024,11 +1029,13 @@ module Simulation =
                                 { memberState with
                                     Awareness = 1.0f
                                     ShockRemainingSeconds = cooledShock
+                                    ShockFlinchRemainingSeconds = cooledFlinch
                                     KnownThreatPosition = Some target.Position }
                             else
                                 { memberState with
                                     Awareness = nextAwareness
-                                    ShockRemainingSeconds = cooledShock }
+                                    ShockRemainingSeconds = cooledShock
+                                    ShockFlinchRemainingSeconds = cooledFlinch }
                     | None ->
                         let nextAwareness =
                             if memberState.Awareness >= 1.0f then
@@ -1037,7 +1044,8 @@ module Simulation =
                                 max 0.0f (memberState.Awareness - Ai.AwarenessDecayPerSecond * dt)
                         { memberState with
                             Awareness = nextAwareness
-                            ShockRemainingSeconds = cooledShock })
+                            ShockRemainingSeconds = cooledShock
+                            ShockFlinchRemainingSeconds = cooledFlinch })
 
         if newlyAlerted.Count = 0 then
             stepped
@@ -1120,6 +1128,7 @@ module Simulation =
                                 Awareness = 1.0f
                                 Posture = Engaging
                                 ShockRemainingSeconds = baseShock + hitFlinch
+                                ShockFlinchRemainingSeconds = Ai.ContactShockInitialFlinchSeconds
                                 KnownThreatPosition = Some roughOrigin
                                 Facing = facing
                                 Stance = SoldierStance.Kneeling
@@ -1143,6 +1152,7 @@ module Simulation =
                 MoveTarget = None
                 Awareness = 0.0f
                 ShockRemainingSeconds = 0.0f
+                ShockFlinchRemainingSeconds = 0.0f
                 KnownThreatPosition = None }
         else
             let cooledCooldown = max 0.0f (memberState.WeaponCooldown - dt)
@@ -1150,6 +1160,8 @@ module Simulation =
             let steer, hasSteer = normalizedSteer sensors.NavSteer memberState.Id
             let effectiveSightRange = Weather.effectiveSightRange state.Weather state.MaxSightRange
             let effectiveWeaponRange = min state.WeaponRange effectiveSightRange
+            let isTactical = Ai.usesTacticalAwareness state.PatrolGoal
+            let adjacentCoverOpt = Map.tryFind memberState.Id sensors.AdjacentCover
 
             if isPatrolRouted then
                 let nextPos, _ =
@@ -1175,36 +1187,131 @@ module Simulation =
                     Stance = SoldierStance.Standing
                     DwellRemainingSeconds = 0.0f
                     MoveTarget = Some state.PatrolRetreatExit
-                    ShockRemainingSeconds = 0.0f }
-            elif Ai.usesTacticalAwareness state.PatrolGoal && memberState.ShockRemainingSeconds > 0.0f then
+                    ShockRemainingSeconds = 0.0f
+                    ShockFlinchRemainingSeconds = 0.0f }
+            elif isTactical && memberState.ShockFlinchRemainingSeconds > 0.0f then
                 let facing =
                     match memberState.KnownThreatPosition with
                     | Some threatPos -> directionXZ memberState.Position threatPos memberState.Facing
                     | None -> memberState.Facing
                 { memberState with
                     Posture = Engaging
-                    Cover = Map.tryFind memberState.Id sensors.AdjacentCover
+                    Cover = adjacentCoverOpt
                     WeaponCooldown = cooledCooldown
                     Facing = facing
                     Stance = SoldierStance.Kneeling
                     DwellRemainingSeconds = 0.0f
                     MoveTarget = None }
             else
-                match selectPatrolVisibleTarget state effectiveSightRange sensors.Sightlines soldiers memberState with
+                let visibleTargetOpt =
+                    selectPatrolVisibleTarget state effectiveSightRange sensors.Sightlines soldiers memberState
+                let threatPosOpt =
+                    match visibleTargetOpt with
+                    | Some(target, _) -> Some target.Position
+                    | None when isTactical && (memberState.Awareness >= 1.0f || memberState.Posture = Engaging) ->
+                        memberState.KnownThreatPosition
+                    | _ -> None
+                let hasAlignedAdjacentCover =
+                    match threatPosOpt with
+                    | Some tp -> Ai.isCoverAlignedWithThreat memberState.Position tp adjacentCoverOpt
+                    | None -> false
+                let nearbyCoverOpt =
+                    if isTactical && not hasAlignedAdjacentCover then
+                        match threatPosOpt with
+                        | Some tp ->
+                            Ai.tryGetAlignedNearbyCover
+                                memberState.Position
+                                tp
+                                (Map.tryFind memberState.Id sensors.NearbyCover)
+                        | None -> None
+                    else
+                        None
+
+                match nearbyCoverOpt, threatPosOpt with
+                | Some(coverPos, coverSlot), Some threatPos ->
+                    let nextAwareness =
+                        if Option.isSome visibleTargetOpt then memberState.Awareness else max memberState.Awareness 1.0f
+                    let snapArrival pos =
+                        let arrivalAligned = Ai.isCoverAlignedWithThreat pos threatPos adjacentCoverOpt
+                        { memberState with
+                            Position = pos
+                            Posture = Engaging
+                            Cover = if arrivalAligned then adjacentCoverOpt else Some coverSlot
+                            WeaponCooldown = cooledCooldown
+                            Facing = directionXZ pos threatPos memberState.Facing
+                            Stance =
+                                if memberState.ShockRemainingSeconds > 0.0f then
+                                    SoldierStance.Kneeling
+                                else
+                                    SoldierStance.Standing
+                            DwellRemainingSeconds = 0.0f
+                            MoveTarget = None
+                            Awareness = nextAwareness
+                            KnownThreatPosition = Some threatPos }
+
+                    if Vec3.distance (Vec3.flattenXZ memberState.Position) (Vec3.flattenXZ coverPos) <= state.ArrivalRadius then
+                        snapArrival coverPos
+                    else
+                        let nextPos, arrived =
+                            advanceTowardDestination
+                                memberState.Position
+                                coverPos
+                                stepDistance
+                                state.ArrivalRadius
+                                steer
+                                hasSteer
+                        if arrived then
+                            snapArrival nextPos
+                        else
+                            let moveFacing =
+                                directionXZ
+                                    memberState.Position
+                                    nextPos
+                                    (directionXZ memberState.Position threatPos memberState.Facing)
+                            { memberState with
+                                Position = nextPos
+                                Posture = Engaging
+                                Cover = None
+                                WeaponCooldown = cooledCooldown
+                                Facing = moveFacing
+                                Stance = SoldierStance.Standing
+                                DwellRemainingSeconds = 0.0f
+                                MoveTarget = Some coverPos
+                                Awareness = nextAwareness
+                                KnownThreatPosition = Some threatPos }
+                | _ when isTactical && memberState.ShockRemainingSeconds > 0.0f ->
+                    let facing =
+                        match threatPosOpt with
+                        | Some threatPos -> directionXZ memberState.Position threatPos memberState.Facing
+                        | None -> memberState.Facing
+                    { memberState with
+                        Posture = Engaging
+                        Cover = adjacentCoverOpt
+                        WeaponCooldown = cooledCooldown
+                        Facing = facing
+                        Stance = SoldierStance.Kneeling
+                        DwellRemainingSeconds = 0.0f
+                        MoveTarget = None }
+                | _ ->
+                match visibleTargetOpt with
                 | Some(target, sightline) ->
                     let targetPos = target.Position
                     let facing = directionXZ memberState.Position targetPos memberState.Facing
                     let nextAwareness =
-                        if Ai.usesTacticalAwareness state.PatrolGoal then memberState.Awareness else 1.0f
+                        if isTactical then memberState.Awareness else 1.0f
                     let nextThreat = Some targetPos
 
                     if sightline.Distance <= effectiveWeaponRange then
                         { memberState with
                             Posture = Engaging
-                            Cover = Map.tryFind memberState.Id sensors.AdjacentCover
+                            Cover = adjacentCoverOpt
                             WeaponCooldown = cooledCooldown
                             Facing = facing
-                            Stance = SoldierStance.Standing
+                            Stance =
+                                if isTactical && not hasAlignedAdjacentCover then
+                                    SoldierStance.Kneeling
+                                else
+                                    SoldierStance.Standing
                             DwellRemainingSeconds = 0.0f
                             MoveTarget = None
                             Awareness = nextAwareness
