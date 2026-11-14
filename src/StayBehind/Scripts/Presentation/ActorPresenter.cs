@@ -343,7 +343,9 @@ void fragment() {
             node.GlobalPosition = targetPos;
 
             float patrolHpRatio = patrol.Hp > 0 ? Mathf.Clamp(patrol.Hp / 100.0f, MinMoveSpeedScale, MaxMoveSpeedScale) : 1.0f;
-            bool patrolSprinting = patrol.Posture == PatrolPostureKind.Routing;
+            bool patrolSprinting =
+                patrol.Posture == PatrolPostureKind.Routing
+                || patrol.Posture == PatrolPostureKind.FallingBack;
             bool isShocked = patrol.Hp > 0 && patrol.ShockRemainingSeconds > 0.0f;
             bool patrolFiredThisTick = !isShocked && firedThisTick.Contains(patrol.Id);
             bool patrolActivelyEngaging =
@@ -456,6 +458,11 @@ void fragment() {
         if (patrol.Posture == PatrolPostureKind.Routing)
         {
             return " [ROUTING]";
+        }
+
+        if (patrol.Posture == PatrolPostureKind.FallingBack)
+        {
+            return " [FALLBACK]";
         }
 
         if (patrol.ShockRemainingSeconds > 0.0f)

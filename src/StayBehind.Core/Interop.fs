@@ -102,6 +102,7 @@ type PatrolPostureKind =
     | Patrolling = 0
     | Engaging = 1
     | Routing = 2
+    | FallingBack = 3
 
 type MissionOutcomeKind =
     | InProgress = 0
@@ -380,8 +381,51 @@ type SimulationSnapshotDto
         roe: SquadRoe,
         patrolGoal: PatrolGoalKind,
         hasCampfire: bool,
-        campfirePosition: Vec3
+        campfirePosition: Vec3,
+        patrolFallbackState: PatrolFallbackState
     ) =
+    new
+        (
+            elapsedSeconds: float32,
+            soldiers: SoldierSnapshotDto[],
+            patrol: PatrolMemberSnapshotDto[],
+            isPatrolRouted: bool,
+            outcome: MissionOutcomeKind,
+            patrolRetreatExit: Vec3,
+            hasBergenCache: bool,
+            bergenCachePosition: Vec3,
+            firstAidKits: int,
+            extractedSoldierIds: string[],
+            lostSoldierIds: string[],
+            drone: DroneSnapshotDto,
+            weather: WeatherCondition,
+            effectiveSightRange: float32,
+            roe: SquadRoe,
+            patrolGoal: PatrolGoalKind,
+            hasCampfire: bool,
+            campfirePosition: Vec3
+        ) =
+        SimulationSnapshotDto(
+            elapsedSeconds,
+            soldiers,
+            patrol,
+            isPatrolRouted,
+            outcome,
+            patrolRetreatExit,
+            hasBergenCache,
+            bergenCachePosition,
+            firstAidKits,
+            extractedSoldierIds,
+            lostSoldierIds,
+            drone,
+            weather,
+            effectiveSightRange,
+            roe,
+            patrolGoal,
+            hasCampfire,
+            campfirePosition,
+            PatrolFallbackState.NotTriggered)
+
     new
         (
             elapsedSeconds: float32,
@@ -634,6 +678,7 @@ type SimulationSnapshotDto
     member _.PatrolGoal = patrolGoal
     member _.HasCampfire = hasCampfire
     member _.CampfirePosition = campfirePosition
+    member _.PatrolFallbackState = patrolFallbackState
 
 type StepResultDto(state: SimulationState, snapshot: SimulationSnapshotDto, events: SimEventDto[]) =
     member _.State = state
@@ -926,7 +971,7 @@ module Interop =
           SoldierWeaponCooldownSeconds = 0.55f
           WeaponDamage = 35
           PatrolWeaponDamage = 10
-          PatrolHp = 35
+          PatrolHp = 60
           Seed = DeterministicRng.DefaultSeed
           PatrolRetreatExit = Simulation.DefaultPatrolRetreatExit
           StartCarryingBergens = true
@@ -1003,6 +1048,7 @@ module Interop =
                     | Patrolling -> PatrolPostureKind.Patrolling
                     | Engaging -> PatrolPostureKind.Engaging
                     | Routing -> PatrolPostureKind.Routing
+                    | FallingBack -> PatrolPostureKind.FallingBack
 
                 let hasWaypoint, currentWaypoint =
                     match memberState.Waypoints with
@@ -1111,7 +1157,8 @@ module Interop =
             state.Roe,
             state.PatrolGoal,
             hasCampfire,
-            campfirePos)
+            campfirePos,
+            state.PatrolFallbackState)
 
     let private toCommandList (commands: IReadOnlyList<PlayerCommandDto>) : PlayerCommand list =
         if isNull commands then

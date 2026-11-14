@@ -278,6 +278,18 @@ public partial class SpatialSensorService : Node
             return true;
         }
 
+        if (patrol.Posture == PatrolPostureKind.FallingBack)
+        {
+            if (!patrol.HasMoveTarget)
+            {
+                toPos = default;
+                return false;
+            }
+
+            toPos = patrol.MoveTarget;
+            return true;
+        }
+
         bool isTacticalGoal = snapshot.PatrolGoal != PatrolGoalKind.WaypointPatrol;
         if (isTacticalGoal)
         {
@@ -373,7 +385,9 @@ public partial class SpatialSensorService : Node
         for (int i = 0; i < snapshot.Patrol.Length; i++)
         {
             var patrol = snapshot.Patrol[i];
-            if (patrol.Hp <= 0 || patrol.Posture == PatrolPostureKind.Routing)
+            if (patrol.Hp <= 0
+                || patrol.Posture == PatrolPostureKind.Routing
+                || patrol.Posture == PatrolPostureKind.FallingBack)
             {
                 continue;
             }

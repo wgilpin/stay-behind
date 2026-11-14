@@ -185,7 +185,7 @@ let ``All_four_soldiers_downed_sets_Outcome_to_Defeat`` () =
     Assert.Empty(afterDefeat.Events |> Array.filter (fun e -> e.Kind = SimEventKind.SquadDefeated))
 
 [<Fact>]
-let ``Exceeding_fifty_percent_patrol_casualties_transitions_survivors_to_Routing_and_halts_patrol_fire`` () =
+let ``Full_patrol_wipe_emits_PatrolRouted_while_partial_casualties_keep_fighting`` () =
     let retreatExit = Vec3.create 0.0f 0.0f -26.0f
     let config : PatrolAiScenarioConfigDto =
         { BaseMoveSpeed = 4.5f
@@ -207,26 +207,33 @@ let ``Exceeding_fifty_percent_patrol_casualties_transitions_survivors_to_Routing
                { Id = "patrol-6"; Position = Vec3.create 4.0f 0.0f -9.0f; Waypoints = Array.empty } |] }
 
     let seeded = Interop.CreatePatrolAiScenario config
-    // Seed 3/6 (50%) already downed, with 3 living survivors (patrol-4..6)
+    // Seed 3/6 already downed (and fallback already Regrouped from earlier contact), leaving patrol-4..6 active
     let threeDowned =
         seeded.Patrol
         |> Map.change (ActorId "patrol-1") (Option.map (fun p -> { p with Hp = 0 }))
         |> Map.change (ActorId "patrol-2") (Option.map (fun p -> { p with Hp = 0 }))
         |> Map.change (ActorId "patrol-3") (Option.map (fun p -> { p with Hp = 0 }))
 
-    // Make soldier-1 resilient (high Hp via state update) and give soldier-1 partial cover while aiming at patrol-4
     let tankSoldier =
         seeded.Soldiers
-        |> Map.change (ActorId "soldier-1") (Option.map (fun s -> { s with Hp = 1000 }))
+        |> Map.change (ActorId "soldier-1") (Option.map (fun s -> { s with Hp = 2000 }))
 
-    let mutable state = { seeded with Patrol = threeDowned; Soldiers = tankSoldier }
+    let mutable state =
+        { seeded with
+            Patrol = threeDowned
+            Soldiers = tankSoldier
+            PatrolFallbackState = PatrolFallbackState.Regrouped }
 
-    let steerNorth = Vec3.create 0.0f 0.0f -1.0f
-    // First test 50% (3/6 downed): patrol-4..6 have LOS to soldier-1, soldier-1 has LOS ONLY to patrol-4 (initially false so we observe 3/6 stays active!)
-    let fiftyPercentSensors =
+    let buildCombatSensors () =
         SensorSnapshotDto(
-            [| for p in config.Patrol -> { ActorId = p.Id; Steer = steerNorth } |],
+            Array.empty,
             [| for p in config.Patrol do
+                   yield
+                       { ObserverId = "soldier-1"
+                         TargetId = p.Id
+                         HasLineOfSight = true
+                         TargetCover = CoverGrade.None
+                         Distance = Vec3.distance (Vec3.create -1.0f 0.0f 6.0f) p.Position }
                    yield
                        { ObserverId = p.Id
                          TargetId = "soldier-1"
@@ -234,81 +241,69 @@ let ``Exceeding_fifty_percent_patrol_casualties_transitions_survivors_to_Routing
                          TargetCover = CoverGrade.None
                          Distance = Vec3.distance p.Position (Vec3.create -1.0f 0.0f 6.0f) } |])
 
-    let tickAtFiftyPercent = Interop.Step state 0.5f Array.empty fiftyPercentSensors
-    state <- tickAtFiftyPercent.State
+    // At 3/6 down: survivors engage and return fire, IsPatrolRouted stays false
+    let tickAtThree = Interop.Step state 0.5f Array.empty (buildCombatSensors ())
+    state <- tickAtThree.State
+    Assert.False(tickAtThree.State.IsPatrolRouted)
+    Assert.Empty(tickAtThree.Events |> Array.filter (fun e -> e.Kind = SimEventKind.PatrolRouted))
+    Assert.NotEmpty(tickAtThree.Events |> Array.filter (fun e -> e.Kind = SimEventKind.ShotFired && e.ActorId.StartsWith("patrol-")))
 
-    Assert.False(tickAtFiftyPercent.State.IsPatrolRouted)
-    Assert.False(tickAtFiftyPercent.Snapshot.IsPatrolRouted)
-    Assert.Empty(tickAtFiftyPercent.Events |> Array.filter (fun e -> e.Kind = SimEventKind.PatrolRouted))
-    for p in tickAtFiftyPercent.Snapshot.Patrol do
-        if p.Hp > 0 then
-            Assert.Equal(PatrolPostureKind.Engaging, p.Posture)
-    // Survivors at 50% casualties still return fire!
-    Assert.NotEmpty(
-        tickAtFiftyPercent.Events
-        |> Array.filter (fun e -> e.Kind = SimEventKind.ShotFired && e.ActorId.StartsWith("patrol-")))
-
-    // Now soldier-1 has clear LOS to patrol-4 (with soldier-1 WeaponDamage=100, open sightline -> keep stepping until patrol-4 hits 0 HP)
-    let combatSensors =
-        SensorSnapshotDto(
-            [| for p in config.Patrol -> { ActorId = p.Id; Steer = steerNorth } |],
-            [| yield
-                   { ObserverId = "soldier-1"
-                     TargetId = "patrol-4"
-                     HasLineOfSight = true
-                     TargetCover = CoverGrade.None
-                     Distance = Vec3.distance (Vec3.create -1.0f 0.0f 6.0f) (Vec3.create 2.0f 0.0f -7.0f) }
-               for p in config.Patrol do
-                   yield
-                       { ObserverId = p.Id
-                         TargetId = "soldier-1"
-                         HasLineOfSight = true
-                         TargetCover = CoverGrade.None
-                         Distance = Vec3.distance p.Position (Vec3.create -1.0f 0.0f 6.0f) } |],
-            [| { ActorId = "patrol-5"; Grade = CoverGrade.Partial; Normal = Vec3.create 0.0f 0.0f 1.0f } |])
-
-    let mutable routEvents = 0
-    let mutable sawRoutTick = false
-    let mutable patrolShotsAfterRout = 0
+    // Down patrol-4 (4/6) and patrol-5 (5/6): partial casualties MUST NOT emit PatrolRouted and last survivor keeps fighting
+    let mutable sawFourDown = false
+    let mutable sawFiveDown = false
     let mutable tick = 0
-
-    while not sawRoutTick && tick < 20 do
+    while (not sawFiveDown) && tick < 30 do
         tick <- tick + 1
-        let res = Interop.Step state 0.5f Array.empty combatSensors
+        let targetId =
+            if (Interop.ToSnapshot state).Patrol |> Array.exists (fun p -> p.Id = "patrol-4" && p.Hp > 0) then
+                "patrol-4"
+            else
+                "patrol-5"
+        let res = Interop.Step state 0.5f [| PlayerCommandDto.Attack("soldier-1", targetId) |] (buildCombatSensors ())
         state <- res.State
+        let downed = res.Snapshot.Patrol |> Array.filter (fun p -> p.Hp <= 0) |> Array.length
+        Assert.False(res.State.IsPatrolRouted, $"Patrol must NOT rout at {downed}/6 downed")
+        Assert.False(res.Snapshot.IsPatrolRouted)
+        Assert.Empty(res.Events |> Array.filter (fun e -> e.Kind = SimEventKind.PatrolRouted))
+        if downed = 4 then sawFourDown <- true
+        if downed = 5 then
+            sawFiveDown <- true
+            let p6 = res.Snapshot.Patrol |> Array.find (fun p -> p.Id = "patrol-6")
+            Assert.True(p6.Hp > 0)
+            Assert.Equal(PatrolPostureKind.Engaging, p6.Posture)
 
+    Assert.True(sawFourDown && sawFiveDown, "Expected progression through 4/6 and 5/6 patrol casualties")
+
+    // With 5/6 down, patrol-6 continues firing while fighting alone
+    let tickAtFive = Interop.Step state 0.6f Array.empty (buildCombatSensors ())
+    state <- tickAtFive.State
+    Assert.False(tickAtFive.Snapshot.IsPatrolRouted)
+    Assert.NotEmpty(tickAtFive.Events |> Array.filter (fun e -> e.Kind = SimEventKind.ShotFired && e.ActorId = "patrol-6"))
+
+    // Down patrol-6 (6/6 eliminated, 100% wipe): PatrolRouted fires ONCE and IsPatrolRouted becomes true
+    let mutable routEvents = 0
+    let mutable sawWipeTick = false
+    tick <- 0
+    while not sawWipeTick && tick < 20 do
+        tick <- tick + 1
+        let res = Interop.Step state 0.5f [| PlayerCommandDto.Attack("soldier-1", "patrol-6") |] (buildCombatSensors ())
+        state <- res.State
         for ev in res.Events do
             if ev.Kind = SimEventKind.PatrolRouted then
                 routEvents <- routEvents + 1
-
-        let downedCount = res.Snapshot.Patrol |> Array.filter (fun p -> p.Hp = 0) |> Array.length
-        if downedCount >= 4 then
-            sawRoutTick <- true
+        let downedCount = res.Snapshot.Patrol |> Array.filter (fun p -> p.Hp <= 0) |> Array.length
+        if downedCount = 6 then
+            sawWipeTick <- true
             Assert.True(res.State.IsPatrolRouted)
             Assert.True(res.Snapshot.IsPatrolRouted)
             Assert.Equal(InProgress, res.State.Outcome)
             Assert.Equal(MissionOutcomeKind.InProgress, res.Snapshot.Outcome)
 
-            // On the exact rout tick, surviving patrol members are Routing, have no cover, and did NOT fire
-            for p in res.Snapshot.Patrol do
-                if p.Hp > 0 then
-                    Assert.Equal(PatrolPostureKind.Routing, p.Posture)
-                    Assert.Equal(CoverGrade.None, p.CoverGrade)
-            for ev in res.Events do
-                if ev.Kind = SimEventKind.ShotFired && ev.ActorId.StartsWith("patrol-") then
-                    patrolShotsAfterRout <- patrolShotsAfterRout + 1
-
-    Assert.True(sawRoutTick, "Expected 4th patrol member to hit 0 HP")
+    Assert.True(sawWipeTick, "Expected 6th patrol member to hit 0 HP")
     Assert.Equal(1, routEvents)
-    Assert.Equal(0, patrolShotsAfterRout)
 
-    // Subsequent ticks: PatrolRouted is NOT emitted again, patrol remains silent, and living survivors advance toward retreatExit
-    let p5Before = state.Patrol.[ActorId "patrol-5"].Position
-    let postRout = Interop.Step state 1.0f Array.empty combatSensors
-    let p5After = postRout.Snapshot.Patrol |> Array.find (fun p -> p.Id = "patrol-5")
-
-    Assert.True(postRout.Snapshot.IsPatrolRouted)
-    Assert.Equal(PatrolPostureKind.Routing, p5After.Posture)
-    Assert.True(p5After.Position.Z < p5Before.Z, $"Expected patrol-5 to retreat north from {p5Before.Z} to {p5After.Position.Z}")
-    Assert.Empty(postRout.Events |> Array.filter (fun e -> e.Kind = SimEventKind.PatrolRouted))
-    Assert.Empty(postRout.Events |> Array.filter (fun e -> e.Kind = SimEventKind.ShotFired && e.ActorId.StartsWith("patrol-")))
+    // Subsequent ticks: PatrolRouted is NOT emitted again, patrol remains silent
+    let postWipe = Interop.Step state 1.0f Array.empty (buildCombatSensors ())
+    Assert.True(postWipe.Snapshot.IsPatrolRouted)
+    Assert.Empty(postWipe.Events |> Array.filter (fun e -> e.Kind = SimEventKind.PatrolRouted))
+    Assert.Empty(postWipe.Events |> Array.filter (fun e -> e.Kind = SimEventKind.ShotFired && e.ActorId.StartsWith("patrol-")))

@@ -61,10 +61,16 @@ type PatrolGoalKind =
     | Bivouac = 1
     | VillageSweep = 2
 
+type PatrolFallbackState =
+    | NotTriggered = 0
+    | FallingBack = 1
+    | Regrouped = 2
+
 type PatrolPosture =
     | Patrolling
     | Engaging
     | Routing
+    | FallingBack
 
 type PatrolMemberState =
     { Id: ActorId
@@ -85,7 +91,8 @@ type PatrolMemberState =
       Awareness: float32
       ShockRemainingSeconds: float32
       ShockFlinchRemainingSeconds: float32
-      KnownThreatPosition: Vec3 option }
+      KnownThreatPosition: Vec3 option
+      FallbackTarget: Vec3 option }
 
 [<Struct>]
 type SightlineSample =
@@ -132,6 +139,8 @@ type SimulationState =
       InitialPatrolCount: int
       PatrolRetreatExit: Vec3
       IsPatrolRouted: bool
+      PatrolFallbackState: PatrolFallbackState
+      FallbackElapsedSeconds: float32
       PatrolGoal: PatrolGoalKind
       CampfirePosition: Vec3 option
       WaypointDwellSeconds: float32

@@ -474,22 +474,17 @@ public partial class TacticalHud : CanvasLayer
         };
     }
 
-    private void UpdatePatrolStatus(StayBehind.Core.SimulationSnapshotDto snapshot)
+    public static string FormatPatrolStatusText(StayBehind.Core.SimulationSnapshotDto snapshot)
     {
-        if (_patrolStatusLabel == null)
-        {
-            return;
-        }
-
         if (snapshot == null)
         {
-            _patrolStatusLabel.Text = "PATROL [BIVOUAC]: 0 SPOTTED | 0/0 DOWN";
-            return;
+            return "PATROL [BIVOUAC]: 0 SPOTTED | 0/0 DOWN";
         }
 
         int total = snapshot.Patrol.Length;
         int spotted = 0;
         int downed = 0;
+        bool anyFallingBack = false;
         for (int i = 0; i < total; i++)
         {
             var p = snapshot.Patrol[i];
@@ -497,16 +492,42 @@ public partial class TacticalHud : CanvasLayer
             {
                 downed++;
             }
-            else if (p.IsSpotted)
+            else
             {
-                spotted++;
+                if (p.IsSpotted)
+                {
+                    spotted++;
+                }
+
+                if (p.Posture == StayBehind.Core.PatrolPostureKind.FallingBack)
+                {
+                    anyFallingBack = true;
+                }
             }
         }
 
         string goalTag = FormatPatrolGoalTag(snapshot.PatrolGoal);
-        _patrolStatusLabel.Text = snapshot.IsPatrolRouted
-            ? $"PATROL [{goalTag}]: {spotted} SPOTTED | {downed}/{total} DOWN [ROUTED]"
-            : $"PATROL [{goalTag}]: {spotted} SPOTTED | {downed}/{total} DOWN";
+        if (snapshot.IsPatrolRouted)
+        {
+            return $"PATROL [{goalTag}]: {spotted} SPOTTED | {downed}/{total} DOWN [CLEARED]";
+        }
+
+        if (snapshot.PatrolFallbackState == StayBehind.Core.PatrolFallbackState.FallingBack || anyFallingBack)
+        {
+            return $"PATROL [{goalTag}]: {spotted} SPOTTED | {downed}/{total} DOWN [FALLBACK]";
+        }
+
+        return $"PATROL [{goalTag}]: {spotted} SPOTTED | {downed}/{total} DOWN";
+    }
+
+    private void UpdatePatrolStatus(StayBehind.Core.SimulationSnapshotDto snapshot)
+    {
+        if (_patrolStatusLabel == null)
+        {
+            return;
+        }
+
+        _patrolStatusLabel.Text = FormatPatrolStatusText(snapshot);
     }
 
     private void UpdateSquadRoster(StayBehind.Core.SimulationSnapshotDto snapshot)

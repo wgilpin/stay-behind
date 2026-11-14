@@ -50,6 +50,28 @@ module Ai =
     let GunshotOriginJitterRangeRadius = 3.00f
     let NearbyCoverSearchRadius = 8.0f
     let NearbyCoverMinSeparation = 1.2f
+    let FallbackSpeedMultiplier = 1.25f
+    let FallbackArrivalRadius = 1.5f
+    let FallbackMaxSeconds = 8.0f
+
+    /// Validated northern farmstead rally positions behind FarmShed/BarnOutbuilding,
+    /// projecting within 0.6m XZ onto NavigationMesh_farmstead and clear of obstacles/cover.
+    let NorthernFarmsteadFallbackRallyPoints : Vec3 array =
+        [| Vec3.create -5.0f 0.0f -14.8f
+           Vec3.create -2.0f 0.0f -15.2f
+           Vec3.create -7.5f 0.0f -16.8f
+           Vec3.create 3.2f 0.0f -19.2f
+           Vec3.create 6.2f 0.0f -20.0f
+           Vec3.create 10.2f 0.0f -20.2f |]
+
+    /// Deterministically assigns distinct northern fallback rally points to living patrol survivors.
+    let assignFallbackRallyPoints (survivorIds: ActorId list) : Map<ActorId, Vec3> =
+        let sortedIds = survivorIds |> List.sort
+        sortedIds
+        |> List.mapi (fun idx patrolId ->
+            let rally = NorthernFarmsteadFallbackRallyPoints.[idx % NorthernFarmsteadFallbackRallyPoints.Length]
+            patrolId, rally)
+        |> Map.ofList
 
     let usesTacticalAwareness (patrolGoal: PatrolGoalKind) : bool =
         patrolGoal <> PatrolGoalKind.WaypointPatrol
@@ -419,6 +441,7 @@ module Ai =
                 memberState.Hp > 0
                 && memberState.Posture <> Routing
                 && (memberState.Posture = Engaging
+                    || memberState.Posture = FallingBack
                     || Option.isSome (
                         selectNearestVisibleSoldierTarget
                             patrolId
