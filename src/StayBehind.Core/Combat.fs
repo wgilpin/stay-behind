@@ -10,6 +10,7 @@ module Combat =
     let DefaultFirstAidKits = 2
     let CoverAlignmentThreshold = 0.35f
     let ProneRangedCoverMinDistance = 4.0f
+    let KneelingOpenGroundHitMultiplier = 0.75f
 
     let effectiveCoverGrade
         (shooterPos: Vec3)
@@ -87,7 +88,14 @@ module Combat =
                 sightlineCover
                 targetStance
                 distance
-        hitProbabilityWithAccuracy distance weaponRange cover accuracyMultiplier
+        let stanceAccuracy =
+            if targetStance = SoldierStance.Kneeling
+               && cover = CoverGrade.None
+               && distance >= ProneRangedCoverMinDistance then
+                accuracyMultiplier * KneelingOpenGroundHitMultiplier
+            else
+                accuracyMultiplier
+        hitProbabilityWithAccuracy distance weaponRange cover stanceAccuracy
 
     let resolveShotWithAccuracyForStance
         (shooterPos: Vec3)

@@ -42,3 +42,58 @@ After this epic, alerted Russian patrol members no longer stand upright in the o
 
 - Preserve existing `CoverCombatTests` and `SquadRoeTests` exact hit-probability math for `Standing` patrol targets (`CoverGrade.None` -> `0.80 - 0.20 * rangeRatio`); apply open-ground `Kneeling` posture and its ranged silhouette modifier (`e.g. 0.75x` hit multiplier when `CoverGrade.None` and `distance >= 4.0m`) specifically when a tactical patrol member adopts `SoldierStance.Kneeling` in open ground.
 - Once initial contact-shock freeze (`~0.35s` flinch) clears, a shocked patrol member with `NearbyCover` can begin scrambling to cover during the remainder of its shock window while still holding fire until `ShockRemainingSeconds` reaches `0.0`.
+
+---
+
+## Build note — 2026-11-14
+
+**Result:** green
+
+### Tasks done
+
+- Extended `Domain.fs` (`PatrolMemberState.ShockFlinchRemainingSeconds`, `SensorSnapshot.NearbyCover`) and `Interop.fs` (`NearbyCoverEntryDto`, backwards-compatible 4-arg `SensorSnapshotDto` overload alongside 1-, 2-, and 3-arg constructors, wired into `PreviewCommands` and `Step`).
+- Added cover-alignment, deconfliction, and stand-off assignment helpers in `Ai.fs` (`NearbyCoverCandidate`, `CoverAssignmentRequest`, `CoverAssignmentResult`, `NearbyCoverSearchRadius = 8.0f`, `NearbyCoverMinSeparation = 1.2f`, `ContactShockInitialFlinchSeconds = 0.35f`, `isCoverAlignedWithThreat`, `IsCoverAlignedWithThreat`, `tryGetAlignedNearbyCover`, `assignNonOverlappingNearbyCoverWithReserved`, `assignNonOverlappingNearbyCover`) and updated `selectAutonomousPatrolTarget` to pass `target.Stance` into hit-probability evaluation.
+- Updated `Simulation.fs` to track `ShockFlinchRemainingSeconds` (`0.35f` on ambush contact shock), scramble alerted/engaging tactical patrol members lacking aligned `AdjacentCover` along `NavSteer` to aligned `NearbyCover` within `8.0m` (including post-flinch during remaining shock while still holding fire) and snap into directional `Cover` on arrival, drop open-ground engaging tactical patrol members without nearby cover to `SoldierStance.Kneeling`, and pass `target.Stance` into `Combat.resolveShotWithAccuracyForStance`.
+- Added `KneelingOpenGroundHitMultiplier = 0.75f` in `Combat.fs` inside `shotHitProbabilityForStance` when `targetStance = SoldierStance.Kneeling && cover = CoverGrade.None && distance >= ProneRangedCoverMinDistance` (leaving `Standing` hit math and `effectiveCoverGradeForStance` unchanged).
+- Updated `SpatialSensorService.cs` with `SampleNearbyCover` (16-ray Jolt `CoverLayer | ObstacleLayer` probing + reverse-face thin-cover check, `ProjectToNavMesh` + `MapGetPath` walkability/reachability checks, aligned-ally reservation, and `Ai.assignNonOverlappingNearbyCoverWithReserved` deconfliction), 4-arg `SensorSnapshotDto` sampling, and `TryResolvePatrolNavTarget` for unified `MoveTarget` navigation steering (`ActorPresenter.cs` already handled lowered `Kneeling` crouch/cover presentation and `Cover` indicators without needing changes).
+
+### Tests added
+
+- `tests/StayBehind.Core.Tests/PatrolCoverSeekingTests.fs`: `PatrolCoverSeekingTests.Alerted_patrol_scrambles_to_NearbyCover_aligned_against_KnownThreatPosition_and_snaps_on_arrival`
+- `tests/StayBehind.Core.Tests/PatrolCoverSeekingTests.fs`: `PatrolCoverSeekingTests.NearbyCover_assigns_distinct_non_overlapping_standpoints_across_patrol_members`
+- `tests/StayBehind.Core.Tests/PatrolCoverSeekingTests.fs`: `PatrolCoverSeekingTests.Open_ground_patrol_without_NearbyCover_drops_to_Kneeling_with_ranged_partial_cover_floor`
+- `tests/StayBehind.Core.Tests/PatrolCoverSeekingTests.fs`: `PatrolCoverSeekingTests.SpatialSensorService_SampleNearbyCover_and_MoveTarget_nav_steering_are_wired`
+
+### Suite result
+
+`/usr/local/share/dotnet/dotnet test --no-restore tests/StayBehind.Core.Tests`:
+`Passed!  - Failed:     0, Passed:   102, Skipped:     0, Total:   102, Duration: 99 ms - StayBehind.Core.Tests.dll (net10.0)`
+(`/usr/local/share/dotnet/dotnet build --no-restore StayBehind.sln`: `Build succeeded. 0 Warning(s), 0 Error(s)`)
+
+### Deviations from the plan
+
+None.
+
+### Follow-ups
+
+None.
+
+## Review — 2026-11-14
+
+**Verdict:** pass
+
+### Pass 1 — Conformance
+- AC-1: `PatrolCoverSeekingTests.Alerted_patrol_scrambles_to_NearbyCover_aligned_against_KnownThreatPosition_and_snaps_on_arrival` — verified (`NearbyCover` threat alignment & `8.0m` radius, `MoveTarget` scramble via `NavSteer`, arrival cover snap, post-`0.35s`-flinch scramble while holding fire).
+- AC-2: `PatrolCoverSeekingTests.NearbyCover_assigns_distinct_non_overlapping_standpoints_across_patrol_members` — verified (`>= 1.2m` non-overlapping deconfliction across multi-patrol requests + reserved cover slots + hysteresis).
+- AC-3: `PatrolCoverSeekingTests.Open_ground_patrol_without_NearbyCover_drops_to_Kneeling_with_ranged_partial_cover_floor` — verified (`SoldierStance.Kneeling` open-ground posture, `0.75x` ranged silhouette reduction at `>= 4.0m`, `ActorPresenter` crouch animation/offset via `StayBehind.dll`).
+- AC-4: `PatrolCoverSeekingTests.SpatialSensorService_SampleNearbyCover_and_MoveTarget_nav_steering_are_wired` — verified (`SensorSnapshotDto` 1–4 arg constructors, `SpatialSensorService.SampleNearbyCover`, `TryResolvePatrolNavTarget` on `StayBehind.dll`).
+- Suite: `Passed!  - Failed:     0, Passed:   102, Skipped:     0, Total:   102, Duration: 91 ms - StayBehind.Core.Tests.dll (net10.0)`
+
+### Pass 2 — Drift
+None. `StayBehind.Core` stays pure F#, `SensorSnapshotDto` remains backwards-compatible, `FarmsteadSlice1.tscn` stays untouched (`ISS-4`), and no Epic 04 mechanics were added.
+
+### Pass 3 — Correctness & Security
+None. `assignNonOverlappingNearbyCoverWithReserved` guards null arrays and zero-length vectors, applies `HasPreferredPosition` hysteresis to prevent per-frame slot thrashing, and `Combat.shotHitProbabilityForStance` isolates `Kneeling` open-ground modifier from `Standing` and `Prone` paths.
+
+### Follow-ups
+None.

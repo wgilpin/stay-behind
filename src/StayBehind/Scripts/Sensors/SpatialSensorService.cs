@@ -25,6 +25,24 @@ public partial class SpatialSensorService : Node
     private const float OffMeshRejoinThresholdSq = 0.0004f;
     private const float OffMeshArrivalMarginSq = 0.5625f;
     private const float PatrolPursuitHoldSeconds = 4.0f;
+    private const float NearbyCoverStandOff = 0.70f;
+    private const float NearbyCoverBackProbeDepth = 2.6f;
+    private const float NearbyCoverMaxNavProjectionOffset = 0.75f;
+    private const float NearbyCoverMaxPathLength = 14.0f;
+    private const float NearbyCoverArrivalSnapMargin = 1.30f;
+
+    private static readonly Vector3[] NearbyCoverProbeDirections = BuildNearbyCoverProbeDirections(16);
+
+    private static Vector3[] BuildNearbyCoverProbeDirections(int count)
+    {
+        var dirs = new Vector3[count];
+        for (int i = 0; i < count; i++)
+        {
+            float angle = i * Mathf.Tau / count;
+            dirs[i] = new Vector3(Mathf.Cos(angle), 0.0f, Mathf.Sin(angle));
+        }
+        return dirs;
+    }
 
     public static float GetSightlineEyeHeight(SoldierStance stance)
     {
@@ -129,7 +147,8 @@ public partial class SpatialSensorService : Node
         var sightlineEntries = SampleSightlines(snapshot);
         var navEntries = SampleNavSteers(snapshot, sightlineEntries);
         var coverEntries = SampleAdjacentCover(snapshot);
-        var sensorSnapshot = new SensorSnapshotDto(navEntries, sightlineEntries, coverEntries);
+        var nearbyCoverEntries = SampleNearbyCover(snapshot, sightlineEntries, coverEntries);
+        var sensorSnapshot = new SensorSnapshotDto(navEntries, sightlineEntries, coverEntries, nearbyCoverEntries);
         _lastSampledSnapshot = sensorSnapshot;
         return sensorSnapshot;
     }
@@ -235,36 +254,7 @@ public partial class SpatialSensorService : Node
                 continue;
             }
 
-            bool isTacticalGoal = snapshot.PatrolGoal != PatrolGoalKind.WaypointPatrol;
-            Vec3 toPos;
-            if (snapshot.IsPatrolRouted || patrol.Posture == PatrolPostureKind.Routing)
-            {
-                toPos = snapshot.PatrolRetreatExit;
-            }
-            else if (isTacticalGoal && patrol.ShockRemainingSeconds > 0.0f)
-            {
-                continue;
-            }
-            else if ((!isTacticalGoal || patrol.Awareness >= 1.0f || patrol.Posture == PatrolPostureKind.Engaging) &&
-                     TryGetNearestVisibleSoldierPosition(
-                         snapshot,
-                         sightlineEntries,
-                         patrol,
-                         out var soldierTargetPos,
-                         out float sightDistance))
-            {
-                if (sightDistance <= effectiveWeaponRange)
-                {
-                    continue;
-                }
-
-                toPos = soldierTargetPos;
-            }
-            else if (patrol.HasMoveTarget)
-            {
-                toPos = patrol.MoveTarget;
-            }
-            else
+            if (!TryResolvePatrolNavTarget(snapshot, sightlineEntries, patrol, effectiveWeaponRange, out var toPos))
             {
                 continue;
             }
@@ -273,6 +263,387 @@ public partial class SpatialSensorService : Node
         }
 
         return entries.ToArray();
+    }
+
+    public static bool TryResolvePatrolNavTarget(
+        SimulationSnapshotDto snapshot,
+        SightlineEntryDto[] sightlineEntries,
+        PatrolMemberSnapshotDto patrol,
+        float effectiveWeaponRange,
+        out Vec3 toPos)
+    {
+        if (snapshot.IsPatrolRouted || patrol.Posture == PatrolPostureKind.Routing)
+        {
+            toPos = snapshot.PatrolRetreatExit;
+            return true;
+        }
+
+        bool isTacticalGoal = snapshot.PatrolGoal != PatrolGoalKind.WaypointPatrol;
+        if (isTacticalGoal)
+        {
+            if (patrol.ShockRemainingSeconds > 0.0f && !patrol.HasMoveTarget)
+            {
+                toPos = default;
+                return false;
+            }
+
+            if (!patrol.HasMoveTarget)
+            {
+                toPos = default;
+                return false;
+            }
+
+            toPos = patrol.MoveTarget;
+            return true;
+        }
+
+        if (TryGetNearestVisibleSoldierPosition(
+                snapshot,
+                sightlineEntries,
+                patrol,
+                out var soldierTargetPos,
+                out float sightDistance))
+        {
+            if (sightDistance <= effectiveWeaponRange)
+            {
+                toPos = default;
+                return false;
+            }
+
+            toPos = soldierTargetPos;
+            return true;
+        }
+
+        if (patrol.HasMoveTarget)
+        {
+            toPos = patrol.MoveTarget;
+            return true;
+        }
+
+        toPos = default;
+        return false;
+    }
+
+    public NearbyCoverEntryDto[] SampleNearbyCover(SimulationSnapshotDto snapshot)
+    {
+        if (snapshot == null || _navigationRegion == null)
+        {
+            return System.Array.Empty<NearbyCoverEntryDto>();
+        }
+
+        var sightlines = SampleSightlines(snapshot);
+        var adjacentCover = SampleAdjacentCover(snapshot);
+        return SampleNearbyCover(snapshot, sightlines, adjacentCover);
+    }
+
+    private NearbyCoverEntryDto[] SampleNearbyCover(
+        SimulationSnapshotDto snapshot,
+        SightlineEntryDto[] sightlineEntries,
+        AdjacentCoverEntryDto[] adjacentCoverEntries)
+    {
+        if (snapshot == null ||
+            snapshot.PatrolGoal == PatrolGoalKind.WaypointPatrol ||
+            snapshot.IsPatrolRouted ||
+            _navigationRegion == null)
+        {
+            return System.Array.Empty<NearbyCoverEntryDto>();
+        }
+
+        var mapRid = _navigationRegion.GetNavigationMap();
+        if (!mapRid.IsValid || NavigationServer3D.MapGetIterationId(mapRid) == 0)
+        {
+            return System.Array.Empty<NearbyCoverEntryDto>();
+        }
+
+        var spaceState = GetSpaceState();
+        if (spaceState == null)
+        {
+            return System.Array.Empty<NearbyCoverEntryDto>();
+        }
+
+        var adjacentByActor = new Dictionary<string, AdjacentCoverEntryDto>(adjacentCoverEntries.Length);
+        for (int i = 0; i < adjacentCoverEntries.Length; i++)
+        {
+            adjacentByActor[adjacentCoverEntries[i].ActorId] = adjacentCoverEntries[i];
+        }
+
+        var reservedPositions = new List<Vec3>();
+        var requests = new List<CoverAssignmentRequest>();
+
+        for (int i = 0; i < snapshot.Patrol.Length; i++)
+        {
+            var patrol = snapshot.Patrol[i];
+            if (patrol.Hp <= 0 || patrol.Posture == PatrolPostureKind.Routing)
+            {
+                continue;
+            }
+
+            bool isAlerted = patrol.Awareness >= 1.0f || patrol.Posture == PatrolPostureKind.Engaging;
+            if (!isAlerted)
+            {
+                continue;
+            }
+
+            if (!TryGetPatrolThreatPosition(snapshot, sightlineEntries, patrol, out var threatPos))
+            {
+                continue;
+            }
+
+            if (adjacentByActor.TryGetValue(patrol.Id, out var adj) &&
+                Ai.IsCoverAlignedWithThreat(patrol.Position, threatPos, adj.Grade, adj.Normal))
+            {
+                reservedPositions.Add(patrol.Position);
+                continue;
+            }
+
+            var candidates = CollectNearbyCoverCandidates(mapRid, spaceState, patrol.Position, threatPos);
+            if (candidates.Length == 0)
+            {
+                continue;
+            }
+
+            bool hasPreferred = patrol.HasMoveTarget && patrol.Posture == PatrolPostureKind.Engaging;
+            requests.Add(new CoverAssignmentRequest(
+                patrol.Id,
+                patrol.Position,
+                threatPos,
+                hasPreferred,
+                patrol.MoveTarget,
+                candidates));
+        }
+
+        if (requests.Count == 0)
+        {
+            return System.Array.Empty<NearbyCoverEntryDto>();
+        }
+
+        var assigned = Ai.assignNonOverlappingNearbyCoverWithReserved(
+            Ai.NearbyCoverMinSeparation,
+            reservedPositions.ToArray(),
+            requests.ToArray());
+
+        if (assigned.Length == 0)
+        {
+            return System.Array.Empty<NearbyCoverEntryDto>();
+        }
+
+        var result = new NearbyCoverEntryDto[assigned.Length];
+        for (int i = 0; i < assigned.Length; i++)
+        {
+            result[i] = new NearbyCoverEntryDto(
+                assigned[i].ActorId,
+                assigned[i].Position,
+                assigned[i].Grade,
+                assigned[i].Normal);
+        }
+
+        return result;
+    }
+
+    private static bool TryGetPatrolThreatPosition(
+        SimulationSnapshotDto snapshot,
+        SightlineEntryDto[] sightlineEntries,
+        PatrolMemberSnapshotDto patrol,
+        out Vec3 threatPos)
+    {
+        if (sightlineEntries != null &&
+            TryGetNearestVisibleSoldierPosition(snapshot, sightlineEntries, patrol, out var soldierPos, out _))
+        {
+            threatPos = soldierPos;
+            return true;
+        }
+
+        if (patrol.HasKnownThreat)
+        {
+            threatPos = patrol.KnownThreatPosition;
+            return true;
+        }
+
+        threatPos = default;
+        return false;
+    }
+
+    private static NearbyCoverCandidate[] CollectNearbyCoverCandidates(
+        Rid mapRid,
+        PhysicsDirectSpaceState3D spaceState,
+        Vec3 actorPos,
+        Vec3 threatPos)
+    {
+        var candidates = new List<NearbyCoverCandidate>();
+        float groundY = SampleTerrainHeight(spaceState, actorPos.X, actorPos.Z);
+        var origin = new Vector3(actorPos.X, groundY + CoverSampleHeight, actorPos.Z);
+        var navFrom = ProjectToNavMesh(mapRid, actorPos.X, actorPos.Z);
+
+        for (int i = 0; i < NearbyCoverProbeDirections.Length; i++)
+        {
+            var dir = NearbyCoverProbeDirections[i];
+            var query = PhysicsRayQueryParameters3D.Create(
+                origin,
+                origin + dir * Ai.NearbyCoverSearchRadius,
+                CoverLayer | ObstacleLayer);
+            var hit = spaceState.IntersectRay(query);
+            if (hit.Count == 0 ||
+                !hit.TryGetValue("collider", out var colliderVariant) ||
+                !TryGetCollisionLayer(colliderVariant.AsGodotObject(), out var collisionLayer))
+            {
+                continue;
+            }
+
+            var hitPos = hit["position"].AsVector3();
+            var hitNormal = hit["normal"].AsVector3();
+            var outwardNormal = new Vector3(hitNormal.X, 0.0f, hitNormal.Z);
+            if (outwardNormal.LengthSquared() < 1e-6f)
+            {
+                outwardNormal = -dir;
+            }
+            else
+            {
+                outwardNormal = outwardNormal.Normalized();
+            }
+
+            var coverGrade = (collisionLayer & ObstacleLayer) != 0
+                ? CoverGrade.High
+                : CoverGrade.Partial;
+
+            if (TryBuildWalkableCoverCandidate(
+                    mapRid,
+                    navFrom,
+                    actorPos,
+                    threatPos,
+                    hitPos,
+                    outwardNormal,
+                    coverGrade,
+                    out var frontCandidate))
+            {
+                candidates.Add(frontCandidate);
+            }
+            else
+            {
+                // If patrol is on the exposed side of thin cover, probe the sheltered reverse face.
+                var reverseFrom = new Vector3(
+                    hitPos.X - outwardNormal.X * NearbyCoverBackProbeDepth,
+                    hitPos.Y,
+                    hitPos.Z - outwardNormal.Z * NearbyCoverBackProbeDepth);
+                var reverseTo = new Vector3(
+                    hitPos.X + outwardNormal.X * 0.05f,
+                    hitPos.Y,
+                    hitPos.Z + outwardNormal.Z * 0.05f);
+                var backQuery = PhysicsRayQueryParameters3D.Create(
+                    reverseFrom,
+                    reverseTo,
+                    CoverLayer | ObstacleLayer);
+                var backHit = spaceState.IntersectRay(backQuery);
+                if (backHit.Count > 0 &&
+                    backHit.TryGetValue("collider", out var backColliderVariant) &&
+                    TryGetCollisionLayer(backColliderVariant.AsGodotObject(), out var backLayer))
+                {
+                    var backHitPos = backHit["position"].AsVector3();
+                    var backNormal = backHit["normal"].AsVector3();
+                    var backOutward = new Vector3(backNormal.X, 0.0f, backNormal.Z);
+                    if (backOutward.LengthSquared() >= 1e-6f)
+                    {
+                        backOutward = backOutward.Normalized();
+                        var backGrade = (backLayer & ObstacleLayer) != 0
+                            ? CoverGrade.High
+                            : CoverGrade.Partial;
+                        if (TryBuildWalkableCoverCandidate(
+                                mapRid,
+                                navFrom,
+                                actorPos,
+                                threatPos,
+                                backHitPos,
+                                backOutward,
+                                backGrade,
+                                out var backCandidate))
+                        {
+                            candidates.Add(backCandidate);
+                        }
+                    }
+                }
+            }
+        }
+
+        return candidates.ToArray();
+    }
+
+    private static bool TryBuildWalkableCoverCandidate(
+        Rid mapRid,
+        Vector3 navFrom,
+        Vec3 actorPos,
+        Vec3 threatPos,
+        Vector3 hitPos,
+        Vector3 outwardNormalXZ,
+        CoverGrade grade,
+        out NearbyCoverCandidate candidate)
+    {
+        candidate = default;
+        if (grade == CoverGrade.None)
+        {
+            return false;
+        }
+
+        var coverSlotNormal = new Vec3(-outwardNormalXZ.X, 0.0f, -outwardNormalXZ.Z);
+        var rawStandpoint = new Vector3(
+            hitPos.X + outwardNormalXZ.X * NearbyCoverStandOff,
+            hitPos.Y,
+            hitPos.Z + outwardNormalXZ.Z * NearbyCoverStandOff);
+
+        var navCand = ProjectToNavMesh(mapRid, rawStandpoint.X, rawStandpoint.Z);
+        float projDx = navCand.X - rawStandpoint.X;
+        float projDz = navCand.Z - rawStandpoint.Z;
+        if (projDx * projDx + projDz * projDz > NearbyCoverMaxNavProjectionOffset * NearbyCoverMaxNavProjectionOffset)
+        {
+            return false;
+        }
+
+        float snapDx = navCand.X - hitPos.X;
+        float snapDz = navCand.Z - hitPos.Z;
+        if (snapDx * snapDx + snapDz * snapDz > NearbyCoverArrivalSnapMargin * NearbyCoverArrivalSnapMargin)
+        {
+            return false;
+        }
+
+        float searchDx = navCand.X - actorPos.X;
+        float searchDz = navCand.Z - actorPos.Z;
+        if (searchDx * searchDx + searchDz * searchDz > Ai.NearbyCoverSearchRadius * Ai.NearbyCoverSearchRadius)
+        {
+            return false;
+        }
+
+        var candVec3 = new Vec3(navCand.X, 0.0f, navCand.Z);
+        if (!Ai.IsCoverAlignedWithThreat(candVec3, threatPos, grade, coverSlotNormal))
+        {
+            return false;
+        }
+
+        var path = NavigationServer3D.MapGetPath(mapRid, navFrom, navCand, true);
+        if (path.Length < 2)
+        {
+            return false;
+        }
+
+        var pathEnd = path[path.Length - 1];
+        float endDx = pathEnd.X - navCand.X;
+        float endDz = pathEnd.Z - navCand.Z;
+        if (endDx * endDx + endDz * endDz > NearbyCoverMaxNavProjectionOffset * NearbyCoverMaxNavProjectionOffset)
+        {
+            return false;
+        }
+
+        float pathLength = 0.0f;
+        for (int i = 1; i < path.Length; i++)
+        {
+            float segDx = path[i].X - path[i - 1].X;
+            float segDz = path[i].Z - path[i - 1].Z;
+            pathLength += Mathf.Sqrt(segDx * segDx + segDz * segDz);
+            if (pathLength > NearbyCoverMaxPathLength)
+            {
+                return false;
+            }
+        }
+
+        candidate = new NearbyCoverCandidate(candVec3, grade, coverSlotNormal);
+        return true;
     }
 
     private static bool HasObstacleBetween(

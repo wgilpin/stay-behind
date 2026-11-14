@@ -84,6 +84,7 @@ type PatrolMemberState =
       MoveTarget: Vec3 option
       Awareness: float32
       ShockRemainingSeconds: float32
+      ShockFlinchRemainingSeconds: float32
       KnownThreatPosition: Vec3 option }
 
 [<Struct>]
@@ -156,7 +157,8 @@ type PlayerCommand =
 type SensorSnapshot =
     { NavSteer: Map<ActorId, Vec3>
       Sightlines: Map<ActorId * ActorId, SightlineSample>
-      AdjacentCover: Map<ActorId, CoverSlot> }
+      AdjacentCover: Map<ActorId, CoverSlot>
+      NearbyCover: Map<ActorId, Vec3 * CoverSlot> }
 
 type StepInput =
     { DeltaSeconds: float32
