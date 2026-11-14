@@ -58,8 +58,8 @@ Updated: 2026-11-14
   - [x] epic-03-drone-feed-static — merged 2026-11-14
 - [ ] 08-combat-sfx — in progress
   - [x] epic-01-gunshots-and-impacts — merged 2026-11-14
-  - [x] epic-02-wounds-and-revivals — reviewed 2026-11-14
-  - [ ] epic-03-caching-and-stings — pending
+  - [x] epic-02-wounds-and-revivals — merged 2026-11-14
+  - [x] epic-03-caching-and-stings — reviewed 2026-11-14
 - [ ] 09-off-screen-cues — pending
 - [ ] 10-ambience-and-ui-sfx — pending
 

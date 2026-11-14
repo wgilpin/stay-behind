@@ -12,3 +12,7 @@ All `.wav` files in `src/StayBehind/Assets/Audio/` were procedurally synthesized
 | `sfx_downed_uk.wav` | UK squadmate knockdown (`ActorDowned`, `soldier-*`) | PCM16, 44.1 kHz, Mono | ~0.55s | Descending vocal groan (~230 Hz → 125 Hz) + webbing/kit collapse thud |
 | `sfx_downed_patrol.wav` | Patrol knockdown (`ActorDowned`, `patrol-*`) | PCM16, 44.1 kHz, Mono | ~0.52s | Harsh lower-register shout/groan (~185 Hz → 95 Hz) + heavy ground impact |
 | `sfx_ally_revived.wav` | First-aid revival (`AllyRevived`, `25/25` HP) | PCM16, 44.1 kHz, Mono | ~0.48s | Crisp field-dressing cloth/bandage rip + wrap noise bursts + warm rising confirmation tone |
+| `sfx_bergen_cache.wav` | Bergen rucksack caching (`BergensCached`) | PCM16, 44.1 kHz, Mono | ~0.45s | Heavy canvas-and-webbing rucksack drop thud (~90 Hz → 52 Hz) + dirt/grass settle + metallic buckle clink |
+| `sting_patrol_routed.wav` | Patrol rout tactical sting (`PatrolRouted`) | PCM16, 44.1 kHz, Mono | ~1.20s | Crisp rising tactical brass/horn motif (D4 → F4 → A4) with tight percussion accent |
+| `sting_mission_victory.wav` | Extraction victory sting (`SquadExtracted`) | PCM16, 44.1 kHz, Mono | ~1.80s | Resolute major-fifth fanfare motif (D4 → A4 → D5) with warm harmonic sustain |
+| `sting_mission_defeat.wav` | Squad wiped defeat sting (`SquadDefeated`) | PCM16, 44.1 kHz, Mono | ~1.80s | Sombre descending minor triad (F3 → D3 → A2) with low-passed drone decay |
