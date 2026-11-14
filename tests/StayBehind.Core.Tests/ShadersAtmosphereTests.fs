@@ -289,3 +289,36 @@ let ``TacticalHud_and_DroneFeedPresenter_wire_SubViewport_feed_and_range_battery
     Assert.Contains("BatteryLevel", presenterText)
     Assert.Contains("WeatherFactor", presenterText)
     Assert.Contains("ComputeStaticIntensity", presenterText)
+
+[<Fact>]
+let ``FogOfWarRenderer_bakes_static_occlusion_once_and_updates_fog_texture_in_Process_without_per_cell_IntersectRay`` () =
+    let repoRoot = findRepoRoot ()
+    let rendererPath = Path.Combine(repoRoot, "src", "StayBehind", "Scripts", "Presentation", "FogOfWarRenderer.cs")
+    let rendererText = File.ReadAllText(rendererPath)
+
+    // 1. Apply() defers fog texture recomputation to _Process (with lazy flush on GetVisibilityAt/GetExploredAt)
+    // rather than running expensive work inside _PhysicsProcess or EnqueueCommand.
+    Assert.Contains("public override void _Process(", rendererText)
+    let applyMatch = Regex("""public void Apply\([\s\S]*?\n    \}""").Match(rendererText)
+    Assert.True(applyMatch.Success, "Expected Apply method on FogOfWarRenderer")
+    Assert.DoesNotContain("UpdateFogTexture(", applyMatch.Value)
+
+    // 2. Static occlusion baking reads HeightMapShape3D and probes only static obstacle/cover cells once,
+    // while UpdateFogTexture performs pure-C# grid LOS without Jolt IntersectRay marshaling.
+    Assert.Contains("HeightMapShape3D", rendererText)
+    Assert.Contains("EnsureStaticOcclusionBaked", rendererText)
+    Assert.Contains("HasGridLos(", rendererText)
+    Assert.DoesNotContain("HasRayLos(", rendererText)
+
+    let updateMatch = Regex("""private void UpdateFogTexture\([\s\S]*?\n    \}""").Match(rendererText)
+    Assert.True(updateMatch.Success, "Expected UpdateFogTexture method on FogOfWarRenderer")
+    Assert.DoesNotContain("IntersectRay", updateMatch.Value)
+    Assert.DoesNotContain("PhysicsRayQueryParameters3D", updateMatch.Value)
+    Assert.DoesNotContain("SampleTerrainHeight", updateMatch.Value)
+
+    // 3. drone_static.gdshader samples SubViewport feed_texture directly without full-window hint_screen_texture or mipmap pyramid copies.
+    let droneShaderPath = Path.Combine(repoRoot, "src", "StayBehind", "Shaders", "drone_static.gdshader")
+    let droneShaderText = File.ReadAllText(droneShaderPath)
+    Assert.Contains("uniform sampler2D feed_texture", droneShaderText)
+    Assert.DoesNotContain("hint_screen_texture", droneShaderText)
+    Assert.DoesNotContain("filter_linear_mipmap", droneShaderText)

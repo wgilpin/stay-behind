@@ -48,6 +48,7 @@ public partial class DroneFeedPresenter : PanelContainer
     private float _batteryLevel = 1.0f;
     private float _weatherFactor;
     private bool _isFeedActive;
+    private bool _feedTextureBound;
 
     public float CurrentStaticIntensity => _currentStaticIntensity;
     public float RangeRatio => _rangeRatio;
@@ -214,6 +215,16 @@ public partial class DroneFeedPresenter : PanelContainer
         if (_subViewport != null && _subViewport.World3D == null)
         {
             _subViewport.World3D = GetViewport()?.FindWorld3D();
+        }
+
+        if (!_feedTextureBound && _runtimeStaticMaterial != null && _subViewport != null)
+        {
+            var feedTexture = _subViewport.GetTexture();
+            if (feedTexture != null)
+            {
+                _runtimeStaticMaterial.SetShaderParameter("feed_texture", feedTexture);
+                _feedTextureBound = true;
+            }
         }
 
         if (_droneCamera != null && !_droneCamera.Current)

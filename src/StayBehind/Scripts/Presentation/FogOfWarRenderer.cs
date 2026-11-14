@@ -14,9 +14,13 @@ public partial class FogOfWarRenderer : Node
     public const float MapSizeX = 60.0f;
     public const float MapSizeZ = 60.0f;
 
+    private const int TotalCells = GridResolution * GridResolution;
     private const float EdgeFeatherMeters = 1.75f;
     private const float TargetEyeOffset = 0.55f;
-    private const float ObserverMoveEpsilonSq = 0.02f;
+    private const float ObserverMoveEpsilonSq = 0.04f;
+    private const float RaymarchStepMeters = 0.35f;
+    private const float EmptyMinY = 1_000_000.0f;
+    private const float EmptyMaxY = -1_000_000.0f;
 
     [Export]
     public NodePath NavigationRegionPath { get; set; } = new("../NavigationRegion3D");
@@ -24,17 +28,23 @@ public partial class FogOfWarRenderer : Node
     [Export]
     public ShaderMaterial FogMaterial { get; set; }
 
-    private readonly float[] _visibilityGrid = new float[GridResolution * GridResolution];
-    private readonly float[] _exploredGrid = new float[GridResolution * GridResolution];
-    private readonly float[] _terrainHeights = new float[GridResolution * GridResolution];
-    private readonly byte[] _pixelBuffer = new byte[GridResolution * GridResolution * 4];
+    private readonly float[] _visibilityGrid = new float[TotalCells];
+    private readonly float[] _exploredGrid = new float[TotalCells];
+    private readonly float[] _terrainHeights = new float[TotalCells];
+    private readonly float[] _obstacleMinY = new float[TotalCells];
+    private readonly float[] _obstacleMaxY = new float[TotalCells];
+    private readonly float[] _coverMaxY = new float[TotalCells];
+    private readonly byte[] _pixelBuffer = new byte[TotalCells * 4];
 
     private Image _fogImage;
     private ImageTexture _fogTexture;
     private NavigationRegion3D _navigationRegion;
-    private bool _terrainHeightsBaked;
+    private bool _terrainHeightsReady;
+    private bool _staticOcclusionBaked;
     private bool _overlaysBound;
     private bool _hasLastSample;
+    private bool _visibilityDirty;
+    private SimulationSnapshotDto _pendingSnapshot;
 
     private float _lastEffectiveSightRange = -1.0f;
     private bool _lastDroneAirborne;
@@ -58,22 +68,38 @@ public partial class FogOfWarRenderer : Node
         }
     }
 
+    public FogOfWarRenderer()
+    {
+        Array.Fill(_obstacleMinY, EmptyMinY);
+        Array.Fill(_obstacleMaxY, EmptyMaxY);
+        Array.Fill(_coverMaxY, EmptyMaxY);
+        for (int i = 0; i < TotalCells; i++)
+        {
+            _pixelBuffer[i * 4 + 3] = 255;
+        }
+    }
+
     public override void _Ready()
     {
         EnsureResourcesInitialized();
         BindFogOverlays();
     }
 
+    public override void _Process(double delta)
+    {
+        FlushPendingVisibility();
+    }
+
     public float GetVisibilityAt(float worldX, float worldZ)
     {
-        int idx = WorldToGridIndex(worldX, worldZ);
-        return _visibilityGrid[idx];
+        FlushPendingVisibility();
+        return _visibilityGrid[WorldToGridIndex(worldX, worldZ)];
     }
 
     public float GetExploredAt(float worldX, float worldZ)
     {
-        int idx = WorldToGridIndex(worldX, worldZ);
-        return _exploredGrid[idx];
+        FlushPendingVisibility();
+        return _exploredGrid[WorldToGridIndex(worldX, worldZ)];
     }
 
     public bool IsVisibleAt(float worldX, float worldZ) => GetVisibilityAt(worldX, worldZ) > 0.5f;
@@ -89,8 +115,32 @@ public partial class FogOfWarRenderer : Node
 
         EnsureResourcesInitialized();
         BindFogOverlays();
-        UpdateFogTexture(snapshot);
         ApplyPatrolVisibility(snapshot, patrolNodes);
+
+        _pendingSnapshot = snapshot;
+        _visibilityDirty = true;
+    }
+
+    private void FlushPendingVisibility()
+    {
+        if (!_visibilityDirty && _staticOcclusionBaked)
+        {
+            return;
+        }
+
+        if (_pendingSnapshot == null)
+        {
+            return;
+        }
+
+        bool newlyBaked = EnsureStaticOcclusionBaked();
+        if (newlyBaked)
+        {
+            _hasLastSample = false;
+        }
+
+        _visibilityDirty = false;
+        UpdateFogTexture(_pendingSnapshot);
     }
 
     private void EnsureResourcesInitialized()
@@ -98,6 +148,7 @@ public partial class FogOfWarRenderer : Node
         if (_fogImage == null)
         {
             _fogImage = Image.CreateEmpty(GridResolution, GridResolution, false, Image.Format.Rgba8);
+            _fogImage.SetData(GridResolution, GridResolution, false, Image.Format.Rgba8, _pixelBuffer);
             _fogTexture = ImageTexture.CreateFromImage(_fogImage);
         }
 
@@ -180,15 +231,172 @@ public partial class FogOfWarRenderer : Node
         return world3d?.DirectSpaceState;
     }
 
-    private void EnsureTerrainHeightsBaked(PhysicsDirectSpaceState3D spaceState)
+    private bool EnsureStaticOcclusionBaked()
     {
-        if (_terrainHeightsBaked || spaceState == null)
+        if (_staticOcclusionBaked || _navigationRegion == null)
+        {
+            return false;
+        }
+
+        var terrainOverrideMask = new bool[TotalCells];
+        var obstacleCoverMask = new bool[TotalCells];
+        CollisionShape3D heightMapNode = null;
+        HeightMapShape3D heightMapShape = null;
+        int expectedObstacleOrCoverCells = 0;
+
+        CollectStaticCollidersRecursive(
+            _navigationRegion,
+            ref heightMapNode,
+            ref heightMapShape,
+            terrainOverrideMask,
+            obstacleCoverMask,
+            ref expectedObstacleOrCoverCells);
+
+        float cellWidth = MapSizeX / GridResolution;
+        float cellDepth = MapSizeZ / GridResolution;
+
+        if (!_terrainHeightsReady && heightMapNode != null && heightMapShape != null)
+        {
+            SampleHeightMapGrid(heightMapNode, heightMapShape, cellWidth, cellDepth);
+            _terrainHeightsReady = true;
+        }
+
+        var spaceState = GetSpaceState();
+        if (spaceState == null)
+        {
+            return false;
+        }
+
+        var rayQuery = new PhysicsRayQueryParameters3D
+        {
+            CollideWithAreas = false,
+            CollideWithBodies = true
+        };
+
+        if (!_terrainHeightsReady)
+        {
+            rayQuery.CollisionMask = SpatialSensorService.TerrainLayer;
+            rayQuery.HitFromInside = false;
+            for (int gz = 0; gz < GridResolution; gz++)
+            {
+                float worldZ = MapMinZ + (gz + 0.5f) * cellDepth;
+                int rowOffset = gz * GridResolution;
+                for (int gx = 0; gx < GridResolution; gx++)
+                {
+                    float worldX = MapMinX + (gx + 0.5f) * cellWidth;
+                    rayQuery.From = new Vector3(worldX, 20.0f, worldZ);
+                    rayQuery.To = new Vector3(worldX, -20.0f, worldZ);
+                    var hit = spaceState.IntersectRay(rayQuery);
+                    _terrainHeights[rowOffset + gx] =
+                        hit.Count > 0 && hit.TryGetValue("position", out var posVar)
+                            ? posVar.AsVector3().Y
+                            : 0.0f;
+                }
+            }
+
+            _terrainHeightsReady = true;
+        }
+        else
+        {
+            rayQuery.CollisionMask = SpatialSensorService.TerrainLayer;
+            rayQuery.HitFromInside = false;
+            for (int idx = 0; idx < TotalCells; idx++)
+            {
+                if (!terrainOverrideMask[idx])
+                {
+                    continue;
+                }
+
+                int gx = idx % GridResolution;
+                int gz = idx / GridResolution;
+                float worldX = MapMinX + (gx + 0.5f) * cellWidth;
+                float worldZ = MapMinZ + (gz + 0.5f) * cellDepth;
+                rayQuery.From = new Vector3(worldX, 20.0f, worldZ);
+                rayQuery.To = new Vector3(worldX, -20.0f, worldZ);
+                var hit = spaceState.IntersectRay(rayQuery);
+                if (hit.Count > 0 && hit.TryGetValue("position", out var posVar))
+                {
+                    _terrainHeights[idx] = posVar.AsVector3().Y;
+                }
+            }
+        }
+
+        int resolvedHits = 0;
+        for (int idx = 0; idx < TotalCells; idx++)
+        {
+            if (!obstacleCoverMask[idx])
+            {
+                continue;
+            }
+
+            int gx = idx % GridResolution;
+            int gz = idx / GridResolution;
+            float worldX = MapMinX + (gx + 0.5f) * cellWidth;
+            float worldZ = MapMinZ + (gz + 0.5f) * cellDepth;
+            float terrainY = _terrainHeights[idx];
+
+            rayQuery.CollisionMask = SpatialSensorService.ObstacleLayer;
+            rayQuery.HitFromInside = false;
+            rayQuery.From = new Vector3(worldX, 16.0f, worldZ);
+            rayQuery.To = new Vector3(worldX, terrainY - 0.5f, worldZ);
+            var obsTopHit = spaceState.IntersectRay(rayQuery);
+            if (obsTopHit.Count > 0 && obsTopHit.TryGetValue("position", out var topVar))
+            {
+                float topY = topVar.AsVector3().Y;
+                _obstacleMaxY[idx] = topY;
+                resolvedHits++;
+
+                rayQuery.HitFromInside = true;
+                rayQuery.From = new Vector3(worldX, terrainY + 0.05f, worldZ);
+                rayQuery.To = new Vector3(worldX, topY + 0.05f, worldZ);
+                var obsBotHit = spaceState.IntersectRay(rayQuery);
+                if (obsBotHit.Count > 0 && obsBotHit.TryGetValue("position", out var botVar))
+                {
+                    float botY = botVar.AsVector3().Y;
+                    _obstacleMinY[idx] = botY <= terrainY + 0.10f ? terrainY : botY;
+                }
+                else
+                {
+                    _obstacleMinY[idx] = terrainY;
+                }
+            }
+
+            rayQuery.CollisionMask = SpatialSensorService.CoverLayer;
+            rayQuery.HitFromInside = false;
+            rayQuery.From = new Vector3(worldX, 16.0f, worldZ);
+            rayQuery.To = new Vector3(worldX, terrainY - 0.5f, worldZ);
+            var covHit = spaceState.IntersectRay(rayQuery);
+            if (covHit.Count > 0 && covHit.TryGetValue("position", out var covVar))
+            {
+                _coverMaxY[idx] = covVar.AsVector3().Y;
+                resolvedHits++;
+            }
+        }
+
+        if (expectedObstacleOrCoverCells > 0 && resolvedHits == 0)
+        {
+            // Physics server has not flushed static bodies yet; retry on the next frame.
+            return false;
+        }
+
+        _staticOcclusionBaked = true;
+        return true;
+    }
+
+    private void SampleHeightMapGrid(CollisionShape3D shapeNode, HeightMapShape3D heightMap, float cellWidth, float cellDepth)
+    {
+        int mapW = heightMap.MapWidth;
+        int mapD = heightMap.MapDepth;
+        float[] mapData = heightMap.MapData;
+        if (mapW < 2 || mapD < 2 || mapData == null || mapData.Length < mapW * mapD)
         {
             return;
         }
 
-        float cellWidth = MapSizeX / GridResolution;
-        float cellDepth = MapSizeZ / GridResolution;
+        Transform3D toWorld = shapeNode.GlobalTransform;
+        Transform3D toLocal = toWorld.AffineInverse();
+        float halfW = (mapW - 1) * 0.5f;
+        float halfD = (mapD - 1) * 0.5f;
 
         for (int gz = 0; gz < GridResolution; gz++)
         {
@@ -197,18 +405,219 @@ public partial class FogOfWarRenderer : Node
             for (int gx = 0; gx < GridResolution; gx++)
             {
                 float worldX = MapMinX + (gx + 0.5f) * cellWidth;
-                _terrainHeights[rowOffset + gx] = SpatialSensorService.SampleTerrainHeight(spaceState, worldX, worldZ);
+                Vector3 local = toLocal * new Vector3(worldX, 0.0f, worldZ);
+                float fx = Mathf.Clamp(local.X + halfW, 0.0f, mapW - 1.0001f);
+                float fz = Mathf.Clamp(local.Z + halfD, 0.0f, mapD - 1.0001f);
+
+                int x0 = (int)fx;
+                int z0 = (int)fz;
+                int x1 = Math.Min(x0 + 1, mapW - 1);
+                int z1 = Math.Min(z0 + 1, mapD - 1);
+                float tx = fx - x0;
+                float tz = fz - z0;
+
+                float h00 = mapData[z0 * mapW + x0];
+                float h10 = mapData[z0 * mapW + x1];
+                float h01 = mapData[z1 * mapW + x0];
+                float h11 = mapData[z1 * mapW + x1];
+                float h0 = h00 + (h10 - h00) * tx;
+                float h1 = h01 + (h11 - h01) * tx;
+                float localY = h0 + (h1 - h0) * tz;
+
+                _terrainHeights[rowOffset + gx] = (toWorld * new Vector3(local.X, localY, local.Z)).Y;
+            }
+        }
+    }
+
+    private static void CollectStaticCollidersRecursive(
+        Node node,
+        ref CollisionShape3D heightMapNode,
+        ref HeightMapShape3D heightMapShape,
+        bool[] terrainOverrideMask,
+        bool[] obstacleCoverMask,
+        ref int expectedObstacleOrCoverCells)
+    {
+        if (node is CollisionShape3D cs && !cs.Disabled && cs.Shape != null && cs.GetParent() is CollisionObject3D body)
+        {
+            uint layer = body.CollisionLayer;
+            if ((layer & SpatialSensorService.TerrainLayer) != 0 && cs.Shape is HeightMapShape3D hm)
+            {
+                heightMapNode = cs;
+                heightMapShape = hm;
+            }
+            else
+            {
+                bool isTerrain = (layer & SpatialSensorService.TerrainLayer) != 0;
+                bool isObsOrCover = (layer & (SpatialSensorService.ObstacleLayer | SpatialSensorService.CoverLayer)) != 0;
+                if ((isTerrain || isObsOrCover) && TryGetShapeWorldBoundsXZ(cs, out float minX, out float maxX, out float minZ, out float maxZ))
+                {
+                    if (isTerrain)
+                    {
+                        MarkCellsInRect(terrainOverrideMask, minX - 0.35f, maxX + 0.35f, minZ - 0.35f, maxZ + 0.35f);
+                    }
+
+                    if (isObsOrCover)
+                    {
+                        expectedObstacleOrCoverCells += MarkCellsInRect(
+                            obstacleCoverMask,
+                            minX - 0.35f,
+                            maxX + 0.35f,
+                            minZ - 0.35f,
+                            maxZ + 0.35f);
+                    }
+                }
+            }
+        }
+        else if (node is GridMap gridMap &&
+                 (gridMap.CollisionLayer & (SpatialSensorService.ObstacleLayer | SpatialSensorService.CoverLayer)) != 0)
+        {
+            Vector3 halfCell = gridMap.CellSize * 0.5f;
+            float marginX = halfCell.X + 0.5f;
+            float marginZ = halfCell.Z + 0.5f;
+            foreach (Vector3I cell in gridMap.GetUsedCells())
+            {
+                Vector3 worldCenter = gridMap.ToGlobal(gridMap.MapToLocal(cell));
+                expectedObstacleOrCoverCells += MarkCellsInRect(
+                    obstacleCoverMask,
+                    worldCenter.X - marginX,
+                    worldCenter.X + marginX,
+                    worldCenter.Z - marginZ,
+                    worldCenter.Z + marginZ);
             }
         }
 
-        _terrainHeightsBaked = true;
+        foreach (var child in node.GetChildren())
+        {
+            CollectStaticCollidersRecursive(
+                child,
+                ref heightMapNode,
+                ref heightMapShape,
+                terrainOverrideMask,
+                obstacleCoverMask,
+                ref expectedObstacleOrCoverCells);
+        }
+    }
+
+    private static bool TryGetShapeWorldBoundsXZ(
+        CollisionShape3D cs,
+        out float minX,
+        out float maxX,
+        out float minZ,
+        out float maxZ)
+    {
+        minX = float.MaxValue;
+        maxX = float.MinValue;
+        minZ = float.MaxValue;
+        maxZ = float.MinValue;
+
+        Transform3D xf = cs.GlobalTransform;
+        if (cs.Shape is BoxShape3D box)
+        {
+            Vector3 half = box.Size * 0.5f;
+            for (int sx = -1; sx <= 1; sx += 2)
+            {
+                for (int sy = -1; sy <= 1; sy += 2)
+                {
+                    for (int sz = -1; sz <= 1; sz += 2)
+                    {
+                        Vector3 wp = xf * new Vector3(half.X * sx, half.Y * sy, half.Z * sz);
+                        if (wp.X < minX) minX = wp.X;
+                        if (wp.X > maxX) maxX = wp.X;
+                        if (wp.Z < minZ) minZ = wp.Z;
+                        if (wp.Z > maxZ) maxZ = wp.Z;
+                    }
+                }
+            }
+
+            return true;
+        }
+
+        if (cs.Shape is ConcavePolygonShape3D concave)
+        {
+            Vector3[] faces = concave.GetFaces();
+            if (faces == null || faces.Length == 0)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < faces.Length; i++)
+            {
+                Vector3 wp = xf * faces[i];
+                if (wp.X < minX) minX = wp.X;
+                if (wp.X > maxX) maxX = wp.X;
+                if (wp.Z < minZ) minZ = wp.Z;
+                if (wp.Z > maxZ) maxZ = wp.Z;
+            }
+
+            return true;
+        }
+
+        if (cs.Shape is ConvexPolygonShape3D convex)
+        {
+            Vector3[] points = convex.Points;
+            if (points == null || points.Length == 0)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < points.Length; i++)
+            {
+                Vector3 wp = xf * points[i];
+                if (wp.X < minX) minX = wp.X;
+                if (wp.X > maxX) maxX = wp.X;
+                if (wp.Z < minZ) minZ = wp.Z;
+                if (wp.Z > maxZ) maxZ = wp.Z;
+            }
+
+            return true;
+        }
+
+        Mesh debugMesh = cs.Shape.GetDebugMesh();
+        if (debugMesh == null)
+        {
+            return false;
+        }
+
+        Aabb aabb = debugMesh.GetAabb();
+        for (int i = 0; i < 8; i++)
+        {
+            Vector3 wp = xf * aabb.GetEndpoint(i);
+            if (wp.X < minX) minX = wp.X;
+            if (wp.X > maxX) maxX = wp.X;
+            if (wp.Z < minZ) minZ = wp.Z;
+            if (wp.Z > maxZ) maxZ = wp.Z;
+        }
+
+        return true;
+    }
+
+    private static int MarkCellsInRect(bool[] mask, float minX, float maxX, float minZ, float maxZ)
+    {
+        int gx0 = WorldXToGrid(minX);
+        int gx1 = WorldXToGrid(maxX);
+        int gz0 = WorldZToGrid(minZ);
+        int gz1 = WorldZToGrid(maxZ);
+        int newlyMarked = 0;
+
+        for (int gz = gz0; gz <= gz1; gz++)
+        {
+            int row = gz * GridResolution;
+            for (int gx = gx0; gx <= gx1; gx++)
+            {
+                int idx = row + gx;
+                if (!mask[idx])
+                {
+                    mask[idx] = true;
+                    newlyMarked++;
+                }
+            }
+        }
+
+        return newlyMarked;
     }
 
     private void UpdateFogTexture(SimulationSnapshotDto snapshot)
     {
-        var spaceState = GetSpaceState();
-        EnsureTerrainHeightsBaked(spaceState);
-
         if (!NeedsVisibilityRecompute(snapshot))
         {
             return;
@@ -217,6 +626,7 @@ public partial class FogOfWarRenderer : Node
         float cellWidth = MapSizeX / GridResolution;
         float cellDepth = MapSizeZ / GridResolution;
         float sightRange = Mathf.Max(0.5f, snapshot.EffectiveSightRange);
+        float sightRangeSq = sightRange * sightRange;
 
         bool droneAirborne =
             snapshot.HasDrone &&
@@ -228,17 +638,31 @@ public partial class FogOfWarRenderer : Node
             ? new Vector3(snapshot.Drone.Position.X, SpatialSensorService.DroneAltitude, snapshot.Drone.Position.Z)
             : Vector3.Zero;
         float droneRadius = droneAirborne ? snapshot.Drone.ReconRadius : 0.0f;
+        float droneRadiusSq = droneRadius * droneRadius;
 
         int soldierCount = snapshot.Soldiers.Length;
         Span<Vector3> soldierEyes = soldierCount <= 16
             ? stackalloc Vector3[soldierCount]
             : new Vector3[soldierCount];
-        Span<uint> soldierMasks = soldierCount <= 16
-            ? stackalloc uint[soldierCount]
-            : new uint[soldierCount];
+        Span<bool> soldierKneeling = soldierCount <= 16
+            ? stackalloc bool[soldierCount]
+            : new bool[soldierCount];
         Span<bool> soldierAlive = soldierCount <= 16
             ? stackalloc bool[soldierCount]
             : new bool[soldierCount];
+
+        int minGx = GridResolution;
+        int maxGx = -1;
+        int minGz = GridResolution;
+        int maxGz = -1;
+
+        if (droneAirborne)
+        {
+            minGx = Math.Min(minGx, WorldXToGrid(droneAirPos.X - droneRadius));
+            maxGx = Math.Max(maxGx, WorldXToGrid(droneAirPos.X + droneRadius));
+            minGz = Math.Min(minGz, WorldZToGrid(droneAirPos.Z - droneRadius));
+            maxGz = Math.Max(maxGz, WorldZToGrid(droneAirPos.Z + droneRadius));
+        }
 
         for (int i = 0; i < soldierCount; i++)
         {
@@ -249,99 +673,105 @@ public partial class FogOfWarRenderer : Node
                 continue;
             }
 
-            float groundY = SampleBakedOrLiveGroundY(spaceState, s.Position.X, s.Position.Z);
+            float groundY = _terrainHeightsReady
+                ? _terrainHeights[WorldToGridIndex(s.Position.X, s.Position.Z)]
+                : 0.0f;
             bool kneeling = s.Stance == SoldierStance.Kneeling;
             float eyeH = kneeling ? SpatialSensorService.KneelingHeight : SpatialSensorService.EyeHeight;
             soldierEyes[i] = new Vector3(s.Position.X, groundY + eyeH, s.Position.Z);
-            soldierMasks[i] = kneeling
-                ? SpatialSensorService.TerrainLayer | SpatialSensorService.ObstacleLayer | SpatialSensorService.CoverLayer
-                : SpatialSensorService.TerrainLayer | SpatialSensorService.ObstacleLayer;
+            soldierKneeling[i] = kneeling;
+
+            minGx = Math.Min(minGx, WorldXToGrid(s.Position.X - sightRange));
+            maxGx = Math.Max(maxGx, WorldXToGrid(s.Position.X + sightRange));
+            minGz = Math.Min(minGz, WorldZToGrid(s.Position.Z - sightRange));
+            maxGz = Math.Max(maxGz, WorldZToGrid(s.Position.Z + sightRange));
         }
 
-        for (int gz = 0; gz < GridResolution; gz++)
+        Array.Clear(_visibilityGrid, 0, TotalCells);
+
+        if (minGx <= maxGx && minGz <= maxGz)
         {
-            float worldZ = MapMinZ + (gz + 0.5f) * cellDepth;
-            int rowOffset = gz * GridResolution;
-
-            for (int gx = 0; gx < GridResolution; gx++)
+            for (int gz = minGz; gz <= maxGz; gz++)
             {
-                int idx = rowOffset + gx;
-                float worldX = MapMinX + (gx + 0.5f) * cellWidth;
-                float cellY = _terrainHeightsBaked
-                    ? _terrainHeights[idx] + TargetEyeOffset
-                    : TargetEyeOffset;
-                var targetPos = new Vector3(worldX, cellY, worldZ);
+                float worldZ = MapMinZ + (gz + 0.5f) * cellDepth;
+                int rowOffset = gz * GridResolution;
 
-                float bestVis = 0.0f;
-
-                if (droneAirborne)
+                for (int gx = minGx; gx <= maxGx; gx++)
                 {
-                    float dx = worldX - droneAirPos.X;
-                    float dz = worldZ - droneAirPos.Z;
-                    float distSq = dx * dx + dz * dz;
-                    if (distSq <= droneRadius * droneRadius)
-                    {
-                        float dist = Mathf.Sqrt(distSq);
-                        bool hasLos = HasRayLos(
-                            spaceState,
-                            droneAirPos,
-                            targetPos,
-                            SpatialSensorService.TerrainLayer | SpatialSensorService.ObstacleLayer);
-                        if (hasLos)
-                        {
-                            bestVis = Mathf.Max(bestVis, ComputeRadialFalloff(dist, droneRadius));
-                        }
-                    }
-                }
+                    int idx = rowOffset + gx;
+                    float worldX = MapMinX + (gx + 0.5f) * cellWidth;
+                    float cellY = _terrainHeightsReady
+                        ? _terrainHeights[idx] + TargetEyeOffset
+                        : TargetEyeOffset;
+                    var targetPos = new Vector3(worldX, cellY, worldZ);
 
-                if (bestVis < 0.999f)
-                {
-                    for (int i = 0; i < soldierCount; i++)
-                    {
-                        if (!soldierAlive[i])
-                        {
-                            continue;
-                        }
+                    float bestVis = 0.0f;
 
-                        var eye = soldierEyes[i];
-                        float dx = worldX - eye.X;
-                        float dz = worldZ - eye.Z;
+                    if (droneAirborne)
+                    {
+                        float dx = worldX - droneAirPos.X;
+                        float dz = worldZ - droneAirPos.Z;
                         float distSq = dx * dx + dz * dz;
-                        if (distSq > sightRange * sightRange)
+                        if (distSq <= droneRadiusSq)
                         {
-                            continue;
-                        }
-
-                        float dist = Mathf.Sqrt(distSq);
-                        float candidate = ComputeRadialFalloff(dist, sightRange);
-                        if (candidate <= bestVis)
-                        {
-                            continue;
-                        }
-
-                        if (HasRayLos(spaceState, eye, targetPos, soldierMasks[i]))
-                        {
-                            bestVis = candidate;
-                            if (bestVis >= 0.999f)
+                            float dist = MathF.Sqrt(distSq);
+                            if (HasGridLos(droneAirPos, targetPos, idx, checkCover: false))
                             {
-                                break;
+                                bestVis = ComputeRadialFalloff(dist, droneRadius);
                             }
                         }
                     }
-                }
 
-                _visibilityGrid[idx] = bestVis;
-                if (bestVis > _exploredGrid[idx])
-                {
-                    _exploredGrid[idx] = bestVis;
-                }
+                    if (bestVis < 0.999f)
+                    {
+                        for (int i = 0; i < soldierCount; i++)
+                        {
+                            if (!soldierAlive[i])
+                            {
+                                continue;
+                            }
 
-                int byteOffset = idx * 4;
-                _pixelBuffer[byteOffset + 0] = (byte)Mathf.Clamp(Mathf.RoundToInt(bestVis * 255.0f), 0, 255);
-                _pixelBuffer[byteOffset + 1] = (byte)Mathf.Clamp(Mathf.RoundToInt(_exploredGrid[idx] * 255.0f), 0, 255);
-                _pixelBuffer[byteOffset + 2] = 0;
-                _pixelBuffer[byteOffset + 3] = 255;
+                            var eye = soldierEyes[i];
+                            float dx = worldX - eye.X;
+                            float dz = worldZ - eye.Z;
+                            float distSq = dx * dx + dz * dz;
+                            if (distSq > sightRangeSq)
+                            {
+                                continue;
+                            }
+
+                            float dist = MathF.Sqrt(distSq);
+                            float candidate = ComputeRadialFalloff(dist, sightRange);
+                            if (candidate <= bestVis)
+                            {
+                                continue;
+                            }
+
+                            if (HasGridLos(eye, targetPos, idx, soldierKneeling[i]))
+                            {
+                                bestVis = candidate;
+                                if (bestVis >= 0.999f)
+                                {
+                                    break;
+                                }
+                            }
+                        }
+                    }
+
+                    _visibilityGrid[idx] = bestVis;
+                    if (bestVis > _exploredGrid[idx])
+                    {
+                        _exploredGrid[idx] = bestVis;
+                    }
+                }
             }
+        }
+
+        for (int idx = 0; idx < TotalCells; idx++)
+        {
+            int byteOffset = idx * 4;
+            _pixelBuffer[byteOffset + 0] = (byte)(_visibilityGrid[idx] * 255.0f + 0.5f);
+            _pixelBuffer[byteOffset + 1] = (byte)(_exploredGrid[idx] * 255.0f + 0.5f);
         }
 
         _fogImage.SetData(GridResolution, GridResolution, false, Image.Format.Rgba8, _pixelBuffer);
@@ -349,9 +779,61 @@ public partial class FogOfWarRenderer : Node
         RecordSignature(snapshot, droneAirborne);
     }
 
+    private bool HasGridLos(Vector3 from, Vector3 to, int targetIdx, bool checkCover)
+    {
+        float dx = to.X - from.X;
+        float dz = to.Z - from.Z;
+        float distSq = dx * dx + dz * dz;
+        if (distSq < 0.09f)
+        {
+            return true;
+        }
+
+        int startIdx = WorldToGridIndex(from.X, from.Z);
+        if (targetIdx != startIdx && to.Y >= _obstacleMinY[targetIdx] && to.Y <= _obstacleMaxY[targetIdx])
+        {
+            return false;
+        }
+
+        float dist = MathF.Sqrt(distSq);
+        int steps = Math.Max(2, (int)MathF.Ceiling(dist / RaymarchStepMeters));
+        float invSteps = 1.0f / steps;
+        float dy = to.Y - from.Y;
+
+        for (int s = 1; s < steps; s++)
+        {
+            float t = s * invSteps;
+            float px = from.X + dx * t;
+            float pz = from.Z + dz * t;
+            int cIdx = WorldToGridIndex(px, pz);
+            if (cIdx == startIdx)
+            {
+                continue;
+            }
+
+            float py = from.Y + dy * t;
+            if (py < _terrainHeights[cIdx] - 0.04f)
+            {
+                return false;
+            }
+
+            if (py >= _obstacleMinY[cIdx] && py <= _obstacleMaxY[cIdx])
+            {
+                return false;
+            }
+
+            if (checkCover && py <= _coverMaxY[cIdx])
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     private static float ComputeRadialFalloff(float dist, float maxRange)
     {
-        float inner = Mathf.Max(0.0f, maxRange - EdgeFeatherMeters);
+        float inner = MathF.Max(0.0f, maxRange - EdgeFeatherMeters);
         if (dist <= inner)
         {
             return 1.0f;
@@ -362,30 +844,8 @@ public partial class FogOfWarRenderer : Node
             return 0.0f;
         }
 
-        float t = (dist - inner) / Mathf.Max(0.001f, maxRange - inner);
+        float t = (dist - inner) / MathF.Max(0.001f, maxRange - inner);
         return 1.0f - (t * t * (3.0f - 2.0f * t));
-    }
-
-    private static bool HasRayLos(PhysicsDirectSpaceState3D spaceState, Vector3 from, Vector3 to, uint mask)
-    {
-        if (spaceState == null || from.DistanceSquaredTo(to) < 1e-4f)
-        {
-            return true;
-        }
-
-        var query = PhysicsRayQueryParameters3D.Create(from, to, mask);
-        var hit = spaceState.IntersectRay(query);
-        return hit.Count == 0;
-    }
-
-    private float SampleBakedOrLiveGroundY(PhysicsDirectSpaceState3D spaceState, float worldX, float worldZ)
-    {
-        if (_terrainHeightsBaked)
-        {
-            return _terrainHeights[WorldToGridIndex(worldX, worldZ)];
-        }
-
-        return SpatialSensorService.SampleTerrainHeight(spaceState, worldX, worldZ);
     }
 
     private bool NeedsVisibilityRecompute(SimulationSnapshotDto snapshot)
@@ -482,13 +942,21 @@ public partial class FogOfWarRenderer : Node
         }
     }
 
+    private static int WorldXToGrid(float worldX)
+    {
+        float u = Math.Clamp((worldX - MapMinX) / MapSizeX, 0.0f, 0.9999f);
+        return Math.Clamp((int)(u * GridResolution), 0, GridResolution - 1);
+    }
+
+    private static int WorldZToGrid(float worldZ)
+    {
+        float v = Math.Clamp((worldZ - MapMinZ) / MapSizeZ, 0.0f, 0.9999f);
+        return Math.Clamp((int)(v * GridResolution), 0, GridResolution - 1);
+    }
+
     private static int WorldToGridIndex(float worldX, float worldZ)
     {
-        float u = Mathf.Clamp((worldX - MapMinX) / MapSizeX, 0.0f, 0.9999f);
-        float v = Mathf.Clamp((worldZ - MapMinZ) / MapSizeZ, 0.0f, 0.9999f);
-        int gx = Mathf.Clamp((int)(u * GridResolution), 0, GridResolution - 1);
-        int gz = Mathf.Clamp((int)(v * GridResolution), 0, GridResolution - 1);
-        return gz * GridResolution + gx;
+        return WorldZToGrid(worldZ) * GridResolution + WorldXToGrid(worldX);
     }
 
     private static void ApplyPatrolVisibility(SimulationSnapshotDto snapshot, IReadOnlyDictionary<string, Node3D> patrolNodes)

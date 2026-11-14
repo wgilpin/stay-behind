@@ -496,6 +496,7 @@ stretch = true
 [node name="DroneSubViewport" type="SubViewport" parent="DroneFeedPanel/MarginContainer/FeedStack/FeedFrame/DroneSubViewportContainer"]
 handle_input_locally = false
 size = Vector2i(242, 152)
+positional_shadow_atlas_size = 0
 render_target_update_mode = 0
 
 [node name="DroneCamera3D" type="Camera3D" parent="DroneFeedPanel/MarginContainer/FeedStack/FeedFrame/DroneSubViewportContainer/DroneSubViewport"]

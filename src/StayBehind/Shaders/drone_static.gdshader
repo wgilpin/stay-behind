@@ -1,6 +1,6 @@
 shader_type canvas_item;
 
-uniform sampler2D screen_texture : hint_screen_texture, filter_linear_mipmap;
+uniform sampler2D feed_texture : source_color, hint_default_black, filter_linear;
 uniform float static_intensity : hint_range(0.0, 1.0) = 0.05;
 uniform float scanline_strength : hint_range(0.0, 1.0) = 0.28;
 uniform float noise_strength : hint_range(0.0, 1.0) = 0.85;
@@ -28,9 +28,10 @@ void fragment() {
 	float band_noise = hash12(vec2(floor(uv.y * 56.0), floor(TIME * 14.0)));
 	float tear_gate = step(1.0 - severity * 0.42, band_noise);
 	float jitter_px = (band_noise - 0.5) * 6.0 * severity * (0.25 + 0.75 * tear_gate) * edge_guard;
-	vec2 sample_uv = clamp(SCREEN_UV + vec2(jitter_px * SCREEN_PIXEL_SIZE.x, 0.0), vec2(0.001), vec2(0.999));
+	vec2 texel_size = 1.0 / max(vec2(textureSize(feed_texture, 0)), vec2(1.0));
+	vec2 sample_uv = clamp(uv + vec2(jitter_px * texel_size.x, 0.0), vec2(0.002), vec2(0.998));
 
-	vec3 base_rgb = texture(screen_texture, sample_uv).rgb;
+	vec3 base_rgb = texture(feed_texture, sample_uv).rgb;
 
 	// Tactical recon monochrome/desaturated feed grading.
 	float luma = dot(base_rgb, vec3(0.299, 0.587, 0.114));
