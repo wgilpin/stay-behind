@@ -510,3 +510,150 @@ let ``CombatAudioPresenter_routes_ActorDamaged_grunts_ActorDowned_screams_and_Al
         Assert.Equal(5.0f, resolvedPos.Z, 2)
     finally
         loadCtx.Unload()
+
+[<Fact>]
+let ``CombatAudioPresenter_routes_3D_BergensCached_and_2D_PatrolRouted_SquadExtracted_SquadDefeated_stings`` () =
+    let repoRoot = findRepoRoot ()
+    let gameDir = Path.Combine(repoRoot, "src", "StayBehind")
+
+    // 1. AC-1: Assets/Audio/*.wav, .wav.import, PROVENANCE.md
+    let audioDir = Path.Combine(gameDir, "Assets", "Audio")
+    let provenancePath = Path.Combine(audioDir, "PROVENANCE.md")
+    Assert.True(File.Exists(provenancePath), $"Expected PROVENANCE.md at {provenancePath}")
+    let provenanceText = File.ReadAllText(provenancePath)
+
+    let requiredWavs =
+        [ "sfx_bergen_cache.wav"
+          "sting_patrol_routed.wav"
+          "sting_mission_victory.wav"
+          "sting_mission_defeat.wav" ]
+
+    for wavName in requiredWavs do
+        let wavPath = Path.Combine(audioDir, wavName)
+        assertValidPcm16NonSilentWav wavPath
+        let importPath = wavPath + ".import"
+        Assert.True(File.Exists(importPath), $"Expected Godot import metadata at {importPath}")
+        Assert.Contains(wavName, provenanceText)
+
+    // 2. AC-2: CombatAudioPresenter.cs routing & 2D pool properties
+    let presenterPath = Path.Combine(gameDir, "Scripts", "Presentation", "CombatAudioPresenter.cs")
+    let presenterText = File.ReadAllText(presenterPath)
+    Assert.Contains("BergensCached", presenterText)
+    Assert.Contains("PatrolRouted", presenterText)
+    Assert.Contains("SquadExtracted", presenterText)
+    Assert.Contains("SquadDefeated", presenterText)
+    Assert.Contains("Active2DPlayerCount", presenterText)
+    Assert.Contains("Play2DCue", presenterText)
+    Assert.Contains("TryResolveActionOrStingCue", presenterText)
+
+    let binDir = Path.Combine(gameDir, ".godot", "mono", "temp", "bin", "Debug")
+    let stayBehindDll = Path.Combine(binDir, "StayBehind.dll")
+    Assert.True(File.Exists(stayBehindDll), $"Expected compiled StayBehind.dll at {stayBehindDll}")
+
+    let loadCtx = AssemblyLoadContext("StayBehindCachingAndStingsTest", isCollectible = true)
+    loadCtx.add_Resolving(fun ctx name ->
+        if String.Equals(name.Name, "StayBehind.Core", StringComparison.Ordinal) then
+            null
+        else
+            let candidate = Path.Combine(binDir, name.Name + ".dll")
+            if File.Exists(candidate) then ctx.LoadFromAssemblyPath(candidate) else null)
+
+    try
+        let asm = loadCtx.LoadFromAssemblyPath(stayBehindDll)
+        let presenterType = asm.GetType("StayBehind.Presentation.CombatAudioPresenter", throwOnError = true)
+        let resolveMethod = presenterType.GetMethod("TryResolveActionOrStingCue", BindingFlags.Public ||| BindingFlags.Static)
+        Assert.NotNull(resolveMethod)
+
+        let resolveCue (ev: SimEventDto) =
+            let args : obj[] = [| box ev; null; box false |]
+            let ok = resolveMethod.Invoke(null, args) :?> bool
+            let cueKey = args.[1] :?> string
+            let is2DSting = args.[2] :?> bool
+            ok, cueKey, is2DSting
+
+        // Run real Interop.Step for BergensCached, PatrolRouted, and SquadExtracted
+        let cfg : SurvivalScenarioConfigDto =
+            { BaseMoveSpeed = 4.0f
+              ArrivalRadius = 0.25f
+              MaxSightRange = 30.0f
+              WeaponRange = 25.0f
+              WeaponCooldownSeconds = 0.2f
+              WeaponDamage = 50
+              Seed = 11u
+              PatrolRetreatExit = Vec3.create 0.0f 0.0f -40.0f
+              StartCarryingBergens = true
+              FirstAidKits = 2
+              Soldiers =
+                  [| { Id = "soldier-1"; Position = Vec3.create 0.0f 0.0f 5.0f }
+                     { Id = "soldier-2"; Position = Vec3.create 0.5f 0.0f 5.0f } |]
+              Patrol =
+                  [| { Id = "patrol-1"; Position = Vec3.create 0.0f 0.0f -5.0f; Waypoints = [| Vec3.create 0.0f 0.0f -5.0f |] }
+                     { Id = "patrol-2"; Position = Vec3.create 1.0f 0.0f -5.0f; Waypoints = [| Vec3.create 1.0f 0.0f -5.0f |] } |] }
+
+        let mutable state = Interop.CreateSurvivalScenario(cfg)
+        let sensors =
+            SensorSnapshotDto(
+                Array.empty,
+                [| { ObserverId = "soldier-1"; TargetId = "patrol-1"; HasLineOfSight = true; TargetCover = CoverGrade.None; Distance = 10.0f }
+                   { ObserverId = "soldier-2"; TargetId = "patrol-1"; HasLineOfSight = true; TargetCover = CoverGrade.None; Distance = 10.0f }
+                   { ObserverId = "soldier-1"; TargetId = "patrol-2"; HasLineOfSight = true; TargetCover = CoverGrade.None; Distance = 10.0f }
+                   { ObserverId = "soldier-2"; TargetId = "patrol-2"; HasLineOfSight = true; TargetCover = CoverGrade.None; Distance = 10.0f } |])
+
+        let cacheStep = Interop.Step state 0.1f [| PlayerCommandDto.CacheBergens("soldier-1") |] sensors
+        state <- cacheStep.State
+        let bergensCachedEv = cacheStep.Events |> Array.tryFind (fun e -> e.Kind = SimEventKind.BergensCached)
+        Assert.True(bergensCachedEv.IsSome, "Expected Interop.Step to produce BergensCached")
+        let (okCache, cacheCue, cacheIs2D) = resolveCue bergensCachedEv.Value
+        Assert.True(okCache)
+        Assert.Equal("sfx_bergen_cache", cacheCue)
+        Assert.False(cacheIs2D)
+
+        let mutable patrolRoutedEv : SimEventDto option = None
+        for _ in 1 .. 40 do
+            if patrolRoutedEv.IsNone then
+                let step = Interop.Step state 0.1f Array.empty sensors
+                state <- step.State
+                patrolRoutedEv <- step.Events |> Array.tryFind (fun e -> e.Kind = SimEventKind.PatrolRouted)
+
+        Assert.True(patrolRoutedEv.IsSome, "Expected Interop.Step to produce PatrolRouted")
+        let (okRout, routCue, routIs2D) = resolveCue patrolRoutedEv.Value
+        Assert.True(okRout)
+        Assert.Equal("sting_patrol_routed", routCue)
+        Assert.True(routIs2D)
+
+        let extractStep = Interop.Step state 0.1f [| PlayerCommandDto.ExtractSquad() |] sensors
+        let extractedEv = extractStep.Events |> Array.tryFind (fun e -> e.Kind = SimEventKind.SquadExtracted)
+        Assert.True(extractedEv.IsSome, "Expected Interop.Step to produce SquadExtracted")
+        let (okExtract, extractCue, extractIs2D) = resolveCue extractedEv.Value
+        Assert.True(okExtract)
+        Assert.Equal("sting_mission_victory", extractCue)
+        Assert.True(extractIs2D)
+
+        // Separate scenario to produce SquadDefeated
+        let defeatCfg : SurvivalScenarioConfigDto =
+            { cfg with
+                StartCarryingBergens = false
+                Soldiers = [| { Id = "soldier-1"; Position = Vec3.create 0.0f 0.0f 5.0f } |]
+                Patrol =
+                    [| { Id = "patrol-1"; Position = Vec3.create 0.0f 0.0f -5.0f; Waypoints = [| Vec3.create 0.0f 0.0f -5.0f |] }
+                       { Id = "patrol-2"; Position = Vec3.create 1.0f 0.0f -5.0f; Waypoints = [| Vec3.create 1.0f 0.0f -5.0f |] } |] }
+        let mutable defeatState = Interop.CreateSurvivalScenario(defeatCfg)
+        let defeatSensors =
+            SensorSnapshotDto(
+                Array.empty,
+                [| { ObserverId = "patrol-1"; TargetId = "soldier-1"; HasLineOfSight = true; TargetCover = CoverGrade.None; Distance = 10.0f }
+                   { ObserverId = "patrol-2"; TargetId = "soldier-1"; HasLineOfSight = true; TargetCover = CoverGrade.None; Distance = 10.0f } |])
+        let mutable squadDefeatedEv : SimEventDto option = None
+        for _ in 1 .. 60 do
+            if squadDefeatedEv.IsNone then
+                let step = Interop.Step defeatState 0.1f Array.empty defeatSensors
+                defeatState <- step.State
+                squadDefeatedEv <- step.Events |> Array.tryFind (fun e -> e.Kind = SimEventKind.SquadDefeated)
+
+        Assert.True(squadDefeatedEv.IsSome, "Expected Interop.Step to produce SquadDefeated")
+        let (okDefeat, defeatCue, defeatIs2D) = resolveCue squadDefeatedEv.Value
+        Assert.True(okDefeat)
+        Assert.Equal("sting_mission_defeat", defeatCue)
+        Assert.True(defeatIs2D)
+    finally
+        loadCtx.Unload()

@@ -56,6 +56,23 @@ public partial class CombatAudioPresenter : Node3D
         }
     }
 
+    public int Active2DPlayerCount
+    {
+        get
+        {
+            int count = 0;
+            for (int i = 0; i < _pool2D.Count; i++)
+            {
+                if (_pool2D[i].Playing)
+                {
+                    count++;
+                }
+            }
+
+            return count;
+        }
+    }
+
     public bool AreStreamsPaused => _areStreamsPaused;
 
     public IReadOnlyList<string> PlayedCueHistory => _playedCueHistory;
@@ -69,7 +86,11 @@ public partial class CombatAudioPresenter : Node3D
         ("sfx_hit_grunt", "res://Assets/Audio/sfx_hit_grunt.wav"),
         ("sfx_downed_uk", "res://Assets/Audio/sfx_downed_uk.wav"),
         ("sfx_downed_patrol", "res://Assets/Audio/sfx_downed_patrol.wav"),
-        ("sfx_ally_revived", "res://Assets/Audio/sfx_ally_revived.wav")
+        ("sfx_ally_revived", "res://Assets/Audio/sfx_ally_revived.wav"),
+        ("sfx_bergen_cache", "res://Assets/Audio/sfx_bergen_cache.wav"),
+        ("sting_patrol_routed", "res://Assets/Audio/sting_patrol_routed.wav"),
+        ("sting_mission_victory", "res://Assets/Audio/sting_mission_victory.wav"),
+        ("sting_mission_defeat", "res://Assets/Audio/sting_mission_defeat.wav")
     };
 
     public override void _Ready()
@@ -177,6 +198,37 @@ public partial class CombatAudioPresenter : Node3D
 
             default:
                 return Array.Empty<string>();
+        }
+    }
+
+    public static bool TryResolveActionOrStingCue(SimEventDto ev, out string cueKey, out bool is2DSting)
+    {
+        switch (ev.Kind)
+        {
+            case SimEventKind.BergensCached:
+                cueKey = "sfx_bergen_cache";
+                is2DSting = false;
+                return true;
+
+            case SimEventKind.PatrolRouted:
+                cueKey = "sting_patrol_routed";
+                is2DSting = true;
+                return true;
+
+            case SimEventKind.SquadExtracted:
+                cueKey = "sting_mission_victory";
+                is2DSting = true;
+                return true;
+
+            case SimEventKind.SquadDefeated:
+                cueKey = "sting_mission_defeat";
+                is2DSting = true;
+                return true;
+
+            default:
+                cueKey = string.Empty;
+                is2DSting = false;
+                return false;
         }
     }
 
@@ -333,8 +385,31 @@ public partial class CombatAudioPresenter : Node3D
                 case SimEventKind.AllyRevived:
                     HandleAllyRevived(snapshot, events, ev);
                     break;
+                case SimEventKind.BergensCached:
+                case SimEventKind.PatrolRouted:
+                case SimEventKind.SquadExtracted:
+                case SimEventKind.SquadDefeated:
+                    HandleActionOrStingEvent(ev);
+                    break;
             }
         }
+    }
+
+    private void HandleActionOrStingEvent(SimEventDto ev)
+    {
+        if (!TryResolveActionOrStingCue(ev, out string cueKey, out bool is2DSting))
+        {
+            return;
+        }
+
+        if (is2DSting)
+        {
+            Play2DCue(cueKey);
+            return;
+        }
+
+        float groundY = SpatialSensorService.SampleTerrainHeight(GetWorld3D()?.DirectSpaceState, ev.Position.X, ev.Position.Z);
+        Play3DCue(cueKey, new Vector3(ev.Position.X, groundY, ev.Position.Z));
     }
 
     private void HandleWoundOrDowned(SimulationSnapshotDto snapshot, SimEventDto[] tickEvents, SimEventDto ev)
@@ -451,6 +526,24 @@ public partial class CombatAudioPresenter : Node3D
         player.Stop();
         player.Stream = stream;
         player.GlobalPosition = worldPos;
+        player.StreamPaused = _areStreamsPaused;
+        player.Play();
+    }
+
+    private void Play2DCue(string cueKey)
+    {
+        _playedCueHistory.Add(cueKey);
+
+        if (_pool2D.Count == 0 || !_streams.TryGetValue(cueKey, out var stream))
+        {
+            return;
+        }
+
+        var player = _pool2D[_next2DIndex];
+        _next2DIndex = (_next2DIndex + 1) % _pool2D.Count;
+
+        player.Stop();
+        player.Stream = stream;
         player.StreamPaused = _areStreamsPaused;
         player.Play();
     }
