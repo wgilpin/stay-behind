@@ -33,6 +33,7 @@
     <Compile Include="SoldierStanceTests.fs" />
     <Compile Include="RuralEnvironmentTests.fs" />
     <Compile Include="RiggedSoldiersGearTests.fs" />
+    <Compile Include="ShadersAtmosphereTests.fs" />
   </ItemGroup>
 
   <ItemGroup>

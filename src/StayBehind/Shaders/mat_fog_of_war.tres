@@ -1,0 +1,12 @@
+[gd_resource type="ShaderMaterial" load_steps=2 format=3]
+
+[ext_resource type="Shader" path="res://Shaders/fog_of_war.gdshader" id="1_fog_shader"]
+
+[resource]
+render_priority = 10
+shader = ExtResource("1_fog_shader")
+shader_parameter/map_min = Vector2(-30, -30)
+shader_parameter/map_size = Vector2(60, 60)
+shader_parameter/shroud_color = Color(0.025, 0.038, 0.055, 1)
+shader_parameter/unexplored_darkness = 0.8
+shader_parameter/explored_darkness = 0.44
