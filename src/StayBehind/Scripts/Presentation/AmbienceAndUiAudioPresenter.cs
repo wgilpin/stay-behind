@@ -45,6 +45,16 @@ public partial class AmbienceAndUiAudioPresenter : Node3D
 
     public const string LimpScuffCueKey = "sfx_squad_limp_scuff";
 
+    public const string DroneRotorLoopCueKey = "sfx_drone_rotor_loop";
+    public const string DroneTakeoffCueKey = "sfx_drone_takeoff";
+    public const string DroneLandCueKey = "sfx_drone_land";
+    public const float DroneRotorUnitSize = 8.5f;
+    public const float DroneRotorMaxDistance = 46.0f;
+    public const float DroneRotorVolumeDb = -4.0f;
+    public const float DroneTransitionVolumeDb = -2.0f;
+    public const float DronePilotedPitchScale = 1.12f;
+    public const float DroneHoverLockedPitchScale = 0.96f;
+
     private static readonly (string Key, string Path)[] WeatherCuePaths =
     {
         (ClearWeatherCueKey, "res://Assets/Audio/amb_weather_clear.wav"),
@@ -76,6 +86,63 @@ public partial class AmbienceAndUiAudioPresenter : Node3D
     {
         (LimpScuffCueKey, "res://Assets/Audio/sfx_squad_limp_scuff.wav")
     };
+
+    private static readonly (string Key, string Path)[] DroneCuePaths =
+    {
+        (DroneRotorLoopCueKey, "res://Assets/Audio/sfx_drone_rotor_loop.wav"),
+        (DroneTakeoffCueKey, "res://Assets/Audio/sfx_drone_takeoff.wav"),
+        (DroneLandCueKey, "res://Assets/Audio/sfx_drone_land.wav")
+    };
+
+    /// <summary>
+    /// Tracks drone airborne transition history and scenario reset detection across snapshots.
+    /// </summary>
+    public sealed class DroneAudioTrackerState
+    {
+        public bool HasInitialized { get; set; }
+        public float LastElapsedSeconds { get; set; } = -1.0f;
+        public PatrolGoalKind LastPatrolGoal { get; set; } = PatrolGoalKind.Bivouac;
+        public bool WasAirborne { get; set; }
+        public DroneFlightMode LastFlightMode { get; set; } = DroneFlightMode.Grounded;
+
+        public void Reset()
+        {
+            HasInitialized = false;
+            LastElapsedSeconds = -1.0f;
+            LastPatrolGoal = PatrolGoalKind.Bivouac;
+            WasAirborne = false;
+            LastFlightMode = DroneFlightMode.Grounded;
+        }
+    }
+
+    /// <summary>
+    /// Immutable evaluation of 3D drone rotor loop and takeoff/land transition audio state.
+    /// </summary>
+    public readonly struct DroneAudioEvaluation
+    {
+        public DroneAudioEvaluation(
+            bool isRotorActive,
+            Vec3 worldPosition,
+            float pitchScale,
+            float volumeDb,
+            string transitionCueKey,
+            DroneFlightMode flightMode)
+        {
+            IsRotorActive = isRotorActive;
+            WorldPosition = worldPosition;
+            PitchScale = pitchScale;
+            VolumeDb = volumeDb;
+            TransitionCueKey = transitionCueKey ?? "";
+            FlightMode = flightMode;
+        }
+
+        public bool IsRotorActive { get; }
+        public Vec3 WorldPosition { get; }
+        public float PitchScale { get; }
+        public float VolumeDb { get; }
+        public string TransitionCueKey { get; }
+        public DroneFlightMode FlightMode { get; }
+    }
 
     /// <summary>
     /// Tracks per-soldier positions, phase accumulators, cue variant cycling, and limp step alternation.
@@ -150,16 +217,26 @@ public partial class AmbienceAndUiAudioPresenter : Node3D
 
     private readonly Dictionary<string, AudioStream> _weatherStreams = new();
     private readonly Dictionary<string, AudioStream> _squadMovementStreams = new();
+    private readonly Dictionary<string, AudioStream> _droneStreams = new();
     private readonly List<AudioStreamPlayer3D> _squadMovementPool = new();
     private readonly SquadMovementTrackerState _squadMovementTracker = new();
+    private readonly DroneAudioTrackerState _droneAudioTracker = new();
     private readonly List<string> _playedCueHistory = new();
 
     private SimulationHost _simulationHost;
     private Camera3D _camera;
     private AudioStreamPlayer _weatherPlayer;
+    private AudioStreamPlayer3D _droneRotorPlayer;
+    private AudioStreamPlayer3D _droneTransitionPlayer;
     private string _activeWeatherCueKey = "";
     private int _nextSquadMovementPoolIndex;
     private bool _areWorldStreamsPaused;
+    private bool _isDroneRotorExpectedActive;
+    private Vec3 _lastDroneWorldPosition;
+    private float _lastDronePitchScale = DroneHoverLockedPitchScale;
+    private float _lastDroneVolumeDb = DroneRotorVolumeDb;
+    private string _pendingPausedDroneTransitionCueKey = "";
+    private Vec3 _pendingPausedDroneTransitionWorldPos;
 
     public string ActiveWeatherCueKey => _activeWeatherCueKey;
 
@@ -189,7 +266,16 @@ public partial class AmbienceAndUiAudioPresenter : Node3D
 
     public IReadOnlyList<string> PlayedCueHistory => _playedCueHistory;
 
+    public string[] GetPlayedCueHistory() => _playedCueHistory.ToArray();
+
     public AudioStreamPlayer WeatherPlayer => _weatherPlayer;
+
+    public AudioStreamPlayer3D DroneRotorPlayer => _droneRotorPlayer;
+
+    public AudioStreamPlayer3D DroneTransitionPlayer => _droneTransitionPlayer;
+
+    public bool IsDroneRotorPlaying =>
+        _droneRotorPlayer != null && _droneRotorPlayer.Playing && !_droneRotorPlayer.StreamPaused;
 
     public override void _Ready()
     {
@@ -205,9 +291,11 @@ public partial class AmbienceAndUiAudioPresenter : Node3D
         AddChild(_weatherPlayer);
         _weatherPlayer.Finished += OnWeatherFinished;
 
+        InitializeDronePlayers();
         InitializeSquadMovementPool();
         LoadWeatherStreams();
         LoadSquadMovementStreams();
+        LoadDroneStreams();
 
         if (_simulationHost != null)
         {
@@ -221,6 +309,11 @@ public partial class AmbienceAndUiAudioPresenter : Node3D
 
     public override void _Process(double delta)
     {
+        if (_simulationHost != null)
+        {
+            SyncDroneFromSnapshot(_simulationHost.CurrentSnapshot);
+        }
+
         if (_areWorldStreamsPaused)
         {
             if (_weatherPlayer != null && !_weatherPlayer.StreamPaused)
@@ -229,6 +322,7 @@ public partial class AmbienceAndUiAudioPresenter : Node3D
             }
 
             ApplyPauseStateToSquadMovementPool(true);
+            ApplyPauseStateToDronePlayers(true);
         }
     }
 
@@ -237,6 +331,11 @@ public partial class AmbienceAndUiAudioPresenter : Node3D
         if (_weatherPlayer != null)
         {
             _weatherPlayer.Finished -= OnWeatherFinished;
+        }
+
+        if (_droneRotorPlayer != null)
+        {
+            _droneRotorPlayer.Finished -= OnDroneRotorFinished;
         }
 
         if (_simulationHost != null)
@@ -517,6 +616,112 @@ public partial class AmbienceAndUiAudioPresenter : Node3D
         return cueKey;
     }
 
+    /// <summary>
+    /// Evaluates visible 3D drone rotor hum activity, altitude-accurate world position,
+    /// flight-mode pitch scaling, and one-shot takeoff/land transitions across snapshots.
+    /// </summary>
+    public static DroneAudioEvaluation EvaluateDroneAudioState(
+        DroneAudioTrackerState state,
+        SimulationSnapshotDto snapshot,
+        Func<Vec3, bool> isWorldPositionOnScreen)
+    {
+        if (state == null || snapshot == null)
+        {
+            return new DroneAudioEvaluation(
+                false,
+                new Vec3(0.0f, 0.0f, 0.0f),
+                DroneHoverLockedPitchScale,
+                DroneRotorVolumeDb,
+                "",
+                DroneFlightMode.Grounded);
+        }
+
+        bool isScenarioReset =
+            state.HasInitialized &&
+            (snapshot.ElapsedSeconds < state.LastElapsedSeconds - 1e-4f ||
+             snapshot.PatrolGoal != state.LastPatrolGoal);
+        if (isScenarioReset)
+        {
+            state.Reset();
+        }
+
+        bool hasDrone = snapshot.HasDrone;
+        var drone = hasDrone ? snapshot.Drone : DroneSnapshotDto.Empty;
+        Vec3 worldPosition = hasDrone
+            ? new Vec3(drone.Position.X, SpatialSensorService.DroneAltitude, drone.Position.Z)
+            : new Vec3(0.0f, 0.0f, 0.0f);
+
+        bool isInProgress = snapshot.Outcome == MissionOutcomeKind.InProgress;
+        bool isAirborne =
+            hasDrone &&
+            isInProgress &&
+            (drone.FlightMode == DroneFlightMode.Piloted ||
+             drone.FlightMode == DroneFlightMode.HoverLocked) &&
+            drone.Battery > 0.0f;
+
+        bool isDroneOnScreen =
+            hasDrone &&
+            isWorldPositionOnScreen != null &&
+            isWorldPositionOnScreen(worldPosition);
+
+        string transitionCueKey = "";
+        if (!state.HasInitialized)
+        {
+            state.HasInitialized = true;
+        }
+        else if (isInProgress && hasDrone)
+        {
+            if (!state.WasAirborne && isAirborne && isDroneOnScreen)
+            {
+                transitionCueKey = DroneTakeoffCueKey;
+            }
+            else if (state.WasAirborne && !isAirborne && isDroneOnScreen)
+            {
+                transitionCueKey = DroneLandCueKey;
+            }
+        }
+
+        state.LastElapsedSeconds = snapshot.ElapsedSeconds;
+        state.LastPatrolGoal = snapshot.PatrolGoal;
+        state.WasAirborne = isAirborne;
+        state.LastFlightMode = drone.FlightMode;
+
+        bool isRotorActive = isAirborne && isDroneOnScreen;
+        float pitchScale = drone.FlightMode == DroneFlightMode.Piloted
+            ? DronePilotedPitchScale
+            : DroneHoverLockedPitchScale;
+
+        return new DroneAudioEvaluation(
+            isRotorActive,
+            worldPosition,
+            pitchScale,
+            DroneRotorVolumeDb,
+            transitionCueKey,
+            drone.FlightMode);
+    }
+
+    private void InitializeDronePlayers()
+    {
+        _droneRotorPlayer = CreateDroneAudioPlayer3D("DroneRotor3DPlayer");
+        _droneRotorPlayer.Finished += OnDroneRotorFinished;
+        _droneTransitionPlayer = CreateDroneAudioPlayer3D("DroneTransition3DPlayer");
+    }
+
+    private AudioStreamPlayer3D CreateDroneAudioPlayer3D(string name)
+    {
+        var player = new AudioStreamPlayer3D
+        {
+            Name = name,
+            Bus = SquadSfxBusName,
+            UnitSize = DroneRotorUnitSize,
+            MaxDistance = DroneRotorMaxDistance,
+            MaxDb = 0.0f,
+            AttenuationModel = AudioStreamPlayer3D.AttenuationModelEnum.InverseDistance
+        };
+        AddChild(player);
+        return player;
+    }
+
     private void InitializeSquadMovementPool()
     {
         int count = Math.Max(1, SquadMovementPoolSize);
@@ -547,19 +752,33 @@ public partial class AmbienceAndUiAudioPresenter : Node3D
             }
 
             var stream = ResourceLoader.Load<AudioStream>(path);
-            if (stream is AudioStreamWav wavStream)
-            {
-                wavStream.LoopMode = AudioStreamWav.LoopModeEnum.Forward;
-                wavStream.LoopBegin = 0;
-                if (wavStream.MixRate > 0 && wavStream.GetLength() > 0.0)
-                {
-                    wavStream.LoopEnd = (int)Math.Round(wavStream.GetLength() * wavStream.MixRate);
-                }
-            }
+            ConfigureForwardLoopIfWav(stream);
 
             if (stream != null)
             {
                 _weatherStreams[key] = stream;
+            }
+        }
+    }
+
+    private void LoadDroneStreams()
+    {
+        LoadStreamGroup(DroneCuePaths, _droneStreams);
+        if (_droneStreams.TryGetValue(DroneRotorLoopCueKey, out var rotorStream))
+        {
+            ConfigureForwardLoopIfWav(rotorStream);
+        }
+    }
+
+    private static void ConfigureForwardLoopIfWav(AudioStream stream)
+    {
+        if (stream is AudioStreamWav wavStream)
+        {
+            wavStream.LoopMode = AudioStreamWav.LoopModeEnum.Forward;
+            wavStream.LoopBegin = 0;
+            if (wavStream.MixRate > 0 && wavStream.GetLength() > 0.0)
+            {
+                wavStream.LoopEnd = (int)Math.Round(wavStream.GetLength() * wavStream.MixRate);
             }
         }
     }
@@ -596,6 +815,26 @@ public partial class AmbienceAndUiAudioPresenter : Node3D
     {
         _areWorldStreamsPaused = isPaused;
         ApplyPauseStateToSquadMovementPool(isPaused);
+        ApplyPauseStateToDronePlayers(isPaused);
+
+        if (!isPaused)
+        {
+            if (!string.IsNullOrEmpty(_pendingPausedDroneTransitionCueKey))
+            {
+                string queuedCue = _pendingPausedDroneTransitionCueKey;
+                Vec3 queuedPos = _pendingPausedDroneTransitionWorldPos;
+                _pendingPausedDroneTransitionCueKey = "";
+                PlayDroneTransitionCueImmediate(queuedCue, queuedPos);
+            }
+
+            if (_isDroneRotorExpectedActive &&
+                _droneRotorPlayer != null &&
+                !_droneRotorPlayer.Playing &&
+                _droneStreams.TryGetValue(DroneRotorLoopCueKey, out var rotorStream))
+            {
+                StartDroneRotorPlayback(rotorStream, _lastDroneWorldPosition, _lastDronePitchScale, _lastDroneVolumeDb);
+            }
+        }
 
         if (_weatherPlayer == null)
         {
@@ -609,6 +848,30 @@ public partial class AmbienceAndUiAudioPresenter : Node3D
             _weatherStreams.TryGetValue(_activeWeatherCueKey, out var stream))
         {
             StartWeatherPlayback(stream);
+        }
+    }
+
+    private void ApplyPauseStateToDronePlayers(bool isPaused)
+    {
+        if (_droneRotorPlayer != null && _droneRotorPlayer.StreamPaused != isPaused)
+        {
+            _droneRotorPlayer.StreamPaused = isPaused;
+        }
+
+        if (_droneTransitionPlayer != null && _droneTransitionPlayer.StreamPaused != isPaused)
+        {
+            _droneTransitionPlayer.StreamPaused = isPaused;
+        }
+    }
+
+    private void OnDroneRotorFinished()
+    {
+        if (!_areWorldStreamsPaused &&
+            _isDroneRotorExpectedActive &&
+            _droneRotorPlayer != null &&
+            _droneStreams.TryGetValue(DroneRotorLoopCueKey, out var stream))
+        {
+            StartDroneRotorPlayback(stream, _lastDroneWorldPosition, _lastDronePitchScale, _lastDroneVolumeDb);
         }
     }
 
@@ -651,6 +914,7 @@ public partial class AmbienceAndUiAudioPresenter : Node3D
     {
         SyncWeatherFromSnapshot(snapshot);
         SyncSquadMovementFromSnapshot(snapshot);
+        SyncDroneFromSnapshot(snapshot);
     }
 
     private void SyncWeatherFromSnapshot(SimulationSnapshotDto snapshot)
@@ -795,5 +1059,150 @@ public partial class AmbienceAndUiAudioPresenter : Node3D
         _weatherPlayer.StreamPaused = _areWorldStreamsPaused;
         _weatherPlayer.Play();
         _weatherPlayer.StreamPaused = _areWorldStreamsPaused;
+    }
+
+    private void SyncDroneFromSnapshot(SimulationSnapshotDto snapshot)
+    {
+        if (snapshot == null)
+        {
+            return;
+        }
+
+        bool isScenarioReset =
+            _droneAudioTracker.HasInitialized &&
+            (snapshot.ElapsedSeconds < _droneAudioTracker.LastElapsedSeconds - 1e-4f ||
+             snapshot.PatrolGoal != _droneAudioTracker.LastPatrolGoal);
+        if (isScenarioReset)
+        {
+            StopDronePlayers();
+        }
+
+        var eval = EvaluateDroneAudioState(_droneAudioTracker, snapshot, IsWorldPositionOnScreen);
+        _isDroneRotorExpectedActive = eval.IsRotorActive;
+        _lastDroneWorldPosition = eval.WorldPosition;
+        _lastDronePitchScale = eval.PitchScale;
+        _lastDroneVolumeDb = eval.VolumeDb;
+
+        if (!string.IsNullOrEmpty(eval.TransitionCueKey))
+        {
+            PlayDroneTransitionCue(eval.TransitionCueKey, eval.WorldPosition);
+        }
+
+        if (_droneRotorPlayer == null)
+        {
+            return;
+        }
+
+        if (!eval.IsRotorActive)
+        {
+            if (_droneRotorPlayer.Playing)
+            {
+                _droneRotorPlayer.Stop();
+            }
+
+            _droneRotorPlayer.StreamPaused = _areWorldStreamsPaused;
+            return;
+        }
+
+        _droneRotorPlayer.GlobalPosition = new Vector3(eval.WorldPosition.X, eval.WorldPosition.Y, eval.WorldPosition.Z);
+        _droneRotorPlayer.PitchScale = eval.PitchScale;
+        _droneRotorPlayer.VolumeDb = eval.VolumeDb;
+
+        if (!_areWorldStreamsPaused &&
+            !_droneRotorPlayer.Playing &&
+            _droneStreams.TryGetValue(DroneRotorLoopCueKey, out var rotorStream))
+        {
+            StartDroneRotorPlayback(rotorStream, eval.WorldPosition, eval.PitchScale, eval.VolumeDb);
+        }
+        else
+        {
+            _droneRotorPlayer.StreamPaused = _areWorldStreamsPaused;
+        }
+    }
+
+    private bool IsWorldPositionOnScreen(Vec3 worldPos)
+    {
+        if (_camera == null)
+        {
+            return false;
+        }
+
+        return _camera.IsPositionInFrustum(new Vector3(worldPos.X, worldPos.Y, worldPos.Z));
+    }
+
+    private void PlayDroneTransitionCue(string cueKey, Vec3 worldPos)
+    {
+        _playedCueHistory.Add(cueKey);
+
+        if (_areWorldStreamsPaused)
+        {
+            _pendingPausedDroneTransitionCueKey = cueKey;
+            _pendingPausedDroneTransitionWorldPos = worldPos;
+            if (_droneTransitionPlayer != null)
+            {
+                _droneTransitionPlayer.StreamPaused = true;
+            }
+            return;
+        }
+
+        _pendingPausedDroneTransitionCueKey = "";
+        PlayDroneTransitionCueImmediate(cueKey, worldPos);
+    }
+
+    private void PlayDroneTransitionCueImmediate(string cueKey, Vec3 worldPos)
+    {
+        if (_droneTransitionPlayer == null || !_droneStreams.TryGetValue(cueKey, out var stream))
+        {
+            return;
+        }
+
+        _droneTransitionPlayer.Stop();
+        _droneTransitionPlayer.Stream = stream;
+        _droneTransitionPlayer.VolumeDb = DroneTransitionVolumeDb;
+        _droneTransitionPlayer.PitchScale = 1.0f;
+        _droneTransitionPlayer.GlobalPosition = new Vector3(worldPos.X, worldPos.Y, worldPos.Z);
+        _droneTransitionPlayer.StreamPaused = false;
+        _droneTransitionPlayer.Play();
+    }
+
+    private void StartDroneRotorPlayback(AudioStream stream, Vec3 worldPos, float pitchScale, float volumeDb)
+    {
+        if (_droneRotorPlayer == null || stream == null || _areWorldStreamsPaused)
+        {
+            return;
+        }
+
+        _droneRotorPlayer.Stream = stream;
+        _droneRotorPlayer.GlobalPosition = new Vector3(worldPos.X, worldPos.Y, worldPos.Z);
+        _droneRotorPlayer.PitchScale = pitchScale;
+        _droneRotorPlayer.VolumeDb = volumeDb;
+        _droneRotorPlayer.StreamPaused = false;
+        _droneRotorPlayer.Play();
+    }
+
+    private void StopDronePlayers()
+    {
+        _isDroneRotorExpectedActive = false;
+        _pendingPausedDroneTransitionCueKey = "";
+
+        if (_droneRotorPlayer != null)
+        {
+            if (_droneRotorPlayer.Playing)
+            {
+                _droneRotorPlayer.Stop();
+            }
+
+            _droneRotorPlayer.StreamPaused = _areWorldStreamsPaused;
+        }
+
+        if (_droneTransitionPlayer != null)
+        {
+            if (_droneTransitionPlayer.Playing)
+            {
+                _droneTransitionPlayer.Stop();
+            }
+
+            _droneTransitionPlayer.StreamPaused = _areWorldStreamsPaused;
+        }
     }
 }
