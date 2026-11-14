@@ -50,3 +50,65 @@ Adding `Control` nodes to `TacticalHud.tscn`, voice-acted unit acknowledgements 
 - **Single command seam (`SimulationHost.CommandEnqueued`):** Both `CommandController` (mouse/keyboard orders, `1`/`2`/`3` ROE hotkeys, `C`/`X` stance keys, `B` bergens, `E` extract, `Q`/`G` drone) and `TacticalHud` (`HOLD` / `TIGHT` / `FREE` buttons -> `HandleSetSquadRoe` / `SetSquadRoe`) funnel validated commands into `SimulationHost.EnqueueCommand(PlayerCommandDto)`. Invoking `CommandEnqueued?.Invoke(command)` inside `EnqueueCommand` guarantees rejected no-op inputs stay silent while every accepted hotkey, mouse order, or HUD button click triggers its exact `UiSfx` cue once.
 - **Unpaused `UiSfx` pool:** Pool 2D `AudioStreamPlayer` nodes (`UiPoolSize = 6`, `Bus = "UiSfx"`) inside `AmbienceAndUiAudioPresenter` and explicitly exclude `_uiPool` from `ApplyWorldPauseState(bool isPaused)` so `UiSfx` players always stay `StreamPaused = false` while `_isPaused == true`. Guard `_Ready` initialization so initial `OnPauseChanged(_simulationHost.IsPaused)` syncs state without firing a startup `sfx_ui_pause_off` pip.
 - **Downed-soldier auto-deselect guard:** `CommandController._Process` calls `ClearSelection()` when a selected soldier hits `0` HP; check `IsSoldierAlive(snapshot, previousSelectedId)` in `ResolveSelectionUiCueKey` so casualty knockdowns play only the Phase 08 `ActorDowned` scream without a UI click.
+
+---
+
+## Build note — 2026-11-14
+
+**Result:** green
+
+### Tasks done
+- Synthesized 7 crisp mono 44.1 kHz 16-bit PCM UI `.wav` assets (`sfx_ui_select.wav` `0.09s`, `sfx_ui_order_move.wav` `0.16s`, `sfx_ui_order_attack.wav` `0.19s`, `sfx_ui_stance.wav` `0.14s`, `sfx_ui_roe.wav` `0.12s`, `sfx_ui_pause_on.wav` `0.18s`, `sfx_ui_pause_off.wav` `0.18s`), imported via Godot 4.7.2 headless `--import` (`edit/loop_mode=0`), and documented all 7 in `src/StayBehind/Assets/Audio/PROVENANCE.md` without modifying `src/StayBehind.Core/`, `TacticalHud.tscn`, `default_bus_layout.tres`, `NavigationMesh_farmstead`, or `drone takeoff.wav*`.
+- Added `public event System.Action<PlayerCommandDto> CommandEnqueued` and invoked `CommandEnqueued?.Invoke(command)` in `SimulationHost.EnqueueCommand` (`src/StayBehind/Scripts/CoreBridge/SimulationHost.cs`).
+- Added `UiPoolSize = 6` 2D `AudioStreamPlayer` pool (`Bus = "UiSfx"`, always `StreamPaused = false`), pure cue resolvers (`ResolveCommandUiCueKey`, `ResolveUiCueKeyForCommand`, `ResolveSelectionUiCueKey` with `0`-HP downed auto-deselect suppression, `ResolvePauseUiCueKey`), `_Ready` startup pause-sync guard (no startup `sfx_ui_pause_off` pip), and `CommandEnqueued` / `SelectionChanged` / `PauseChanged` wiring + `_ExitTree` unsubscription in `src/StayBehind/Scripts/Presentation/AmbienceAndUiAudioPresenter.cs`.
+
+### Tests added
+- `tests/StayBehind.Core.Tests/AmbienceAndUiSfxTests.fs`:
+  - `SimulationHost_CommandEnqueued_and_AmbienceAndUiAudioPresenter_route_unpaused_UiSfx_for_selection_orders_pause_stance_and_roe`
+
+### Suite result
+- `DOTNET_CLI_HOME=/tmp /usr/local/share/dotnet/dotnet build StayBehind.sln --no-restore -p:EnableSourceControlManagerQueries=false` -> `Build succeeded. 0 Warning(s), 0 Error(s)`
+- `DOTNET_CLI_HOME=/tmp /usr/local/share/dotnet/dotnet test --no-restore tests/StayBehind.Core.Tests -p:EnableSourceControlManagerQueries=false` -> `Passed!  - Failed:     0, Passed:   116, Skipped:     0, Total:   116, Duration: 141 ms - StayBehind.Core.Tests.dll (net10.0)`
+- `git diff --name-only -- src/StayBehind.Core/` -> empty (`0` core file diffs).
+
+### Godot walkthrough (`AC-4` / `DC-7` & `DC-8`)
+- Command: `/Applications/Godot_mono.app/Contents/MacOS/Godot --headless --path src/StayBehind --script /Users/will/.gemini/antigravity/brain/194bf937-9efa-4d72-ba1d-56b5f761b69d/scratch/verify_hud_ui_sfx.gd`
+- Observed output:
+  - `FINAL_HISTORY_COUNT=26`
+  - `SELECT=5 MOVE=4 STANCE=2 ROE=3 PAUSE_ON=2 PAUSE_OFF=2 DRONE_TAKEOFF=2`
+  - `VERIFY_HUD_UI_SFX_OK`
+  (Verified Clear startup ambience without startup pause pip, 6 unpaused `UiSfx` players, soldier selection / redundant re-select / switch / living deselect / empty deselect, `Space` pause freezing world/weather/drone streams while `UiSfx` stays unpaused and audible across paused selection/stance/HUD ROE buttons/bergen/drone commands and weather cycling, and unpaused multi-layer drone + goal reset with zero errors.)
+
+### Deviations from the plan
+- Scratch verification script was stored at `/Users/will/.gemini/antigravity/brain/194bf937-9efa-4d72-ba1d-56b5f761b69d/scratch/verify_hud_ui_sfx.gd` (this subagent session's scratch directory) instead of the parent conversation's scratch directory due to filesystem boundary rules.
+- Exposed `ResolveUiCueKeyForCommand(PlayerCommandKind)` as a distinct method name delegated to by `ResolveCommandUiCueKey(PlayerCommandDto)` to keep `GetMethod("ResolveCommandUiCueKey")` reflection unambiguous.
+
+### Follow-ups
+None.
+
+---
+
+## Review — 2026-11-14
+
+**Verdict:** pass
+
+### Acceptance criteria
+
+| AC | Met | Proved by |
+|---|---|---|
+| AC-1 | yes | `AmbienceAndUiSfxTests.StayBehind_Core_and_Interop_remain_unmodified_in_Phase_10` & `AmbienceAndUiSfxTests.SimulationHost_CommandEnqueued_and_AmbienceAndUiAudioPresenter_route_unpaused_UiSfx_for_selection_orders_pause_stance_and_roe` |
+| AC-2 | yes | `AmbienceAndUiSfxTests.SimulationHost_CommandEnqueued_and_AmbienceAndUiAudioPresenter_route_unpaused_UiSfx_for_selection_orders_pause_stance_and_roe` |
+| AC-3 | yes | `AmbienceAndUiSfxTests.SimulationHost_CommandEnqueued_and_AmbienceAndUiAudioPresenter_route_unpaused_UiSfx_for_selection_orders_pause_stance_and_roe` |
+| AC-4 | yes | `Manual: DC-8 walkthrough (test-plan.md)` (`verify_hud_ui_sfx.gd` headless Godot end-to-end verification recorded in build note) |
+
+### Drift
+
+None.
+
+### Findings
+
+None.
+
+### Follow-ups
+
+None.

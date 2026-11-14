@@ -31,6 +31,8 @@ public partial class SimulationHost : Node
 
     public event System.Action<SimulationSnapshotDto, SimEventDto[]> StepEventsDispatched;
 
+    public event System.Action<PlayerCommandDto> CommandEnqueued;
+
     [Export]
     public NodePath SensorServicePath { get; set; } = new("../SpatialSensorService");
 
@@ -241,6 +243,8 @@ public partial class SimulationHost : Node
                 System.Array.Empty<SimEventDto>());
             EmitSignal(SignalName.SnapshotChanged);
         }
+
+        CommandEnqueued?.Invoke(command);
     }
 
     public bool IsSoldierCarryingBergen(string actorId)
