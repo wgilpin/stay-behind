@@ -5,6 +5,27 @@ module Simulation =
     let DefaultArrivalRadius = 0.25f
     let DefaultMaxSightRange = 28.0f
     let DefaultPatrolRetreatExit = Vec3.create 0.0f 0.0f -26.0f
+    let DefaultCampfirePosition = Vec3.create 0.0f 0.0f -19.0f
+    let DefaultWaypointDwellSeconds = 2.5f
+    let DefaultPatrolFacing = Vec3.create 0.0f 0.0f 1.0f
+
+    let directionXZ (fromPos: Vec3) (toPos: Vec3) (fallback: Vec3) : Vec3 =
+        let delta = Vec3.flattenXZ (Vec3.sub toPos fromPos)
+        if Vec3.lengthSq delta > 1e-6f then
+            Vec3.normalize delta
+        else
+            let flatFallback = Vec3.flattenXZ fallback
+            if Vec3.lengthSq flatFallback > 1e-6f then Vec3.normalize flatFallback else DefaultPatrolFacing
+
+    let private rotateXZ (v: Vec3) (radians: float32) : Vec3 =
+        let flat = Vec3.flattenXZ v
+        if Vec3.lengthSq flat <= 1e-6f then
+            DefaultPatrolFacing
+        else
+            let norm = Vec3.normalize flat
+            let c = cos radians
+            let s = sin radians
+            Vec3.normalize (Vec3.create (norm.X * c - norm.Z * s) 0.0f (norm.X * s + norm.Z * c))
     let BergenMoveSpeedMultiplier = 0.75f
     let KneelingMoveSpeedMultiplier = 0.65f
     let ProneMoveSpeedMultiplier = 0.30f
@@ -67,6 +88,11 @@ module Simulation =
         let patrol =
             config.PatrolSpawns
             |> List.map (fun spawn ->
+                let initialTarget = List.tryHead spawn.Waypoints
+                let initialFacing =
+                    match initialTarget with
+                    | Some wp -> directionXZ spawn.SpawnPosition wp DefaultPatrolFacing
+                    | None -> DefaultPatrolFacing
                 spawn.Id,
                 { Id = spawn.Id
                   Position = spawn.SpawnPosition
@@ -76,7 +102,13 @@ module Simulation =
                   Posture = Patrolling
                   Waypoints = spawn.Waypoints
                   CurrentWaypointIndex = 0
-                  WeaponCooldown = 0.0f })
+                  WeaponCooldown = 0.0f
+                  Facing = initialFacing
+                  Stance = SoldierStance.Standing
+                  RestStance = SoldierStance.Standing
+                  IsCampfireWarmer = false
+                  DwellRemainingSeconds = 0.0f
+                  MoveTarget = initialTarget })
             |> Map.ofList
 
         { ElapsedSeconds = 0.0f
@@ -128,6 +160,9 @@ module Simulation =
           InitialPatrolCount = patrol.Count
           PatrolRetreatExit = config.PatrolRetreatExit
           IsPatrolRouted = false
+          PatrolGoal = PatrolGoalKind.WaypointPatrol
+          CampfirePosition = None
+          WaypointDwellSeconds = 0.0f
           Drone = initialDrone
           BergenCache = Uncached
           FirstAidKits = max 0 config.FirstAidKits
@@ -931,7 +966,9 @@ module Simulation =
         if memberState.Hp <= 0 then
             { memberState with
                 Cover = None
-                WeaponCooldown = 0.0f }
+                WeaponCooldown = 0.0f
+                DwellRemainingSeconds = 0.0f
+                MoveTarget = None }
         else
             let cooledCooldown = max 0.0f (memberState.WeaponCooldown - dt)
             let stepDistance = state.BaseMoveSpeed * dt
@@ -948,20 +985,36 @@ module Simulation =
                         state.ArrivalRadius
                         steer
                         hasSteer
+                let facing =
+                    directionXZ
+                        memberState.Position
+                        nextPos
+                        (directionXZ memberState.Position state.PatrolRetreatExit memberState.Facing)
 
                 { memberState with
                     Position = nextPos
                     Posture = Routing
                     Cover = None
-                    WeaponCooldown = cooledCooldown }
+                    WeaponCooldown = cooledCooldown
+                    Facing = facing
+                    Stance = SoldierStance.Standing
+                    DwellRemainingSeconds = 0.0f
+                    MoveTarget = Some state.PatrolRetreatExit }
             else
                 match Ai.selectNearestVisibleSoldierTarget memberState.Id effectiveSightRange state.Weather sensors.Sightlines soldiers with
-                | Some(_, sightline) ->
+                | Some(target, sightline) ->
+                    let targetPos = target.Position
+                    let facing = directionXZ memberState.Position targetPos memberState.Facing
+
                     if sightline.Distance <= effectiveWeaponRange then
                         { memberState with
                             Posture = Engaging
                             Cover = Map.tryFind memberState.Id sensors.AdjacentCover
-                            WeaponCooldown = cooledCooldown }
+                            WeaponCooldown = cooledCooldown
+                            Facing = facing
+                            Stance = SoldierStance.Standing
+                            DwellRemainingSeconds = 0.0f
+                            MoveTarget = None }
                     else
                         let nextPos =
                             if hasSteer then
@@ -972,36 +1025,171 @@ module Simulation =
                             Position = nextPos
                             Posture = Engaging
                             Cover = None
-                            WeaponCooldown = cooledCooldown }
+                            WeaponCooldown = cooledCooldown
+                            Facing = facing
+                            Stance = SoldierStance.Standing
+                            DwellRemainingSeconds = 0.0f
+                            MoveTarget = Some targetPos }
                 | None ->
-                    match memberState.Waypoints with
-                    | [] ->
-                        { memberState with
-                            Posture = Patrolling
-                            Cover = Map.tryFind memberState.Id sensors.AdjacentCover
-                            WeaponCooldown = cooledCooldown }
-                    | waypoints ->
-                        let idx =
-                            if memberState.CurrentWaypointIndex >= 0 then
-                                memberState.CurrentWaypointIndex % waypoints.Length
+                    if memberState.IsCampfireWarmer then
+                        let fireFacing pos =
+                            match state.CampfirePosition with
+                            | Some fp -> directionXZ pos fp memberState.Facing
+                            | None -> memberState.Facing
+                        match List.tryHead memberState.Waypoints with
+                        | Some seat when Vec3.distance (Vec3.flattenXZ memberState.Position) (Vec3.flattenXZ seat) > state.ArrivalRadius ->
+                            let nextPos, arrived =
+                                advanceTowardDestination
+                                    memberState.Position
+                                    seat
+                                    stepDistance
+                                    state.ArrivalRadius
+                                    steer
+                                    hasSteer
+                            if arrived then
+                                { memberState with
+                                    Position = nextPos
+                                    Posture = Patrolling
+                                    Cover = Map.tryFind memberState.Id sensors.AdjacentCover
+                                    WeaponCooldown = cooledCooldown
+                                    Facing = fireFacing nextPos
+                                    Stance = memberState.RestStance
+                                    DwellRemainingSeconds = 0.0f
+                                    MoveTarget = None }
                             else
-                                0
-                        let targetWp = waypoints.[idx]
-                        let nextPos, arrived =
-                            advanceTowardDestination
-                                memberState.Position
-                                targetWp
-                                stepDistance
-                                state.ArrivalRadius
-                                steer
-                                hasSteer
-                        let nextIdx = if arrived then (idx + 1) % waypoints.Length else idx
-                        { memberState with
-                            Position = nextPos
-                            Posture = Patrolling
-                            Cover = None
-                            CurrentWaypointIndex = nextIdx
-                            WeaponCooldown = cooledCooldown }
+                                let moveFacing =
+                                    directionXZ
+                                        memberState.Position
+                                        nextPos
+                                        (directionXZ memberState.Position seat memberState.Facing)
+                                { memberState with
+                                    Position = nextPos
+                                    Posture = Patrolling
+                                    Cover = None
+                                    WeaponCooldown = cooledCooldown
+                                    Facing = moveFacing
+                                    Stance = SoldierStance.Standing
+                                    DwellRemainingSeconds = 0.0f
+                                    MoveTarget = Some seat }
+                        | _ ->
+                            { memberState with
+                                Posture = Patrolling
+                                Cover = Map.tryFind memberState.Id sensors.AdjacentCover
+                                WeaponCooldown = cooledCooldown
+                                Facing = fireFacing memberState.Position
+                                Stance = memberState.RestStance
+                                DwellRemainingSeconds = 0.0f
+                                MoveTarget = None }
+                    else
+                        match memberState.Waypoints with
+                        | [] ->
+                            { memberState with
+                                Posture = Patrolling
+                                Cover = Map.tryFind memberState.Id sensors.AdjacentCover
+                                WeaponCooldown = cooledCooldown
+                                Stance = SoldierStance.Standing
+                                DwellRemainingSeconds = 0.0f
+                                MoveTarget = None }
+                        | waypoints ->
+                            let idx =
+                                if memberState.CurrentWaypointIndex >= 0 then
+                                    memberState.CurrentWaypointIndex % waypoints.Length
+                                else
+                                    0
+                            if memberState.DwellRemainingSeconds > 0.0f then
+                                let remaining = max 0.0f (memberState.DwellRemainingSeconds - dt)
+                                if remaining > 1e-5f then
+                                    let scanFacing =
+                                        if state.PatrolGoal = PatrolGoalKind.VillageSweep then
+                                            let nextWp = waypoints.[(idx + 1) % waypoints.Length]
+                                            let baseDir = directionXZ memberState.Position nextWp memberState.Facing
+                                            let scanAngle =
+                                                if remaining > state.WaypointDwellSeconds * 0.5f then 0.55f else -0.55f
+                                            rotateXZ baseDir scanAngle
+                                        else
+                                            memberState.Facing
+                                    { memberState with
+                                        Posture = Patrolling
+                                        Cover = Map.tryFind memberState.Id sensors.AdjacentCover
+                                        WeaponCooldown = cooledCooldown
+                                        Stance = SoldierStance.Standing
+                                        DwellRemainingSeconds = remaining
+                                        MoveTarget = None
+                                        Facing = scanFacing }
+                                else
+                                    let nextIdx = (idx + 1) % waypoints.Length
+                                    let nextWp = waypoints.[nextIdx]
+                                    { memberState with
+                                        Posture = Patrolling
+                                        Cover = None
+                                        CurrentWaypointIndex = nextIdx
+                                        WeaponCooldown = cooledCooldown
+                                        Stance = SoldierStance.Standing
+                                        DwellRemainingSeconds = 0.0f
+                                        MoveTarget = Some nextWp
+                                        Facing = directionXZ memberState.Position nextWp memberState.Facing }
+                            else
+                                let targetWp = waypoints.[idx]
+                                let nextPos, arrived =
+                                    advanceTowardDestination
+                                        memberState.Position
+                                        targetWp
+                                        stepDistance
+                                        state.ArrivalRadius
+                                        steer
+                                        hasSteer
+                                if arrived then
+                                    if state.WaypointDwellSeconds > 0.0f then
+                                        let dwellFacing =
+                                            match state.PatrolGoal, state.CampfirePosition with
+                                            | PatrolGoalKind.Bivouac, Some fp ->
+                                                directionXZ fp nextPos memberState.Facing
+                                            | _ ->
+                                                let nextWp = waypoints.[(idx + 1) % waypoints.Length]
+                                                let forward = directionXZ nextPos nextWp memberState.Facing
+                                                if state.PatrolGoal = PatrolGoalKind.VillageSweep then
+                                                    rotateXZ forward 0.55f
+                                                else
+                                                    forward
+                                        { memberState with
+                                            Position = nextPos
+                                            Posture = Patrolling
+                                            Cover = Map.tryFind memberState.Id sensors.AdjacentCover
+                                            CurrentWaypointIndex = idx
+                                            WeaponCooldown = cooledCooldown
+                                            Stance = SoldierStance.Standing
+                                            DwellRemainingSeconds = state.WaypointDwellSeconds
+                                            MoveTarget = None
+                                            Facing = dwellFacing }
+                                    else
+                                        let nextIdx = (idx + 1) % waypoints.Length
+                                        let nextWp = waypoints.[nextIdx]
+                                        { memberState with
+                                            Position = nextPos
+                                            Posture = Patrolling
+                                            Cover = None
+                                            CurrentWaypointIndex = nextIdx
+                                            WeaponCooldown = cooledCooldown
+                                            Stance = SoldierStance.Standing
+                                            DwellRemainingSeconds = 0.0f
+                                            MoveTarget = Some nextWp
+                                            Facing = directionXZ nextPos nextWp memberState.Facing }
+                                else
+                                    let moveFacing =
+                                        directionXZ
+                                            memberState.Position
+                                            nextPos
+                                            (directionXZ memberState.Position targetWp memberState.Facing)
+                                    { memberState with
+                                        Position = nextPos
+                                        Posture = Patrolling
+                                        Cover = None
+                                        CurrentWaypointIndex = idx
+                                        WeaponCooldown = cooledCooldown
+                                        Stance = SoldierStance.Standing
+                                        DwellRemainingSeconds = 0.0f
+                                        MoveTarget = Some targetWp
+                                        Facing = moveFacing }
 
     let private resolvePatrolShot
         (state: SimulationState)

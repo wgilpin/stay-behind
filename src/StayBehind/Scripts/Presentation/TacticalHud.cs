@@ -464,6 +464,16 @@ public partial class TacticalHud : CanvasLayer
         _weatherStatusLabel.Text = $"{label} | LOS: {effectiveSightRange:0.#}m";
     }
 
+    public static string FormatPatrolGoalTag(PatrolGoalKind goal)
+    {
+        return goal switch
+        {
+            PatrolGoalKind.Bivouac => "BIVOUAC",
+            PatrolGoalKind.VillageSweep => "SWEEP",
+            _ => "PATROL"
+        };
+    }
+
     private void UpdatePatrolStatus(StayBehind.Core.SimulationSnapshotDto snapshot)
     {
         if (_patrolStatusLabel == null)
@@ -473,7 +483,7 @@ public partial class TacticalHud : CanvasLayer
 
         if (snapshot == null)
         {
-            _patrolStatusLabel.Text = "PATROL: 0 SPOTTED | 0/0 DOWN";
+            _patrolStatusLabel.Text = "PATROL [BIVOUAC]: 0 SPOTTED | 0/0 DOWN";
             return;
         }
 
@@ -493,9 +503,10 @@ public partial class TacticalHud : CanvasLayer
             }
         }
 
+        string goalTag = FormatPatrolGoalTag(snapshot.PatrolGoal);
         _patrolStatusLabel.Text = snapshot.IsPatrolRouted
-            ? $"PATROL: {spotted} SPOTTED | {downed}/{total} DOWN [ROUTED]"
-            : $"PATROL: {spotted} SPOTTED | {downed}/{total} DOWN";
+            ? $"PATROL [{goalTag}]: {spotted} SPOTTED | {downed}/{total} DOWN [ROUTED]"
+            : $"PATROL [{goalTag}]: {spotted} SPOTTED | {downed}/{total} DOWN";
     }
 
     private void UpdateSquadRoster(StayBehind.Core.SimulationSnapshotDto snapshot)

@@ -64,7 +64,11 @@ Updated: 2026-11-14
   - [x] epic-01-crouch-walk-stealth — merged 2026-11-14
   - [x] epic-02-leopard-crawl-prone — merged 2026-11-14
   - [x] epic-03-squad-roe-controls — merged 2026-11-14
-- [ ] 12-patrol-tactical-ai — pending
+- [ ] 12-patrol-tactical-ai — in progress
+  - [ ] epic-01-patrol-goals-campfire — reviewed 2026-11-14
+  - [ ] epic-02-vision-awareness-shock — pending
+  - [ ] epic-03-patrol-cover-seeking — pending
+  - [ ] epic-04-fallback-full-wipe — pending
 - [ ] 09-off-screen-cues — pending
 - [ ] 10-ambience-and-ui-sfx — pending
 
