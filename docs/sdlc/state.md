@@ -47,11 +47,11 @@ Updated: 2026-11-13
   - [x] epic-02-gridmap-hedgerows-walls — merged 2026-11-13
   - [x] epic-03-cutaway-farm-outbuilding — merged 2026-11-13
   - [x] epic-04-rural-farmstead-polish — merged 2026-11-13
-- [ ] 06-rigged-soldiers-gear — in progress
+- [x] 06-rigged-soldiers-gear — done
   - [x] epic-01-rigged-humanoid-tracer — merged 2026-11-13
   - [x] epic-02-combat-wounds-animation — merged 2026-11-13
   - [x] epic-03-bone-attached-rifles — merged 2026-11-13
-  - [ ] epic-04-droppable-bergen-meshes — pending
+  - [x] epic-04-droppable-bergen-meshes — merged 2026-11-13
 - [ ] 07-shaders-and-atmosphere — pending
 
 ## Notes for a fresh session

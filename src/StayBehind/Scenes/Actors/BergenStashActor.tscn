@@ -1,20 +1,13 @@
-[gd_scene load_steps=5 format=3 uid="uid://c8bergenstash01"]
+[gd_scene load_steps=3 format=3 uid="uid://c8bergenstash01"]
 
-[sub_resource type="StandardMaterial3D" id="Mat_bergen_pack"]
-albedo_color = Color(0.32, 0.36, 0.22, 1)
-
-[sub_resource type="BoxMesh" id="BoxMesh_bergen_pack"]
-material = SubResource("Mat_bergen_pack")
-size = Vector3(0.9, 0.55, 0.7)
+[ext_resource type="PackedScene" path="res://Assets/Gear/uk_bergen_stash.glb" id="1_bergen_stash"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_bergen_interaction"]
 size = Vector3(1.1, 0.75, 0.9)
 
 [node name="BergenStashActor" type="Node3D"]
 
-[node name="MeshInstance3D" type="MeshInstance3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.275, 0)
-mesh = SubResource("BoxMesh_bergen_pack")
+[node name="RucksackStashMesh" parent="." instance=ExtResource("1_bergen_stash")]
 
 [node name="InteractionBody" type="StaticBody3D" parent="."]
 collision_layer = 32
