@@ -291,3 +291,356 @@ let ``ThreatCues_bus_campfire_wav_and_ThreatAudioPresenter_wire_Bivouac_campfire
             "Expected campfire crackle inactive on Defeat")
     finally
         loadCtx.Unload()
+
+[<Fact>]
+let ``ThreatAudioPresenter_emits_staggered_3D_footsteps_only_for_moving_living_unseen_or_offscreen_patrol_members`` () =
+    let repoRoot = findRepoRoot ()
+    let gameDir = Path.Combine(repoRoot, "src", "StayBehind")
+    let audioDir = Path.Combine(gameDir, "Assets", "Audio")
+    let provenancePath = Path.Combine(audioDir, "PROVENANCE.md")
+    Assert.True(File.Exists(provenancePath), $"Expected PROVENANCE.md at {provenancePath}")
+    let provenanceText = File.ReadAllText(provenancePath)
+
+    // 1. AC-1: 3 distinct non-silent 16-bit PCM .wav footsteps + .wav.import + PROVENANCE.md
+    let footstepFiles =
+        [ "sfx_patrol_footstep_1.wav"
+          "sfx_patrol_footstep_2.wav"
+          "sfx_patrol_footstep_3.wav" ]
+
+    let wavDigests =
+        footstepFiles
+        |> List.map (fun fileName ->
+            let wavPath = Path.Combine(audioDir, fileName)
+            assertValidPcm16NonSilentWav 0.05 0.60 wavPath
+            let importPath = wavPath + ".import"
+            Assert.True(File.Exists(importPath), $"Expected Godot import metadata at {importPath}")
+            Assert.Contains(fileName, provenanceText)
+            sha256Hex wavPath)
+
+    Assert.Equal(3, wavDigests |> List.distinct |> List.length)
+
+    // 2. AC-2 / AC-3: ThreatAudioPresenter.cs source invariants
+    let presenterPath = Path.Combine(gameDir, "Scripts", "Presentation", "ThreatAudioPresenter.cs")
+    let presenterText = File.ReadAllText(presenterPath)
+    Assert.Contains("FootstepUnitSize", presenterText)
+    Assert.Contains("FootstepMaxDistance", presenterText)
+    Assert.Contains("FootstepWalkIntervalSeconds", presenterText)
+    Assert.Contains("FootstepSprintIntervalSeconds", presenterText)
+    Assert.Contains("EvaluatePatrolFootsteps", presenterText)
+    Assert.Contains("PatrolFootstepTrackerState", presenterText)
+    Assert.Contains("PatrolFootstepCue", presenterText)
+    Assert.Contains("ComputeInitialFootstepPhase", presenterText)
+    Assert.Contains("ResolveFootstepIntervalSeconds", presenterText)
+    Assert.Contains("sfx_patrol_footstep_1", presenterText)
+    Assert.Contains("sfx_patrol_footstep_2", presenterText)
+    Assert.Contains("sfx_patrol_footstep_3", presenterText)
+    Assert.DoesNotContain(".Visible =", presenterText)
+
+    // 3. AC-2 / AC-3: Compiled StayBehind.dll reflection against real Interop.CreateSlice1Scenario & Interop.Step snapshots
+    let binDir = Path.Combine(gameDir, ".godot", "mono", "temp", "bin", "Debug")
+    let stayBehindDll = Path.Combine(binDir, "StayBehind.dll")
+    Assert.True(File.Exists(stayBehindDll), $"Expected compiled StayBehind.dll at {stayBehindDll}")
+
+    let loadCtx = AssemblyLoadContext("StayBehindPatrolFootstepsTest", isCollectible = true)
+    loadCtx.add_Resolving(fun ctx name ->
+        if String.Equals(name.Name, "StayBehind.Core", StringComparison.Ordinal) then
+            null
+        else
+            let candidate = Path.Combine(binDir, name.Name + ".dll")
+            if File.Exists(candidate) then ctx.LoadFromAssemblyPath(candidate) else null)
+
+    try
+        let asm = loadCtx.LoadFromAssemblyPath(stayBehindDll)
+        let presenterType = asm.GetType("StayBehind.Presentation.ThreatAudioPresenter", throwOnError = true)
+        let trackerType = asm.GetType("StayBehind.Presentation.ThreatAudioPresenter+PatrolFootstepTrackerState", throwOnError = true)
+        let cueType = asm.GetType("StayBehind.Presentation.ThreatAudioPresenter+PatrolFootstepCue", throwOnError = true)
+
+        let resolveIntervalMethod = presenterType.GetMethod("ResolveFootstepIntervalSeconds", BindingFlags.Public ||| BindingFlags.Static)
+        let computePhaseMethod = presenterType.GetMethod("ComputeInitialFootstepPhase", BindingFlags.Public ||| BindingFlags.Static)
+        let evaluateMethod = presenterType.GetMethod("EvaluatePatrolFootsteps", BindingFlags.Public ||| BindingFlags.Static)
+        Assert.NotNull(resolveIntervalMethod)
+        Assert.NotNull(computePhaseMethod)
+        Assert.NotNull(evaluateMethod)
+
+        let actorIdProp = cueType.GetProperty("ActorId")
+        let cueKeyProp = cueType.GetProperty("CueKey")
+        let intervalProp = cueType.GetProperty("IntervalSeconds")
+        let isSprintProp = cueType.GetProperty("IsSprintCadence")
+        let lastElapsedProp = trackerType.GetProperty("LastElapsedSeconds")
+        Assert.NotNull(actorIdProp)
+        Assert.NotNull(cueKeyProp)
+        Assert.NotNull(intervalProp)
+        Assert.NotNull(isSprintProp)
+        Assert.NotNull(lastElapsedProp)
+
+        let resolveInterval (posture: PatrolPostureKind) =
+            resolveIntervalMethod.Invoke(null, [| box posture |]) :?> float32
+
+        let computePhase (actorId: string) (intervalSec: float32) =
+            computePhaseMethod.Invoke(null, [| box actorId; box intervalSec |]) :?> float32
+
+        let createTracker () = Activator.CreateInstance(trackerType)
+
+        let evaluate (tracker: obj) (snap: SimulationSnapshotDto) (isOnScreenFn: Func<Vec3, bool>) =
+            let rawList = evaluateMethod.Invoke(null, [| tracker; box snap; box isOnScreenFn |]) :?> System.Collections.IEnumerable
+            [ for item in rawList do
+                yield
+                    (actorIdProp.GetValue(item) :?> string,
+                     cueKeyProp.GetValue(item) :?> string,
+                     intervalProp.GetValue(item) :?> float32,
+                     isSprintProp.GetValue(item) :?> bool) ]
+
+        // Cadence interval verification
+        let walkInterval = resolveInterval PatrolPostureKind.Patrolling
+        let engagingInterval = resolveInterval PatrolPostureKind.Engaging
+        let fallbackInterval = resolveInterval PatrolPostureKind.FallingBack
+        let routingInterval = resolveInterval PatrolPostureKind.Routing
+        Assert.InRange(float walkInterval, 0.40, 0.70)
+        Assert.Equal(walkInterval, engagingInterval, 4)
+        Assert.InRange(float fallbackInterval, 0.20, float walkInterval - 0.08)
+        Assert.Equal(fallbackInterval, routingInterval, 4)
+
+        // Deterministic staggered initial phases across patrol-1..patrol-6
+        let phases1 = [ 1 .. 6 ] |> List.map (fun i -> computePhase $"patrol-{i}" walkInterval)
+        let phases2 = [ 1 .. 6 ] |> List.map (fun i -> computePhase $"patrol-{i}" walkInterval)
+        Assert.Equal<float32 list>(phases1, phases2)
+        Assert.True(phases1 |> List.forall (fun p -> p >= 0.0f && p < walkInterval))
+        Assert.True((phases1 |> List.distinct |> List.length) >= 5, "Expected distinct initial phase offsets across patrol-1..6")
+
+        let offScreen = Func<Vec3, bool>(fun _ -> false)
+        let onScreen = Func<Vec3, bool>(fun _ -> true)
+        let tracker = createTracker ()
+        let noCmds : System.Collections.Generic.IReadOnlyList<PlayerCommandDto> = Array.empty
+
+        let sensorsWithNav (extraSightlines: SightlineEntryDto[]) (state: SimulationState) =
+            let snap = Interop.ToSnapshot(state)
+            let steers =
+                snap.Patrol
+                |> Array.choose (fun p ->
+                    if p.Hp > 0 && p.HasMoveTarget then
+                        let delta = Vec3.flattenXZ (Vec3.sub p.MoveTarget p.Position)
+                        if Vec3.lengthSq delta > 1e-6f then
+                            Some { ActorId = p.Id; Steer = Vec3.normalize delta }
+                        else
+                            None
+                    else
+                        None)
+            SensorSnapshotDto(steers, extraSightlines)
+
+        // Bivouac: warmers (patrol-1..3) stay silent; sentries (patrol-4..6) emit staggered walking footsteps
+        let mutable bivouacState = Interop.CreateSlice1Scenario(Interop.CreateSlice1ConfigForGoal(PatrolGoalKind.Bivouac))
+        let bivouacInitSnap = Interop.ToSnapshot(bivouacState)
+        Assert.Empty(evaluate tracker bivouacInitSnap offScreen)
+
+        let bivouacTickFireSets = ResizeArray<Set<string>>()
+        let bivouacEmittedByActor = System.Collections.Generic.Dictionary<string, int>()
+        let validCueKeys = Set.ofList [ "sfx_patrol_footstep_1"; "sfx_patrol_footstep_2"; "sfx_patrol_footstep_3" ]
+
+        let getCount (dict: System.Collections.Generic.Dictionary<string, int>) (key: string) =
+            match dict.TryGetValue(key) with
+            | true, v -> v
+            | false, _ -> 0
+
+        for _ in 1 .. 100 do
+            let stepRes = Interop.Step bivouacState 0.05f noCmds (sensorsWithNav Array.empty bivouacState)
+            bivouacState <- stepRes.State
+            let cues = evaluate tracker stepRes.Snapshot offScreen
+            if not (List.isEmpty cues) then
+                bivouacTickFireSets.Add(cues |> List.map (fun (id, _, _, _) -> id) |> Set.ofList)
+            for (actorId, cueKey, intervalSec, isSprint) in cues do
+                Assert.Contains(cueKey, validCueKeys)
+                Assert.Equal(walkInterval, intervalSec, 4)
+                Assert.False(isSprint)
+                bivouacEmittedByActor.[actorId] <- getCount bivouacEmittedByActor actorId + 1
+
+        Assert.False(bivouacEmittedByActor.ContainsKey("patrol-1"), "Campfire warmer patrol-1 must stay silent")
+        Assert.False(bivouacEmittedByActor.ContainsKey("patrol-2"), "Campfire warmer patrol-2 must stay silent")
+        Assert.False(bivouacEmittedByActor.ContainsKey("patrol-3"), "Campfire warmer patrol-3 must stay silent")
+        Assert.True(getCount bivouacEmittedByActor "patrol-4" >= 2, "Sentry patrol-4 should step")
+        Assert.True(getCount bivouacEmittedByActor "patrol-5" >= 2, "Sentry patrol-5 should step")
+        Assert.True(getCount bivouacEmittedByActor "patrol-6" >= 2, "Sentry patrol-6 should step")
+        Assert.True(
+            bivouacTickFireSets |> Seq.exists (fun s -> s.Count < 3),
+            "Expected staggered initial phases so sentries do not all fire on the exact same tick")
+
+        // AC-2 / AC-3: dt == 0 command preview emits zero cues
+        let previewSnap = Interop.PreviewCommands bivouacState [| PlayerCommandDto.Move("soldier-1", Vec3.create 0.0f 0.0f 10.0f) |]
+        Assert.Empty(evaluate tracker previewSnap offScreen)
+
+        // AC-3: Scenario reset (ElapsedSeconds jumps backwards to 0.0f) resets tracker cleanly without phantom teleport steps
+        let mutable sweepState = Interop.CreateSlice1Scenario(Interop.CreateSlice1ConfigForGoal(PatrolGoalKind.VillageSweep))
+        let sweepInitSnap = Interop.ToSnapshot(sweepState)
+        Assert.Empty(evaluate tracker sweepInitSnap offScreen)
+        Assert.Equal(0.0f, lastElapsedProp.GetValue(tracker) :?> float32, 4)
+
+        // VillageSweep: track marching vs dwelling silence
+        let mutable sawDwellingSilence = false
+        let sweepEmittedCount = System.Collections.Generic.Dictionary<string, int>()
+        let sweepTickCounts = ResizeArray<int>()
+        for _ in 1 .. 200 do
+            let stepRes = Interop.Step sweepState 0.05f noCmds (sensorsWithNav Array.empty sweepState)
+            sweepState <- stepRes.State
+            let cues = evaluate tracker stepRes.Snapshot offScreen
+            if not (List.isEmpty cues) then
+                sweepTickCounts.Add(cues.Length)
+            let cueActors = cues |> List.map (fun (id, _, _, _) -> id) |> Set.ofList
+            for p in stepRes.Snapshot.Patrol do
+                if not p.HasMoveTarget then
+                    Assert.DoesNotContain(p.Id, cueActors)
+                    sawDwellingSilence <- true
+            for (actorId, _, _, _) in cues do
+                sweepEmittedCount.[actorId] <- getCount sweepEmittedCount actorId + 1
+
+        Assert.True(sawDwellingSilence, "Expected at least one sweeper to enter waypoint dwell with HasMoveTarget = false and emit 0 footsteps")
+        for i in 1 .. 6 do
+            Assert.True(getCount sweepEmittedCount $"patrol-{i}" >= 3, $"Expected patrol-{i} to emit footsteps during VillageSweep")
+        Assert.True(sweepTickCounts |> Seq.exists (fun c -> c < 6), "Expected 6 VillageSweep patrol members to step out of phase")
+
+        // Spotted & on-screen vs spotted & off-screen vs unspotted & on-screen vs downed
+        let cloneSnapWithPatrol (patrolArr: PatrolMemberSnapshotDto[]) (snap: SimulationSnapshotDto) =
+            SimulationSnapshotDto(
+                snap.ElapsedSeconds,
+                snap.Soldiers,
+                patrolArr,
+                snap.IsPatrolRouted,
+                snap.Outcome,
+                snap.PatrolRetreatExit,
+                snap.HasBergenCache,
+                snap.BergenCachePosition,
+                snap.FirstAidKits,
+                snap.ExtractedSoldierIds,
+                snap.LostSoldierIds,
+                snap.Drone,
+                snap.Weather,
+                snap.EffectiveSightRange,
+                snap.Roe,
+                snap.PatrolGoal,
+                snap.HasCampfire,
+                snap.CampfirePosition,
+                snap.PatrolFallbackState)
+
+        let gateTracker = createTracker ()
+        let gateCfg = Interop.CreateSlice1ConfigForGoal(PatrolGoalKind.VillageSweep)
+        let mutable gateState = Interop.CreateSlice1Scenario(gateCfg)
+        let gateInit = Interop.ToSnapshot(gateState)
+        Assert.Empty(evaluate gateTracker gateInit offScreen)
+
+        let mutPatrolsFor (isSpottedFn: string -> bool) (hpFn: string -> int -> int) (snap: SimulationSnapshotDto) =
+            let updated =
+                snap.Patrol
+                |> Array.map (fun p ->
+                    { p with
+                        IsSpotted = isSpottedFn p.Id
+                        Hp = hpFn p.Id p.Hp })
+            cloneSnapWithPatrol updated snap
+
+        let mutable spottedOffScreenCount = 0
+        let mutable unspottedOnScreenCount = 0
+        for _ in 1 .. 25 do
+            let stepRes = Interop.Step gateState 0.05f noCmds (sensorsWithNav Array.empty gateState)
+            gateState <- stepRes.State
+            // patrol-1: spotted + on-screen (MUST be silent)
+            // patrol-2: spotted + off-screen (MUST emit)
+            // patrol-3: unspotted + on-screen (MUST emit)
+            // patrol-4: downed Hp=0 (MUST be silent)
+            let modified =
+                stepRes.Snapshot
+                |> mutPatrolsFor
+                    (fun id -> id = "patrol-1" || id = "patrol-2")
+                    (fun id hp -> if id = "patrol-4" then 0 else hp)
+            let screenFn = Func<Vec3, bool>(fun pos ->
+                let p1 = modified.Patrol |> Array.find (fun p -> p.Id = "patrol-1")
+                let p3 = modified.Patrol |> Array.find (fun p -> p.Id = "patrol-3")
+                let d1 = abs (pos.X - p1.Position.X) + abs (pos.Z - p1.Position.Z)
+                let d3 = abs (pos.X - p3.Position.X) + abs (pos.Z - p3.Position.Z)
+                d1 < 0.01f || d3 < 0.01f)
+            let cues = evaluate gateTracker modified screenFn
+            for (actorId, _, _, _) in cues do
+                Assert.NotEqual<string>("patrol-1", actorId)
+                Assert.NotEqual<string>("patrol-4", actorId)
+                if actorId = "patrol-2" then spottedOffScreenCount <- spottedOffScreenCount + 1
+                if actorId = "patrol-3" then unspottedOnScreenCount <- unspottedOnScreenCount + 1
+
+        Assert.True(spottedOffScreenCount >= 1, "Expected spotted off-screen patrol-2 to emit footsteps")
+        Assert.True(unspottedOnScreenCount >= 1, "Expected unspotted on-screen patrol-3 to emit footsteps")
+
+        // FallingBack cadence speedup via real Interop.Step combat (2 casualties trigger FallingBack)
+        let baseCfg = Interop.CreateSlice1ConfigForGoal(PatrolGoalKind.VillageSweep)
+        let ambushCfg =
+            { baseCfg with
+                WeaponDamage = 60
+                SoldierWeaponCooldownSeconds = 0.25f
+                Soldiers =
+                    [| { Id = "soldier-1"; Position = Vec3.create -9.5f 0.0f -16.0f }
+                       { Id = "soldier-2"; Position = Vec3.create -3.5f 0.0f -16.5f }
+                       { Id = "soldier-3"; Position = Vec3.create 1.5f 0.0f -17.0f }
+                       { Id = "soldier-4"; Position = Vec3.create 3.5f 0.0f -19.0f } |] }
+        let mutable fbState = Interop.CreateSlice1Scenario(ambushCfg)
+        let fbTracker = createTracker ()
+        Assert.Empty(evaluate fbTracker (Interop.ToSnapshot(fbState)) offScreen)
+
+        let sightlines =
+            [| for s in ambushCfg.Soldiers do
+                for p in ambushCfg.Patrol do
+                    yield { ObserverId = s.Id; TargetId = p.Id; HasLineOfSight = true; TargetCover = CoverGrade.None; Distance = 4.0f } |]
+        let ambushSensors = SensorSnapshotDto(Array.empty, sightlines)
+
+        let mutable sawFallbackSprintCue = false
+        for tick in 1 .. 60 do
+            let cmds : System.Collections.Generic.IReadOnlyList<PlayerCommandDto> =
+                if tick = 1 then
+                    [| PlayerCommandDto.Attack("soldier-1", "patrol-1")
+                       PlayerCommandDto.Attack("soldier-2", "patrol-2") |]
+                else
+                    Array.empty
+            let stepRes = Interop.Step fbState 0.1f cmds (sensorsWithNav sightlines fbState)
+            fbState <- stepRes.State
+            let cues = evaluate fbTracker stepRes.Snapshot offScreen
+            if stepRes.Snapshot.PatrolFallbackState = PatrolFallbackState.FallingBack then
+                for (_, _, intervalSec, isSprint) in cues do
+                    Assert.Equal(fallbackInterval, intervalSec, 4)
+                    Assert.True(isSprint)
+                    sawFallbackSprintCue <- true
+
+        Assert.True(sawFallbackSprintCue, "Expected FallingBack survivors to emit faster sprint-cadence footsteps")
+
+        // Routing posture cadence check
+        let routingTracker = createTracker ()
+        let r0 = Interop.ToSnapshot(Interop.CreateSlice1Scenario(Interop.CreateSlice1ConfigForGoal(PatrolGoalKind.VillageSweep)))
+        Assert.Empty(evaluate routingTracker r0 offScreen)
+        let routingPatrols =
+            r0.Patrol
+            |> Array.map (fun p ->
+                { p with
+                    Position = Vec3.create p.Position.X p.Position.Y (p.Position.Z - 2.5f)
+                    Posture = PatrolPostureKind.Routing
+                    HasMoveTarget = true
+                    IsSpotted = false })
+        let r1 =
+            SimulationSnapshotDto(
+                0.40f,
+                r0.Soldiers,
+                routingPatrols,
+                true,
+                MissionOutcomeKind.InProgress,
+                r0.PatrolRetreatExit,
+                r0.HasBergenCache,
+                r0.BergenCachePosition,
+                r0.FirstAidKits,
+                r0.ExtractedSoldierIds,
+                r0.LostSoldierIds,
+                r0.Drone,
+                r0.Weather,
+                r0.EffectiveSightRange,
+                r0.Roe,
+                r0.PatrolGoal,
+                r0.HasCampfire,
+                r0.CampfirePosition,
+                r0.PatrolFallbackState)
+        let routingCues = evaluate routingTracker r1 offScreen
+        Assert.NotEmpty(routingCues)
+        for (_, _, intervalSec, isSprint) in routingCues do
+            Assert.Equal(routingInterval, intervalSec, 4)
+            Assert.True(isSprint)
+    finally
+        loadCtx.Unload()

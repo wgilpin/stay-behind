@@ -41,3 +41,58 @@ Distant patrol gunfire cues (`Epic 03`), on-screen UK squad footsteps across wal
 - **Cadence & distance tuning:** Use a pooled `AudioStreamPlayer3D` set on `ThreatCues` (`UnitSize ~ 5.5f`, `MaxDistance ~ 36.0f`, `AttenuationModel = InverseDistance`) positioned at `(patrol.Position.X, groundY + 0.12f, patrol.Position.Z)`. Tune walking step interval around `~0.52s` and `FallingBack` / `Routing` sprint step interval around `~0.34s` with deterministic actor-ID phase seeding (`0.0 .. stepInterval`) so 6 `VillageSweep` troops step naturally out of phase from `t = 0`.
 - **Zero-delta & reset guard:** Mirror `ActorPresenter.Present` elapsed-time tracking (`snapshot.ElapsedSeconds < _lastElapsedSeconds` clears per-actor previous positions and timers; `snapshotDt <= 1e-6f` skips step accumulation) so `EnqueueCommand` previews while paused and `CyclePatrolGoal()` (`P`) never emit false footstep bursts.
 - **Pure helper seam:** Expose pure static or state-value step evaluation methods on `ThreatAudioPresenter` so `OffScreenThreatAudioTests.fs` can drive multi-tick `Interop.Step` patrol movement trajectories via reflection without requiring a live Godot scene tree.
+
+---
+
+## Build note — 2026-11-14
+
+**Result:** green
+
+### Tasks done
+- Generated 3 distinct 16-bit PCM 44.1 kHz mono turf/gravel boot-step assets (`sfx_patrol_footstep_1.wav` 0.16s peak 0.480 RMS 0.0986, `sfx_patrol_footstep_2.wav` 0.19s peak 0.480 RMS 0.0861, `sfx_patrol_footstep_3.wav` 0.22s peak 0.480 RMS 0.0874) under `src/StayBehind/Assets/Audio/`, recorded provenance in `src/StayBehind/Assets/Audio/PROVENANCE.md`, and imported via Godot headless `--import` to generate `.wav.import` metadata.
+- Extended `src/StayBehind/Scripts/Presentation/ThreatAudioPresenter.cs` with pooled `AudioStreamPlayer3D` one-shot footstep players (`PatrolFootstep3D_0..11`) on `ThreatCues` (`UnitSize = 5.5f`, `MaxDistance = 36.0f`, `InverseDistance`, positioned at `(x, groundY + 0.12f, z)`), `PauseChanged` `StreamPaused` synchronization across campfire and footstep players, backwards `ElapsedSeconds` scenario-reset cleanup, `snapshotDt <= 1e-6f` command-preview guard, pure `EvaluatePatrolFootsteps` / `PatrolFootstepTrackerState` / `PatrolFootstepCue` / `ComputeInitialFootstepPhase` / `ResolveFootstepIntervalSeconds` seams, deterministic FNV-1a actor-ID phase staggering, walking (`0.52s`) vs `FallingBack`/`Routing` (`0.34s`) cadence, and zero `PatrolActor` visibility mutations.
+- Added `ThreatAudioPresenter_emits_staggered_3D_footsteps_only_for_moving_living_unseen_or_offscreen_patrol_members` to `tests/StayBehind.Core.Tests/OffScreenThreatAudioTests.fs` and verified `StayBehind.Core` remained byte-for-byte unchanged (`StayBehind_Core_and_Interop_remain_unmodified_in_Phase_09`).
+
+### Tests added
+- `tests/StayBehind.Core.Tests/OffScreenThreatAudioTests.fs`:
+  - `ThreatAudioPresenter_emits_staggered_3D_footsteps_only_for_moving_living_unseen_or_offscreen_patrol_members`
+
+### Suite result
+- `DOTNET_CLI_HOME=/tmp /usr/local/share/dotnet/dotnet test --no-restore tests/StayBehind.Core.Tests -p:EnableSourceControlManagerQueries=false`
+- `Passed!  - Failed:     0, Passed:   110, Skipped:     0, Total:   110, Duration: 123 ms - StayBehind.Core.Tests.dll (net10.0)`
+
+### Godot walkthrough (`AC-4` / `DC-4`)
+- Command: `/Applications/Godot_mono.app/Contents/MacOS/Godot --headless --path src/StayBehind --script /Users/will/.gemini/antigravity/brain/66e27e18-cb8b-460a-a74d-69431ec73e20/scratch/verify_phase09_epic02.gd`
+- Observed output:
+  - `BIVOUAC_OK: footstep_triggers=6 campfire_playing=true`
+  - `SWEEP_OK: footstep_triggers=16 distinct_positions=16`
+  - `PAUSE_SYNC_OK: paused_new_plays=0 resumed_cleanly=true`
+  - `WALKTHROUGH_PASS`
+
+### Deviations from the plan
+- Used `System.Random.Shared` instead of `Godot.RandomNumberGenerator` in `ThreatAudioPresenter.cs` for footstep pitch variation so invoking pure static methods via reflection in headless `dotnet test` does not trigger native `GodotSharp` object construction during static initialization.
+
+### Follow-ups
+None.
+
+## Review — 2026-11-14
+
+### Acceptance Criteria
+| AC | Met | Proved by | Reason for no |
+|---|---|---|---|
+| AC-1 | yes | `OffScreenThreatAudioTests.ThreatAudioPresenter_emits_staggered_3D_footsteps_only_for_moving_living_unseen_or_offscreen_patrol_members`, `OffScreenThreatAudioTests.StayBehind_Core_and_Interop_remain_unmodified_in_Phase_09` | — |
+| AC-2 | yes | `OffScreenThreatAudioTests.ThreatAudioPresenter_emits_staggered_3D_footsteps_only_for_moving_living_unseen_or_offscreen_patrol_members` | — |
+| AC-3 | yes | `OffScreenThreatAudioTests.ThreatAudioPresenter_emits_staggered_3D_footsteps_only_for_moving_living_unseen_or_offscreen_patrol_members`, `OffScreenThreatAudioTests.ThreatCues_bus_campfire_wav_and_ThreatAudioPresenter_wire_Bivouac_campfire_loop_and_pause_sync` | — |
+| AC-4 | yes | `Manual: DC-4 walkthrough (test-plan.md)` (`verify_phase09_epic02.gd`: `WALKTHROUGH_PASS`) | — |
+
+### Drift against concept and architecture
+None. (`System.Random.Shared` pitch variation deviation is recorded in the build note and preserves the ADR 0001 `StayBehind.Core` boundary.)
+
+### Correctness and security findings
+None.
+
+### Test suite
+110 passed, 0 failed (`DOTNET_CLI_HOME=/tmp /usr/local/share/dotnet/dotnet test --no-restore tests/StayBehind.Core.Tests -p:EnableSourceControlManagerQueries=false`).
+
+### Verdict
+pass
