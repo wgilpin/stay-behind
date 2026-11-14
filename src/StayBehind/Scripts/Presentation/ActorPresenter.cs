@@ -165,6 +165,7 @@ public partial class ActorPresenter : Node3D
         PresentDrone(snapshot);
 
         var firedThisTick = new HashSet<string>();
+        var pendingShotTracers = new List<SimEventDto>();
         if (events != null)
         {
             for (int i = 0; i < events.Length; i++)
@@ -175,7 +176,7 @@ public partial class ActorPresenter : Node3D
                     firedThisTick.Add(ev.ActorId);
                     _shotFireTimers[ev.ActorId] = ShotFireWindowSeconds;
                     _shotTargetPositions[ev.ActorId] = new Vector3(ev.TargetPosition.X, 0.0f, ev.TargetPosition.Z);
-                    SpawnShotTracer(ev.ActorId, ev.TargetId, ev.Position, ev.TargetPosition, ev.Hit);
+                    pendingShotTracers.Add(ev);
                 }
             }
         }
@@ -292,6 +293,12 @@ public partial class ActorPresenter : Node3D
 
         UpdateSelectionRings(snapshot);
         UpdateFocusReticles(snapshot);
+
+        for (int i = 0; i < pendingShotTracers.Count; i++)
+        {
+            var ev = pendingShotTracers[i];
+            SpawnShotTracer(ev.ActorId, ev.TargetId, ev.Position, ev.TargetPosition, ev.Hit);
+        }
     }
 
     private Vector3? ResolveSoldierFireTarget(SimulationSnapshotDto snapshot, SoldierSnapshotDto soldier)
@@ -523,9 +530,38 @@ public partial class ActorPresenter : Node3D
                 animTree.Advance(0.0);
                 _currentAnimStates[id] = "idle";
             }
+
+            if (rig.GetNodeOrNull<BoneAttachment3D>("RifleAttachment") is BoneAttachment3D rifleAttachment &&
+                FindSkeleton3D(rig) is Skeleton3D skeleton)
+            {
+                rifleAttachment.UseExternalSkeleton = true;
+                rifleAttachment.ExternalSkeleton = rifleAttachment.GetPathTo(skeleton);
+                if (string.IsNullOrEmpty(rifleAttachment.BoneName))
+                {
+                    rifleAttachment.BoneName = "RightHand";
+                }
+            }
         }
 
         return node;
+    }
+
+    private static Skeleton3D FindSkeleton3D(Node root)
+    {
+        if (root is Skeleton3D skeleton)
+        {
+            return skeleton;
+        }
+
+        foreach (var child in root.GetChildren())
+        {
+            if (FindSkeleton3D(child) is Skeleton3D found)
+            {
+                return found;
+            }
+        }
+
+        return null;
     }
 
     private static MeshInstance3D FindFirstMeshInstance(Node root)
@@ -686,6 +722,10 @@ public partial class ActorPresenter : Node3D
                 {
                     var playback = animTree.Get("parameters/playback").As<AnimationNodeStateMachinePlayback>();
                     playback?.Travel(targetAnim);
+                    if (firedThisTick && targetAnim == "fire")
+                    {
+                        animTree.Advance(0.1);
+                    }
                     _currentAnimStates[id] = targetAnim;
                 }
             }
@@ -745,7 +785,10 @@ public partial class ActorPresenter : Node3D
 
     private void SpawnShotTracer(string shooterId, string targetId, Vec3 shooterPos, Vec3 targetPos, bool hit)
     {
-        var from = new Vector3(shooterPos.X, SampleGroundY(shooterPos.X, shooterPos.Z) + 1.1f, shooterPos.Z);
+        Node3D shooterNode = GetSoldierNode(shooterId) ?? GetPatrolNode(shooterId);
+        Vector3 from = shooterNode?.FindChild("MuzzlePoint", recursive: true, owned: false) is Node3D muzzle
+            ? muzzle.GlobalPosition
+            : new Vector3(shooterPos.X, SampleGroundY(shooterPos.X, shooterPos.Z) + 1.1f, shooterPos.Z);
         var to = new Vector3(targetPos.X, SampleGroundY(targetPos.X, targetPos.Z) + 1.1f, targetPos.Z);
         var delta = to - from;
         float length = delta.Length();

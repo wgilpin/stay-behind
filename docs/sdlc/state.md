@@ -50,7 +50,7 @@ Updated: 2026-11-13
 - [ ] 06-rigged-soldiers-gear — in progress
   - [x] epic-01-rigged-humanoid-tracer — merged 2026-11-13
   - [x] epic-02-combat-wounds-animation — merged 2026-11-13
-  - [ ] epic-03-bone-attached-rifles — pending
+  - [x] epic-03-bone-attached-rifles — merged 2026-11-13
   - [ ] epic-04-droppable-bergen-meshes — pending
 - [ ] 07-shaders-and-atmosphere — pending
 

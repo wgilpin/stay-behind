@@ -1,7 +1,8 @@
-[gd_scene load_steps=20 format=3 uid="uid://c8patrolactor01"]
+[gd_scene load_steps=21 format=3 uid="uid://c8patrolactor01"]
 
 [ext_resource type="PackedScene" path="res://Assets/Characters/patrol_soldier.glb" id="1_patrol_model"]
 [ext_resource type="AnimationLibrary" path="res://Assets/Characters/humanoid_locomotion.tres" id="2_locomotion"]
+[ext_resource type="PackedScene" path="res://Assets/Gear/patrol_ak_rifle.glb" id="3_patrol_rifle"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_patrol"]
 radius = 0.4
@@ -83,6 +84,17 @@ transitions = ["Start", "idle", SubResource("AnimationNodeStateMachineTransition
 [node name="CharacterRig" type="Node3D" parent="."]
 
 [node name="Model" parent="CharacterRig" instance=ExtResource("1_patrol_model")]
+
+[node name="RifleAttachment" type="BoneAttachment3D" parent="CharacterRig"]
+bone_name = "RightHand"
+use_external_skeleton = true
+external_skeleton = NodePath("../Model/GeneralSkeleton")
+
+[node name="RifleMesh" parent="CharacterRig/RifleAttachment" instance=ExtResource("3_patrol_rifle")]
+transform = Transform3D(0.80064, 0.29099, -0.52375, 0.24613, 0.63725, 0.7303, 0.54626, -0.71361, 0.43859, 0, 0, 0)
+
+[node name="MuzzlePoint" type="Node3D" parent="CharacterRig/RifleAttachment"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.30581, 0.512981, 0.217082)
 
 [node name="AnimationPlayer" type="AnimationPlayer" parent="CharacterRig"]
 libraries = {

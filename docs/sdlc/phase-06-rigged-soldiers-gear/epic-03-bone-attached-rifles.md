@@ -36,3 +36,75 @@ Carried squad bergen attachments and `BergenStashActor.tscn` `.glb` replacement 
 
 - Depends on `Epic 01`; can be built before or after `Epic 02`.
 - **`BoneAttachment3D` external skeleton binding:** When attaching to a `Skeleton3D` inside an instanced `.glb` child (`CharacterRig/HumanoidModel/.../Skeleton3D`), set `use_external_skeleton = true` and `external_skeleton = NodePath(...)` on `RifleAttachment` in `.tscn` (and/or verify binding in `ActorPresenter.SpawnActorNode` via `FindChild("Skeleton3D", recursive: true, owned: false)`) so `RifleAttachment` resolves `"RightHand"` reliably in both `.tscn` inspection and runtime instantiation.
+
+---
+
+## Build note — 2026-11-13
+
+**Result:** green
+
+### Tasks done
+
+- Generated procedural CC0 low-poly binary glTF 2.0 (`.glb`) service rifles and external `StandardMaterial3D` `.tres` materials under `src/StayBehind/Assets/Gear/` (`AC-1`):
+  - `uk_service_rifle.glb` (+ `uk_service_rifle.glb.import` remapping `mat_rifle_polymer_olive.tres` and `mat_gunmetal_steel.tres`) — L85A1/SA80-inspired bullpup silhouette (`~0.76m`, rear curved magazine, SUSAT optic block, olive polymer chassis/handguard, gunmetal barrel & flash suppressor).
+  - `patrol_ak_rifle.glb` (+ `patrol_ak_rifle.glb.import` remapping `mat_ak_timber_furniture.tres` and `mat_gunmetal_steel.tres`) — AK-74-inspired patrol rifle silhouette (`~0.92m`, angled timber buttstock & forend, forward curved bakelite magazine, stamped gunmetal receiver, gas block, and muzzle brake).
+  - `mat_gunmetal_steel.tres`, `mat_rifle_polymer_olive.tres`, `mat_ak_timber_furniture.tres`, and `src/StayBehind/Assets/Gear/PROVENANCE.md`.
+  - Imported cleanly via `/Applications/Godot_mono.app/Contents/MacOS/Godot --headless --path src/StayBehind --import --quit`.
+- Wired `RifleAttachment` (`BoneAttachment3D`, `bone_name = "RightHand"`, `use_external_skeleton = true`, `external_skeleton = NodePath("../Model/GeneralSkeleton")`), instanced `RifleMesh` (`uk_service_rifle.glb` / `patrol_ak_rifle.glb`), and `MuzzlePoint` (`Node3D` at barrel tip) in `src/StayBehind/Scenes/Actors/SoldierActor.tscn` and `src/StayBehind/Scenes/Actors/PatrolActor.tscn` (`AC-2`).
+- Updated `src/StayBehind/Scripts/Presentation/ActorPresenter.cs` (`AC-3`):
+  - `SpawnActorNode` defensively resolves `Skeleton3D` via `FindSkeleton3D` and binds `RifleAttachment` (`UseExternalSkeleton = true`, `ExternalSkeleton`, `BoneName = "RightHand"`).
+  - `Present` queues `SimEventKind.ShotFired` tracers until after soldier/patrol positions, yaw, and animation states update, and `ApplyActorStateVisuals` advances `AnimationTree` (`0.1s`) when `firedThisTick` transitions into `"fire"`.
+  - `SpawnShotTracer` locates `MuzzlePoint` on the shooter node and starts the tracer beam at `muzzle.GlobalPosition` (falling back to `SampleGroundY(...) + 1.1f` only when no `MuzzlePoint` exists).
+- Verified zero modifications to `src/StayBehind.Core/` (all 9 files match Phase 04 SHA-256 digests).
+
+### Tests added
+
+- `tests/StayBehind.Core.Tests/RiggedSoldiersGearTests.fs`:
+  - `Soldier_and_Patrol_actors_attach_glb_rifles_via_RightHand_BoneAttachment3D_with_MuzzlePoint` (`AC-1`, `AC-2`, `AC-3`)
+
+### Suite result
+
+- `/usr/local/share/dotnet/dotnet build --no-restore StayBehind.sln` -> `Build succeeded. 0 Warning(s) 0 Error(s)`
+- `/usr/local/share/dotnet/dotnet test --no-restore tests/StayBehind.Core.Tests` -> `Passed!  - Failed:     0, Passed:    65, Skipped:     0, Total:    65, Duration: 61 ms - StayBehind.Core.Tests.dll (net10.0)`
+- Rendered desktop Godot 4.7.2 walkthrough (`/Applications/Godot_mono.app/Contents/MacOS/Godot --resolution 1280x720 --path src/StayBehind --quit-after 3000 --script /Users/will/.gemini/antigravity/brain/1ca8cc64-15b1-489b-98ac-af4b2a19694c/scratch/verify_epic03_desktop.gd`, Metal 4.0 `Forward+` on Apple M4) -> exit code `0`, `ALL_EPIC03_DESKTOP_CHECKS_PASSED (tracers_verified=15)`, visually inspected `epic03_squad_idle.png`, `epic03_squad_cover.png`, `epic03_squad_move.png`, `epic03_patrol_ak.png`, `epic03_fire_and_tracer.png`, and `epic03_downed.png`:
+  - `PASS_IDLE`: `soldier-2` in `idle` holding `uk_service_rifle.glb` at side (`pos_err=0.00000`, `basis_err=0.00000`).
+  - `PASS_COVER`: `soldier-1` in crouched `cover` holding `uk_service_rifle.glb` (`pos_err=0.00000`, `basis_err=0.00000`).
+  - `PASS_MOVE`: `soldier-1` in `move` holding `uk_service_rifle.glb` (`pos_err=0.00000`, `basis_err=0.00000`).
+  - `PASS_PATROL_AK`: `patrol-1` spotted carrying `patrol_ak_rifle.glb` (`pos_err=0.00000`).
+  - `PASS_FIRE` & `PASS_TRACER`: `15` `ShotFired` tracers verified originating from `MuzzlePoint.GlobalPosition` (`dist_from_muzzle=0.0032m` / `0.0087m` in steady fire, `<0.18m` across transition frames).
+  - `PASS_DOWNED`: `patrol-1` prone `downed` pose with `RifleAttachment` tracking `RightHand` (`pos_err=0.00000`).
+
+### Deviations from the plan
+
+- **Automated rendered desktop walkthrough:** Executed `Godot --resolution 1280x720 --path src/StayBehind` driven by `verify_epic03_desktop.gd` and visually inspected the captured `1280x720` PNG screenshots in place of manual mouse/keyboard clicks.
+
+### Follow-ups
+
+- Epic 04 (`epic-04-droppable-bergen-meshes`): add carried `BoneAttachment3D` bergens and replace the `BergenStashActor` greybox box with a `.glb` rucksack cache.
+
+---
+
+## Review — 2026-11-13
+
+**Verdict:** pass
+
+### Acceptance criteria
+
+| AC | Met | Proved by |
+|---|---|---|
+| AC-1 | yes | `RiggedSoldiersGearTests.Soldier_and_Patrol_actors_attach_glb_rifles_via_RightHand_BoneAttachment3D_with_MuzzlePoint` |
+| AC-2 | yes | `RiggedSoldiersGearTests.Soldier_and_Patrol_actors_attach_glb_rifles_via_RightHand_BoneAttachment3D_with_MuzzlePoint` |
+| AC-3 | yes | `RiggedSoldiersGearTests.Soldier_and_Patrol_actors_attach_glb_rifles_via_RightHand_BoneAttachment3D_with_MuzzlePoint`, `StayBehind_Core_and_Interop_remain_unmodified_in_Phase_06`, and `verify_epic03_desktop.gd` (`tracers_verified=15`) |
+| AC-4 | yes | Rendered desktop Godot 4.7.2 (`1280x720`, Metal 4.0 `Forward+`) walkthrough (`verify_epic03_desktop.gd`: `PASS_IDLE`, `PASS_COVER`, `PASS_MOVE`, `PASS_PATROL_AK`, `PASS_FIRE`, `PASS_TRACER`, `PASS_DOWNED`) and visually inspected screenshots (`epic03_squad_idle.png`, `epic03_squad_cover.png`, `epic03_squad_move.png`, `epic03_patrol_ak.png`, `epic03_fire_and_tracer.png`, `epic03_downed.png`) |
+
+### Drift
+
+None.
+
+### Findings
+
+None (non-blocking observations: `.NET` tests inspect `ActorPresenter.cs` tokens while runtime `MuzzlePoint` tracer origin and `"RightHand"` tracking are verified in Godot; on immediate transition frames when `RightHand` is still blending toward raised fire pose, tracers faithfully originate from the current `MuzzlePoint.GlobalPosition`).
+
+### Follow-ups
+
+- Proceed with Epic 04 (`epic-04-droppable-bergen-meshes`).

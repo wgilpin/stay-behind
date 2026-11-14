@@ -310,3 +310,74 @@ let ``Humanoid_animation_library_and_ActorPresenter_drive_cover_fire_downed_and_
           "0.25f"
           "1.45f" ] do
         Assert.Contains(requiredToken, presenterText)
+
+[<Fact>]
+let ``Soldier_and_Patrol_actors_attach_glb_rifles_via_RightHand_BoneAttachment3D_with_MuzzlePoint`` () =
+    let repoRoot = findRepoRoot ()
+    let gearDir = Path.Combine(repoRoot, "src", "StayBehind", "Assets", "Gear")
+    Assert.True(Directory.Exists(gearDir), $"Missing Gear asset directory: {gearDir}")
+
+    // 1. AC-1: Valid binary glTF 2.0 rifle .glb assets and .glb.import external material remappings
+    let rifleSpecs =
+        [ "uk_service_rifle.glb", [ "mat_gunmetal_steel.tres"; "mat_rifle_polymer_olive.tres" ]
+          "patrol_ak_rifle.glb", [ "mat_gunmetal_steel.tres"; "mat_ak_timber_furniture.tres" ] ]
+
+    for glbName, expectedMats in rifleSpecs do
+        let glbPath = Path.Combine(gearDir, glbName)
+        Assert.True(File.Exists(glbPath), $"Missing rifle .glb: {glbPath}")
+        let gltfJson = readGlbJson glbPath
+        use doc = JsonDocument.Parse(gltfJson)
+        let root = doc.RootElement
+
+        let mutable meshesElem = Unchecked.defaultof<JsonElement>
+        Assert.True(root.TryGetProperty("meshes", &meshesElem) && meshesElem.GetArrayLength() >= 1, $"{glbName} must contain at least one glTF mesh")
+
+        let importPath = glbPath + ".import"
+        Assert.True(File.Exists(importPath), $"Missing .glb.import file: {importPath}")
+        let importText = File.ReadAllText(importPath)
+        Assert.DoesNotContain("_subresources={}", importText)
+        Assert.Contains("\"use_external/enabled\": true", importText)
+        for matName in expectedMats do
+            Assert.Contains($"\"use_external/path\": \"res://Assets/Gear/{matName}\"", importText)
+
+    // 2. AC-1: External StandardMaterial3D .tres weapon materials and PROVENANCE.md
+    for matName in [ "mat_gunmetal_steel.tres"; "mat_rifle_polymer_olive.tres"; "mat_ak_timber_furniture.tres" ] do
+        let matPath = Path.Combine(gearDir, matName)
+        Assert.True(File.Exists(matPath), $"Missing weapon StandardMaterial3D asset: {matPath}")
+        let matText = File.ReadAllText(matPath)
+        Assert.Contains("""[gd_resource type="StandardMaterial3D" """, matText)
+
+    let provenancePath = Path.Combine(gearDir, "PROVENANCE.md")
+    Assert.True(File.Exists(provenancePath), $"Missing PROVENANCE.md at {provenancePath}")
+    let provenanceText = File.ReadAllText(provenancePath)
+    for assetName in [ "uk_service_rifle.glb"; "patrol_ak_rifle.glb"; "mat_gunmetal_steel.tres"; "mat_rifle_polymer_olive.tres"; "mat_ak_timber_furniture.tres" ] do
+        Assert.Contains(assetName, provenanceText)
+
+    // 3. AC-2: SoldierActor.tscn and PatrolActor.tscn wire RifleAttachment BoneAttachment3D (RightHand), rifle .glb, and MuzzlePoint
+    let soldierTscn = File.ReadAllText(Path.Combine(repoRoot, "src", "StayBehind", "Scenes", "Actors", "SoldierActor.tscn"))
+    let patrolTscn = File.ReadAllText(Path.Combine(repoRoot, "src", "StayBehind", "Scenes", "Actors", "PatrolActor.tscn"))
+
+    for label, tscnText, expectedGlb in
+        [ "SoldierActor.tscn", soldierTscn, "uk_service_rifle.glb"
+          "PatrolActor.tscn", patrolTscn, "patrol_ak_rifle.glb" ] do
+        Assert.Contains($"""path="res://Assets/Gear/{expectedGlb}" """, tscnText)
+        Assert.Contains("""[node name="RifleAttachment" type="BoneAttachment3D" parent="CharacterRig"]""", tscnText)
+
+        let attachRx = Regex("""\[node name="RifleAttachment" type="BoneAttachment3D" parent="CharacterRig"\]([\s\S]*?)(?=\n\[node )""")
+        let attachMatch = attachRx.Match(tscnText)
+        Assert.True(attachMatch.Success, $"{label} missing RifleAttachment BoneAttachment3D block")
+        Assert.Contains("""bone_name = "RightHand" """, attachMatch.Value.Replace("\n", " "))
+        Assert.Contains("use_external_skeleton = true", attachMatch.Value)
+        Assert.Contains("""external_skeleton = NodePath("../Model/GeneralSkeleton")""", attachMatch.Value)
+
+        Assert.Contains("""[node name="RifleMesh" parent="CharacterRig/RifleAttachment" """, tscnText)
+        Assert.Contains("""[node name="MuzzlePoint" type="Node3D" parent="CharacterRig/RifleAttachment"]""", tscnText)
+
+    // 4. AC-3: ActorPresenter originates ShotFired tracers from MuzzlePoint.GlobalPosition and binds RifleAttachment defensively
+    let presenterPath = Path.Combine(repoRoot, "src", "StayBehind", "Scripts", "Presentation", "ActorPresenter.cs")
+    let presenterText = File.ReadAllText(presenterPath)
+    Assert.Contains("MuzzlePoint", presenterText)
+    Assert.Contains("GlobalPosition", presenterText)
+    Assert.Contains("RifleAttachment", presenterText)
+    Assert.Contains("BoneAttachment3D", presenterText)
+    Assert.Contains("Skeleton3D", presenterText)
