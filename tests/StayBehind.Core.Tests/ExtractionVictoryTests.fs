@@ -150,7 +150,9 @@ let ``Extract_steers_living_soldiers_toward_cached_bergens_once_patrol_is_routed
     Assert.Equal(OrderKind.Extract, s1After.OrderKind)
     Assert.False(s1After.InCover)
     Assert.Equal(CoverGrade.None, s1After.CoverGrade)
-    Assert.Equal(4.0f, s1After.Position.Z, 4)
+    Assert.Equal(SoldierStance.Standing, s1After.Stance)
+    Assert.True(s1After.IsSprinting)
+    Assert.Equal(6.0f, s1After.Position.Z, 4)
 
     Assert.Equal(OrderKind.Extract, s2After.OrderKind)
     Assert.True(Vec3.distance s2After.Position cachePos < Vec3.distance (Vec3.create 6.0f 0.0f 0.0f) cachePos)
@@ -228,3 +230,65 @@ let ``All_living_soldiers_reaching_cached_bergens_after_rout_triggers_Victory_an
     Assert.Equal(tick2.State.ElapsedSeconds, postVictory.State.ElapsedSeconds)
     Assert.True((tick2.State.Soldiers = postVictory.State.Soldiers))
     Assert.Empty(postVictory.Events |> Array.filter (fun e -> e.Kind = SimEventKind.SquadExtracted))
+
+[<Fact>]
+let ``Extract_commands_stand_every_soldier_up_and_sprint_at_each_soldiers_max_speed`` () =
+    let baseConfig = Interop.DefaultSurvivalConfig()
+    let cachePos = Vec3.create 0.0f 0.0f 20.0f
+    let config : SurvivalScenarioConfigDto =
+        { baseConfig with
+            BaseMoveSpeed = 4.0f
+            StartCarryingBergens = false
+            Soldiers =
+                [| { Id = "soldier-1"; Position = Vec3.create -2.0f 0.0f 0.0f }
+                   { Id = "soldier-2"; Position = Vec3.create 0.0f 0.0f 0.0f }
+                   { Id = "soldier-3"; Position = Vec3.create 2.0f 0.0f 0.0f } |]
+            Patrol =
+                [| { Id = "patrol-1"; Position = Vec3.create 0.0f 0.0f -20.0f; Waypoints = Array.empty } |] }
+
+    let seeded = Interop.CreateSurvivalScenario config
+    // soldier-1: Kneeling with full stamina -> must stand and sprint (6.0m/s)
+    // soldier-2: Prone with partial stamina -> must stand and sprint (6.0m/s)
+    // soldier-3: Kneeling with 0 stamina -> must stand and run at max non-sprint standing speed (4.0m/s, IsSprinting = false)
+    let state =
+        { seeded with
+            BergenCache = CachedAt cachePos
+            IsPatrolRouted = true
+            Soldiers =
+                seeded.Soldiers
+                |> Map.change (ActorId "soldier-1") (Option.map (fun s -> { s with Stance = SoldierStance.Kneeling; IsSprinting = false }))
+                |> Map.change (ActorId "soldier-2") (Option.map (fun s -> { s with Stance = SoldierStance.Prone; IsSprinting = false }))
+                |> Map.change (ActorId "soldier-3") (Option.map (fun s -> { s with Stance = SoldierStance.Kneeling; Stamina = 0.0f; IsSprinting = false })) }
+
+    let sensors =
+        SensorSnapshotDto(
+            [| { ActorId = "soldier-1"; Steer = Vec3.create 0.0f 0.0f 1.0f }
+               { ActorId = "soldier-2"; Steer = Vec3.create 0.0f 0.0f 1.0f }
+               { ActorId = "soldier-3"; Steer = Vec3.create 0.0f 0.0f 1.0f } |])
+
+    let squadStep =
+        Interop.Step state 1.0f [| PlayerCommandDto.ExtractSquad() |] sensors
+
+    let s1 = squadStep.Snapshot.Soldiers |> Array.find (fun s -> s.Id = "soldier-1")
+    let s2 = squadStep.Snapshot.Soldiers |> Array.find (fun s -> s.Id = "soldier-2")
+    let s3 = squadStep.Snapshot.Soldiers |> Array.find (fun s -> s.Id = "soldier-3")
+
+    Assert.Equal(SoldierStance.Standing, s1.Stance)
+    Assert.True(s1.IsSprinting)
+    Assert.Equal(6.0f, s1.Position.Z, 3)
+
+    Assert.Equal(SoldierStance.Standing, s2.Stance)
+    Assert.True(s2.IsSprinting)
+    Assert.Equal(6.0f, s2.Position.Z, 3)
+
+    Assert.Equal(SoldierStance.Standing, s3.Stance)
+    Assert.False(s3.IsSprinting)
+    Assert.Equal(4.0f, s3.Position.Z, 3)
+
+    // Single-soldier OrderExtract also stands the kneeling soldier up and enables sprinting
+    let singleStep =
+        Interop.Step state 1.0f [| PlayerCommandDto.Extract("soldier-1") |] sensors
+    let s1Single = singleStep.Snapshot.Soldiers |> Array.find (fun s -> s.Id = "soldier-1")
+    Assert.Equal(SoldierStance.Standing, s1Single.Stance)
+    Assert.True(s1Single.IsSprinting)
+    Assert.Equal(6.0f, s1Single.Position.Z, 3)

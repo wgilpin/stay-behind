@@ -79,7 +79,7 @@ let ``Kneeling_persists_across_MoveTo_ReviveAlly_Extract_and_AttackTarget_at_cro
     Assert.Equal(OrderKind.ReviveAlly, s2Revive.OrderKind)
     Assert.Equal(SoldierStance.Kneeling, s2Revive.Stance)
 
-    // Kneeling persists across CacheBergens, Extract, and ExtractSquad
+    // Kneeling persists across CacheBergens, whereas Extract and ExtractSquad stand up and sprint (ISS-8)
     let cacheAndExtractState =
         let aliveS1 =
             { (reviveStep.State.Soldiers |> Map.find (ActorId "soldier-1")) with Hp = 100 }
@@ -98,25 +98,29 @@ let ``Kneeling_persists_across_MoveTo_ReviveAlly_Extract_and_AttackTarget_at_cro
     let s2Cached = cacheStep.Snapshot.Soldiers |> Array.find (fun s -> s.Id = "soldier-2")
     Assert.Equal(SoldierStance.Kneeling, s2Cached.Stance)
 
+    let extractState = { cacheStep.State with BergenCache = CachedAt(Vec3.create 0.0f 0.0f 20.0f) }
+
     let extractStep =
         Interop.Step
-            cacheStep.State
+            extractState
             0.25f
             [| PlayerCommandDto.Extract("soldier-2") |]
             (SensorSnapshotDto([| { ActorId = "soldier-2"; Steer = Vec3.create 0.0f 0.0f 1.0f } |]))
     let s2Extract = extractStep.Snapshot.Soldiers |> Array.find (fun s -> s.Id = "soldier-2")
     Assert.Equal(OrderKind.Extract, s2Extract.OrderKind)
-    Assert.Equal(SoldierStance.Kneeling, s2Extract.Stance)
+    Assert.Equal(SoldierStance.Standing, s2Extract.Stance)
+    Assert.True(s2Extract.IsSprinting)
 
     let extractSquadStep =
         Interop.Step
-            cacheStep.State
+            extractState
             0.25f
             [| PlayerCommandDto.ExtractSquad() |]
             (SensorSnapshotDto([| { ActorId = "soldier-2"; Steer = Vec3.create 0.0f 0.0f 1.0f } |]))
     let s2SquadExtract = extractSquadStep.Snapshot.Soldiers |> Array.find (fun s -> s.Id = "soldier-2")
     Assert.Equal(OrderKind.Extract, s2SquadExtract.OrderKind)
-    Assert.Equal(SoldierStance.Kneeling, s2SquadExtract.Stance)
+    Assert.Equal(SoldierStance.Standing, s2SquadExtract.Stance)
+    Assert.True(s2SquadExtract.IsSprinting)
 
 [<Fact>]
 let ``SetSprint_stands_kneeling_soldier_up_and_SetStance_Kneeling_clears_sprint_without_cancelling_MoveTo`` () =

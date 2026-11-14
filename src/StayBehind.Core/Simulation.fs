@@ -232,6 +232,13 @@ module Simulation =
         else
             soldier.Stance
 
+    let private startExtract (soldier: SoldierState) : SoldierState =
+        { soldier with
+            ActiveOrder = Extract
+            Stance = SoldierStance.Standing
+            IsSprinting = true
+            Cover = None }
+
     let private applyCommand
         (arrivalRadius: float32)
         (patrol: Map<ActorId, PatrolMemberState>)
@@ -438,14 +445,7 @@ module Simulation =
         | OrderExtract actorId ->
             match bergenCache, isPatrolRouted, Map.tryFind actorId soldiers with
             | CachedAt _, true, Some soldier when soldier.Hp > 0 ->
-                let nextSoldiers =
-                    Map.add
-                        actorId
-                        { soldier with
-                            ActiveOrder = Extract
-                            Stance = preservedMoveStance soldier
-                            Cover = None }
-                        soldiers
+                let nextSoldiers = Map.add actorId (startExtract soldier) soldiers
                 nextSoldiers, hoverLockIfPilotedBy actorId droneOpt, bergenCache, weather, roe, revEvents
             | _ -> soldiers, droneOpt, bergenCache, weather, roe, revEvents
         | OrderExtractSquad ->
@@ -454,13 +454,7 @@ module Simulation =
                 let nextSoldiers =
                     soldiers
                     |> Map.map (fun _ soldier ->
-                        if soldier.Hp > 0 then
-                            { soldier with
-                                ActiveOrder = Extract
-                                Stance = preservedMoveStance soldier
-                                Cover = None }
-                        else
-                            soldier)
+                        if soldier.Hp > 0 then startExtract soldier else soldier)
                 let nextDrone =
                     match droneOpt with
                     | Some drone ->

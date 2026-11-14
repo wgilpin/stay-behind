@@ -60,3 +60,11 @@ Added `EdgePanMarginPx` (`16.0f`), `FullscreenEdgePanEnabled`, `ComputeFullscree
 **Lands in:** fixed on main
 
 Added billboarded overhead `HealthBar` (`QuadMesh` + `ShaderMaterial` with `fill_ratio`, positioned at `Y = 2.24` above `Label3D`, hidden at `100/100` HP and rendering red current vs. dark `max - current` track when injured or downed) in `src/StayBehind/Scripts/Presentation/ActorPresenter.cs` without modifying `StayBehind.Core` or `Interop.fs`; proved by `RiggedSoldiersGearTests.Soldier_overhead_health_bar_shows_red_current_vs_max_only_when_injured` (`76/76` passing in `StayBehind.Core.Tests`) and headless Godot verification (`verify_iss7.gd`).
+
+## ISS-8 — Extract orders keep kneeling stance and non-sprinting speed instead of standing up and sprinting as fast as each soldier can.
+
+**Raised:** 2026-11-14
+**Status:** fixed 2026-11-14
+**Lands in:** fixed on main
+
+Updated `OrderExtract` and `OrderExtractSquad` in `src/StayBehind.Core/Simulation.fs` via `startExtract` to set `Stance = SoldierStance.Standing` and `IsSprinting = true` (clamped by `normalizeSoldierPostCommand` / `stepMovementStamina` to each soldier's readiness and stamina); proved by `ExtractionVictoryTests.Extract_commands_stand_every_soldier_up_and_sprint_at_each_soldiers_max_speed` (`107/107` passing in `StayBehind.Core.Tests`).

@@ -181,7 +181,7 @@ let ``Prone_persists_across_movement_at_leopard_crawl_speed_and_stands_on_sprint
     Assert.Equal(OrderKind.ReviveAlly, s2Revive.OrderKind)
     Assert.Equal(SoldierStance.Prone, s2Revive.Stance)
 
-    // Prone persists across Extract movement
+    // Extract stands Prone soldiers up and sprints toward the cache (ISS-8)
     let extractReadyState =
         let aliveS1 = { (reviveStep.State.Soldiers |> Map.find (ActorId "soldier-1")) with Hp = 100 }
         let routedPatrol = reviveStep.State.Patrol |> Map.map (fun _ p -> { p with Hp = 0 })
@@ -198,12 +198,13 @@ let ``Prone_persists_across_movement_at_leopard_crawl_speed_and_stands_on_sprint
             (SensorSnapshotDto([| { ActorId = "soldier-2"; Steer = Vec3.create 0.0f 0.0f 1.0f } |]))
     let s2Extract = extractStep.Snapshot.Soldiers |> Array.find (fun s -> s.Id = "soldier-2")
     Assert.Equal(OrderKind.Extract, s2Extract.OrderKind)
-    Assert.Equal(SoldierStance.Prone, s2Extract.Stance)
+    Assert.Equal(SoldierStance.Standing, s2Extract.Stance)
+    Assert.True(s2Extract.IsSprinting)
 
-    // SetSprint(true) with positive stamina stands a Prone soldier up and sets IsSprinting = true
+    // SetSprint(true) with positive stamina also stands a Prone soldier up during normal movement
     let sprintFromProneStep =
         Interop.Step
-            extractStep.State
+            reviveStep.State
             0.25f
             [| PlayerCommandDto.SetSprint("soldier-2", true) |]
             (SensorSnapshotDto([| { ActorId = "soldier-2"; Steer = Vec3.create 0.0f 0.0f 1.0f } |]))
