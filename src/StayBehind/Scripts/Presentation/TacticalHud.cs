@@ -1,4 +1,5 @@
 using Godot;
+using StayBehind.Core;
 using StayBehind.CoreBridge;
 using StayBehind.PlayerInput;
 
@@ -53,6 +54,18 @@ public partial class TacticalHud : CanvasLayer
     public NodePath PatrolStatusLabelPath { get; set; } = new("TopLeft/SquadStatusPanel/MarginContainer/StatusStack/PatrolStatusLabel");
 
     [Export]
+    public NodePath RoeStatusLabelPath { get; set; } = new("TopLeft/SquadStatusPanel/MarginContainer/StatusStack/RoeStatusLabel");
+
+    [Export]
+    public NodePath RoeHoldButtonPath { get; set; } = new("TopLeft/SquadStatusPanel/MarginContainer/StatusStack/RoeButtonBar/RoeHoldButton");
+
+    [Export]
+    public NodePath RoeTightButtonPath { get; set; } = new("TopLeft/SquadStatusPanel/MarginContainer/StatusStack/RoeButtonBar/RoeTightButton");
+
+    [Export]
+    public NodePath RoeFreeButtonPath { get; set; } = new("TopLeft/SquadStatusPanel/MarginContainer/StatusStack/RoeButtonBar/RoeFreeButton");
+
+    [Export]
     public NodePath RosterStackPath { get; set; } = new("TopRight/SquadRosterPanel/MarginContainer/RosterStack");
 
     [Export]
@@ -99,6 +112,13 @@ public partial class TacticalHud : CanvasLayer
     private Label _droneTelemetryLabel;
     private Label _weatherStatusLabel;
     private Label _patrolStatusLabel;
+    private Label _roeStatusLabel;
+    private Button _roeHoldButton;
+    private Button _roeTightButton;
+    private Button _roeFreeButton;
+    private StyleBoxFlat _roeActiveStyle;
+    private StyleBoxFlat _roeInactiveStyle;
+    private SquadRoe _activeHighlightedRoe = SquadRoe.WeaponsTight;
     private readonly Label[] _squadRosterRows = new Label[4];
     private Label _controlLegendLabel;
     private Control _selectedSoldierCard;
@@ -125,6 +145,8 @@ public partial class TacticalHud : CanvasLayer
     public string DroneTelemetryText => _droneTelemetryLabel != null ? _droneTelemetryLabel.Text : "";
     public string WeatherStatusText => _weatherStatusLabel != null ? _weatherStatusLabel.Text : "";
     public string PatrolStatusText => _patrolStatusLabel != null ? _patrolStatusLabel.Text : "";
+    public string RoeStatusText => _roeStatusLabel != null ? _roeStatusLabel.Text : "";
+    public SquadRoe ActiveHighlightedRoe => _activeHighlightedRoe;
     public string ControlLegendText => _controlLegendLabel != null ? _controlLegendLabel.Text : "";
     public string SquadRosterText
     {
@@ -180,6 +202,15 @@ public partial class TacticalHud : CanvasLayer
         _droneTelemetryLabel = GetNodeOrNull<Label>(DroneTelemetryLabelPath);
         _weatherStatusLabel = GetNodeOrNull<Label>(WeatherStatusLabelPath);
         _patrolStatusLabel = GetNodeOrNull<Label>(PatrolStatusLabelPath);
+        _roeStatusLabel = GetNodeOrNull<Label>(RoeStatusLabelPath);
+        _roeHoldButton = GetNodeOrNull<Button>(RoeHoldButtonPath);
+        _roeTightButton = GetNodeOrNull<Button>(RoeTightButtonPath);
+        _roeFreeButton = GetNodeOrNull<Button>(RoeFreeButtonPath);
+
+        EnsureRoeButtonStyles();
+        if (_roeHoldButton != null) _roeHoldButton.Pressed += OnRoeHoldPressed;
+        if (_roeTightButton != null) _roeTightButton.Pressed += OnRoeTightPressed;
+        if (_roeFreeButton != null) _roeFreeButton.Pressed += OnRoeFreePressed;
         var rosterStack = GetNodeOrNull<Node>(RosterStackPath);
         for (int i = 0; i < _squadRosterRows.Length; i++)
         {
@@ -227,6 +258,7 @@ public partial class TacticalHud : CanvasLayer
             UpdateDroneStatus(null);
             UpdateWeatherStatus(StayBehind.Core.WeatherCondition.Clear, StayBehind.Core.Simulation.DefaultMaxSightRange);
             UpdatePatrolStatus(null);
+            UpdateRoeStatus(SquadRoe.WeaponsTight);
             UpdateSquadRoster(null);
             UpdateSelectedSoldierCard(null);
         }
@@ -234,6 +266,10 @@ public partial class TacticalHud : CanvasLayer
 
     public override void _ExitTree()
     {
+        if (_roeHoldButton != null) _roeHoldButton.Pressed -= OnRoeHoldPressed;
+        if (_roeTightButton != null) _roeTightButton.Pressed -= OnRoeTightPressed;
+        if (_roeFreeButton != null) _roeFreeButton.Pressed -= OnRoeFreePressed;
+
         if (_commandController != null)
         {
             _commandController.SelectionChanged -= OnSelectionChanged;
@@ -304,8 +340,111 @@ public partial class TacticalHud : CanvasLayer
         UpdateDroneStatus(snapshot);
         UpdateWeatherStatus(snapshot.Weather, snapshot.EffectiveSightRange);
         UpdatePatrolStatus(snapshot);
+        UpdateRoeStatus(snapshot.Roe);
         UpdateSquadRoster(snapshot);
         UpdateSelectedSoldierCard(snapshot);
+    }
+
+    public static string FormatRoeStatusText(SquadRoe roe)
+    {
+        return roe switch
+        {
+            SquadRoe.WeaponsHold => "ROE: HOLD",
+            SquadRoe.WeaponsFree => "ROE: FREE",
+            _ => "ROE: TIGHT",
+        };
+    }
+
+    private void OnRoeHoldPressed() => SelectRoe(SquadRoe.WeaponsHold);
+    private void OnRoeTightPressed() => SelectRoe(SquadRoe.WeaponsTight);
+    private void OnRoeFreePressed() => SelectRoe(SquadRoe.WeaponsFree);
+
+    private void SelectRoe(SquadRoe roe)
+    {
+        if (_commandController != null)
+        {
+            _commandController.HandleSetSquadRoe(roe);
+        }
+        else
+        {
+            _simulationHost?.SetSquadRoe(roe);
+        }
+    }
+
+    private void EnsureRoeButtonStyles()
+    {
+        if (_roeActiveStyle == null)
+        {
+            _roeActiveStyle = new StyleBoxFlat
+            {
+                BgColor = new Color(0.22f, 0.34f, 0.24f, 0.96f),
+                BorderWidthLeft = 2,
+                BorderWidthTop = 2,
+                BorderWidthRight = 2,
+                BorderWidthBottom = 2,
+                BorderColor = new Color(0.95f, 0.84f, 0.36f, 0.98f),
+                CornerRadiusTopLeft = 3,
+                CornerRadiusTopRight = 3,
+                CornerRadiusBottomRight = 3,
+                CornerRadiusBottomLeft = 3,
+            };
+        }
+
+        if (_roeInactiveStyle == null)
+        {
+            _roeInactiveStyle = new StyleBoxFlat
+            {
+                BgColor = new Color(0.11f, 0.13f, 0.15f, 0.88f),
+                BorderWidthLeft = 1,
+                BorderWidthTop = 1,
+                BorderWidthRight = 1,
+                BorderWidthBottom = 1,
+                BorderColor = new Color(0.36f, 0.42f, 0.38f, 0.85f),
+                CornerRadiusTopLeft = 3,
+                CornerRadiusTopRight = 3,
+                CornerRadiusBottomRight = 3,
+                CornerRadiusBottomLeft = 3,
+            };
+        }
+    }
+
+    private void UpdateRoeStatus(SquadRoe roe)
+    {
+        _activeHighlightedRoe = roe;
+        if (_roeStatusLabel != null)
+        {
+            _roeStatusLabel.Text = FormatRoeStatusText(roe);
+            _roeStatusLabel.AddThemeColorOverride(
+                "font_color",
+                roe switch
+                {
+                    SquadRoe.WeaponsHold => new Color(0.58f, 0.86f, 0.96f),
+                    SquadRoe.WeaponsFree => new Color(0.96f, 0.46f, 0.40f),
+                    _ => new Color(0.96f, 0.88f, 0.48f),
+                });
+        }
+
+        ApplyRoeButtonHighlight(_roeHoldButton, roe == SquadRoe.WeaponsHold);
+        ApplyRoeButtonHighlight(_roeTightButton, roe == SquadRoe.WeaponsTight);
+        ApplyRoeButtonHighlight(_roeFreeButton, roe == SquadRoe.WeaponsFree);
+    }
+
+    private void ApplyRoeButtonHighlight(Button button, bool isActive)
+    {
+        if (button == null)
+        {
+            return;
+        }
+
+        EnsureRoeButtonStyles();
+        var style = isActive ? _roeActiveStyle : _roeInactiveStyle;
+        button.AddThemeStyleboxOverride("normal", style);
+        button.AddThemeStyleboxOverride("hover", style);
+        button.AddThemeStyleboxOverride("pressed", style);
+        button.AddThemeColorOverride(
+            "font_color",
+            isActive ? new Color(0.98f, 0.92f, 0.46f) : new Color(0.78f, 0.82f, 0.78f));
+        button.SelfModulate = isActive ? new Color(1.0f, 1.0f, 1.0f, 1.0f) : new Color(0.75f, 0.78f, 0.75f, 0.9f);
     }
 
     private void UpdateWeatherStatus(StayBehind.Core.WeatherCondition weather, float effectiveSightRange)

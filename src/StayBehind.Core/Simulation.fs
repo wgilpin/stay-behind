@@ -122,6 +122,7 @@ module Simulation =
                 Combat.DefaultWeaponDamage
           Rng = DeterministicRng.create config.Seed
           Weather = WeatherCondition.Clear
+          Roe = SquadRoe.WeaponsFree
           Soldiers = soldiers
           Patrol = patrol
           InitialPatrolCount = patrol.Count
@@ -194,9 +195,9 @@ module Simulation =
         (patrol: Map<ActorId, PatrolMemberState>)
         (firstAidKits: int)
         (isPatrolRouted: bool)
-        ((soldiers, droneOpt, bergenCache, weather, revEvents): Map<ActorId, SoldierState> * DroneState option * BergenCacheState * WeatherCondition * SimEvent list)
+        ((soldiers, droneOpt, bergenCache, weather, roe, revEvents): Map<ActorId, SoldierState> * DroneState option * BergenCacheState * WeatherCondition * SquadRoe * SimEvent list)
         (command: PlayerCommand)
-        : Map<ActorId, SoldierState> * DroneState option * BergenCacheState * WeatherCondition * SimEvent list =
+        : Map<ActorId, SoldierState> * DroneState option * BergenCacheState * WeatherCondition * SquadRoe * SimEvent list =
         match command with
         | MoveSoldier(actorId, destination) ->
             match Map.tryFind actorId soldiers with
@@ -228,8 +229,8 @@ module Simulation =
                                 Stance = nextStance
                                 Cover = None }
                             soldiers
-                nextSoldiers, hoverLockIfPilotedBy actorId droneOpt, bergenCache, weather, revEvents
-            | None -> soldiers, droneOpt, bergenCache, weather, revEvents
+                nextSoldiers, hoverLockIfPilotedBy actorId droneOpt, bergenCache, weather, roe, revEvents
+            | None -> soldiers, droneOpt, bergenCache, weather, roe, revEvents
         | OrderAttackTarget(actorId, targetId) ->
             match Map.tryFind actorId soldiers with
             | Some soldier ->
@@ -243,7 +244,7 @@ module Simulation =
                                 IsSprinting = false
                                 Cover = None }
                             soldiers
-                    nextSoldiers, hoverLockIfPilotedBy actorId droneOpt, bergenCache, weather, revEvents
+                    nextSoldiers, hoverLockIfPilotedBy actorId droneOpt, bergenCache, weather, roe, revEvents
                 elif isLivingPatrolTarget patrol targetId then
                     let nextSoldiers =
                         Map.add
@@ -252,10 +253,10 @@ module Simulation =
                                 ActiveOrder = AttackTarget targetId
                                 Stance = preservedMoveStance soldier }
                             soldiers
-                    nextSoldiers, hoverLockIfPilotedBy actorId droneOpt, bergenCache, weather, revEvents
+                    nextSoldiers, hoverLockIfPilotedBy actorId droneOpt, bergenCache, weather, roe, revEvents
                 else
-                    soldiers, droneOpt, bergenCache, weather, revEvents
-            | None -> soldiers, droneOpt, bergenCache, weather, revEvents
+                    soldiers, droneOpt, bergenCache, weather, roe, revEvents
+            | None -> soldiers, droneOpt, bergenCache, weather, roe, revEvents
         | OrderCacheBergens actorId ->
             match bergenCache, Map.tryFind actorId soldiers with
             | Uncached, Some soldier when soldier.Hp > 0 ->
@@ -272,11 +273,11 @@ module Simulation =
                         else
                             { s with CarryingBergen = false })
                 let cachePos = soldier.Position
-                clearedSoldiers, hoverLockIfPilotedBy actorId droneOpt, CachedAt cachePos, weather, BergensCached(actorId, cachePos) :: revEvents
-            | _ -> soldiers, droneOpt, bergenCache, weather, revEvents
+                clearedSoldiers, hoverLockIfPilotedBy actorId droneOpt, CachedAt cachePos, weather, roe, BergensCached(actorId, cachePos) :: revEvents
+            | _ -> soldiers, droneOpt, bergenCache, weather, roe, revEvents
         | OrderReviveAlly(actorId, allyId) ->
             if firstAidKits <= 0 || actorId = allyId then
-                soldiers, droneOpt, bergenCache, weather, revEvents
+                soldiers, droneOpt, bergenCache, weather, roe, revEvents
             else
                 match Map.tryFind actorId soldiers, Map.tryFind allyId soldiers with
                 | Some rescuer, Some ally when rescuer.Hp > 0 && ally.Hp <= 0 ->
@@ -288,7 +289,7 @@ module Simulation =
                                 Stance = preservedMoveStance rescuer
                                 Cover = None }
                             soldiers
-                    nextSoldiers, hoverLockIfPilotedBy actorId droneOpt, bergenCache, weather, revEvents
+                    nextSoldiers, hoverLockIfPilotedBy actorId droneOpt, bergenCache, weather, roe, revEvents
                 | Some rescuer, _ when rescuer.Hp <= 0 ->
                     let nextSoldiers =
                         Map.add
@@ -299,8 +300,8 @@ module Simulation =
                                 IsSprinting = false
                                 Cover = None }
                             soldiers
-                    nextSoldiers, hoverLockIfPilotedBy actorId droneOpt, bergenCache, weather, revEvents
-                | _ -> soldiers, droneOpt, bergenCache, weather, revEvents
+                    nextSoldiers, hoverLockIfPilotedBy actorId droneOpt, bergenCache, weather, roe, revEvents
+                | _ -> soldiers, droneOpt, bergenCache, weather, roe, revEvents
         | SetSprint(actorId, isSprinting) ->
             let nextSoldiers =
                 match Map.tryFind actorId soldiers with
@@ -324,7 +325,7 @@ module Simulation =
                                 IsSprinting = true }
                             soldiers
                 | None -> soldiers
-            nextSoldiers, droneOpt, bergenCache, weather, revEvents
+            nextSoldiers, droneOpt, bergenCache, weather, roe, revEvents
         | SetStance(actorId, nextStance) ->
             let nextSoldiers =
                 match Map.tryFind actorId soldiers with
@@ -341,7 +342,7 @@ module Simulation =
                             IsSprinting = nextIsSprinting }
                         soldiers
                 | _ -> soldiers
-            nextSoldiers, droneOpt, bergenCache, weather, revEvents
+            nextSoldiers, droneOpt, bergenCache, weather, roe, revEvents
         | OrderPilotDrone(actorId, destination) ->
             match droneOpt, Map.tryFind actorId soldiers with
             | Some drone, Some soldier when
@@ -364,8 +365,8 @@ module Simulation =
                     { drone with
                         FlightMode = DroneFlightMode.Piloted
                         TargetPosition = clampedTarget }
-                nextSoldiers, Some nextDrone, bergenCache, weather, revEvents
-            | _ -> soldiers, droneOpt, bergenCache, weather, revEvents
+                nextSoldiers, Some nextDrone, bergenCache, weather, roe, revEvents
+            | _ -> soldiers, droneOpt, bergenCache, weather, roe, revEvents
         | OrderGroundDrone maybeActorId ->
             match droneOpt with
             | Some drone ->
@@ -376,18 +377,22 @@ module Simulation =
                 if authorized then
                     let groundedDrone = groundDronePreservingBattery soldiers drone
                     let nextSoldiers = releasePilotOrderIfGrounded (Some groundedDrone) soldiers
-                    nextSoldiers, Some groundedDrone, bergenCache, weather, revEvents
+                    nextSoldiers, Some groundedDrone, bergenCache, weather, roe, revEvents
                 else
-                    soldiers, droneOpt, bergenCache, weather, revEvents
-            | None -> soldiers, droneOpt, bergenCache, weather, revEvents
+                    soldiers, droneOpt, bergenCache, weather, roe, revEvents
+            | None -> soldiers, droneOpt, bergenCache, weather, roe, revEvents
         | SetWeather nextWeather ->
             if Weather.canFlyDrone nextWeather then
-                soldiers, droneOpt, bergenCache, nextWeather, revEvents
+                soldiers, droneOpt, bergenCache, nextWeather, roe, revEvents
             else
                 let groundedDroneOpt =
                     droneOpt |> Option.map (groundDronePreservingBattery soldiers)
                 let nextSoldiers = releasePilotOrderIfGrounded groundedDroneOpt soldiers
-                nextSoldiers, groundedDroneOpt, bergenCache, nextWeather, revEvents
+                nextSoldiers, groundedDroneOpt, bergenCache, nextWeather, roe, revEvents
+        | SetSquadRoe nextRoe ->
+            let validRoe =
+                if System.Enum.IsDefined(typeof<SquadRoe>, nextRoe) then nextRoe else roe
+            soldiers, droneOpt, bergenCache, weather, validRoe, revEvents
         | OrderExtract actorId ->
             match bergenCache, isPatrolRouted, Map.tryFind actorId soldiers with
             | CachedAt _, true, Some soldier when soldier.Hp > 0 ->
@@ -399,8 +404,8 @@ module Simulation =
                             Stance = preservedMoveStance soldier
                             Cover = None }
                         soldiers
-                nextSoldiers, hoverLockIfPilotedBy actorId droneOpt, bergenCache, weather, revEvents
-            | _ -> soldiers, droneOpt, bergenCache, weather, revEvents
+                nextSoldiers, hoverLockIfPilotedBy actorId droneOpt, bergenCache, weather, roe, revEvents
+            | _ -> soldiers, droneOpt, bergenCache, weather, roe, revEvents
         | OrderExtractSquad ->
             match bergenCache, isPatrolRouted with
             | CachedAt _, true ->
@@ -421,8 +426,8 @@ module Simulation =
                         | Some op when op.Hp > 0 -> hoverLockIfPilotedBy drone.OperatorId droneOpt
                         | _ -> droneOpt
                     | None -> None
-                nextSoldiers, nextDrone, bergenCache, weather, revEvents
-            | _ -> soldiers, droneOpt, bergenCache, weather, revEvents
+                nextSoldiers, nextDrone, bergenCache, weather, roe, revEvents
+            | _ -> soldiers, droneOpt, bergenCache, weather, roe, revEvents
 
     let private normalizeSoldierPostCommand (soldier: SoldierState) : SoldierState =
         let maxStam = Readiness.maxStamina soldier.Readiness
@@ -1045,11 +1050,11 @@ module Simulation =
         updatedPatrolMember, nextSoldiers, rngAfterShot, eventsAfterHit
 
     let private stepInProgress (state: SimulationState) (input: StepInput) : SimulationState * SimEvent list =
-        let rawSoldiersWithCommands, droneAfterCommands, bergenCacheAfterCommands, weatherAfterCommands, revCommandEvents =
+        let rawSoldiersWithCommands, droneAfterCommands, bergenCacheAfterCommands, weatherAfterCommands, roeAfterCommands, revCommandEvents =
             input.Commands
             |> List.fold
                 (applyCommand state.ArrivalRadius state.Patrol state.FirstAidKits state.IsPatrolRouted)
-                (state.Soldiers, state.Drone, state.BergenCache, state.Weather, [])
+                (state.Soldiers, state.Drone, state.BergenCache, state.Weather, state.Roe, [])
 
         let soldiersWithCommands =
             rawSoldiersWithCommands |> Map.map (fun _ s -> normalizeSoldierPostCommand s)
@@ -1057,6 +1062,7 @@ module Simulation =
         if input.DeltaSeconds <= 0.0f then
             { state with
                 Weather = weatherAfterCommands
+                Roe = roeAfterCommands
                 Soldiers = soldiersWithCommands
                 Drone = droneAfterCommands
                 BergenCache = bergenCacheAfterCommands },
@@ -1065,6 +1071,7 @@ module Simulation =
             let stateAfterCommands =
                 { state with
                     Weather = weatherAfterCommands
+                    Roe = roeAfterCommands
                     Drone = droneAfterCommands
                     BergenCache = bergenCacheAfterCommands }
             let effectiveSightRange =
@@ -1122,6 +1129,17 @@ module Simulation =
                             else
                                 None })
 
+            let isSquadCompromised =
+                if stateAfterCommands.Roe = SquadRoe.WeaponsTight then
+                    Ai.isSquadCompromised
+                        effectiveSightRange
+                        weatherAfterCommands
+                        input.Sensors.Sightlines
+                        movedSoldiersAfterDrone
+                        spottedPatrol
+                else
+                    false
+
             let firedSoldiers, patrolAfterSoldierFire, rngAfterSoldierFire, revAfterSoldierFire =
                 movedSoldiersAfterDrone
                 |> Map.fold
@@ -1132,8 +1150,10 @@ module Simulation =
                             else
                                 match soldier.ActiveOrder with
                                 | Hold ->
-                                    Ai.selectNearestSpottedPatrolTarget
-                                        id
+                                    Ai.selectAutonomousPatrolTarget
+                                        stateAfterCommands.Roe
+                                        isSquadCompromised
+                                        soldier
                                         stateAfterCommands.WeaponRange
                                         effectiveSightRange
                                         input.Sensors.Sightlines
@@ -1277,6 +1297,7 @@ module Simulation =
                 ElapsedSeconds = state.ElapsedSeconds + input.DeltaSeconds
                 Rng = nextRng
                 Weather = weatherAfterCommands
+                Roe = roeAfterCommands
                 Soldiers = finalSoldiers
                 Patrol = finalPatrol
                 IsPatrolRouted = isPatrolRouted

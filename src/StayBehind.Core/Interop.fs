@@ -90,6 +90,7 @@ type Slice1ScenarioConfigDto =
       FirstAidKits: int
       DroneOperatorId: string
       InitialWeather: WeatherCondition
+      InitialRoe: SquadRoe
       Soldiers: SoldierSpawnDto[]
       Patrol: PatrolAiSpawnDto[] }
 
@@ -226,6 +227,7 @@ type PlayerCommandKind =
     | GroundDrone = 7
     | SetWeather = 8
     | SetStance = 9
+    | SetSquadRoe = 10
 
 [<Struct>]
 type PlayerCommandDto =
@@ -305,6 +307,12 @@ type PlayerCommandDto =
           Destination = Vec3.zero
           TargetId = stance.ToString() }
 
+    static member SetSquadRoe(roe: SquadRoe) : PlayerCommandDto =
+        { Kind = PlayerCommandKind.SetSquadRoe
+          ActorId = ""
+          Destination = Vec3.zero
+          TargetId = roe.ToString() }
+
 type SimEventKind =
     | SoldierArrived = 0
     | ShotFired = 1
@@ -342,8 +350,43 @@ type SimulationSnapshotDto
         lostSoldierIds: string[],
         drone: DroneSnapshotDto,
         weather: WeatherCondition,
-        effectiveSightRange: float32
+        effectiveSightRange: float32,
+        roe: SquadRoe
     ) =
+    new
+        (
+            elapsedSeconds: float32,
+            soldiers: SoldierSnapshotDto[],
+            patrol: PatrolMemberSnapshotDto[],
+            isPatrolRouted: bool,
+            outcome: MissionOutcomeKind,
+            patrolRetreatExit: Vec3,
+            hasBergenCache: bool,
+            bergenCachePosition: Vec3,
+            firstAidKits: int,
+            extractedSoldierIds: string[],
+            lostSoldierIds: string[],
+            drone: DroneSnapshotDto,
+            weather: WeatherCondition,
+            effectiveSightRange: float32
+        ) =
+        SimulationSnapshotDto(
+            elapsedSeconds,
+            soldiers,
+            patrol,
+            isPatrolRouted,
+            outcome,
+            patrolRetreatExit,
+            hasBergenCache,
+            bergenCachePosition,
+            firstAidKits,
+            extractedSoldierIds,
+            lostSoldierIds,
+            drone,
+            weather,
+            effectiveSightRange,
+            SquadRoe.WeaponsFree)
+
     new
         (
             elapsedSeconds: float32,
@@ -520,6 +563,7 @@ type SimulationSnapshotDto
     member _.HasDrone = drone.HasDrone
     member _.Weather = weather
     member _.EffectiveSightRange = effectiveSightRange
+    member _.Roe = roe
 
 type StepResultDto(state: SimulationState, snapshot: SimulationSnapshotDto, events: SimEventDto[]) =
     member _.State = state
@@ -690,6 +734,7 @@ module Interop =
           FirstAidKits = Combat.DefaultFirstAidKits
           DroneOperatorId = "soldier-1"
           InitialWeather = WeatherCondition.Clear
+          InitialRoe = SquadRoe.WeaponsTight
           Soldiers =
             [| { Id = "soldier-1"; Position = Vec3.create -4.8f 0.0f 19.5f }
                { Id = "soldier-2"; Position = Vec3.create -1.6f 0.0f 20.0f }
@@ -875,7 +920,8 @@ module Interop =
             lostIds,
             droneSnapshot,
             state.Weather,
-            effectiveSightRange)
+            effectiveSightRange,
+            state.Roe)
 
     let private toCommandList (commands: IReadOnlyList<PlayerCommandDto>) : PlayerCommand list =
         if isNull commands then
@@ -911,6 +957,11 @@ module Interop =
                       match Enum.TryParse<WeatherCondition>(c.TargetId, true) with
                       | true, weather when Enum.IsDefined(typeof<WeatherCondition>, weather) ->
                           yield SetWeather weather
+                      | _ -> ()
+                  | PlayerCommandKind.SetSquadRoe ->
+                      match Enum.TryParse<SquadRoe>(c.TargetId, true) with
+                      | true, roe when Enum.IsDefined(typeof<SquadRoe>, roe) ->
+                          yield SetSquadRoe roe
                       | _ -> ()
                   | PlayerCommandKind.Extract when not (String.IsNullOrWhiteSpace c.ActorId) ->
                       yield OrderExtract(ActorId c.ActorId)
@@ -1066,6 +1117,11 @@ module Interop =
                 config.InitialWeather
             else
                 WeatherCondition.Clear
+        let roe =
+            if Enum.IsDefined(typeof<SquadRoe>, config.InitialRoe) then
+                config.InitialRoe
+            else
+                SquadRoe.WeaponsTight
         let state =
             Simulation.createScenario
                 { BaseMoveSpeed = config.BaseMoveSpeed
@@ -1097,6 +1153,7 @@ module Interop =
             |> Map.map (fun _ memberState -> { memberState with Hp = patrolHp })
         { state with
             Weather = weather
+            Roe = roe
             SoldierWeaponCooldownSeconds = soldierCooldown
             PatrolWeaponDamage = patrolDamage
             Patrol = tunedPatrol }

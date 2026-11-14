@@ -38,6 +38,7 @@
     <Compile Include="CombatSfxTests.fs" />
     <Compile Include="CrouchWalkPresentationTests.fs" />
     <Compile Include="LeopardCrawlTests.fs" />
+    <Compile Include="SquadRoeTests.fs" />
   </ItemGroup>
 
   <ItemGroup>

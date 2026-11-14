@@ -243,7 +243,11 @@ let ``TacticalHud_and_DroneFeedPresenter_wire_SubViewport_feed_and_range_battery
         let nodeType = m.Groups.[2].Value
         let body = m.Groups.[3].Value
         if not (nonControlTypes.Contains(nodeType)) then
-            Assert.True(body.Contains("mouse_filter = 2"), $"Control node {nodeName} ({nodeType}) in TacticalHud.tscn must set mouse_filter = 2")
+            if nodeType = "Button" then
+                Assert.True(body.Contains("mouse_filter = 0"), $"Button node {nodeName} in TacticalHud.tscn must set mouse_filter = 0 (Stop)")
+                Assert.True(body.Contains("focus_mode = 0"), $"Button node {nodeName} in TacticalHud.tscn must set focus_mode = 0 (None) so Spacebar still toggles pause")
+            else
+                Assert.True(body.Contains("mouse_filter = 2"), $"Control node {nodeName} ({nodeType}) in TacticalHud.tscn must set mouse_filter = 2")
 
     // 3. AC-3: DroneFeedPresenter.cs binds World3D, sets DroneCamera3D.Current = true, toggles SubViewport.UpdateMode,
     // tracks DroneAltitude, duplicates ShaderMaterial, and exposes static computation + read-only properties.

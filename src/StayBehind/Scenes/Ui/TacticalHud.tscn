@@ -73,7 +73,7 @@ script = ExtResource("1_hud")
 offset_left = 20.0
 offset_top = 20.0
 offset_right = 380.0
-offset_bottom = 240.0
+offset_bottom = 296.0
 mouse_filter = 2
 
 [node name="SquadStatusPanel" type="PanelContainer" parent="TopLeft"]
@@ -135,6 +135,45 @@ mouse_filter = 2
 theme_override_colors/font_color = Color(0.94, 0.72, 0.66, 1)
 theme_override_font_sizes/font_size = 16
 text = "PATROL: 0 SPOTTED | 0/6 DOWN"
+
+[node name="RoeStatusLabel" type="Label" parent="TopLeft/SquadStatusPanel/MarginContainer/StatusStack"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.96, 0.88, 0.48, 1)
+theme_override_font_sizes/font_size = 16
+text = "ROE: TIGHT"
+
+[node name="RoeButtonBar" type="HBoxContainer" parent="TopLeft/SquadStatusPanel/MarginContainer/StatusStack"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="RoeHoldButton" type="Button" parent="TopLeft/SquadStatusPanel/MarginContainer/StatusStack/RoeButtonBar"]
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+mouse_filter = 0
+theme_override_font_sizes/font_size = 14
+tooltip_text = "Weapons Hold (1)"
+text = "HOLD"
+
+[node name="RoeTightButton" type="Button" parent="TopLeft/SquadStatusPanel/MarginContainer/StatusStack/RoeButtonBar"]
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+mouse_filter = 0
+theme_override_font_sizes/font_size = 14
+tooltip_text = "Weapons Tight (2)"
+text = "TIGHT"
+
+[node name="RoeFreeButton" type="Button" parent="TopLeft/SquadStatusPanel/MarginContainer/StatusStack/RoeButtonBar"]
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+mouse_filter = 0
+theme_override_font_sizes/font_size = 14
+tooltip_text = "Weapons Free (3)"
+text = "FREE"
 
 [node name="TopRight" type="MarginContainer" parent="."]
 anchors_preset = 1
@@ -440,7 +479,7 @@ layout_mode = 2
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.86, 0.9, 0.84, 1)
 theme_override_font_sizes/font_size = 14
-text = "LMB Select | RMB Order | SPACE Pause | B Bergens | C Stance | X Prone | SHIFT Sprint | Q/G Drone | V Weather | E Extract"
+text = "LMB Select | RMB Order | SPACE Pause | B Bergens | C Stance | X Prone | SHIFT Sprint | Q/G Drone | V Weather | E Extract | 1/2/3 ROE"
 horizontal_alignment = 2
 
 [node name="DroneFeedPanel" type="PanelContainer" parent="."]

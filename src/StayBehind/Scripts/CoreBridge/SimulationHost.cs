@@ -76,6 +76,8 @@ public partial class SimulationHost : Node
 
     public int Weather => _state != null ? (int)CurrentSnapshot.Weather : (int)WeatherCondition.Clear;
 
+    public SquadRoe CurrentRoe => _state != null ? CurrentSnapshot.Roe : SquadRoe.WeaponsTight;
+
     public float EffectiveSightRange => _state != null ? CurrentSnapshot.EffectiveSightRange : Simulation.DefaultMaxSightRange;
 
     public float DroneMaxRange => _state != null && CurrentSnapshot.HasDrone ? CurrentSnapshot.Drone.MaxRange : 0.0f;
@@ -193,6 +195,16 @@ public partial class SimulationHost : Node
     public void TogglePause()
     {
         SetPaused(!_isPaused);
+    }
+
+    public void SetSquadRoe(SquadRoe roe)
+    {
+        if (_state == null || MissionOutcome != (int)MissionOutcomeKind.InProgress)
+        {
+            return;
+        }
+
+        EnqueueCommand(PlayerCommandDto.SetSquadRoe(roe));
     }
 
     public void EnqueueCommand(PlayerCommandDto command)

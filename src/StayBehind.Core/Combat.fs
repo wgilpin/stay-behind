@@ -69,6 +69,26 @@ module Combat =
     let hitProbability (distance: float32) (weaponRange: float32) (coverGrade: CoverGrade) : float32 =
         hitProbabilityWithAccuracy distance weaponRange coverGrade 1.0f
 
+    let shotHitProbabilityForStance
+        (shooterPos: Vec3)
+        (targetPos: Vec3)
+        (targetCoverSlot: CoverSlot option)
+        (sightlineCover: CoverGrade)
+        (targetStance: SoldierStance)
+        (distance: float32)
+        (weaponRange: float32)
+        (accuracyMultiplier: float32)
+        : float32 =
+        let cover =
+            effectiveCoverGradeForStance
+                shooterPos
+                targetPos
+                targetCoverSlot
+                sightlineCover
+                targetStance
+                distance
+        hitProbabilityWithAccuracy distance weaponRange cover accuracyMultiplier
+
     let resolveShotWithAccuracyForStance
         (shooterPos: Vec3)
         (targetPos: Vec3)
@@ -80,15 +100,16 @@ module Combat =
         (accuracyMultiplier: float32)
         (rng: DeterministicRng)
         : bool * DeterministicRng =
-        let cover =
-            effectiveCoverGradeForStance
+        let prob =
+            shotHitProbabilityForStance
                 shooterPos
                 targetPos
                 targetCoverSlot
                 sightlineCover
                 targetStance
                 distance
-        let prob = hitProbabilityWithAccuracy distance weaponRange cover accuracyMultiplier
+                weaponRange
+                accuracyMultiplier
         let roll, nextRng = DeterministicRng.nextFloat01 rng
         roll < prob, nextRng
 
