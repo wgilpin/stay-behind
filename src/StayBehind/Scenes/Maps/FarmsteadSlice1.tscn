@@ -1,4 +1,4 @@
-[gd_scene load_steps=50 format=3 uid="uid://c8farmstead01"]
+[gd_scene load_steps=51 format=3 uid="uid://c8farmstead01"]
 
 [ext_resource type="Script" path="res://Scripts/CoreBridge/SimulationHost.cs" id="1_simhost"]
 [ext_resource type="Script" path="res://Scripts/Sensors/SpatialSensorService.cs" id="2_sensors"]
@@ -25,6 +25,7 @@
 [ext_resource type="Material" path="res://Shaders/mat_fog_of_war.tres" id="23_fog_mat"]
 [ext_resource type="Script" path="res://Scripts/Presentation/WeatherAtmosphereController.cs" id="24_weather_ctrl"]
 [ext_resource type="Script" path="res://Scripts/Presentation/CombatAudioPresenter.cs" id="25_combat_audio"]
+[ext_resource type="Script" path="res://Scripts/Presentation/ThreatAudioPresenter.cs" id="26_threat_audio"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_uk"]
 sky_top_color = Color(0.46, 0.52, 0.58, 1)
@@ -362,6 +363,9 @@ script = ExtResource("1_simhost")
 
 [node name="CombatAudioPresenter" type="Node3D" parent="."]
 script = ExtResource("25_combat_audio")
+
+[node name="ThreatAudioPresenter" type="Node3D" parent="."]
+script = ExtResource("26_threat_audio")
 
 [node name="CommandController" type="Node" parent="."]
 script = ExtResource("6_cmdctrl")
