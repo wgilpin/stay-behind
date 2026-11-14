@@ -648,7 +648,11 @@ public partial class CommandController : Node
             return hitPos;
         }
 
-        var closest = NavigationServer3D.MapGetClosestPoint(mapRid, hitPos);
+        var closest = NavigationServer3D.MapGetClosestPointToSegment(
+            mapRid,
+            new Vector3(hitPos.X, 20.0f, hitPos.Z),
+            new Vector3(hitPos.X, -20.0f, hitPos.Z),
+            false);
         return new Vector3(closest.X, hitPos.Y, closest.Z);
     }
 

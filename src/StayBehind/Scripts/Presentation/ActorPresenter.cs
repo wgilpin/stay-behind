@@ -26,6 +26,8 @@ public partial class ActorPresenter : Node3D
     private readonly Dictionary<string, Node3D> _patrolNodes = new();
     private readonly Dictionary<string, Color> _actorBaseColors = new();
     private readonly Dictionary<string, Vector3> _previousPositions = new();
+    private readonly Dictionary<string, bool> _actorMovingStates = new();
+    private readonly Dictionary<string, float> _moveStateHoldTimers = new();
     private readonly Dictionary<string, string> _currentAnimStates = new();
     private readonly Dictionary<string, float> _actorMoveSpeedScales = new();
     private readonly Dictionary<string, float> _shotFireTimers = new();
@@ -37,6 +39,7 @@ public partial class ActorPresenter : Node3D
     private Node3D _bergenStashNode;
     private Node3D _droneNode;
     private string _selectedSoldierId;
+    private float _lastPresentedElapsedSeconds = -1.0f;
 
     private sealed class ActiveTracer
     {
@@ -59,6 +62,7 @@ public partial class ActorPresenter : Node3D
     private static readonly Color DownedColor = new(0.28f, 0.25f, 0.25f);
     private const float TracerDurationSeconds = 0.18f;
     private const float ShotFireWindowSeconds = 0.35f;
+    private const float MoveStateHoldSeconds = 0.15f;
     private const float MinMoveSpeedScale = 0.25f;
     private const float MaxMoveSpeedScale = 1.0f;
     private const float SprintSpeedMultiplier = 1.45f;
@@ -161,6 +165,21 @@ public partial class ActorPresenter : Node3D
 
     public void Present(SimulationSnapshotDto snapshot, SimEventDto[] events)
     {
+        bool hasPriorSnapshot = _lastPresentedElapsedSeconds >= 0.0f;
+        if (hasPriorSnapshot && snapshot.ElapsedSeconds < _lastPresentedElapsedSeconds - 1e-4f)
+        {
+            _previousPositions.Clear();
+            _actorMovingStates.Clear();
+            _moveStateHoldTimers.Clear();
+            hasPriorSnapshot = false;
+        }
+
+        float snapshotDt = hasPriorSnapshot
+            ? Mathf.Max(0.0f, snapshot.ElapsedSeconds - _lastPresentedElapsedSeconds)
+            : 0.0f;
+        bool isZeroTimePreview = hasPriorSnapshot && snapshotDt <= 1e-6f;
+        _lastPresentedElapsedSeconds = snapshot.ElapsedSeconds;
+
         PresentBergenStash(snapshot);
         PresentDrone(snapshot);
 
@@ -204,7 +223,14 @@ public partial class ActorPresenter : Node3D
                                 soldier.OrderKind == OrderKind.ReviveAlly ||
                                 soldier.OrderKind == OrderKind.Extract ||
                                 soldier.OrderKind == OrderKind.AttackTarget;
-            bool isMoving = UpdateLocomotionAndYaw(node, soldier.Id, targetPos, soldier.Hp > 0 && hasMoveOrder, soldier.Hp <= 0);
+            bool isMoving = UpdateLocomotionAndYaw(
+                node,
+                soldier.Id,
+                targetPos,
+                soldier.Hp > 0 && hasMoveOrder,
+                soldier.Hp <= 0,
+                isZeroTimePreview,
+                snapshotDt);
             node.GlobalPosition = targetPos;
 
             Vector3? fireTarget = ResolveSoldierFireTarget(snapshot, soldier);
@@ -251,7 +277,16 @@ public partial class ActorPresenter : Node3D
                 patrol.Position.X,
                 SampleGroundY(patrol.Position.X, patrol.Position.Z),
                 patrol.Position.Z);
-            bool isMoving = UpdateLocomotionAndYaw(node, patrol.Id, targetPos, patrol.Hp > 0, patrol.Hp <= 0);
+            bool patrolCanMove = patrol.Hp > 0 &&
+                                 (patrol.Posture != PatrolPostureKind.Patrolling || patrol.HasWaypoint);
+            bool isMoving = UpdateLocomotionAndYaw(
+                node,
+                patrol.Id,
+                targetPos,
+                patrolCanMove,
+                patrol.Hp <= 0,
+                isZeroTimePreview,
+                snapshotDt);
             node.GlobalPosition = targetPos;
 
             float patrolHpRatio = patrol.Hp > 0 ? Mathf.Clamp(patrol.Hp / 100.0f, MinMoveSpeedScale, MaxMoveSpeedScale) : 1.0f;
@@ -593,37 +628,72 @@ public partial class ActorPresenter : Node3D
         return null;
     }
 
-    private bool UpdateLocomotionAndYaw(Node3D node, string id, Vector3 nextPos, bool canMove, bool isDowned)
+    private bool UpdateLocomotionAndYaw(
+        Node3D node,
+        string id,
+        Vector3 nextPos,
+        bool canMove,
+        bool isDowned,
+        bool isZeroTimePreview,
+        float snapshotDt)
     {
         if (!_previousPositions.TryGetValue(id, out var prevPos))
         {
             _previousPositions[id] = nextPos;
+            _actorMovingStates[id] = false;
+            _moveStateHoldTimers[id] = 0.0f;
+            return false;
+        }
+
+        if (isDowned || !canMove)
+        {
+            _previousPositions[id] = nextPos;
+            _actorMovingStates[id] = false;
+            _moveStateHoldTimers[id] = 0.0f;
             return false;
         }
 
         float dx = nextPos.X - prevPos.X;
         float dz = nextPos.Z - prevPos.Z;
+        float distSq = dx * dx + dz * dz;
+
+        if (distSq > 1e-7f)
+        {
+            _previousPositions[id] = nextPos;
+            _actorMovingStates[id] = true;
+            _moveStateHoldTimers[id] = MoveStateHoldSeconds;
+
+            if (node.GetNodeOrNull<Node3D>("CharacterRig") is Node3D rig)
+            {
+                float desiredYaw = Mathf.Atan2(dx, dz);
+                float smoothedYaw = Mathf.LerpAngle(rig.Rotation.Y, desiredYaw, 0.35f);
+                rig.Rotation = new Vector3(0.0f, smoothedYaw, 0.0f);
+            }
+
+            return true;
+        }
+
+        if (isZeroTimePreview)
+        {
+            return _actorMovingStates.TryGetValue(id, out bool previewMoving) && previewMoving;
+        }
+
         _previousPositions[id] = nextPos;
 
-        if (isDowned || !canMove)
+        if (_actorMovingStates.TryGetValue(id, out bool wasMoving) && wasMoving)
         {
-            return false;
+            float remainingHold = (_moveStateHoldTimers.TryGetValue(id, out float hold) ? hold : 0.0f) -
+                                  (snapshotDt > 0.0f ? snapshotDt : MoveStateHoldSeconds);
+            if (remainingHold > 0.0f)
+            {
+                _moveStateHoldTimers[id] = remainingHold;
+                return true;
+            }
         }
 
-        float distSq = dx * dx + dz * dz;
-        if (distSq <= 1e-7f)
-        {
-            return false;
-        }
-
-        if (node.GetNodeOrNull<Node3D>("CharacterRig") is Node3D rig)
-        {
-            float desiredYaw = Mathf.Atan2(dx, dz);
-            float smoothedYaw = Mathf.LerpAngle(rig.Rotation.Y, desiredYaw, 0.35f);
-            rig.Rotation = new Vector3(0.0f, smoothedYaw, 0.0f);
-        }
-
-        return true;
+        _actorMovingStates[id] = false;
+        _moveStateHoldTimers[id] = 0.0f;
+        return false;
     }
 
     private static void OrientRigTowardDirection(Node3D rig, float dx, float dz, float blend = 0.45f)
@@ -665,7 +735,7 @@ public partial class ActorPresenter : Node3D
         _actorMoveSpeedScales[id] = moveSpeedScale;
 
         bool hasShotTimer = _shotFireTimers.TryGetValue(id, out float shotTimer) && shotTimer > 0.0f;
-        bool isFiring = !isDowned && (firedThisTick || (!isMoving && (hasShotTimer || weaponCooldown > 0.25f)));
+        bool isFiring = !isDowned && !isMoving && (firedThisTick || hasShotTimer || weaponCooldown > 0.25f);
         bool isCovering = !isDowned && !isFiring && !isMoving && (inCover || stance == SoldierStance.Kneeling);
 
         string targetAnim;

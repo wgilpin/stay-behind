@@ -19,6 +19,11 @@ public partial class SpatialSensorService : Node
     public const float AdjacentCoverRadius = 1.45f;
     public const string DroneObserverId = "drone";
     public const float DroneAltitude = 12.0f;
+    private const float NavVerticalProjectionHalfExtent = 20.0f;
+    private const float MinWaypointAdvanceDistSq = 0.000025f;
+    private const float OffMeshRejoinThresholdSq = 0.0004f;
+    private const float OffMeshArrivalMarginSq = 0.5625f;
+    private const float PatrolPursuitHoldSeconds = 4.0f;
 
     private static readonly Vector3[] CoverProbeDirections =
     {
@@ -37,6 +42,8 @@ public partial class SpatialSensorService : Node
 
     private NavigationRegion3D _navigationRegion;
     private SensorSnapshotDto _lastSampledSnapshot;
+    private readonly Dictionary<(string PatrolId, string SoldierId), float> _patrolPursuitExpiries = new();
+    private float _lastSampledElapsedSeconds = -1.0f;
 
     public override void _Ready()
     {
@@ -83,8 +90,24 @@ public partial class SpatialSensorService : Node
         return new Vector3(pos.X, SampleTerrainHeight(spaceState, pos.X, pos.Z), pos.Z);
     }
 
+    public static Vector3 ProjectToNavMesh(Rid mapRid, float x, float z)
+    {
+        return NavigationServer3D.MapGetClosestPointToSegment(
+            mapRid,
+            new Vector3(x, NavVerticalProjectionHalfExtent, z),
+            new Vector3(x, -NavVerticalProjectionHalfExtent, z),
+            false);
+    }
+
     public SensorSnapshotDto Sample(SimulationSnapshotDto snapshot)
     {
+        if (_lastSampledElapsedSeconds >= 0.0f && snapshot.ElapsedSeconds < _lastSampledElapsedSeconds - 1e-4f)
+        {
+            _patrolPursuitExpiries.Clear();
+        }
+
+        _lastSampledElapsedSeconds = snapshot.ElapsedSeconds;
+
         var sightlineEntries = SampleSightlines(snapshot);
         var navEntries = SampleNavSteers(snapshot, sightlineEntries);
         var coverEntries = SampleAdjacentCover(snapshot);
@@ -158,33 +181,34 @@ public partial class SpatialSensorService : Node
                 continue;
             }
 
-            Vector3 to;
+            Vec3 toPos;
             if (soldier.OrderKind == OrderKind.MoveTo)
             {
-                to = SnapToTerrain(spaceState, soldier.MoveTarget);
+                toPos = soldier.MoveTarget;
             }
             else if (soldier.OrderKind == OrderKind.AttackTarget &&
                      TryGetLivingPatrolPosition(snapshot, soldier.AttackTargetId, out var targetPos))
             {
-                to = SnapToTerrain(spaceState, targetPos);
+                toPos = targetPos;
             }
             else if (soldier.OrderKind == OrderKind.ReviveAlly &&
                      TryGetDownedSoldierPosition(snapshot, soldier.ReviveTargetId, out var allyPos))
             {
-                to = SnapToTerrain(spaceState, allyPos);
+                toPos = allyPos;
             }
             else if (soldier.OrderKind == OrderKind.Extract && snapshot.HasBergenCache)
             {
-                to = SnapToTerrain(spaceState, snapshot.BergenCachePosition);
+                toPos = snapshot.BergenCachePosition;
             }
             else
             {
                 continue;
             }
 
-            var from = SnapToTerrain(spaceState, soldier.Position);
-            entries.Add(new NavSteerEntryDto(soldier.Id, ComputeNavSteer(mapRid, from, to)));
+            entries.Add(new NavSteerEntryDto(soldier.Id, ComputeNavSteer(mapRid, spaceState, soldier.Position, toPos)));
         }
+
+        float effectiveWeaponRange = Mathf.Min(Combat.DefaultWeaponRange, snapshot.EffectiveSightRange);
 
         foreach (var patrol in snapshot.Patrol)
         {
@@ -193,80 +217,164 @@ public partial class SpatialSensorService : Node
                 continue;
             }
 
-            Vector3 to;
-            if (patrol.Posture == PatrolPostureKind.Routing)
+            Vec3 toPos;
+            if (snapshot.IsPatrolRouted || patrol.Posture == PatrolPostureKind.Routing)
             {
-                to = SnapToTerrain(spaceState, snapshot.PatrolRetreatExit);
+                toPos = snapshot.PatrolRetreatExit;
             }
-            else if (patrol.Posture == PatrolPostureKind.Engaging &&
-                     TryGetNearestVisibleSoldierPosition(
+            else if (TryGetNearestVisibleSoldierPosition(
                          snapshot,
                          sightlineEntries,
                          patrol.Id,
-                         out var soldierTargetPos))
+                         out var soldierTargetPos,
+                         out float sightDistance))
             {
-                to = SnapToTerrain(spaceState, soldierTargetPos);
+                if (sightDistance <= effectiveWeaponRange)
+                {
+                    continue;
+                }
+
+                toPos = soldierTargetPos;
             }
-            else if (patrol.Posture == PatrolPostureKind.Patrolling && patrol.HasWaypoint)
+            else if (patrol.HasWaypoint)
             {
-                to = SnapToTerrain(spaceState, patrol.CurrentWaypoint);
+                toPos = patrol.CurrentWaypoint;
             }
             else
             {
                 continue;
             }
 
-            var from = SnapToTerrain(spaceState, patrol.Position);
-            entries.Add(new NavSteerEntryDto(patrol.Id, ComputeNavSteer(mapRid, from, to)));
+            entries.Add(new NavSteerEntryDto(patrol.Id, ComputeNavSteer(mapRid, spaceState, patrol.Position, toPos)));
         }
 
         return entries.ToArray();
     }
 
-    private static Vec3 ComputeNavSteer(Rid mapRid, Vector3 from, Vector3 to)
+    private static bool HasObstacleBetween(
+        PhysicsDirectSpaceState3D spaceState,
+        float fromX,
+        float fromZ,
+        float toX,
+        float toZ)
     {
-        var path = NavigationServer3D.MapGetPath(mapRid, from, to, true);
+        if (spaceState == null)
+        {
+            return false;
+        }
+
+        var a = new Vector3(fromX, SampleTerrainHeight(spaceState, fromX, fromZ) + WaistHeight, fromZ);
+        var b = new Vector3(toX, SampleTerrainHeight(spaceState, toX, toZ) + WaistHeight, toZ);
+        if (a.DistanceSquaredTo(b) < 1e-6f)
+        {
+            return false;
+        }
+
+        var query = PhysicsRayQueryParameters3D.Create(a, b, ObstacleLayer);
+        query.HitFromInside = true;
+        return spaceState.IntersectRay(query).Count > 0;
+    }
+
+    private static Vec3 ComputeNavSteer(
+        Rid mapRid,
+        PhysicsDirectSpaceState3D spaceState,
+        Vec3 fromPos,
+        Vec3 toPos)
+    {
+        var navFrom = ProjectToNavMesh(mapRid, fromPos.X, fromPos.Z);
+        var navTo = ProjectToNavMesh(mapRid, toPos.X, toPos.Z);
+
+        float toNavToDx = navTo.X - fromPos.X;
+        float toNavToDz = navTo.Z - fromPos.Z;
+        float toNavToDistSq = toNavToDx * toNavToDx + toNavToDz * toNavToDz;
+
+        if (toNavToDistSq <= 0.0025f)
+        {
+            float rawDx = toPos.X - fromPos.X;
+            float rawDz = toPos.Z - fromPos.Z;
+            float rawDistSq = rawDx * rawDx + rawDz * rawDz;
+            float targetOffMeshDx = toPos.X - navTo.X;
+            float targetOffMeshDz = toPos.Z - navTo.Z;
+            float targetOffMeshSq = targetOffMeshDx * targetOffMeshDx + targetOffMeshDz * targetOffMeshDz;
+
+            if (rawDistSq > 1e-6f &&
+                targetOffMeshSq <= OffMeshArrivalMarginSq &&
+                !HasObstacleBetween(spaceState, fromPos.X, fromPos.Z, toPos.X, toPos.Z))
+            {
+                float invLen = 1.0f / Mathf.Sqrt(rawDistSq);
+                return new Vec3(rawDx * invLen, 0.0f, rawDz * invLen);
+            }
+
+            return new Vec3(0.0f, 0.0f, 0.0f);
+        }
+
+        float offMeshDx = navFrom.X - fromPos.X;
+        float offMeshDz = navFrom.Z - fromPos.Z;
+        float offMeshDistSq = offMeshDx * offMeshDx + offMeshDz * offMeshDz;
+        if (offMeshDistSq > OffMeshRejoinThresholdSq)
+        {
+            float invLen = 1.0f / Mathf.Sqrt(offMeshDistSq);
+            return new Vec3(offMeshDx * invLen, 0.0f, offMeshDz * invLen);
+        }
+
+        var path = NavigationServer3D.MapGetPath(mapRid, navFrom, navTo, true);
         if (path.Length < 2)
         {
             return new Vec3(0.0f, 0.0f, 0.0f);
         }
 
-        Vector3 delta = Vector3.Zero;
+        float deltaX = 0.0f;
+        float deltaZ = 0.0f;
         for (int i = 1; i < path.Length; i++)
         {
-            var candidate = path[i] - from;
-            candidate.Y = 0.0f;
+            float cx = path[i].X - fromPos.X;
+            float cz = path[i].Z - fromPos.Z;
+            float lenSq = cx * cx + cz * cz;
             bool isLast = i == path.Length - 1;
-            if (isLast || candidate.LengthSquared() > 0.0025f)
+            if (isLast || lenSq > MinWaypointAdvanceDistSq)
             {
-                delta = candidate;
+                deltaX = cx;
+                deltaZ = cz;
                 break;
             }
         }
 
-        if (delta.LengthSquared() > 1e-6f)
+        float deltaLenSq = deltaX * deltaX + deltaZ * deltaZ;
+        if (deltaLenSq > 1e-8f)
         {
-            var dir = delta.Normalized();
-            return new Vec3(dir.X, dir.Y, dir.Z);
+            float invLen = 1.0f / Mathf.Sqrt(deltaLenSq);
+            return new Vec3(deltaX * invLen, 0.0f, deltaZ * invLen);
         }
 
         return new Vec3(0.0f, 0.0f, 0.0f);
+    }
+
+    private static float ComputeSoldierDetectionRange(
+        SimulationSnapshotDto snapshot,
+        SoldierSnapshotDto soldier)
+    {
+        float bergenMultiplier = soldier.CarryingBergen ? Ai.BergenDetectionRangeMultiplier : 1.0f;
+        float stanceMultiplier = soldier.Stance == SoldierStance.Kneeling ? Ai.KneelingDetectionRangeMultiplier : 1.0f;
+        float weatherMultiplier = Weather.patrolDetectionMultiplier(snapshot.Weather);
+        return snapshot.EffectiveSightRange * bergenMultiplier * stanceMultiplier * weatherMultiplier;
     }
 
     private static bool TryGetNearestVisibleSoldierPosition(
         SimulationSnapshotDto snapshot,
         SightlineEntryDto[] sightlineEntries,
         string patrolId,
-        out Vector3 position)
+        out Vec3 position,
+        out float sightDistance)
     {
         float bestDistance = float.MaxValue;
+        string bestSoldierId = null;
         bool found = false;
-        Vector3 bestPos = Vector3.Zero;
+        Vec3 bestPos = new Vec3(0.0f, 0.0f, 0.0f);
 
         for (int i = 0; i < sightlineEntries.Length; i++)
         {
             var entry = sightlineEntries[i];
-            if (!entry.HasLineOfSight || entry.ObserverId != patrolId || entry.Distance >= bestDistance)
+            if (!entry.HasLineOfSight || entry.ObserverId != patrolId || entry.Distance < 0.0f)
             {
                 continue;
             }
@@ -276,22 +384,32 @@ public partial class SpatialSensorService : Node
                 var soldier = snapshot.Soldiers[j];
                 if (soldier.Id == entry.TargetId && soldier.Hp > 0)
                 {
-                    bestDistance = entry.Distance;
-                    bestPos = new Vector3(soldier.Position.X, soldier.Position.Y, soldier.Position.Z);
-                    found = true;
+                    float detectionRange = ComputeSoldierDetectionRange(snapshot, soldier);
+                    if (entry.Distance <= detectionRange &&
+                        (entry.Distance < bestDistance ||
+                         (Mathf.IsEqualApprox(entry.Distance, bestDistance) &&
+                          string.CompareOrdinal(soldier.Id, bestSoldierId) < 0)))
+                    {
+                        bestDistance = entry.Distance;
+                        bestSoldierId = soldier.Id;
+                        bestPos = soldier.Position;
+                        found = true;
+                    }
+
                     break;
                 }
             }
         }
 
         position = bestPos;
+        sightDistance = found ? bestDistance : float.MaxValue;
         return found;
     }
 
     private static bool TryGetLivingPatrolPosition(
         SimulationSnapshotDto snapshot,
         string patrolId,
-        out Vector3 position)
+        out Vec3 position)
     {
         if (!string.IsNullOrEmpty(patrolId))
         {
@@ -300,20 +418,20 @@ public partial class SpatialSensorService : Node
                 var patrol = snapshot.Patrol[i];
                 if (patrol.Id == patrolId && patrol.Hp > 0)
                 {
-                    position = new Vector3(patrol.Position.X, patrol.Position.Y, patrol.Position.Z);
+                    position = patrol.Position;
                     return true;
                 }
             }
         }
 
-        position = Vector3.Zero;
+        position = new Vec3(0.0f, 0.0f, 0.0f);
         return false;
     }
 
     private static bool TryGetDownedSoldierPosition(
         SimulationSnapshotDto snapshot,
         string allyId,
-        out Vector3 position)
+        out Vec3 position)
     {
         if (!string.IsNullOrEmpty(allyId))
         {
@@ -322,13 +440,13 @@ public partial class SpatialSensorService : Node
                 var soldier = snapshot.Soldiers[i];
                 if (soldier.Id == allyId && soldier.Hp <= 0)
                 {
-                    position = new Vector3(soldier.Position.X, soldier.Position.Y, soldier.Position.Z);
+                    position = soldier.Position;
                     return true;
                 }
             }
         }
 
-        position = Vector3.Zero;
+        position = new Vec3(0.0f, 0.0f, 0.0f);
         return false;
     }
 
@@ -353,6 +471,7 @@ public partial class SpatialSensorService : Node
         var spaceState = world3d.DirectSpaceState;
         int droneCount = droneAirborne ? snapshot.Patrol.Length : 0;
         var entries = new List<SightlineEntryDto>(snapshot.Soldiers.Length * snapshot.Patrol.Length * 2 + droneCount);
+        float effectiveWeaponRange = Mathf.Min(Combat.DefaultWeaponRange, snapshot.EffectiveSightRange);
 
         for (int i = 0; i < snapshot.Soldiers.Length; i++)
         {
@@ -364,6 +483,7 @@ public partial class SpatialSensorService : Node
             uint losMask = isKneeling
                 ? TerrainLayer | ObstacleLayer | CoverLayer
                 : TerrainLayer | ObstacleLayer;
+            float soldierDetectionRange = ComputeSoldierDetectionRange(snapshot, soldier);
 
             for (int j = 0; j < snapshot.Patrol.Length; j++)
             {
@@ -392,8 +512,33 @@ public partial class SpatialSensorService : Node
                     soldierCoverGrade = SampleTargetCover(spaceState, patrolPos, soldierPos);
                 }
 
+                bool patrolHasLos = hasLos;
+                var pursuitKey = (patrol.Id, soldier.Id);
+                if (soldier.Hp <= 0 || patrol.Hp <= 0 || snapshot.IsPatrolRouted)
+                {
+                    _patrolPursuitExpiries.Remove(pursuitKey);
+                }
+                else if (hasLos && distance <= soldierDetectionRange)
+                {
+                    _patrolPursuitExpiries[pursuitKey] = snapshot.ElapsedSeconds + PatrolPursuitHoldSeconds;
+                }
+                else if (!hasLos &&
+                         distance > effectiveWeaponRange &&
+                         distance <= soldierDetectionRange &&
+                         _patrolPursuitExpiries.TryGetValue(pursuitKey, out float expiry))
+                {
+                    if (snapshot.ElapsedSeconds <= expiry)
+                    {
+                        patrolHasLos = true;
+                    }
+                    else
+                    {
+                        _patrolPursuitExpiries.Remove(pursuitKey);
+                    }
+                }
+
                 entries.Add(new SightlineEntryDto(soldier.Id, patrol.Id, hasLos, patrolCoverGrade, distance));
-                entries.Add(new SightlineEntryDto(patrol.Id, soldier.Id, hasLos, soldierCoverGrade, distance));
+                entries.Add(new SightlineEntryDto(patrol.Id, soldier.Id, patrolHasLos, soldierCoverGrade, distance));
             }
         }
 

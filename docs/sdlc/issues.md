@@ -36,3 +36,11 @@ Needs a toggle keybind (`C`) switching soldiers between `Standing` and `Kneeling
 **Lands in:** unplanned
 
 `BarnOutbuilding/WallsBody/DoorLintel` sits on the `NavigationMesh_farmstead` (`agent_height = 2.0`, `cell_height = 0.25`) voxel quantization boundary (`2.05m` floor-to-lintel clearance), causing `NavigationRegion3D.bake_navigation_mesh()` in headless CLI or editor runs to drop the doorway bridge (`147` -> `143` verts) while `RuralEnvironmentTests` correctly fails if that regression is saved. Raise `DoorLintel` clearance by `~0.25m` (or adjust navmesh bake height) before any future navmesh re-bake.
+
+## ISS-5 — Units of both sides get stuck and flicker poses while obeying move orders before reaching their destination.
+
+**Raised:** 2026-11-14
+**Status:** fixed 2026-11-14
+**Lands in:** fixed on main
+
+Three C# shell seam defects caused UK squad soldiers and Russian patrol members to stall and flicker poses mid-move: (1) `SpatialSensorService.ComputeNavSteer` (and `CommandController.ProjectOntoNavMesh`) passed terrain-snapped 3D points (`~0.58m` below sloped `NavigationMesh_farmstead` triangles) into `NavigationServer3D.MapGetPath` with a `50mm` corner-skip radius, shifting `path[0]` `~0.10m` downhill in XZ and reversing steering 180° every tick across sloped polygon portals; (2) `SpatialSensorService.SampleNavSteers` / `SampleSightlines` omitted `Ai.effectiveSoldierDetectionRange` parity, dropped fallback waypoint `NavSteer` on the `Engaging -> Patrolling` transition tick, and oscillated every 2 ticks across obstacle raycast shadows (`FarmShed`) when closing from `22m..35m`; and (3) `SimulationHost.EnqueueCommand` called `ActorPresenter.Present(Interop.PreviewCommands(...))` with `dt = 0`, overwriting `_previousPositions` and dropping moving units out of `"move"` on player input or 1-tick `WeaponRange` boundary pauses. Fixed in `SpatialSensorService.cs`, `CommandController.cs`, and `ActorPresenter.cs` without modifying `StayBehind.Core`; covered by `MovementNavigationRegressionTests.fs` and headless Godot multi-scenario verification.
