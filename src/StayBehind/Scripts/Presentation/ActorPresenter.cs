@@ -40,6 +40,7 @@ public partial class ActorPresenter : Node3D
     private Shader _healthBarShader;
     private Node3D _bergenStashNode;
     private Node3D _droneNode;
+    private Node3D _campfireNode;
     private string _selectedSoldierId;
     private float _lastPresentedElapsedSeconds = -1.0f;
 
@@ -193,6 +194,11 @@ void fragment() {
         return _droneNode;
     }
 
+    public Node3D GetCampfireNode()
+    {
+        return _campfireNode;
+    }
+
     private float SampleGroundY(float x, float z)
     {
         return SpatialSensorService.SampleTerrainHeight(GetWorld3D()?.DirectSpaceState, x, z);
@@ -206,6 +212,9 @@ void fragment() {
             _previousPositions.Clear();
             _actorMovingStates.Clear();
             _moveStateHoldTimers.Clear();
+            _currentAnimStates.Clear();
+            _shotFireTimers.Clear();
+            _shotTargetPositions.Clear();
             hasPriorSnapshot = false;
         }
 
@@ -215,6 +224,7 @@ void fragment() {
         bool isZeroTimePreview = hasPriorSnapshot && snapshotDt <= 1e-6f;
         _lastPresentedElapsedSeconds = snapshot.ElapsedSeconds;
 
+        PresentCampfire(snapshot);
         PresentBergenStash(snapshot);
         PresentDrone(snapshot);
 
@@ -304,6 +314,7 @@ void fragment() {
         for (int i = 0; i < snapshot.Patrol.Length; i++)
         {
             var patrol = snapshot.Patrol[i];
+            float initialYaw = Mathf.Atan2(patrol.Facing.X, patrol.Facing.Z);
             if (!_patrolNodes.TryGetValue(patrol.Id, out var node))
             {
                 node = SpawnActorNode(
@@ -312,7 +323,7 @@ void fragment() {
                     PatrolColor,
                     initiallyVisible: false,
                     applySquadAccentOverride: false,
-                    initialYaw: 0.0f);
+                    initialYaw: initialYaw);
                 _patrolNodes[patrol.Id] = node;
             }
 
@@ -320,8 +331,7 @@ void fragment() {
                 patrol.Position.X,
                 SampleGroundY(patrol.Position.X, patrol.Position.Z),
                 patrol.Position.Z);
-            bool patrolCanMove = patrol.Hp > 0 &&
-                                 (patrol.Posture != PatrolPostureKind.Patrolling || patrol.HasWaypoint);
+            bool patrolCanMove = patrol.Hp > 0 && patrol.HasMoveTarget;
             bool isMoving = UpdateLocomotionAndYaw(
                 node,
                 patrol.Id,
@@ -334,7 +344,14 @@ void fragment() {
 
             float patrolHpRatio = patrol.Hp > 0 ? Mathf.Clamp(patrol.Hp / 100.0f, MinMoveSpeedScale, MaxMoveSpeedScale) : 1.0f;
             bool patrolSprinting = patrol.Posture == PatrolPostureKind.Routing;
-            Vector3? fireTarget = ResolvePatrolFireTarget(snapshot, patrol.Id, targetPos);
+            bool patrolFiredThisTick = firedThisTick.Contains(patrol.Id);
+            bool patrolActivelyEngaging =
+                patrol.Posture == PatrolPostureKind.Engaging ||
+                patrolFiredThisTick ||
+                (_shotFireTimers.TryGetValue(patrol.Id, out float pShotTimer) && pShotTimer > 0.0f);
+            Vector3? fireTarget = patrolActivelyEngaging
+                ? ResolvePatrolFireTarget(snapshot, patrol.Id, targetPos)
+                : null;
 
             ApplyActorStateVisuals(
                 node,
@@ -348,10 +365,12 @@ void fragment() {
                 patrol.Posture == PatrolPostureKind.Routing ? " [ROUTING]" : "",
                 revivedCap: 100,
                 disableColliderWhenDowned: true,
+                stance: patrol.Stance,
                 isMoving: isMoving,
-                firedThisTick: firedThisTick.Contains(patrol.Id),
+                firedThisTick: patrolFiredThisTick,
                 fireTargetPosition: fireTarget,
-                fallbackThreatPosition: fireTarget);
+                fallbackThreatPosition: fireTarget,
+                explicitFacing: patrol.Facing);
         }
 
         if (_fogOfWarRenderer != null)
@@ -498,6 +517,106 @@ void fragment() {
             int batteryPct = Mathf.RoundToInt(Mathf.Clamp(drone.Battery, 0.0f, 1.0f) * 100.0f);
             droneLabel.Text = $"DRONE [{modeLabel}] {batteryPct}%";
         }
+    }
+
+    private void PresentCampfire(SimulationSnapshotDto snapshot)
+    {
+        if (snapshot == null)
+        {
+            return;
+        }
+
+        if (!snapshot.HasCampfire)
+        {
+            if (_campfireNode != null)
+            {
+                _campfireNode.Visible = false;
+            }
+            return;
+        }
+
+        if (_campfireNode == null)
+        {
+            _campfireNode = BuildCampfireNode();
+            AddChild(_campfireNode);
+        }
+
+        var firePos = snapshot.CampfirePosition;
+        _campfireNode.GlobalPosition = new Vector3(
+            firePos.X,
+            SampleGroundY(firePos.X, firePos.Z),
+            firePos.Z);
+        _campfireNode.Visible = true;
+    }
+
+    private static Node3D BuildCampfireNode()
+    {
+        var root = new Node3D { Name = "BivouacCampfire" };
+
+        var stoneMat = new StandardMaterial3D
+        {
+            AlbedoColor = new Color(0.36f, 0.35f, 0.33f),
+            Roughness = 0.9f
+        };
+        for (int i = 0; i < 8; i++)
+        {
+            float angle = i * Mathf.Tau / 8.0f;
+            var stone = new MeshInstance3D
+            {
+                Name = $"RingStone_{i}",
+                Mesh = new SphereMesh { Radius = 0.13f, Height = 0.16f },
+                MaterialOverride = stoneMat,
+                Position = new Vector3(Mathf.Cos(angle) * 0.42f, 0.06f, Mathf.Sin(angle) * 0.42f)
+            };
+            root.AddChild(stone);
+        }
+
+        var logMat = new StandardMaterial3D
+        {
+            AlbedoColor = new Color(0.24f, 0.15f, 0.09f),
+            Roughness = 0.92f
+        };
+        for (int i = 0; i < 3; i++)
+        {
+            var log = new MeshInstance3D
+            {
+                Name = $"FireLog_{i}",
+                Mesh = new CylinderMesh { TopRadius = 0.06f, BottomRadius = 0.07f, Height = 0.65f },
+                MaterialOverride = logMat,
+                Position = new Vector3(0.0f, 0.08f, 0.0f),
+                Rotation = new Vector3(Mathf.DegToRad(82.0f), i * Mathf.DegToRad(60.0f), 0.0f)
+            };
+            root.AddChild(log);
+        }
+
+        var flameOuter = new MeshInstance3D
+        {
+            Name = "CampfireFlameOuter",
+            Mesh = new CylinderMesh { TopRadius = 0.02f, BottomRadius = 0.20f, Height = 0.46f },
+            MaterialOverride = new StandardMaterial3D
+            {
+                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
+                AlbedoColor = new Color(1.0f, 0.46f, 0.12f, 0.92f),
+                EmissionEnabled = true,
+                Emission = new Color(1.0f, 0.48f, 0.12f),
+                EmissionEnergyMultiplier = 2.2f
+            },
+            Position = new Vector3(0.0f, 0.25f, 0.0f)
+        };
+        root.AddChild(flameOuter);
+
+        var fireLight = new OmniLight3D
+        {
+            Name = "CampfireLight",
+            Position = new Vector3(0.0f, 0.48f, 0.0f),
+            LightColor = new Color(1.0f, 0.58f, 0.24f),
+            LightEnergy = 2.6f,
+            OmniRange = 9.0f,
+            ShadowEnabled = false
+        };
+        root.AddChild(fireLight);
+
+        return root;
     }
 
     private void PresentBergenStash(SimulationSnapshotDto snapshot)
@@ -832,7 +951,8 @@ void fragment() {
         Vector3? fallbackThreatPosition = null,
         bool carryingBergen = false,
         bool showHealthBarWhenInjured = false,
-        int maxHp = SoldierMaxHp)
+        int maxHp = SoldierMaxHp,
+        Vec3? explicitFacing = null)
     {
         bool isDowned = hp <= 0;
         var baseColor = _actorBaseColors.TryGetValue(id, out var color) ? color : Colors.White;
@@ -858,17 +978,19 @@ void fragment() {
                 var tp = fireTargetPosition.Value;
                 OrientRigTowardDirection(rig, tp.X - node.GlobalPosition.X, tp.Z - node.GlobalPosition.Z, 0.7f);
             }
-            else if (targetAnim == "cover")
+            else if (inCover && (coverNormal.X * coverNormal.X + coverNormal.Z * coverNormal.Z) > 1e-6f)
             {
-                if (inCover && (coverNormal.X * coverNormal.X + coverNormal.Z * coverNormal.Z) > 1e-6f)
-                {
-                    OrientRigTowardDirection(rig, coverNormal.X, coverNormal.Z, 0.45f);
-                }
-                else if (fallbackThreatPosition.HasValue)
-                {
-                    var tp = fallbackThreatPosition.Value;
-                    OrientRigTowardDirection(rig, tp.X - node.GlobalPosition.X, tp.Z - node.GlobalPosition.Z, 0.35f);
-                }
+                OrientRigTowardDirection(rig, coverNormal.X, coverNormal.Z, 0.45f);
+            }
+            else if (!isDowned && !isMoving && explicitFacing.HasValue)
+            {
+                var ef = explicitFacing.Value;
+                OrientRigTowardDirection(rig, ef.X, ef.Z, 0.65f);
+            }
+            else if (targetAnim == "cover" && fallbackThreatPosition.HasValue)
+            {
+                var tp = fallbackThreatPosition.Value;
+                OrientRigTowardDirection(rig, tp.X - node.GlobalPosition.X, tp.Z - node.GlobalPosition.Z, 0.35f);
             }
 
             rig.Rotation = new Vector3(0.0f, rig.Rotation.Y, 0.0f);

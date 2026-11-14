@@ -203,6 +203,15 @@ public partial class CommandController : Node
             }
         }
 
+        if (IsUnmodifiedActionOrKey(@event, "cycle_patrol_goal", Key.P))
+        {
+            if (HandleCyclePatrolGoal())
+            {
+                GetViewport()?.SetInputAsHandled();
+                return;
+            }
+        }
+
         if (@event is InputEventMouseButton mouseEvent && mouseEvent.Pressed)
         {
             if (mouseEvent.ButtonIndex == MouseButton.Left)
@@ -307,6 +316,22 @@ public partial class CommandController : Node
         }
 
         _simulationHost.EnqueueCommand(PlayerCommandDto.SetWeather(next));
+        return true;
+    }
+
+    public bool HandleCyclePatrolGoal()
+    {
+        if (_simulationHost == null)
+        {
+            return false;
+        }
+
+        if (_isDroneControlMode)
+        {
+            SetDroneControlMode(false);
+        }
+
+        _simulationHost.CyclePatrolGoal();
         return true;
     }
 

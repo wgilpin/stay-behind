@@ -91,6 +91,10 @@ type Slice1ScenarioConfigDto =
       DroneOperatorId: string
       InitialWeather: WeatherCondition
       InitialRoe: SquadRoe
+      PatrolGoal: PatrolGoalKind
+      HasCampfire: bool
+      CampfirePosition: Vec3
+      WaypointDwellSeconds: float32
       Soldiers: SoldierSpawnDto[]
       Patrol: PatrolAiSpawnDto[] }
 
@@ -174,7 +178,11 @@ type PatrolMemberSnapshotDto =
       Posture: PatrolPostureKind
       CurrentWaypoint: Vec3
       HasWaypoint: bool
-      WeaponCooldown: float32 }
+      WeaponCooldown: float32
+      Facing: Vec3
+      Stance: SoldierStance
+      HasMoveTarget: bool
+      MoveTarget: Vec3 }
 
 [<Struct>]
 type NavSteerEntryDto =
@@ -351,8 +359,49 @@ type SimulationSnapshotDto
         drone: DroneSnapshotDto,
         weather: WeatherCondition,
         effectiveSightRange: float32,
-        roe: SquadRoe
+        roe: SquadRoe,
+        patrolGoal: PatrolGoalKind,
+        hasCampfire: bool,
+        campfirePosition: Vec3
     ) =
+    new
+        (
+            elapsedSeconds: float32,
+            soldiers: SoldierSnapshotDto[],
+            patrol: PatrolMemberSnapshotDto[],
+            isPatrolRouted: bool,
+            outcome: MissionOutcomeKind,
+            patrolRetreatExit: Vec3,
+            hasBergenCache: bool,
+            bergenCachePosition: Vec3,
+            firstAidKits: int,
+            extractedSoldierIds: string[],
+            lostSoldierIds: string[],
+            drone: DroneSnapshotDto,
+            weather: WeatherCondition,
+            effectiveSightRange: float32,
+            roe: SquadRoe
+        ) =
+        SimulationSnapshotDto(
+            elapsedSeconds,
+            soldiers,
+            patrol,
+            isPatrolRouted,
+            outcome,
+            patrolRetreatExit,
+            hasBergenCache,
+            bergenCachePosition,
+            firstAidKits,
+            extractedSoldierIds,
+            lostSoldierIds,
+            drone,
+            weather,
+            effectiveSightRange,
+            roe,
+            PatrolGoalKind.WaypointPatrol,
+            false,
+            Vec3.zero)
+
     new
         (
             elapsedSeconds: float32,
@@ -564,6 +613,9 @@ type SimulationSnapshotDto
     member _.Weather = weather
     member _.EffectiveSightRange = effectiveSightRange
     member _.Roe = roe
+    member _.PatrolGoal = patrolGoal
+    member _.HasCampfire = hasCampfire
+    member _.CampfirePosition = campfirePosition
 
 type StepResultDto(state: SimulationState, snapshot: SimulationSnapshotDto, events: SimEventDto[]) =
     member _.State = state
@@ -718,7 +770,136 @@ module Interop =
           Soldiers = patrolAiConfig.Soldiers
           Patrol = patrolAiConfig.Patrol }
 
-    let DefaultSlice1Config () : Slice1ScenarioConfigDto =
+    let CreateSlice1ConfigForGoal (goal: PatrolGoalKind) : Slice1ScenarioConfigDto =
+        let soldiers : SoldierSpawnDto[] =
+            [| { Id = "soldier-1"; Position = Vec3.create -4.8f 0.0f 19.5f }
+               { Id = "soldier-2"; Position = Vec3.create -1.6f 0.0f 20.0f }
+               { Id = "soldier-3"; Position = Vec3.create 1.6f 0.0f 20.0f }
+               { Id = "soldier-4"; Position = Vec3.create 4.8f 0.0f 19.5f } |]
+        let campfirePos = Simulation.DefaultCampfirePosition
+        let patrol, patrolGoal, hasCampfire, dwellSeconds =
+            match goal with
+            | PatrolGoalKind.WaypointPatrol ->
+                [| { Id = "patrol-1"
+                     Position = Vec3.create 2.0f 0.0f -18.5f
+                     Waypoints =
+                        [| Vec3.create 1.5f 0.0f -17.5f
+                           Vec3.create 4.0f 0.0f -19.5f
+                           Vec3.create 2.0f 0.0f -18.5f |] }
+                   { Id = "patrol-2"
+                     Position = Vec3.create 13.0f 0.0f -20.5f
+                     Waypoints =
+                        [| Vec3.create 12.5f 0.0f -18.5f
+                           Vec3.create 15.0f 0.0f -21.5f
+                           Vec3.create 8.5f 0.0f -21.0f |] }
+                   { Id = "patrol-3"
+                     Position = Vec3.create -10.5f 0.0f -18.5f
+                     Waypoints =
+                        [| Vec3.create -8.5f 0.0f -17.5f
+                           Vec3.create -12.5f 0.0f -20.5f
+                           Vec3.create -10.5f 0.0f -18.5f |] }
+                   { Id = "patrol-4"
+                     Position = Vec3.create -3.5f 0.0f -17.5f
+                     Waypoints =
+                        [| Vec3.create -5.0f 0.0f -20.5f
+                           Vec3.create -1.0f 0.0f -20.5f
+                           Vec3.create -3.5f 0.0f -17.5f |] }
+                   { Id = "patrol-5"
+                     Position = Vec3.create 1.5f 0.0f -20.0f
+                     Waypoints =
+                        [| Vec3.create 2.5f 0.0f -22.5f
+                           Vec3.create -1.5f 0.0f -22.0f
+                           Vec3.create 1.5f 0.0f -20.0f |] }
+                   { Id = "patrol-6"
+                     Position = Vec3.create 8.5f 0.0f -21.0f
+                     Waypoints =
+                        [| Vec3.create 5.5f 0.0f -22.5f
+                           Vec3.create 11.5f 0.0f -22.0f
+                           Vec3.create 8.5f 0.0f -21.0f |] } |],
+                PatrolGoalKind.WaypointPatrol,
+                false,
+                0.0f
+            | PatrolGoalKind.VillageSweep ->
+                [| { Id = "patrol-1"
+                     Position = Vec3.create -9.5f 0.0f -19.5f
+                     Waypoints =
+                        [| Vec3.create -8.5f 0.0f -13.0f
+                           Vec3.create -8.5f 0.0f -5.0f
+                           Vec3.create -10.0f 0.0f 0.5f
+                           Vec3.create -2.0f 0.0f 1.0f |] }
+                   { Id = "patrol-2"
+                     Position = Vec3.create -3.5f 0.0f -20.0f
+                     Waypoints =
+                        [| Vec3.create -3.0f 0.0f -13.8f
+                           Vec3.create 1.5f 0.0f -10.5f
+                           Vec3.create 2.5f 0.0f -4.5f
+                           Vec3.create 3.0f 0.0f 1.0f |] }
+                   { Id = "patrol-3"
+                     Position = Vec3.create 1.5f 0.0f -20.5f
+                     Waypoints =
+                        [| Vec3.create 2.5f 0.0f -14.0f
+                           Vec3.create 1.8f 0.0f -9.2f
+                           Vec3.create 0.5f 0.0f -4.0f
+                           Vec3.create -3.0f 0.0f 4.0f |] }
+                   { Id = "patrol-4"
+                     Position = Vec3.create 3.5f 0.0f -22.5f
+                     Waypoints =
+                        [| Vec3.create 3.5f 0.0f -15.5f
+                           Vec3.create 4.0f 0.0f -10.5f
+                           Vec3.create 3.5f 0.0f -3.5f
+                           Vec3.create 5.5f 0.0f 1.5f |] }
+                   { Id = "patrol-5"
+                     Position = Vec3.create 8.5f 0.0f -21.5f
+                     Waypoints =
+                        [| Vec3.create 13.8f 0.0f -16.0f
+                           Vec3.create 9.5f 0.0f -11.5f
+                           Vec3.create 10.5f 0.0f -5.0f
+                           Vec3.create 9.0f 0.0f 1.0f |] }
+                   { Id = "patrol-6"
+                     Position = Vec3.create 14.5f 0.0f -20.5f
+                     Waypoints =
+                        [| Vec3.create 15.5f 0.0f -13.5f
+                           Vec3.create 16.0f 0.0f -6.5f
+                           Vec3.create 14.5f 0.0f 0.5f
+                           Vec3.create 11.5f 0.0f 3.5f |] } |],
+                PatrolGoalKind.VillageSweep,
+                false,
+                Simulation.DefaultWaypointDwellSeconds
+            | _ ->
+                let warmer1 = Vec3.create -2.0f 0.0f -18.0f
+                let warmer2 = Vec3.create 2.0f 0.0f -18.0f
+                let warmer3 = Vec3.create 0.0f 0.0f -21.2f
+                [| { Id = "patrol-1"
+                     Position = warmer1
+                     Waypoints = [| warmer1; warmer1; warmer1 |] }
+                   { Id = "patrol-2"
+                     Position = warmer2
+                     Waypoints = [| warmer2; warmer2; warmer2 |] }
+                   { Id = "patrol-3"
+                     Position = warmer3
+                     Waypoints = [| warmer3; warmer3; warmer3 |] }
+                   { Id = "patrol-4"
+                     Position = Vec3.create -8.5f 0.0f -17.5f
+                     Waypoints =
+                        [| Vec3.create -11.5f 0.0f -20.5f
+                           Vec3.create -4.5f 0.0f -21.5f
+                           Vec3.create -8.5f 0.0f -17.5f |] }
+                   { Id = "patrol-5"
+                     Position = Vec3.create 2.5f 0.0f -23.0f
+                     Waypoints =
+                        [| Vec3.create 9.0f 0.0f -23.0f
+                           Vec3.create 5.5f 0.0f -20.0f
+                           Vec3.create 2.5f 0.0f -23.0f |] }
+                   { Id = "patrol-6"
+                     Position = Vec3.create 14.0f 0.0f -20.5f
+                     Waypoints =
+                        [| Vec3.create 16.5f 0.0f -17.0f
+                           Vec3.create 16.5f 0.0f -22.5f
+                           Vec3.create 14.0f 0.0f -20.5f |] } |],
+                PatrolGoalKind.Bivouac,
+                true,
+                Simulation.DefaultWaypointDwellSeconds
+
         { BaseMoveSpeed = Simulation.DefaultBaseMoveSpeed
           ArrivalRadius = Simulation.DefaultArrivalRadius
           MaxSightRange = Simulation.DefaultMaxSightRange
@@ -735,48 +916,15 @@ module Interop =
           DroneOperatorId = "soldier-1"
           InitialWeather = WeatherCondition.Clear
           InitialRoe = SquadRoe.WeaponsTight
-          Soldiers =
-            [| { Id = "soldier-1"; Position = Vec3.create -4.8f 0.0f 19.5f }
-               { Id = "soldier-2"; Position = Vec3.create -1.6f 0.0f 20.0f }
-               { Id = "soldier-3"; Position = Vec3.create 1.6f 0.0f 20.0f }
-               { Id = "soldier-4"; Position = Vec3.create 4.8f 0.0f 19.5f } |]
-          Patrol =
-            [| { Id = "patrol-1"
-                 Position = Vec3.create 2.0f 0.0f -18.5f
-                 Waypoints =
-                    [| Vec3.create 1.5f 0.0f -17.5f
-                       Vec3.create 4.0f 0.0f -19.5f
-                       Vec3.create 2.0f 0.0f -18.5f |] }
-               { Id = "patrol-2"
-                 Position = Vec3.create 13.0f 0.0f -20.5f
-                 Waypoints =
-                    [| Vec3.create 12.5f 0.0f -18.5f
-                       Vec3.create 15.0f 0.0f -21.5f
-                       Vec3.create 8.5f 0.0f -21.0f |] }
-               { Id = "patrol-3"
-                 Position = Vec3.create -10.5f 0.0f -18.5f
-                 Waypoints =
-                    [| Vec3.create -8.5f 0.0f -17.5f
-                       Vec3.create -12.5f 0.0f -20.5f
-                       Vec3.create -10.5f 0.0f -18.5f |] }
-               { Id = "patrol-4"
-                 Position = Vec3.create -3.5f 0.0f -17.5f
-                 Waypoints =
-                    [| Vec3.create -5.0f 0.0f -20.5f
-                       Vec3.create -1.0f 0.0f -20.5f
-                       Vec3.create -3.5f 0.0f -17.5f |] }
-               { Id = "patrol-5"
-                 Position = Vec3.create 1.5f 0.0f -20.0f
-                 Waypoints =
-                    [| Vec3.create 2.5f 0.0f -22.5f
-                       Vec3.create -1.5f 0.0f -22.0f
-                       Vec3.create 1.5f 0.0f -20.0f |] }
-               { Id = "patrol-6"
-                 Position = Vec3.create 8.5f 0.0f -21.0f
-                 Waypoints =
-                    [| Vec3.create 5.5f 0.0f -22.5f
-                       Vec3.create 11.5f 0.0f -22.0f
-                       Vec3.create 8.5f 0.0f -21.0f |] } |] }
+          PatrolGoal = patrolGoal
+          HasCampfire = hasCampfire
+          CampfirePosition = if hasCampfire then campfirePos else Vec3.zero
+          WaypointDwellSeconds = dwellSeconds
+          Soldiers = soldiers
+          Patrol = patrol }
+
+    let DefaultSlice1Config () : Slice1ScenarioConfigDto =
+        CreateSlice1ConfigForGoal PatrolGoalKind.Bivouac
 
     let ToSnapshot (state: SimulationState) : SimulationSnapshotDto =
         let soldiers =
@@ -849,6 +997,11 @@ module Interop =
                                 0
                         true, waypoints.[idx]
 
+                let hasMoveTarget, moveTarget =
+                    match memberState.MoveTarget with
+                    | Some target -> true, target
+                    | None -> false, Vec3.zero
+
                 { Id = ActorId.value memberState.Id
                   Position = memberState.Position
                   Hp = memberState.Hp
@@ -858,7 +1011,11 @@ module Interop =
                   Posture = posture
                   CurrentWaypoint = currentWaypoint
                   HasWaypoint = hasWaypoint
-                  WeaponCooldown = memberState.WeaponCooldown })
+                  WeaponCooldown = memberState.WeaponCooldown
+                  Facing = memberState.Facing
+                  Stance = memberState.Stance
+                  HasMoveTarget = hasMoveTarget
+                  MoveTarget = moveTarget })
             |> Seq.toArray
 
         let outcomeKind, extractedIds, lostIds =
@@ -906,6 +1063,9 @@ module Interop =
                   ReconRadius = reconRadius
                   SignalQuality = signalQuality }
 
+        let hasCampfire = state.CampfirePosition.IsSome
+        let campfirePos = state.CampfirePosition |> Option.defaultValue Vec3.zero
+
         SimulationSnapshotDto(
             state.ElapsedSeconds,
             soldiers,
@@ -921,7 +1081,10 @@ module Interop =
             droneSnapshot,
             state.Weather,
             effectiveSightRange,
-            state.Roe)
+            state.Roe,
+            state.PatrolGoal,
+            hasCampfire,
+            campfirePos)
 
     let private toCommandList (commands: IReadOnlyList<PlayerCommandDto>) : PlayerCommand list =
         if isNull commands then
@@ -1147,15 +1310,49 @@ module Interop =
                 config.PatrolWeaponDamage
             else
                 state.WeaponDamage
+        let patrolGoal =
+            if Enum.IsDefined(typeof<PatrolGoalKind>, config.PatrolGoal) then
+                config.PatrolGoal
+            else
+                PatrolGoalKind.WaypointPatrol
+        let campfirePosition =
+            if config.HasCampfire then Some config.CampfirePosition else None
+        let dwellSeconds = max 0.0f config.WaypointDwellSeconds
         let patrolHp = max 1 config.PatrolHp
         let tunedPatrol =
             state.Patrol
-            |> Map.map (fun _ memberState -> { memberState with Hp = patrolHp })
+            |> Map.map (fun actorId memberState ->
+                let idStr = ActorId.value actorId
+                let isStationedWarmer =
+                    patrolGoal = PatrolGoalKind.Bivouac
+                    && config.HasCampfire
+                    && (idStr = "patrol-1" || idStr = "patrol-2" || idStr = "patrol-3")
+                    && Vec3.distance (Vec3.flattenXZ memberState.Position) (Vec3.flattenXZ config.CampfirePosition) <= 8.0f
+                    && (memberState.Waypoints
+                        |> List.forall (fun wp ->
+                            Vec3.distance (Vec3.flattenXZ wp) (Vec3.flattenXZ memberState.Position) <= max 0.35f state.ArrivalRadius))
+                if isStationedWarmer then
+                    let restStance =
+                        if idStr = "patrol-3" then SoldierStance.Standing else SoldierStance.Kneeling
+                    let facing =
+                        Simulation.directionXZ memberState.Position config.CampfirePosition memberState.Facing
+                    { memberState with
+                        Hp = patrolHp
+                        IsCampfireWarmer = true
+                        RestStance = restStance
+                        Stance = restStance
+                        Facing = facing
+                        MoveTarget = None }
+                else
+                    { memberState with Hp = patrolHp })
         { state with
             Weather = weather
             Roe = roe
             SoldierWeaponCooldownSeconds = soldierCooldown
             PatrolWeaponDamage = patrolDamage
+            PatrolGoal = patrolGoal
+            CampfirePosition = campfirePosition
+            WaypointDwellSeconds = dwellSeconds
             Patrol = tunedPatrol }
 
     let Step

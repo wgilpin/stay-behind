@@ -254,9 +254,9 @@ public partial class SpatialSensorService : Node
 
                 toPos = soldierTargetPos;
             }
-            else if (patrol.HasWaypoint)
+            else if (patrol.HasMoveTarget)
             {
-                toPos = patrol.CurrentWaypoint;
+                toPos = patrol.MoveTarget;
             }
             else
             {

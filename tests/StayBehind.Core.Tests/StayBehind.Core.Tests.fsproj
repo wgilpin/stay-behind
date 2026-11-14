@@ -39,6 +39,7 @@
     <Compile Include="CrouchWalkPresentationTests.fs" />
     <Compile Include="LeopardCrawlTests.fs" />
     <Compile Include="SquadRoeTests.fs" />
+    <Compile Include="PatrolGoalsTests.fs" />
   </ItemGroup>
 
   <ItemGroup>

@@ -78,6 +78,10 @@ public partial class SimulationHost : Node
 
     public SquadRoe CurrentRoe => _state != null ? CurrentSnapshot.Roe : SquadRoe.WeaponsTight;
 
+    public PatrolGoalKind CurrentPatrolGoal => _state != null ? CurrentSnapshot.PatrolGoal : PatrolGoalKind.Bivouac;
+
+    public bool HasCampfire => _state != null && CurrentSnapshot.HasCampfire;
+
     public float EffectiveSightRange => _state != null ? CurrentSnapshot.EffectiveSightRange : Simulation.DefaultMaxSightRange;
 
     public float DroneMaxRange => _state != null && CurrentSnapshot.HasDrone ? CurrentSnapshot.Drone.MaxRange : 0.0f;
@@ -205,6 +209,23 @@ public partial class SimulationHost : Node
         }
 
         EnqueueCommand(PlayerCommandDto.SetSquadRoe(roe));
+    }
+
+    public PatrolGoalKind CyclePatrolGoal()
+    {
+        var nextGoal = CurrentPatrolGoal == PatrolGoalKind.Bivouac
+            ? PatrolGoalKind.VillageSweep
+            : PatrolGoalKind.Bivouac;
+
+        var config = Interop.CreateSlice1ConfigForGoal(nextGoal);
+        _pendingCommands.Clear();
+        _state = Interop.CreateSlice1Scenario(config);
+
+        var snapshot = Interop.ToSnapshot(_state);
+        _actorPresenter?.Present(snapshot, System.Array.Empty<SimEventDto>());
+        StepEventsDispatched?.Invoke(snapshot, System.Array.Empty<SimEventDto>());
+        EmitSignal(SignalName.SnapshotChanged);
+        return nextGoal;
     }
 
     public void EnqueueCommand(PlayerCommandDto command)

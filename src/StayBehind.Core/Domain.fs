@@ -56,6 +56,11 @@ type SoldierState =
       Cover: CoverSlot option
       WeaponCooldown: float32 }
 
+type PatrolGoalKind =
+    | WaypointPatrol = 0
+    | Bivouac = 1
+    | VillageSweep = 2
+
 type PatrolPosture =
     | Patrolling
     | Engaging
@@ -70,7 +75,13 @@ type PatrolMemberState =
       Posture: PatrolPosture
       Waypoints: Vec3 list
       CurrentWaypointIndex: int
-      WeaponCooldown: float32 }
+      WeaponCooldown: float32
+      Facing: Vec3
+      Stance: SoldierStance
+      RestStance: SoldierStance
+      IsCampfireWarmer: bool
+      DwellRemainingSeconds: float32
+      MoveTarget: Vec3 option }
 
 [<Struct>]
 type SightlineSample =
@@ -117,6 +128,9 @@ type SimulationState =
       InitialPatrolCount: int
       PatrolRetreatExit: Vec3
       IsPatrolRouted: bool
+      PatrolGoal: PatrolGoalKind
+      CampfirePosition: Vec3 option
+      WaypointDwellSeconds: float32
       Drone: DroneState option
       BergenCache: BergenCacheState
       FirstAidKits: int
