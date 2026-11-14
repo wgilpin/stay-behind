@@ -73,11 +73,11 @@ Updated: 2026-11-14
   - [x] epic-01-campfire-crackle-tracer — merged 2026-11-14
   - [x] epic-02-patrol-threat-footsteps — merged 2026-11-14
   - [x] epic-03-distant-patrol-gunfire — merged 2026-11-14
-- [ ] 10-ambience-and-ui-sfx — in progress
+- [x] 10-ambience-and-ui-sfx — done
   - [x] epic-01-weather-ambience-loops — merged 2026-11-14
   - [x] epic-02-squad-movement-sfx — merged 2026-11-14
   - [x] epic-03-drone-rotor-hum — merged 2026-11-14
-  - [x] epic-04-hud-and-order-ui-sfx — reviewed 2026-11-14
+  - [x] epic-04-hud-and-order-ui-sfx — merged 2026-11-14
 
 ## Notes for a fresh session
 
