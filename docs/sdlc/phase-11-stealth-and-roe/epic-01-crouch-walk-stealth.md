@@ -48,3 +48,59 @@ After this epic, pressing `C` (`toggle_stance`) puts a selected soldier into `So
 - Resolves Review Finding 1 from Phase 04 `epic-05-stance-toggle.md` (`Simulation.fs:218-221`, `278-280`, `324-330`, `396-398`, `564-584`) by making crouch-movement intentional and uniform across all ground movement orders at `KneelingMoveSpeedMultiplier = 0.65f`.
 - `OrderCacheBergens` continues to operate stationary in-place and preserves the soldier's current stance.
 - Phase 05–08 tests (`RuralEnvironmentTests.fs:48`, `RiggedSoldiersGearTests.fs:66`, `ShadersAtmosphereTests.fs:28`, `CombatSfxTests.fs:101`) locked Phase 04 SHA-256 file hashes of `src/StayBehind.Core/*.fs` for the presentation-only phases. Replace those hardcoded digest tables with an explicit check on `typeof<SimulationState>.Assembly.GetReferencedAssemblies()` and `StayBehind.Core.fsproj` confirming zero `GodotSharp` / `Godot` dependency ([ADR 0001](../../../adr/0001-fsharp-core-sensor-snapshot.md)).
+
+## Build note — 2026-11-14
+
+### Tasks done
+
+- Added `Simulation.KneelingMoveSpeedMultiplier = 0.65f` and `preservedMoveStance` in `src/StayBehind.Core/Simulation.fs` so living soldiers not in `PilotDrone` preserve `SoldierStance` across `MoveSoldier`, `OrderAttackTarget`, `OrderCacheBergens`, `OrderReviveAlly`, `OrderExtract`, and `OrderExtractSquad`, while breaking out of `PilotDrone` still restores `SoldierStance.Standing`.
+- Updated `SetStance` and `normalizeSoldierPostCommand` in `src/StayBehind.Core/Simulation.fs` so `SetStance(_, Kneeling)` clears `IsSprinting` without cancelling active movement orders, and `stepSoldier` scales movement speed by `KneelingMoveSpeedMultiplier` while gating sprint off when `Kneeling`.
+- Exposed `SpatialSensorService.GetSightlineEyeHeight` and `SpatialSensorService.GetSightlineCollisionMask` in `src/StayBehind/Scripts/Sensors/SpatialSensorService.cs` and reused `GetSightlineEyeHeight` in `src/StayBehind/Scripts/Presentation/FogOfWarRenderer.cs`.
+- Extracted `ActorPresenter.ComputeMoveSpeedScale`, `ActorPresenter.ResolveTargetAnimState`, and `ActorPresenter.ComputeRigOffsetY` (`CrouchRigOffsetY = -0.34f`) in `src/StayBehind/Scripts/Presentation/ActorPresenter.cs` so crouch-walking drives `"move"` at `0.65x` playback speed with lowered crouch posture while preserving `Label3D` ` [KNEEL]` and `TacticalHud` `STANCE: KNEEL`.
+- Updated Phase 05–08 boundary tests in `RuralEnvironmentTests.fs`, `RiggedSoldiersGearTests.fs`, `ShadersAtmosphereTests.fs`, and `CombatSfxTests.fs` to check `StayBehind.Core.fsproj`, `src/StayBehind.Core/*.fs`, and `typeof<SimulationState>.Assembly.GetReferencedAssemblies()` for zero `Godot` / `GodotSharp` references instead of locked SHA-256 file hashes.
+
+### Tests added / updated
+
+- `SoldierStanceTests.Kneeling_persists_across_MoveTo_ReviveAlly_Extract_and_AttackTarget_at_crouch_walk_speed` (added/replaced legacy Phase 04 assertion in `tests/StayBehind.Core.Tests/SoldierStanceTests.fs`)
+- `SoldierStanceTests.SetSprint_stands_kneeling_soldier_up_and_SetStance_Kneeling_clears_sprint_without_cancelling_MoveTo` (added/replaced legacy Phase 04 assertion in `tests/StayBehind.Core.Tests/SoldierStanceTests.fs`)
+- `CrouchWalkPresentationTests.Moving_kneeling_soldier_preserves_cover_layer_occlusion_and_crouch_animation_scaling` (added in `tests/StayBehind.Core.Tests/CrouchWalkPresentationTests.fs`, registered in `tests/StayBehind.Core.Tests/StayBehind.Core.Tests.fsproj`)
+- Updated ADR 0001 boundary invariant tests in `RuralEnvironmentTests.fs`, `RiggedSoldiersGearTests.fs`, `ShadersAtmosphereTests.fs`, and `CombatSfxTests.fs`.
+
+### Verification
+
+- `/usr/local/share/dotnet/dotnet build --no-restore StayBehind.sln` -> `Build succeeded. 0 Warning(s), 0 Error(s)`
+- `/usr/local/share/dotnet/dotnet test --no-restore tests/StayBehind.Core.Tests` -> `Passed! - Failed: 0, Passed: 82, Skipped: 0, Total: 82, Duration: 84 ms`
+
+### Deviations & follow-ups
+
+- Deviations: When a command exits `PilotDrone` (`MoveSoldier`, `OrderAttackTarget`, `OrderCacheBergens`, `OrderReviveAlly`, `OrderExtract`, `OrderExtractSquad`), `preservedMoveStance` still transitions the former drone operator back to `SoldierStance.Standing` to preserve existing `DroneHoverBatteryTests` / `WeatherModifierTests` expectations, while all other living soldiers preserve their stance (`Standing` or `Kneeling`).
+- Follow-ups: None.
+
+---
+
+## Review — 2026-11-14
+
+**Verdict:** pass
+
+### Acceptance criteria
+
+| AC | Met | Proved by |
+|---|---|---|
+| AC-1 | yes | `SoldierStanceTests.Kneeling_persists_across_MoveTo_ReviveAlly_Extract_and_AttackTarget_at_crouch_walk_speed` |
+| AC-2 | yes | `SoldierStanceTests.SetSprint_stands_kneeling_soldier_up_and_SetStance_Kneeling_clears_sprint_without_cancelling_MoveTo` |
+| AC-3 | yes | `CrouchWalkPresentationTests.Moving_kneeling_soldier_preserves_cover_layer_occlusion_and_crouch_animation_scaling` |
+| AC-4 | yes | `CrouchWalkPresentationTests.Moving_kneeling_soldier_preserves_cover_layer_occlusion_and_crouch_animation_scaling`, `SoldierStanceTests.SetSprint_stands_kneeling_soldier_up_and_SetStance_Kneeling_clears_sprint_without_cancelling_MoveTo` |
+| AC-5 | yes | `RuralEnvironmentTests.StayBehind_Core_and_Interop_preserve_ADR_0001_Godot_free_boundary_with_Phase_04_Slice1_baseline`, `RiggedSoldiersGearTests.StayBehind_Core_preserves_ADR_0001_Godot_free_boundary_in_Phase_06`, `ShadersAtmosphereTests.StayBehind_Core_preserves_ADR_0001_Godot_free_boundary_in_Phase_07`, `CombatSfxTests.StayBehind_Core_preserves_ADR_0001_Godot_free_boundary_in_Phase_08` |
+
+### Drift
+
+None.
+
+### Findings
+
+None.
+
+### Follow-ups
+
+None.
+

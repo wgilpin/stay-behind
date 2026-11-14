@@ -6,6 +6,7 @@ module Simulation =
     let DefaultMaxSightRange = 28.0f
     let DefaultPatrolRetreatExit = Vec3.create 0.0f 0.0f -26.0f
     let BergenMoveSpeedMultiplier = 0.75f
+    let KneelingMoveSpeedMultiplier = 0.65f
     let DefaultRevivalRange = 1.25f
     let DefaultExtractionRadius = 1.75f
     let DroneObserverId = "drone"
@@ -181,6 +182,12 @@ module Simulation =
             Position = syncedPos
             TargetPosition = syncedPos }
 
+    let private preservedMoveStance (soldier: SoldierState) : SoldierStance =
+        if isPilotDroneOrder soldier.ActiveOrder then
+            SoldierStance.Standing
+        else
+            soldier.Stance
+
     let private applyCommand
         (arrivalRadius: float32)
         (patrol: Map<ActorId, PatrolMemberState>)
@@ -193,6 +200,7 @@ module Simulation =
         | MoveSoldier(actorId, destination) ->
             match Map.tryFind actorId soldiers with
             | Some soldier ->
+                let nextStance = preservedMoveStance soldier
                 let nextSoldiers =
                     if soldier.Hp <= 0 then
                         Map.add
@@ -208,7 +216,7 @@ module Simulation =
                             actorId
                             { soldier with
                                 ActiveOrder = Hold
-                                Stance = SoldierStance.Standing
+                                Stance = nextStance
                                 IsSprinting = false }
                             soldiers
                     else
@@ -216,7 +224,7 @@ module Simulation =
                             actorId
                             { soldier with
                                 ActiveOrder = MoveTo destination
-                                Stance = SoldierStance.Standing
+                                Stance = nextStance
                                 Cover = None }
                             soldiers
                 nextSoldiers, hoverLockIfPilotedBy actorId droneOpt, bergenCache, weather, revEvents
@@ -241,7 +249,7 @@ module Simulation =
                             actorId
                             { soldier with
                                 ActiveOrder = AttackTarget targetId
-                                Stance = SoldierStance.Standing }
+                                Stance = preservedMoveStance soldier }
                             soldiers
                     nextSoldiers, hoverLockIfPilotedBy actorId droneOpt, bergenCache, weather, revEvents
                 else
@@ -259,7 +267,7 @@ module Simulation =
                             { s with
                                 CarryingBergen = false
                                 ActiveOrder = nextOrder
-                                Stance = SoldierStance.Standing }
+                                Stance = preservedMoveStance s }
                         else
                             { s with CarryingBergen = false })
                 let cachePos = soldier.Position
@@ -276,7 +284,7 @@ module Simulation =
                             actorId
                             { rescuer with
                                 ActiveOrder = ReviveAlly allyId
-                                Stance = SoldierStance.Standing
+                                Stance = preservedMoveStance rescuer
                                 Cover = None }
                             soldiers
                     nextSoldiers, hoverLockIfPilotedBy actorId droneOpt, bergenCache, weather, revEvents
@@ -320,21 +328,11 @@ module Simulation =
             let nextSoldiers =
                 match Map.tryFind actorId soldiers with
                 | Some soldier when soldier.Hp > 0 && not (isPilotDroneOrder soldier.ActiveOrder) ->
-                    let nextOrder =
-                        if nextStance = SoldierStance.Kneeling then
-                            match soldier.ActiveOrder with
-                            | MoveTo _
-                            | ReviveAlly _
-                            | Extract -> Hold
-                            | other -> other
-                        else
-                            soldier.ActiveOrder
                     let nextIsSprinting =
                         if nextStance = SoldierStance.Kneeling then false else soldier.IsSprinting
                     Map.add
                         actorId
                         { soldier with
-                            ActiveOrder = nextOrder
                             Stance = nextStance
                             IsSprinting = nextIsSprinting }
                         soldiers
@@ -394,7 +392,7 @@ module Simulation =
                         actorId
                         { soldier with
                             ActiveOrder = Extract
-                            Stance = SoldierStance.Standing
+                            Stance = preservedMoveStance soldier
                             Cover = None }
                         soldiers
                 nextSoldiers, hoverLockIfPilotedBy actorId droneOpt, bergenCache, weather, revEvents
@@ -408,7 +406,7 @@ module Simulation =
                         if soldier.Hp > 0 then
                             { soldier with
                                 ActiveOrder = Extract
-                                Stance = SoldierStance.Standing
+                                Stance = preservedMoveStance soldier
                                 Cover = None }
                         else
                             soldier)
@@ -428,6 +426,7 @@ module Simulation =
         let shouldClearSprint =
             soldier.Hp <= 0
             || clampedStamina <= 0.0f
+            || soldier.Stance = SoldierStance.Kneeling
             || match soldier.ActiveOrder with
                | Hold
                | PilotDrone _ -> true
@@ -513,7 +512,14 @@ module Simulation =
                     BergenMoveSpeedMultiplier
                 else
                     1.0f
-            let baseEffectiveMoveSpeed = state.BaseMoveSpeed * bergenMultiplier * Combat.hpRatio soldier.Hp
+            let stanceMultiplier =
+                if soldier.Stance = SoldierStance.Kneeling then
+                    KneelingMoveSpeedMultiplier
+                else
+                    1.0f
+            let canSprint = soldier.IsSprinting && soldier.Stance = SoldierStance.Standing
+            let baseEffectiveMoveSpeed =
+                state.BaseMoveSpeed * bergenMultiplier * stanceMultiplier * Combat.hpRatio soldier.Hp
             let steer, hasSteer = normalizedSteer sensors.NavSteer soldier.Id
 
             match soldier.ActiveOrder with
@@ -529,7 +535,7 @@ module Simulation =
                     Some(SoldierArrived(soldier.Id, dest))
                 elif hasSteer then
                     let sprintFactor, nextStamina, stillSprinting =
-                        stepMovementStamina dt soldier.IsSprinting maxStam availStamina
+                        stepMovementStamina dt canSprint maxStam availStamina
                     let stepDistance = baseEffectiveMoveSpeed * sprintFactor * dt
                     let nextPos, arrived =
                         advanceTowardDestination
@@ -573,7 +579,7 @@ module Simulation =
                     | Some target when target.Hp > 0 ->
                         if hasSteer && Vec3.distance soldier.Position target.Position > state.ArrivalRadius then
                             let sprintFactor, nextStamina, stillSprinting =
-                                stepMovementStamina dt soldier.IsSprinting maxStam availStamina
+                                stepMovementStamina dt canSprint maxStam availStamina
                             let stepDistance = baseEffectiveMoveSpeed * sprintFactor * dt
                             let nextPos = Vec3.add soldier.Position (Vec3.scale stepDistance steer)
                             { soldier with
@@ -615,7 +621,7 @@ module Simulation =
                             None
                         elif hasSteer then
                             let sprintFactor, nextStamina, stillSprinting =
-                                stepMovementStamina dt soldier.IsSprinting maxStam availStamina
+                                stepMovementStamina dt canSprint maxStam availStamina
                             let stepDistance = baseEffectiveMoveSpeed * sprintFactor * dt
                             let dirToAlly = Vec3.normalize (Vec3.sub ally.Position soldier.Position)
                             let steerAligns = Vec3.dot steer dirToAlly > 0.9f
@@ -656,7 +662,7 @@ module Simulation =
                         None
                     elif hasSteer then
                         let sprintFactor, nextStamina, stillSprinting =
-                            stepMovementStamina dt soldier.IsSprinting maxStam availStamina
+                            stepMovementStamina dt canSprint maxStam availStamina
                         let stepDistance = baseEffectiveMoveSpeed * sprintFactor * dt
                         let dirToCache = Vec3.normalize (Vec3.sub cachePos soldier.Position)
                         let steerAligns = Vec3.dot steer dirToCache > 0.7f

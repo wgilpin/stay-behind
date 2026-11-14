@@ -68,6 +68,7 @@ public partial class ActorPresenter : Node3D
     private const float MinMoveSpeedScale = 0.25f;
     private const float MaxMoveSpeedScale = 1.0f;
     private const float SprintSpeedMultiplier = 1.45f;
+    private const float CrouchRigOffsetY = -0.34f;
     private const int SoldierMaxHp = 100;
     private const float HealthBarHeight = 2.24f;
     private static readonly Vector2 HealthBarSize = new(0.95f, 0.12f);
@@ -751,6 +752,54 @@ void fragment() {
         rig.Rotation = new Vector3(0.0f, smoothedYaw, 0.0f);
     }
 
+    public static float ComputeMoveSpeedScale(float hpRatio, bool isSprinting, SoldierStance stance)
+    {
+        float stanceMultiplier = stance == SoldierStance.Kneeling
+            ? Simulation.KneelingMoveSpeedMultiplier
+            : 1.0f;
+        float sprintMultiplier = isSprinting && stance == SoldierStance.Standing
+            ? SprintSpeedMultiplier
+            : 1.0f;
+        return Mathf.Clamp(hpRatio, MinMoveSpeedScale, MaxMoveSpeedScale) *
+               sprintMultiplier *
+               stanceMultiplier;
+    }
+
+    public static string ResolveTargetAnimState(
+        bool isDowned,
+        bool isFiring,
+        bool isMoving,
+        bool inCover,
+        SoldierStance stance)
+    {
+        if (isDowned)
+        {
+            return "downed";
+        }
+        if (isFiring)
+        {
+            return "fire";
+        }
+        if (isMoving)
+        {
+            return "move";
+        }
+        if (inCover || stance == SoldierStance.Kneeling)
+        {
+            return "cover";
+        }
+        return "idle";
+    }
+
+    public static float ComputeRigOffsetY(SoldierStance stance, string animState)
+    {
+        if (stance == SoldierStance.Kneeling && animState != "cover" && animState != "downed")
+        {
+            return CrouchRigOffsetY;
+        }
+        return 0.0f;
+    }
+
     private void ApplyActorStateVisuals(
         Node3D node,
         string id,
@@ -775,40 +824,20 @@ void fragment() {
         bool isDowned = hp <= 0;
         var baseColor = _actorBaseColors.TryGetValue(id, out var color) ? color : Colors.White;
 
-        float moveSpeedScale = Mathf.Clamp(hpRatio, MinMoveSpeedScale, MaxMoveSpeedScale) *
-                               (isSprinting ? SprintSpeedMultiplier : 1.0f);
+        float moveSpeedScale = ComputeMoveSpeedScale(hpRatio, isSprinting, stance);
         _actorMoveSpeedScales[id] = moveSpeedScale;
 
         bool hasShotTimer = _shotFireTimers.TryGetValue(id, out float shotTimer) && shotTimer > 0.0f;
         bool isFiring = !isDowned && !isMoving && (firedThisTick || hasShotTimer || weaponCooldown > 0.25f);
-        bool isCovering = !isDowned && !isFiring && !isMoving && (inCover || stance == SoldierStance.Kneeling);
-
-        string targetAnim;
+        string targetAnim = ResolveTargetAnimState(isDowned, isFiring, isMoving, inCover, stance);
         if (isDowned)
         {
-            targetAnim = "downed";
             _shotFireTimers.Remove(id);
-        }
-        else if (isFiring)
-        {
-            targetAnim = "fire";
-        }
-        else if (isMoving)
-        {
-            targetAnim = "move";
-        }
-        else if (isCovering)
-        {
-            targetAnim = "cover";
-        }
-        else
-        {
-            targetAnim = "idle";
         }
 
         if (node.GetNodeOrNull<Node3D>("CharacterRig") is Node3D rig)
         {
-            rig.Position = Vector3.Zero;
+            rig.Position = new Vector3(0.0f, ComputeRigOffsetY(stance, targetAnim), 0.0f);
             rig.Scale = Vector3.One;
 
             if (targetAnim == "fire" && fireTargetPosition.HasValue)

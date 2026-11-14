@@ -677,7 +677,7 @@ public partial class FogOfWarRenderer : Node
                 ? _terrainHeights[WorldToGridIndex(s.Position.X, s.Position.Z)]
                 : 0.0f;
             bool kneeling = s.Stance == SoldierStance.Kneeling;
-            float eyeH = kneeling ? SpatialSensorService.KneelingHeight : SpatialSensorService.EyeHeight;
+            float eyeH = SpatialSensorService.GetSightlineEyeHeight(s.Stance);
             soldierEyes[i] = new Vector3(s.Position.X, groundY + eyeH, s.Position.Z);
             soldierKneeling[i] = kneeling;
 

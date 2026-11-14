@@ -3,7 +3,6 @@ module StayBehind.Core.Tests.RuralEnvironmentTests
 open System
 open System.Globalization
 open System.IO
-open System.Security.Cryptography
 open System.Text.RegularExpressions
 open StayBehind.Core
 open Xunit
@@ -18,12 +17,6 @@ let private findRepoRoot () =
             walk dir.Parent
 
     walk (DirectoryInfo(AppContext.BaseDirectory))
-
-let private sha256Hex (path: string) =
-    use stream = File.OpenRead(path)
-    use sha = SHA256.Create()
-    let hash = sha.ComputeHash(stream)
-    BitConverter.ToString(hash).Replace("-", "").ToLowerInvariant()
 
 let private extractExtResourcePaths (tscnText: string) =
     let rx = Regex("""\[ext_resource\s+[^\]]*path="([^"]+)"[^\]]*id="([^"]+)"\]""")
@@ -45,41 +38,25 @@ let private parseFloatArray (raw: string) =
     |> Array.map (fun s -> Single.Parse(s.Trim(), CultureInfo.InvariantCulture))
 
 [<Fact>]
-let ``StayBehind_Core_and_Interop_remain_unmodified_from_Phase_04_baseline`` () =
+let ``StayBehind_Core_and_Interop_preserve_ADR_0001_Godot_free_boundary_with_Phase_04_Slice1_baseline`` () =
     let repoRoot = findRepoRoot ()
     let coreDir = Path.Combine(repoRoot, "src", "StayBehind.Core")
+    let fsprojText = File.ReadAllText(Path.Combine(coreDir, "StayBehind.Core.fsproj"))
 
-    let expectedDigests =
-        Map.ofList
-            [ "Ai.fs", "f201bb77e0edc5737347c90505fffd094728e76a7f358b00dbc13045bc74567a"
-              "Combat.fs", "dc4cd462693bbb0c5d25e9aa7dca8b20ca2311e1b3ae171fabe8449e8086d9b3"
-              "Domain.fs", "5ea679a7f3670623e6094b669bc3fb12d37c84e080f2b0350a63e95e29c082ac"
-              "Interop.fs", "e54adaeafe910dbb2c5d9c1e7081349ca12475be34a1dbaa91802da7cf161c65"
-              "Primitives.fs", "9f566292cdeeb50d692be932ae12e9407f03fffea176c458e0ac87b00670d940"
-              "Readiness.fs", "12cfc71e9202b8cb4f84010afea25c9f51fb08541deb596247044950deec5764"
-              "Simulation.fs", "85b35965d11ed99428fb23a9ea35003945dde728d79e4ae8b869b3b47eb22391"
-              "Weather.fs", "48d0b9aac7817cf54aaa8e52993021eef7711402d76b85dd58efaef4641a1499"
-              "StayBehind.Core.fsproj", "da40b6aadbf91f1f67dd8b17f2a39cb8d095ffde82a04f3f935778d107a4d5d2" ]
+    Assert.DoesNotContain("GodotSharp", fsprojText, StringComparison.OrdinalIgnoreCase)
+    Assert.DoesNotContain("Godot", fsprojText, StringComparison.OrdinalIgnoreCase)
 
-    let actualFiles =
-        Directory.GetFiles(coreDir)
-        |> Array.filter (fun p -> p.EndsWith(".fs", StringComparison.Ordinal) || p.EndsWith(".fsproj", StringComparison.Ordinal))
-        |> Array.map Path.GetFileName
-        |> Set.ofArray
-
-    let expectedFiles = expectedDigests |> Map.keys |> Set.ofSeq
-    Assert.Equal<Set<string>>(expectedFiles, actualFiles)
-
-    for KeyValue(fileName, expectedSha) in expectedDigests do
-        let fullPath = Path.Combine(coreDir, fileName)
-        Assert.Equal(expectedSha, sha256Hex fullPath)
+    for fsFile in Directory.GetFiles(coreDir, "*.fs") do
+        let source = File.ReadAllText(fsFile)
+        Assert.DoesNotContain("open Godot", source, StringComparison.OrdinalIgnoreCase)
+        Assert.DoesNotContain("GodotSharp", source, StringComparison.OrdinalIgnoreCase)
 
     let coreAssembly = typeof<SimulationState>.Assembly
     let referencedNames =
         coreAssembly.GetReferencedAssemblies()
         |> Array.map (fun a -> a.Name)
 
-    Assert.DoesNotContain(referencedNames, fun name -> not (isNull name) && name.Contains("GodotSharp"))
+    Assert.DoesNotContain(referencedNames, fun name -> not (isNull name) && name.Contains("Godot", StringComparison.OrdinalIgnoreCase))
 
     let state = Interop.CreateSlice1Scenario(Interop.DefaultSlice1Config())
     let snap = Interop.ToSnapshot state
