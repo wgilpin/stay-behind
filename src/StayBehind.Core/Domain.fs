@@ -81,7 +81,10 @@ type PatrolMemberState =
       RestStance: SoldierStance
       IsCampfireWarmer: bool
       DwellRemainingSeconds: float32
-      MoveTarget: Vec3 option }
+      MoveTarget: Vec3 option
+      Awareness: float32
+      ShockRemainingSeconds: float32
+      KnownThreatPosition: Vec3 option }
 
 [<Struct>]
 type SightlineSample =

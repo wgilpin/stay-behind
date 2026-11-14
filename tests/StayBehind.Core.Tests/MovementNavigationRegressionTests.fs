@@ -136,7 +136,17 @@ let ``Vertical_navmesh_projection_prevents_sloped_terrain_XZ_shift_and_50mm_port
 [<Fact>]
 let ``Patrol_sensor_seam_prevents_Engaging_to_Patrolling_velocity_dropout_and_obstacle_shadow_oscillation`` () =
     let config = Interop.DefaultSlice1Config()
-    let state0 = Interop.CreateSlice1Scenario config
+    let rawState0 = Interop.CreateSlice1Scenario config
+    let state0 =
+        let s4Pos = rawState0.Soldiers.[ActorId "soldier-4"].Position
+        let seededPatrol =
+            rawState0.Patrol
+            |> Map.change (ActorId "patrol-5") (Option.map (fun p ->
+                { p with
+                    Awareness = 1.0f
+                    Facing = Simulation.directionXZ p.Position s4Pos p.Facing
+                    KnownThreatPosition = Some s4Pos }))
+        { rawState0 with Patrol = seededPatrol }
     let snap0 = Interop.ToSnapshot state0
     let patrol5 = snap0.Patrol |> Array.find (fun (p: PatrolMemberSnapshotDto) -> p.Id = "patrol-5")
     Assert.True(patrol5.HasWaypoint)

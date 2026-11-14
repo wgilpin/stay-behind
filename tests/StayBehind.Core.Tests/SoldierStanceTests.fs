@@ -9,6 +9,7 @@ let private createStanceScenario (withDrone: bool) : SimulationState =
         { baseCfg with
             StartCarryingBergens = false
             DroneOperatorId = if withDrone then "soldier-1" else ""
+            PatrolGoal = PatrolGoalKind.WaypointPatrol
             Soldiers =
                 [| { Id = "soldier-1"; Position = Vec3.create 0.0f 0.0f 0.0f }
                    { Id = "soldier-2"; Position = Vec3.create 4.0f 0.0f 0.0f } |]

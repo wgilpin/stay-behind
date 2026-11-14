@@ -25,6 +25,7 @@ let private createCrawlScenario (startCarryingBergens: bool) (withDrone: bool) :
         { baseCfg with
             StartCarryingBergens = startCarryingBergens
             DroneOperatorId = if withDrone then "soldier-1" else ""
+            PatrolGoal = PatrolGoalKind.WaypointPatrol
             Soldiers =
                 [| { Id = "soldier-1"; Position = Vec3.create 0.0f 0.0f 0.0f }
                    { Id = "soldier-2"; Position = Vec3.create 4.0f 0.0f 0.0f } |]
@@ -292,6 +293,7 @@ let ``Prone_reduces_open_ground_detection_to_quarter_range_and_grants_ranged_par
             { baseCfg with
                 StartCarryingBergens = false
                 DroneOperatorId = ""
+                PatrolGoal = PatrolGoalKind.WaypointPatrol
                 WeaponDamage = 1
                 PatrolWeaponDamage = 1
                 WeaponCooldownSeconds = 0.25f

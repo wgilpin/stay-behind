@@ -182,7 +182,11 @@ type PatrolMemberSnapshotDto =
       Facing: Vec3
       Stance: SoldierStance
       HasMoveTarget: bool
-      MoveTarget: Vec3 }
+      MoveTarget: Vec3
+      Awareness: float32
+      ShockRemainingSeconds: float32
+      HasKnownThreat: bool
+      KnownThreatPosition: Vec3 }
 
 [<Struct>]
 type NavSteerEntryDto =
@@ -1002,6 +1006,11 @@ module Interop =
                     | Some target -> true, target
                     | None -> false, Vec3.zero
 
+                let hasKnownThreat, knownThreatPos =
+                    match memberState.KnownThreatPosition with
+                    | Some pos -> true, pos
+                    | None -> false, Vec3.zero
+
                 { Id = ActorId.value memberState.Id
                   Position = memberState.Position
                   Hp = memberState.Hp
@@ -1015,7 +1024,11 @@ module Interop =
                   Facing = memberState.Facing
                   Stance = memberState.Stance
                   HasMoveTarget = hasMoveTarget
-                  MoveTarget = moveTarget })
+                  MoveTarget = moveTarget
+                  Awareness = memberState.Awareness
+                  ShockRemainingSeconds = memberState.ShockRemainingSeconds
+                  HasKnownThreat = hasKnownThreat
+                  KnownThreatPosition = knownThreatPos })
             |> Seq.toArray
 
         let outcomeKind, extractedIds, lostIds =
