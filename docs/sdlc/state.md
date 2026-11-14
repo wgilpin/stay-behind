@@ -56,7 +56,10 @@ Updated: 2026-11-14
   - [x] epic-01-fog-terrain-shader — merged 2026-11-14
   - [x] epic-02-weather-atmosphere-particles — merged 2026-11-14
   - [x] epic-03-drone-feed-static — merged 2026-11-14
-- [ ] 08-combat-sfx — pending
+- [ ] 08-combat-sfx — in progress
+  - [x] epic-01-gunshots-and-impacts — reviewed 2026-11-14
+  - [ ] epic-02-wounds-and-revivals — pending
+  - [ ] epic-03-caching-and-stings — pending
 - [ ] 09-off-screen-cues — pending
 - [ ] 10-ambience-and-ui-sfx — pending
 

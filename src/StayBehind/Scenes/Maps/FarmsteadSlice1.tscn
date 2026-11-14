@@ -24,6 +24,7 @@
 [ext_resource type="PackedScene" path="res://Assets/Environment/uk_hay_bale_stack.glb" id="22_bale_glb"]
 [ext_resource type="Material" path="res://Shaders/mat_fog_of_war.tres" id="23_fog_mat"]
 [ext_resource type="Script" path="res://Scripts/Presentation/WeatherAtmosphereController.cs" id="24_weather_ctrl"]
+[ext_resource type="Script" path="res://Scripts/Presentation/CombatAudioPresenter.cs" id="25_combat_audio"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_uk"]
 sky_top_color = Color(0.46, 0.52, 0.58, 1)
@@ -202,6 +203,10 @@ size = 24.0
 near = 0.1
 far = 150.0
 
+[node name="AudioListener3D" type="AudioListener3D" parent="IsometricCameraRig"]
+transform = Transform3D(0.707107, 0, 0.707107, 0, 1, 0, -0.707107, 0, 0.707107, 0, 6, 0)
+current = true
+
 [node name="NavigationRegion3D" type="NavigationRegion3D" parent="."]
 navigation_mesh = SubResource("NavigationMesh_farmstead")
 
@@ -354,6 +359,9 @@ FogOfWarRendererPath = NodePath("../FogOfWarRenderer")
 
 [node name="SimulationHost" type="Node" parent="."]
 script = ExtResource("1_simhost")
+
+[node name="CombatAudioPresenter" type="Node3D" parent="."]
+script = ExtResource("25_combat_audio")
 
 [node name="CommandController" type="Node" parent="."]
 script = ExtResource("6_cmdctrl")

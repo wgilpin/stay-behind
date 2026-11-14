@@ -29,6 +29,8 @@ public partial class SimulationHost : Node
     [Signal]
     public delegate void SnapshotChangedEventHandler();
 
+    public event System.Action<SimulationSnapshotDto, SimEventDto[]> StepEventsDispatched;
+
     [Export]
     public NodePath SensorServicePath { get; set; } = new("../SpatialSensorService");
 
@@ -141,6 +143,7 @@ public partial class SimulationHost : Node
         _state = result.State;
         _pendingCommands.Clear();
         _actorPresenter.Present(result.Snapshot, result.Events);
+        StepEventsDispatched?.Invoke(result.Snapshot, result.Events);
         EmitSignal(SignalName.SnapshotChanged);
 
         for (int i = 0; i < result.Events.Length; i++)
