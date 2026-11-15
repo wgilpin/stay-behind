@@ -54,10 +54,10 @@ Logged from `epic-01-timed-scavenging-bergens`: `CommandController.cs` (lines 68
 ## ISS-16 — Update architecture doc for Phase 02 scavenging, bergen cache, and SoldierState ammo fields.
 
 **Raised:** 2026-11-15
-**Status:** open
-**Lands in:** unplanned
+**Status:** fixed 2026-11-15
+**Lands in:** fixed on main
 
-Logged from `epic-01-timed-scavenging-bergens` and `epic-03-calibre-ammo-scarcity`: update `docs/sdlc/architecture.md` (lines 77–78) to reflect `SimulationState.CachedBergenLoot`, `Searching(nodeId, remainingSeconds, totalSeconds)`, and single `SoldierState.AmmoRounds: int` (replacing `LoadedRounds` / `SpareMags`).
+Logged from `epic-01-timed-scavenging-bergens` and `epic-03-calibre-ammo-scarcity`: update `docs/sdlc/architecture.md` (lines 77–78) to reflect `SimulationState.CachedBergenLoot`, `Searching(nodeId, remainingSeconds, totalSeconds)`, and single `SoldierState.AmmoRounds: int` (replacing `LoadedRounds` / `SpareMags`). Updated `docs/sdlc/architecture.md` (`## Data`) to match `Domain.fs`.
 
 ## ISS-17 — Run manual Godot desktop walkthrough (DC-7) for multi-raid scavenge, retreat, and 5.45mm armoury swap.
 
