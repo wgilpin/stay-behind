@@ -34,6 +34,8 @@ module Operation =
 
         { Day = 1
           MaxDays = DefaultMaxDays
+          HideoutCompromise = 0
+          ParishAlert = 0
           Supplies = Logistics.defaultStartingSupplyStock
           Weather = forecastWeather seed 1
           TargetSite = Farmstead
@@ -44,7 +46,59 @@ module Operation =
     let createNew () : OperationState =
         createNewWithSeed DeterministicRng.DefaultSeed
 
+    type private AlertRaidProfile =
+        { PatrolSpawns: PatrolSpawnConfig list
+          PatrolHp: int
+          PatrolDamage: int
+          PatrolGoal: PatrolGoalKind
+          CampfirePosition: Vec3 option
+          QrfDurationSeconds: float32 }
+
+    let private raidProfileForAlert (parishAlert: int) : AlertRaidProfile =
+        let clamped = Math.Clamp(parishAlert, 0, 100)
+        if clamped >= 60 then
+            { PatrolSpawns =
+                Simulation.FarmsteadVillageSweepPatrolSpawns
+                @ [ Simulation.FarmsteadReinforcementPatrol7; Simulation.FarmsteadReinforcementPatrol8 ]
+              PatrolHp = 90
+              PatrolDamage = 14
+              PatrolGoal = PatrolGoalKind.VillageSweep
+              CampfirePosition = None
+              QrfDurationSeconds = 90.0f }
+        elif clamped >= 40 then
+            { PatrolSpawns =
+                Simulation.FarmsteadVillageSweepPatrolSpawns
+                @ [ Simulation.FarmsteadReinforcementPatrol7 ]
+              PatrolHp = 75
+              PatrolDamage = 12
+              PatrolGoal = PatrolGoalKind.VillageSweep
+              CampfirePosition = None
+              QrfDurationSeconds = 105.0f }
+        elif clamped >= 25 then
+            { PatrolSpawns =
+                Simulation.FarmsteadBivouacPatrolSpawns
+                @ [ Simulation.FarmsteadReinforcementPatrol7 ]
+              PatrolHp = 75
+              PatrolDamage = 12
+              PatrolGoal = PatrolGoalKind.Bivouac
+              CampfirePosition = Some Simulation.DefaultCampfirePosition
+              QrfDurationSeconds = 105.0f }
+        else
+            { PatrolSpawns = Simulation.FarmsteadBivouacPatrolSpawns
+              PatrolHp = 60
+              PatrolDamage = 10
+              PatrolGoal = PatrolGoalKind.Bivouac
+              CampfirePosition = Some Simulation.DefaultCampfirePosition
+              QrfDurationSeconds = 120.0f }
+
+    let expectedPatrolCount (op: OperationState) : int =
+        (raidProfileForAlert op.ParishAlert).PatrolSpawns.Length
+
+    let expectedQrfSeconds (op: OperationState) : int =
+        int (MathF.Round((raidProfileForAlert op.ParishAlert).QrfDurationSeconds))
+
     let beginRaid (op: OperationState) : SimulationState =
+        let profile = raidProfileForAlert op.ParishAlert
         let livingSlots =
             Simulation.FarmsteadSoldierSlots
             |> List.choose (fun slot ->
@@ -104,12 +158,12 @@ module Operation =
                   FirstAidKits = allocatedMeds
                   DroneOperatorId = droneOp
                   Spawns = spawns
-                  PatrolSpawns = Simulation.FarmsteadBivouacPatrolSpawns
+                  PatrolSpawns = profile.PatrolSpawns
                   PatrolRetreatExit = Simulation.DefaultPatrolRetreatExit
                   AllowOpenExtraction = true
                   EnablePatrolRunners = true
                   EnableQrfTimer = true
-                  QrfTriggerDurationSeconds = Simulation.DefaultQrfDurationSeconds
+                  QrfTriggerDurationSeconds = profile.QrfDurationSeconds
                   TrackAmmo = true }
 
         let persistentSoldiers =
@@ -135,22 +189,21 @@ module Operation =
                         PocketItem = ps.PocketItem }
                 | None -> soldier)
 
-        let campfirePos = Simulation.DefaultCampfirePosition
         let tunedPatrol =
             Simulation.tunePatrolForGoal
                 baseState.ArrivalRadius
-                PatrolGoalKind.Bivouac
-                (Some campfirePos)
-                60
+                profile.PatrolGoal
+                profile.CampfirePosition
+                profile.PatrolHp
                 baseState.Patrol
 
         { baseState with
             Weather = op.Weather
             Roe = SquadRoe.WeaponsTight
             SoldierWeaponCooldownSeconds = 0.55f
-            PatrolWeaponDamage = 10
-            PatrolGoal = PatrolGoalKind.Bivouac
-            CampfirePosition = Some campfirePos
+            PatrolWeaponDamage = profile.PatrolDamage
+            PatrolGoal = profile.PatrolGoal
+            CampfirePosition = profile.CampfirePosition
             WaypointDwellSeconds = Simulation.DefaultWaypointDwellSeconds
             TrackAmmo = true
             AllocatedAmmo556 = allocated556
@@ -292,6 +345,34 @@ module Operation =
             Roster = nextRoster
             Outcome = nextOutcome }
 
+    let private computeAlertAndCompromise (op: OperationState) (raid: SimulationState) : int * int =
+        let escapedCount = raid.EscapedRunnerIds |> List.distinct |> List.length
+        let patrolCasualties =
+            raid.Patrol
+            |> Map.toSeq
+            |> Seq.sumBy (fun (_, m) -> if m.Hp <= 0 then 1 else 0)
+        let qrfTriggered = raid.QrfRemainingSeconds.IsSome
+        let isScattered =
+            match raid.Outcome with
+            | ScatteredByQrf _ -> true
+            | _ -> false
+        let combatOrQrfOccurred = qrfTriggered || patrolCasualties > 0 || isScattered
+
+        let baseAlertDelta, baseCompromiseDelta =
+            if escapedCount > 0 then
+                20 * escapedCount, 15 * escapedCount
+            elif combatOrQrfOccurred then
+                10 + 2 * patrolCasualties, 5
+            else
+                0, 0
+
+        let scatterAlertBonus, scatterCompromiseBonus =
+            if isScattered then 15, 20 else 0, 0
+
+        let nextAlert = Math.Clamp(op.ParishAlert + baseAlertDelta + scatterAlertBonus, 0, 100)
+        let nextCompromise = Math.Clamp(op.HideoutCompromise + baseCompromiseDelta + scatterCompromiseBonus, 0, 100)
+        nextAlert, nextCompromise
+
     let resolveRaid (op: OperationState) (raid: SimulationState) : OperationState =
         if op.Outcome <> OperationOutcome.OperationActive then
             op
@@ -300,6 +381,7 @@ module Operation =
             | InProgress -> op
             | Defeat ->
                 let nextDay = op.Day + 1
+                let nextAlert, nextCompromise = computeAlertAndCompromise op raid
                 let lostIds = raid.Soldiers |> Map.toList |> List.map fst
                 let nextRoster =
                     op.Roster
@@ -312,16 +394,27 @@ module Operation =
                             | None -> persistent)
                 { op with
                     Day = nextDay
+                    HideoutCompromise = nextCompromise
+                    ParishAlert = nextAlert
                     Supplies = foldSuppliesAfterRaid op raid [] lostIds false
                     Weather = forecastWeather op.Seed nextDay
                     Roster = nextRoster
                     Outcome = OperationOutcome.OperationDefeat }
             | Victory(extracted, lost) ->
-                resolveRosterWithSurvivors op raid extracted lost true
+                let nextAlert, nextCompromise = computeAlertAndCompromise op raid
+                { resolveRosterWithSurvivors op raid extracted lost true with
+                    HideoutCompromise = nextCompromise
+                    ParishAlert = nextAlert }
             | RetreatedMapEdge(retreated, lost) ->
-                resolveRosterWithSurvivors op raid retreated lost false
+                let nextAlert, nextCompromise = computeAlertAndCompromise op raid
+                { resolveRosterWithSurvivors op raid retreated lost false with
+                    HideoutCompromise = nextCompromise
+                    ParishAlert = nextAlert }
             | ScatteredByQrf(scattered, lost) ->
-                resolveRosterWithSurvivors op raid scattered lost false
+                let nextAlert, nextCompromise = computeAlertAndCompromise op raid
+                { resolveRosterWithSurvivors op raid scattered lost false with
+                    HideoutCompromise = nextCompromise
+                    ParishAlert = nextAlert }
 
     let stepHideoutColdRest (op: OperationState) : OperationState =
         if op.Outcome <> OperationOutcome.OperationActive then
@@ -337,6 +430,8 @@ module Operation =
                     OperationOutcome.OperationActive
             { op with
                 Day = nextDay
+                HideoutCompromise = Math.Clamp(op.HideoutCompromise, 0, 100)
+                ParishAlert = Math.Clamp(op.ParishAlert - 5, 0, 100)
                 Weather = forecastWeather op.Seed nextDay
                 Outcome = nextOutcome }
 

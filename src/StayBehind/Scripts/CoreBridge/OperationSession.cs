@@ -30,6 +30,14 @@ public sealed class OperationSessionCoordinator
 
     public bool IsOperationActive => _operationState.Outcome == OperationOutcome.OperationActive;
 
+    public int ParishAlert => CurrentSnapshot.ParishAlert;
+
+    public int HideoutCompromise => CurrentSnapshot.HideoutCompromise;
+
+    public int ExpectedPatrolCount => CurrentSnapshot.ExpectedPatrolCount;
+
+    public int ExpectedQrfSeconds => CurrentSnapshot.ExpectedQrfSeconds;
+
     public OperationSnapshotDto RestDayColdAndDark()
     {
         _operationState = Interop.StepHideoutColdRest(_operationState);
@@ -115,6 +123,14 @@ public partial class OperationSession : Node
     public bool HasPendingRaid => _coordinator.HasPendingRaid;
 
     public bool IsOperationActive => _coordinator.IsOperationActive;
+
+    public int ParishAlert => _coordinator.ParishAlert;
+
+    public int HideoutCompromise => _coordinator.HideoutCompromise;
+
+    public int ExpectedPatrolCount => _coordinator.ExpectedPatrolCount;
+
+    public int ExpectedQrfSeconds => _coordinator.ExpectedQrfSeconds;
 
     public override void _EnterTree()
     {

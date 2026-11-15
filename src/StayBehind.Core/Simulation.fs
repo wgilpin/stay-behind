@@ -47,6 +47,66 @@ module Simulation =
                 Vec3.create 16.5f 0.0f -22.5f
                 Vec3.create 14.0f 0.0f -20.5f ] } ]
 
+    let FarmsteadVillageSweepPatrolSpawns : PatrolSpawnConfig list =
+        [ { Id = ActorId "patrol-1"
+            SpawnPosition = Vec3.create -9.5f 0.0f -19.5f
+            Waypoints =
+              [ Vec3.create -8.5f 0.0f -13.0f
+                Vec3.create -8.5f 0.0f -5.0f
+                Vec3.create -10.0f 0.0f 0.5f
+                Vec3.create -2.0f 0.0f 1.0f ] }
+          { Id = ActorId "patrol-2"
+            SpawnPosition = Vec3.create -3.5f 0.0f -20.0f
+            Waypoints =
+              [ Vec3.create -3.0f 0.0f -13.8f
+                Vec3.create 1.5f 0.0f -10.5f
+                Vec3.create 2.5f 0.0f -4.5f
+                Vec3.create 3.0f 0.0f 1.0f ] }
+          { Id = ActorId "patrol-3"
+            SpawnPosition = Vec3.create 1.5f 0.0f -20.5f
+            Waypoints =
+              [ Vec3.create 2.5f 0.0f -14.0f
+                Vec3.create 1.8f 0.0f -9.2f
+                Vec3.create 0.5f 0.0f -4.0f
+                Vec3.create -3.0f 0.0f 4.0f ] }
+          { Id = ActorId "patrol-4"
+            SpawnPosition = Vec3.create 3.5f 0.0f -22.5f
+            Waypoints =
+              [ Vec3.create 3.5f 0.0f -15.5f
+                Vec3.create 4.0f 0.0f -10.5f
+                Vec3.create 3.5f 0.0f -3.5f
+                Vec3.create 5.5f 0.0f 1.5f ] }
+          { Id = ActorId "patrol-5"
+            SpawnPosition = Vec3.create 8.5f 0.0f -21.5f
+            Waypoints =
+              [ Vec3.create 13.8f 0.0f -16.0f
+                Vec3.create 9.5f 0.0f -11.5f
+                Vec3.create 10.5f 0.0f -5.0f
+                Vec3.create 9.0f 0.0f 1.0f ] }
+          { Id = ActorId "patrol-6"
+            SpawnPosition = Vec3.create 14.5f 0.0f -20.5f
+            Waypoints =
+              [ Vec3.create 15.5f 0.0f -13.5f
+                Vec3.create 16.0f 0.0f -6.5f
+                Vec3.create 14.5f 0.0f 0.5f
+                Vec3.create 11.5f 0.0f 3.5f ] } ]
+
+    let FarmsteadReinforcementPatrol7 : PatrolSpawnConfig =
+        { Id = ActorId "patrol-7"
+          SpawnPosition = Vec3.create -10.0f 0.0f -6.0f
+          Waypoints =
+            [ Vec3.create -12.5f 0.0f -10.0f
+              Vec3.create -10.0f 0.0f -14.5f
+              Vec3.create -10.0f 0.0f -6.0f ] }
+
+    let FarmsteadReinforcementPatrol8 : PatrolSpawnConfig =
+        { Id = ActorId "patrol-8"
+          SpawnPosition = Vec3.create 10.0f 0.0f -5.0f
+          Waypoints =
+            [ Vec3.create 11.5f 0.0f -10.5f
+              Vec3.create 10.0f 0.0f -1.5f
+              Vec3.create 10.0f 0.0f -5.0f ] }
+
     let directionXZ (fromPos: Vec3) (toPos: Vec3) (fallback: Vec3) : Vec3 =
         let delta = Vec3.flattenXZ (Vec3.sub toPos fromPos)
         if Vec3.lengthSq delta > 1e-6f then

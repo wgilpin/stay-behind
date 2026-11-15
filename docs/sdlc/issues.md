@@ -66,3 +66,11 @@ Logged from `epic-01-timed-scavenging-bergens` and `epic-03-calibre-ammo-scarcit
 **Lands in:** unplanned
 
 Logged from `epic-04-hideout-armoury-stockpile`: run `godot --path src/StayBehind` to visually verify `HideoutScreen` stockpile readout, multi-raid scavenge/retreat carryover, and 5.45mm rifle assignment in Godot 4.7.2.
+
+## ISS-18 — Run manual Godot desktop walkthrough (DC-6) for runners, Parish Alert scaling, and QRF 0:00 scatter.
+
+**Raised:** 2026-11-15
+**Status:** open
+**Lands in:** unplanned
+
+Logged from `epic-03-parish-alert-escalation`: run `godot --path src/StayBehind` to visually verify `QRF: COVERT` ghost extraction, loud-contact `QRF: MM:SS` countdown, broken-patrol runner escape spiking `PARISH ALERT` and `HIDEOUT COMPROMISE`, scaled patrols on Raid 2, and `QRF = 0:00` Fighting-Order scatter.

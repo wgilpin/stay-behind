@@ -322,6 +322,8 @@ type OperationOutcome =
 type OperationState =
     { Day: int
       MaxDays: int
+      HideoutCompromise: int
+      ParishAlert: int
       Supplies: SupplyStock
       Weather: WeatherCondition
       TargetSite: RaidSiteId

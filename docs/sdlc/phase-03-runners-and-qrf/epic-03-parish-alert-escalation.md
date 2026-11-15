@@ -42,3 +42,50 @@ Hideout fuel-burning stove/charger signature tasks, voluntary relocation, and `1
 
 - Keep `HideoutCompromise` clamped to `0..100` in Phase 03 without triggering a forced bug-out day reset yet—`phases.md` explicitly scopes voluntary relocation and `100%` bug-outs into Phase 04.
 - Place `patrol-7` and `patrol-8` spawns and waypoints on open walkable `NavigationMesh_farmstead` yard/field approaches (e.g. west yard approach `(-10.0, 0.0, -6.0)` and east yard approach `(10.0, 0.0, -5.0)`) clear of `FarmShed` (`[-6..0] x [-12.25..-7.75]`), `BarnOutbuilding` (`[5..12] x [-18..-13]`), and `CoverGridMap` cells.
+
+## Build note — 2026-11-15
+
+- Tasks done:
+  - Extended `Domain.fs` (`OperationState`) with `HideoutCompromise: int` and `ParishAlert: int`.
+  - Extended `Simulation.fs` with shared `FarmsteadVillageSweepPatrolSpawns` plus walkable yard/field reinforcement spawns `FarmsteadReinforcementPatrol7` (`(-10.0, 0.0, -6.0)`) and `FarmsteadReinforcementPatrol8` (`(10.0, 0.0, -5.0)`).
+  - Updated `Operation.fs` (`createNewWithSeed` initializes `ParishAlert = 0` and `HideoutCompromise = 0`; `beginRaid`, `expectedPatrolCount`, and `expectedQrfSeconds` scale across Low `0..24`, Elevated `25..59` with `VillageSweep` from `40+`, and High `60..100` tiers; `resolveRaid` applies clamped `0..100` deltas for ghost raids, combat/QRF with `0` escaped runners, `EscapedRunnerIds`, and `ScatteredByQrf` without Phase 04 bug-out resets; `stepHideoutColdRest` decays `ParishAlert` by `5` down to `0` while keeping `HideoutCompromise` unchanged).
+  - Updated `Interop.fs` (`OperationSnapshotDto` exposes `ParishAlert`, `HideoutCompromise`, `ExpectedPatrolCount`, and `ExpectedQrfSeconds` while preserving 7-arg, 8-arg, and 9-arg constructors; `ToOperationSnapshot` populates forecasted patrol/QRF pressure; `CreateSlice1ConfigForGoal` reuses `Simulation.FarmsteadVillageSweepPatrolSpawns`).
+  - Updated `HideoutScreen.tscn`, `OperationSession.cs`, and `HideoutScreenController.cs` to add `ThreatPanel` (`ParishAlertLabel`, `HideoutCompromiseLabel`, `SitePressureLabel` with `mouse_filter = 2`), coordinator/session threat accessors, and `HideoutViewModel` threat/forecast formatting.
+- Tests added:
+  - 4 tests in `tests/StayBehind.Core.Tests/ParishAlertEscalationTests.fs` (registered in `tests/StayBehind.Core.Tests/StayBehind.Core.Tests.fsproj`):
+    - `ParishAlertEscalationTests.ResolveRaid_spikes_ParishAlert_and_HideoutCompromise_on_escaped_runners_and_Qrf_scatter_while_ghost_raid_adds_zero`
+    - `ParishAlertEscalationTests.BeginRaid_scales_patrol_count_durability_sweep_goal_and_Qrf_window_with_walkable_Farmstead_spawns`
+    - `ParishAlertEscalationTests.HideoutScreen_renders_ParishAlert_HideoutCompromise_and_forecasted_patrol_qrf_pressure`
+    - `ParishAlertEscalationTests.Multi_raid_runner_escape_alert_scaling_and_qrf_scatter_roundtrip`
+- Suite result:
+  - `/usr/local/share/dotnet/dotnet build StayBehind.sln` -> Build succeeded (0 Warning(s), 0 Error(s)).
+  - `/usr/local/share/dotnet/dotnet test tests/StayBehind.Core.Tests` -> Passed: 153, Failed: 0, Skipped: 0, Total: 153.
+- Deviations: None.
+- Follow-ups: None.
+
+---
+
+## Review — 2026-11-15
+
+**Verdict:** pass with follow-ups
+
+### Acceptance criteria
+
+| AC | Met | Proved by |
+|---|---|---|
+| AC-1 | yes | `ParishAlertEscalationTests.ResolveRaid_spikes_ParishAlert_and_HideoutCompromise_on_escaped_runners_and_Qrf_scatter_while_ghost_raid_adds_zero` |
+| AC-2 | yes | `ParishAlertEscalationTests.BeginRaid_scales_patrol_count_durability_sweep_goal_and_Qrf_window_with_walkable_Farmstead_spawns` |
+| AC-3 | yes | `ParishAlertEscalationTests.HideoutScreen_renders_ParishAlert_HideoutCompromise_and_forecasted_patrol_qrf_pressure` |
+| AC-4 | yes | `ParishAlertEscalationTests.Multi_raid_runner_escape_alert_scaling_and_qrf_scatter_roundtrip` |
+
+### Drift
+
+None.
+
+### Findings
+
+- **Follow-up (`DC-6`):** `docs/sdlc/phase-03-runners-and-qrf/test-plan.md` marks `DC-6` as `manual` desktop Godot walkthrough (`godot --path src/StayBehind`) alongside the automated `ParishAlertEscalationTests.Multi_raid_runner_escape_alert_scaling_and_qrf_scatter_roundtrip` test; logged to `docs/sdlc/issues.md` as `ISS-18`.
+
+### Follow-ups
+
+- `ISS-18` — Run manual Godot desktop walkthrough (`DC-6`) for covert `QRF: COVERT` extraction, loud-contact `QRF: MM:SS` countdown, runner escape `PARISH ALERT` / `HIDEOUT COMPROMISE` spikes, scaled patrols, and `QRF = 0:00` scatter.

@@ -123,6 +123,52 @@ theme_override_font_sizes/font_size = 18
 text = "FIRST AID: 2"
 horizontal_alignment = 2
 
+[node name="ThreatPanel" type="PanelContainer" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_roster_panel")
+
+[node name="MarginContainer" type="MarginContainer" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/ThreatPanel"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 8
+
+[node name="ThreatStack" type="VBoxContainer" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/ThreatPanel/MarginContainer"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="ThreatRow" type="HBoxContainer" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/ThreatPanel/MarginContainer/ThreatStack"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 16
+
+[node name="ParishAlertLabel" type="Label" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/ThreatPanel/MarginContainer/ThreatStack/ThreatRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.88, 0.92, 0.85, 1)
+theme_override_font_sizes/font_size = 16
+text = "PARISH ALERT: 0%"
+
+[node name="HideoutCompromiseLabel" type="Label" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/ThreatPanel/MarginContainer/ThreatStack/ThreatRow"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.88, 0.92, 0.85, 1)
+theme_override_font_sizes/font_size = 16
+text = "HIDEOUT COMPROMISE: 0%"
+horizontal_alignment = 2
+
+[node name="SitePressureLabel" type="Label" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/ThreatPanel/MarginContainer/ThreatStack"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.78, 0.86, 0.76, 1)
+theme_override_font_sizes/font_size = 15
+text = "PATROL: 6 | QRF: ~120s"
+
 [node name="StockpilePanel" type="PanelContainer" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack"]
 layout_mode = 2
 mouse_filter = 2

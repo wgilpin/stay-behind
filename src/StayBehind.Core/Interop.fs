@@ -1057,8 +1057,39 @@ type OperationSnapshotDto
         outcome: OperationOutcomeKind,
         roster: PersistentSoldierSnapshotDto[],
         supplies: SupplyStock,
-        availableRifles545: int
+        availableRifles545: int,
+        parishAlert: int,
+        hideoutCompromise: int,
+        expectedPatrolCount: int,
+        expectedQrfSeconds: int
     ) =
+    new
+        (
+            day: int,
+            maxDays: int,
+            firstAidKits: int,
+            weather: WeatherCondition,
+            targetSiteName: string,
+            outcome: OperationOutcomeKind,
+            roster: PersistentSoldierSnapshotDto[],
+            supplies: SupplyStock,
+            availableRifles545: int
+        ) =
+        OperationSnapshotDto(
+            day,
+            maxDays,
+            firstAidKits,
+            weather,
+            targetSiteName,
+            outcome,
+            roster,
+            supplies,
+            availableRifles545,
+            0,
+            0,
+            6,
+            120)
+
     new
         (
             day: int,
@@ -1086,7 +1117,11 @@ type OperationSnapshotDto
             outcome,
             roster,
             supplies,
-            max 0 (supplies.Rifles545 - assignedRu545))
+            max 0 (supplies.Rifles545 - assignedRu545),
+            0,
+            0,
+            6,
+            120)
 
     new
         (
@@ -1107,7 +1142,11 @@ type OperationSnapshotDto
             outcome,
             roster,
             { Logistics.emptySupplyStock with Meds = max 0 firstAidKits },
-            0)
+            0,
+            0,
+            0,
+            6,
+            120)
 
     member _.Day = day
     member _.MaxDays = maxDays
@@ -1125,6 +1164,10 @@ type OperationSnapshotDto
     member _.Ammo545 = supplies.Ammo545
     member _.Rifles545 = supplies.Rifles545
     member _.AvailableRifles545 = max 0 availableRifles545
+    member _.ParishAlert = Math.Clamp(parishAlert, 0, 100)
+    member _.HideoutCompromise = Math.Clamp(hideoutCompromise, 0, 100)
+    member _.ExpectedPatrolCount = max 0 expectedPatrolCount
+    member _.ExpectedQrfSeconds = max 0 expectedQrfSeconds
 
 [<Struct>]
 type CameraRigConfigDto =
@@ -1325,48 +1368,12 @@ module Interop =
                 false,
                 0.0f
             | PatrolGoalKind.VillageSweep ->
-                [| { Id = "patrol-1"
-                     Position = Vec3.create -9.5f 0.0f -19.5f
-                     Waypoints =
-                        [| Vec3.create -8.5f 0.0f -13.0f
-                           Vec3.create -8.5f 0.0f -5.0f
-                           Vec3.create -10.0f 0.0f 0.5f
-                           Vec3.create -2.0f 0.0f 1.0f |] }
-                   { Id = "patrol-2"
-                     Position = Vec3.create -3.5f 0.0f -20.0f
-                     Waypoints =
-                        [| Vec3.create -3.0f 0.0f -13.8f
-                           Vec3.create 1.5f 0.0f -10.5f
-                           Vec3.create 2.5f 0.0f -4.5f
-                           Vec3.create 3.0f 0.0f 1.0f |] }
-                   { Id = "patrol-3"
-                     Position = Vec3.create 1.5f 0.0f -20.5f
-                     Waypoints =
-                        [| Vec3.create 2.5f 0.0f -14.0f
-                           Vec3.create 1.8f 0.0f -9.2f
-                           Vec3.create 0.5f 0.0f -4.0f
-                           Vec3.create -3.0f 0.0f 4.0f |] }
-                   { Id = "patrol-4"
-                     Position = Vec3.create 3.5f 0.0f -22.5f
-                     Waypoints =
-                        [| Vec3.create 3.5f 0.0f -15.5f
-                           Vec3.create 4.0f 0.0f -10.5f
-                           Vec3.create 3.5f 0.0f -3.5f
-                           Vec3.create 5.5f 0.0f 1.5f |] }
-                   { Id = "patrol-5"
-                     Position = Vec3.create 8.5f 0.0f -21.5f
-                     Waypoints =
-                        [| Vec3.create 13.8f 0.0f -16.0f
-                           Vec3.create 9.5f 0.0f -11.5f
-                           Vec3.create 10.5f 0.0f -5.0f
-                           Vec3.create 9.0f 0.0f 1.0f |] }
-                   { Id = "patrol-6"
-                     Position = Vec3.create 14.5f 0.0f -20.5f
-                     Waypoints =
-                        [| Vec3.create 15.5f 0.0f -13.5f
-                           Vec3.create 16.0f 0.0f -6.5f
-                           Vec3.create 14.5f 0.0f 0.5f
-                           Vec3.create 11.5f 0.0f 3.5f |] } |],
+                Simulation.FarmsteadVillageSweepPatrolSpawns
+                |> List.map (fun p ->
+                    { Id = ActorId.value p.Id
+                      Position = p.SpawnPosition
+                      Waypoints = List.toArray p.Waypoints })
+                |> List.toArray,
                 PatrolGoalKind.VillageSweep,
                 false,
                 Simulation.DefaultWaypointDwellSeconds
@@ -2228,4 +2235,8 @@ module Interop =
             outcome,
             roster,
             op.Supplies,
-            Operation.availableRifles545 op)
+            Operation.availableRifles545 op,
+            op.ParishAlert,
+            op.HideoutCompromise,
+            Operation.expectedPatrolCount op,
+            Operation.expectedQrfSeconds op)
