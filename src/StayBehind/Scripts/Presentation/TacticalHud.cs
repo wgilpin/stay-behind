@@ -624,7 +624,7 @@ public partial class TacticalHud : CanvasLayer
             snapshot.ExtractedSoldierIds.Length,
             snapshot.LostSoldierIds.Length);
         UpdateReturnToHideoutButtons(IsCampaignReturnToHideoutAllowed(), snapshot.Outcome);
-        UpdateBergenStatus(snapshot.HasBergenCache, snapshot.CanExtract);
+        UpdateBergenStatus(snapshot.HasBergenCache, snapshot.CanExtract, snapshot.Outcome);
         UpdateFirstAidStatus(snapshot.FirstAidKits);
         UpdateStashLootStatus(snapshot);
         UpdateDroneStatus(snapshot);
@@ -839,11 +839,14 @@ public partial class TacticalHud : CanvasLayer
         return canExtract ? "BERGEN: CACHED [EXTRACT READY]" : "BERGEN: CACHED";
     }
 
-    private void UpdateBergenStatus(bool hasBergenCache, bool canExtract)
+    private void UpdateBergenStatus(
+        bool hasBergenCache,
+        bool canExtract,
+        MissionOutcomeKind outcome = MissionOutcomeKind.InProgress)
     {
         if (_bergenStatusLabel != null)
         {
-            _bergenStatusLabel.Text = FormatBergenStatusText(hasBergenCache, canExtract);
+            _bergenStatusLabel.Text = FormatSquadBergenStatusText(hasBergenCache, canExtract, outcome);
         }
     }
 

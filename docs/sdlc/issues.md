@@ -70,10 +70,10 @@ Logged from `epic-04-hideout-armoury-stockpile`: run `godot --path src/StayBehin
 ## ISS-18 — Run manual Godot desktop walkthrough (DC-6) for runners, Parish Alert scaling, and QRF 0:00 scatter.
 
 **Raised:** 2026-11-15
-**Status:** open
-**Lands in:** unplanned
+**Status:** fixed 2026-11-15
+**Lands in:** fixed on main
 
-Logged from `epic-03-parish-alert-escalation`: run `godot --path src/StayBehind` to visually verify `QRF: COVERT` ghost extraction, loud-contact `QRF: MM:SS` countdown, broken-patrol runner escape spiking `PARISH ALERT` and `HIDEOUT COMPROMISE`, scaled patrols on Raid 2, and `QRF = 0:00` Fighting-Order scatter.
+Logged from `epic-03-parish-alert-escalation`: run `godot --path src/StayBehind` to visually verify `QRF: COVERT` ghost extraction, loud-contact `QRF: MM:SS` countdown, broken-patrol runner escape spiking `PARISH ALERT` and `HIDEOUT COMPROMISE`, scaled patrols on Raid 2, and `QRF = 0:00` Fighting-Order scatter. Executed rendered Metal Forward+ Godot 4.7.2 walkthrough (`1280x720`) across all 3 beats with visual inspection of 7 rendered PNG screenshots, and fixed `TacticalHud` (`FormatSquadBergenStatusText` / `FormatSelectedBergenStatusText`) to display `BERGEN: FORFEITED` on `MissionOutcomeKind.Scattered`; backed by `tests/StayBehind.Core.Tests/QrfScatterTests.fs`.
 
 ## ISS-19 — Update docs/sdlc/architecture.md for Phase 05 site loot intel and comms relay state fields.
 
@@ -170,3 +170,11 @@ Logged from Phase 05 (`test-plan.md` DC-6): run `godot --path src/StayBehind` to
 **Lands in:** fixed on main
 
 `LootInteractablePresenter.BuildLootNodeVisual` (`src/StayBehind/Scripts/Presentation/LootInteractablePresenter.cs`) renders all `LootNodeKind.Container` nodes as yellow `CylinderMesh` markers (`_containerMaterial`). Replace them with label-appropriate realistic props (e.g. jerrycan for `Shed Jerrycan`, olive-green ammo/supply box, wooden crate, pharmacy cabinet, van/relay cabinet) while keeping `InteractBody`/`Label3D`, and ensure contents fit the container (`Logistics.seedFarmsteadContainers` in `src/StayBehind.Core/Logistics.fs` currently puts `Batteries` inside `Shed Jerrycan`, which should only hold fuel or water). Updated `Logistics.seedFarmsteadContainers` so `Shed Jerrycan` (`loot-shed`) holds only `Fuel` (moving `Batteries` to `Trough Cache` `loot-east-yard`), and replaced `_containerMaterial` yellow cylinders in `LootInteractablePresenter.cs` / `LootInteractablePresenter.Props.cs` with 9 distinct procedural `ArrayMesh`/`CylinderMesh` props (zero `BoxMesh`); verified in rendered Godot 4.7.2 screenshots and by `tests/StayBehind.Core.Tests/ContainerPropsTests.fs`.
+
+## ISS-31 — Clear rain, fog, and snow weather visuals within a small radius around each player soldier.
+
+**Raised:** 2026-11-15
+**Status:** scheduled
+**Lands in:** epic-04-player-weather-clearing
+
+`WeatherAtmosphereController.cs` only tracks the camera XZ position (`SyncCameraPositionXZ`) and sets uniform `WorldEnvironment` `FogDensity` (`0.0065` Rain, `0.0135` Fog, `0.0040` Snow), while `RainParticles`, `FogParticles`, and `SnowParticles` in `FarmsteadSlice1.tscn` and `RoadsideRelay.tscn` use uniform `StandardMaterial3D` materials with no player-position attenuation. Routed as `epic-04-player-weather-clearing` under `phase-05-roadside-relay-finale`.

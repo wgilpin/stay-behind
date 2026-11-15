@@ -500,6 +500,18 @@ let ``TacticalHud_formats_Qrf_covert_countdown_and_scattered_banner_without_mous
 
         let formatStash = actorPresenterType.GetMethod("FormatBergenStashText", BindingFlags.Public ||| BindingFlags.Static)
         Assert.Equal("BERGENS [LOST]", formatStash.Invoke(null, [| box (Interop.ToSnapshot scatteredState) |]) :?> string)
+
+        let formatSquadBergen = hudType.GetMethod("FormatSquadBergenStatusText", BindingFlags.Public ||| BindingFlags.Static)
+        Assert.NotNull(formatSquadBergen)
+        Assert.Equal("BERGEN: FORFEITED", formatSquadBergen.Invoke(null, [| box false; box false; box MissionOutcomeKind.Scattered |]) :?> string)
+        Assert.Equal("BERGEN: CARRIED", formatSquadBergen.Invoke(null, [| box false; box false; box MissionOutcomeKind.InProgress |]) :?> string)
+        Assert.Equal("BERGEN: CACHED", formatSquadBergen.Invoke(null, [| box true; box false; box MissionOutcomeKind.InProgress |]) :?> string)
+
+        let formatSelectedBergen = hudType.GetMethod("FormatSelectedBergenStatusText", BindingFlags.Public ||| BindingFlags.Static)
+        Assert.NotNull(formatSelectedBergen)
+        Assert.Equal("BERGEN: FORFEITED", formatSelectedBergen.Invoke(null, [| box false; box MissionOutcomeKind.Scattered |]) :?> string)
+        Assert.Equal("BERGEN: CARRIED", formatSelectedBergen.Invoke(null, [| box false; box MissionOutcomeKind.InProgress |]) :?> string)
+        Assert.Equal("BERGEN: CACHED", formatSelectedBergen.Invoke(null, [| box true; box MissionOutcomeKind.InProgress |]) :?> string)
     finally
         loadCtx.Unload()
 

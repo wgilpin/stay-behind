@@ -307,7 +307,7 @@ public partial class TacticalHud
 
         if (_selectedBergenLabel != null)
         {
-            _selectedBergenLabel.Text = snapshot.HasBergenCache ? "BERGEN: CACHED" : "BERGEN: CARRIED";
+            _selectedBergenLabel.Text = FormatSelectedBergenStatusText(snapshot.HasBergenCache, snapshot.Outcome);
         }
 
         if (_selectedAmmoLabel != null)

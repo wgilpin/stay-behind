@@ -253,4 +253,29 @@ public partial class TacticalHud
         var bundles = soldier.CarriedBergenLoot ?? Array.Empty<SupplyBundleDto>();
         return $"BERGEN LOOT ({bundles.Length}/{Logistics.BergenSlotCapacity}): {FormatSupplyBundleSummary(bundles)}";
     }
+
+    public static string FormatSquadBergenStatusText(
+        bool hasBergenCache,
+        bool canExtract,
+        MissionOutcomeKind outcome)
+    {
+        if (outcome == MissionOutcomeKind.Scattered)
+        {
+            return "BERGEN: FORFEITED";
+        }
+
+        return FormatBergenStatusText(hasBergenCache, canExtract);
+    }
+
+    public static string FormatSelectedBergenStatusText(
+        bool hasBergenCache,
+        MissionOutcomeKind outcome)
+    {
+        if (outcome == MissionOutcomeKind.Scattered)
+        {
+            return "BERGEN: FORFEITED";
+        }
+
+        return hasBergenCache ? "BERGEN: CACHED" : "BERGEN: CARRIED";
+    }
 }
