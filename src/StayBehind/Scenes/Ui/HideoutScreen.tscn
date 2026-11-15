@@ -184,7 +184,7 @@ grow_vertical = 2
 mouse_filter = 2
 
 [node name="HideoutPanel" type="PanelContainer" parent="CenterContainer"]
-custom_minimum_size = Vector2(780, 0)
+custom_minimum_size = Vector2(860, 0)
 layout_mode = 2
 mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_hideout_panel")
@@ -192,21 +192,21 @@ theme_override_styles/panel = SubResource("StyleBoxFlat_hideout_panel")
 [node name="MarginContainer" type="MarginContainer" parent="CenterContainer/HideoutPanel"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/margin_left = 24
-theme_override_constants/margin_top = 20
-theme_override_constants/margin_right = 24
-theme_override_constants/margin_bottom = 20
+theme_override_constants/margin_left = 20
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 20
+theme_override_constants/margin_bottom = 12
 
 [node name="MainStack" type="VBoxContainer" parent="CenterContainer/HideoutPanel/MarginContainer"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 14
+theme_override_constants/separation = 8
 
 [node name="TitleLabel" type="Label" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack"]
 layout_mode = 2
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.76, 0.86, 0.74, 1)
-theme_override_font_sizes/font_size = 14
+theme_override_font_sizes/font_size = 13
 text = "STAY-BEHIND UK // COVERT HIDEOUT"
 
 [node name="HeaderRow" type="HBoxContainer" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack"]
@@ -219,14 +219,14 @@ layout_mode = 2
 size_flags_horizontal = 3
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.95, 0.96, 0.88, 1)
-theme_override_font_sizes/font_size = 26
+theme_override_font_sizes/font_size = 22
 text = "DAY 1 / 7"
 
 [node name="WeatherLabel" type="Label" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/HeaderRow"]
 layout_mode = 2
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.84, 0.9, 0.82, 1)
-theme_override_font_sizes/font_size = 18
+theme_override_font_sizes/font_size = 16
 text = "WEATHER: CLEAR"
 horizontal_alignment = 2
 vertical_alignment = 1
@@ -241,21 +241,21 @@ layout_mode = 2
 size_flags_horizontal = 3
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.96, 0.88, 0.48, 1)
-theme_override_font_sizes/font_size = 18
+theme_override_font_sizes/font_size = 16
 text = "TARGET SITE: Farmstead"
 
 [node name="CycleTargetSiteButton" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/BriefingRow"]
 layout_mode = 2
 focus_mode = 0
 mouse_filter = 0
-theme_override_font_sizes/font_size = 15
+theme_override_font_sizes/font_size = 14
 text = "SWITCH SITE"
 
 [node name="FirstAidLabel" type="Label" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/BriefingRow"]
 layout_mode = 2
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.88, 0.92, 0.85, 1)
-theme_override_font_sizes/font_size = 18
+theme_override_font_sizes/font_size = 16
 text = "FIRST AID: 2"
 horizontal_alignment = 2
 
@@ -267,10 +267,10 @@ theme_override_styles/panel = SubResource("StyleBoxFlat_roster_panel")
 [node name="MarginContainer" type="MarginContainer" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/ThreatPanel"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/margin_left = 14
-theme_override_constants/margin_top = 8
-theme_override_constants/margin_right = 14
-theme_override_constants/margin_bottom = 8
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 6
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 6
 
 [node name="ThreatStack" type="VBoxContainer" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/ThreatPanel/MarginContainer"]
 layout_mode = 2
@@ -320,28 +320,28 @@ theme_override_styles/panel = SubResource("StyleBoxFlat_roster_panel")
 [node name="MarginContainer" type="MarginContainer" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/StockpilePanel"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/margin_left = 14
-theme_override_constants/margin_top = 8
-theme_override_constants/margin_right = 14
-theme_override_constants/margin_bottom = 8
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 6
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 6
 
 [node name="StockpileStack" type="VBoxContainer" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/StockpilePanel/MarginContainer"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 4
+theme_override_constants/separation = 2
 
 [node name="StockpileHeaderLabel" type="Label" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/StockpilePanel/MarginContainer/StockpileStack"]
 layout_mode = 2
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.78, 0.86, 0.76, 1)
-theme_override_font_sizes/font_size = 14
+theme_override_font_sizes/font_size = 13
 text = "ARMOURY & STOCKPILE"
 
 [node name="StockpileSummaryLabel" type="Label" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/StockpilePanel/MarginContainer/StockpileStack"]
 layout_mode = 2
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.88, 0.92, 0.85, 1)
-theme_override_font_sizes/font_size = 15
+theme_override_font_sizes/font_size = 14
 text = "RATIONS: 0 | FUEL: 0 | MEDS: 2 | BATTERIES: 0
 5.56MM: 120 | 5.45MM: 0 | 5.45 RIFLES: 0/0"
 
@@ -349,21 +349,21 @@ text = "RATIONS: 0 | FUEL: 0 | MEDS: 2 | BATTERIES: 0
 layout_mode = 2
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.95, 0.82, 0.48, 1)
-theme_override_font_sizes/font_size = 15
+theme_override_font_sizes/font_size = 14
 text = "DEMO PARTS: 0/1 | RELAY CODES: 0/1 [INCOMPLETE]"
 
 [node name="DroneChargeLabel" type="Label" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/StockpilePanel/MarginContainer/StockpileStack"]
 layout_mode = 2
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.55, 0.88, 0.96, 1)
-theme_override_font_sizes/font_size = 15
+theme_override_font_sizes/font_size = 14
 text = "DRONE CHARGE: 100%"
 
 [node name="RelocationStatusLabel" type="Label" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/StockpilePanel/MarginContainer/StockpileStack"]
 layout_mode = 2
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.78, 0.86, 0.76, 1)
-theme_override_font_sizes/font_size = 14
+theme_override_font_sizes/font_size = 13
 text = "CARRY: 2 / 16"
 
 [node name="RosterPanel" type="PanelContainer" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack"]
@@ -374,21 +374,21 @@ theme_override_styles/panel = SubResource("StyleBoxFlat_roster_panel")
 [node name="MarginContainer" type="MarginContainer" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/margin_left = 14
-theme_override_constants/margin_top = 10
-theme_override_constants/margin_right = 14
-theme_override_constants/margin_bottom = 10
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 6
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 6
 
 [node name="RosterList" type="VBoxContainer" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 6
+theme_override_constants/separation = 3
 
 [node name="RosterHeaderLabel" type="Label" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList"]
 layout_mode = 2
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.78, 0.86, 0.76, 1)
-theme_override_font_sizes/font_size = 15
+theme_override_font_sizes/font_size = 14
 text = "SQUAD ROSTER"
 
 [node name="RosterSlot0" type="HBoxContainer" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList"]
@@ -401,31 +401,31 @@ layout_mode = 2
 size_flags_horizontal = 3
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.88, 0.92, 0.85, 1)
-theme_override_font_sizes/font_size = 17
+theme_override_font_sizes/font_size = 15
 text = "soldier-1 | HP 100/100"
 
 [node name="ReadinessLabel0" type="Label" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot0"]
 layout_mode = 2
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.76, 0.86, 0.78, 1)
-theme_override_font_sizes/font_size = 14
+theme_override_font_sizes/font_size = 13
 text = "STAM 100 | ACC 100%"
 
 [node name="CalibreButton0" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot0"]
-custom_minimum_size = Vector2(96, 28)
+custom_minimum_size = Vector2(90, 24)
 layout_mode = 2
 mouse_filter = 0
 disabled = true
-theme_override_font_sizes/font_size = 15
+theme_override_font_sizes/font_size = 14
 text = "5.56MM"
 
 [node name="TreatSoldierButton0" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot0"]
-custom_minimum_size = Vector2(78, 28)
+custom_minimum_size = Vector2(74, 24)
 layout_mode = 2
 mouse_filter = 0
 disabled = true
 toggle_mode = true
-theme_override_font_sizes/font_size = 14
+theme_override_font_sizes/font_size = 13
 text = "TREAT"
 
 [node name="RosterSlot1" type="HBoxContainer" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList"]
@@ -438,31 +438,31 @@ layout_mode = 2
 size_flags_horizontal = 3
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.88, 0.92, 0.85, 1)
-theme_override_font_sizes/font_size = 17
+theme_override_font_sizes/font_size = 15
 text = "soldier-2 | HP 100/100"
 
 [node name="ReadinessLabel1" type="Label" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot1"]
 layout_mode = 2
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.76, 0.86, 0.78, 1)
-theme_override_font_sizes/font_size = 14
+theme_override_font_sizes/font_size = 13
 text = "STAM 100 | ACC 100%"
 
 [node name="CalibreButton1" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot1"]
-custom_minimum_size = Vector2(96, 28)
+custom_minimum_size = Vector2(90, 24)
 layout_mode = 2
 mouse_filter = 0
 disabled = true
-theme_override_font_sizes/font_size = 15
+theme_override_font_sizes/font_size = 14
 text = "5.56MM"
 
 [node name="TreatSoldierButton1" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot1"]
-custom_minimum_size = Vector2(78, 28)
+custom_minimum_size = Vector2(74, 24)
 layout_mode = 2
 mouse_filter = 0
 disabled = true
 toggle_mode = true
-theme_override_font_sizes/font_size = 14
+theme_override_font_sizes/font_size = 13
 text = "TREAT"
 
 [node name="RosterSlot2" type="HBoxContainer" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList"]
@@ -475,31 +475,31 @@ layout_mode = 2
 size_flags_horizontal = 3
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.88, 0.92, 0.85, 1)
-theme_override_font_sizes/font_size = 17
+theme_override_font_sizes/font_size = 15
 text = "soldier-3 | HP 100/100"
 
 [node name="ReadinessLabel2" type="Label" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot2"]
 layout_mode = 2
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.76, 0.86, 0.78, 1)
-theme_override_font_sizes/font_size = 14
+theme_override_font_sizes/font_size = 13
 text = "STAM 100 | ACC 100%"
 
 [node name="CalibreButton2" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot2"]
-custom_minimum_size = Vector2(96, 28)
+custom_minimum_size = Vector2(90, 24)
 layout_mode = 2
 mouse_filter = 0
 disabled = true
-theme_override_font_sizes/font_size = 15
+theme_override_font_sizes/font_size = 14
 text = "5.56MM"
 
 [node name="TreatSoldierButton2" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot2"]
-custom_minimum_size = Vector2(78, 28)
+custom_minimum_size = Vector2(74, 24)
 layout_mode = 2
 mouse_filter = 0
 disabled = true
 toggle_mode = true
-theme_override_font_sizes/font_size = 14
+theme_override_font_sizes/font_size = 13
 text = "TREAT"
 
 [node name="RosterSlot3" type="HBoxContainer" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList"]
@@ -512,31 +512,31 @@ layout_mode = 2
 size_flags_horizontal = 3
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.88, 0.92, 0.85, 1)
-theme_override_font_sizes/font_size = 17
+theme_override_font_sizes/font_size = 15
 text = "soldier-4 | HP 100/100"
 
 [node name="ReadinessLabel3" type="Label" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot3"]
 layout_mode = 2
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.76, 0.86, 0.78, 1)
-theme_override_font_sizes/font_size = 14
+theme_override_font_sizes/font_size = 13
 text = "STAM 100 | ACC 100%"
 
 [node name="CalibreButton3" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot3"]
-custom_minimum_size = Vector2(96, 28)
+custom_minimum_size = Vector2(90, 24)
 layout_mode = 2
 mouse_filter = 0
 disabled = true
-theme_override_font_sizes/font_size = 15
+theme_override_font_sizes/font_size = 14
 text = "5.56MM"
 
 [node name="TreatSoldierButton3" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot3"]
-custom_minimum_size = Vector2(78, 28)
+custom_minimum_size = Vector2(74, 24)
 layout_mode = 2
 mouse_filter = 0
 disabled = true
 toggle_mode = true
-theme_override_font_sizes/font_size = 14
+theme_override_font_sizes/font_size = 13
 text = "TREAT"
 
 [node name="DayPlanPanel" type="PanelContainer" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack"]
@@ -547,15 +547,15 @@ theme_override_styles/panel = SubResource("StyleBoxFlat_roster_panel")
 [node name="MarginContainer" type="MarginContainer" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/DayPlanPanel"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/margin_left = 14
-theme_override_constants/margin_top = 8
-theme_override_constants/margin_right = 14
-theme_override_constants/margin_bottom = 8
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 6
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 6
 
 [node name="DayPlanStack" type="VBoxContainer" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/DayPlanPanel/MarginContainer"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 6
+theme_override_constants/separation = 4
 
 [node name="DayPlanHeaderLabel" type="Label" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/DayPlanPanel/MarginContainer/DayPlanStack"]
 layout_mode = 2
@@ -715,35 +715,35 @@ mouse_filter = 2
 theme_override_constants/separation = 12
 
 [node name="RestDayButton" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/ActionBar"]
-custom_minimum_size = Vector2(0, 42)
-layout_mode = 2
-size_flags_horizontal = 3
-mouse_filter = 0
-theme_override_font_sizes/font_size = 16
-text = "REST DAY (COLD & DARK)"
-
-[node name="CommitDayButton" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/ActionBar"]
-custom_minimum_size = Vector2(0, 42)
-layout_mode = 2
-size_flags_horizontal = 3
-mouse_filter = 0
-theme_override_font_sizes/font_size = 16
-text = "EXECUTE DAY PLAN"
-
-[node name="RelocateHideoutButton" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/ActionBar"]
-custom_minimum_size = Vector2(0, 42)
+custom_minimum_size = Vector2(0, 36)
 layout_mode = 2
 size_flags_horizontal = 3
 mouse_filter = 0
 theme_override_font_sizes/font_size = 15
-text = "RELOCATE HIDEOUT [1 DAY]"
+text = "REST DAY (COLD & DARK)"
 
-[node name="LaunchRaidButton" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/ActionBar"]
-custom_minimum_size = Vector2(0, 42)
+[node name="CommitDayButton" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/ActionBar"]
+custom_minimum_size = Vector2(0, 36)
 layout_mode = 2
 size_flags_horizontal = 3
 mouse_filter = 0
-theme_override_font_sizes/font_size = 16
+theme_override_font_sizes/font_size = 15
+text = "EXECUTE DAY PLAN"
+
+[node name="RelocateHideoutButton" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/ActionBar"]
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 0
+theme_override_font_sizes/font_size = 14
+text = "RELOCATE HIDEOUT [1 DAY]"
+
+[node name="LaunchRaidButton" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/ActionBar"]
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 0
+theme_override_font_sizes/font_size = 15
 text = "LAUNCH RAID"
 
 [node name="BugOutBanner" type="PanelContainer" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack"]

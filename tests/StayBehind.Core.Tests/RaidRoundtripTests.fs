@@ -342,3 +342,48 @@ let ``Standalone_FarmsteadSlice1_without_queued_session_falls_back_to_DefaultSli
     finally
         loadCtx.Unload()
 
+[<Fact>]
+let ``ISS_13_HideoutScreen_fits_720p_and_TacticalHud_ReturnToHideout_buttons_define_visible_styles`` () =
+    let repoRoot = findRepoRoot ()
+    let gameDir = Path.Combine(repoRoot, "src", "StayBehind")
+
+    // 1. TacticalHud.tscn styles all four RETURN TO HIDEOUT buttons with visible normal/hover/pressed StyleBoxes
+    let hudTscnText = File.ReadAllText(Path.Combine(gameDir, "Scenes", "Ui", "TacticalHud.tscn"))
+    for btnName in
+        [ "DefeatReturnToHideoutButton"
+          "ReturnToHideoutButton"
+          "RetreatReturnToHideoutButton"
+          "ScatterReturnToHideoutButton" ] do
+        let btnMatch =
+            Regex.Match(
+                hudTscnText,
+                $"""\[node name="{btnName}" type="Button"[^\]]*\]([\s\S]*?)(?=\n\[node |\z)""")
+        Assert.True(btnMatch.Success, $"Expected {btnName} in TacticalHud.tscn")
+        let block = btnMatch.Value
+        Assert.Contains("theme_override_styles/normal =", block)
+        Assert.Contains("theme_override_styles/hover =", block)
+        Assert.Contains("theme_override_styles/pressed =", block)
+        Assert.Contains("mouse_filter = 0", block)
+        Assert.Contains("focus_mode = 0", block)
+
+    // 2. HideoutScreen.tscn keeps compact MainStack separation (<= 10) and ActionBar button height (<= 38) for 1280x720 fit
+    let hideoutTscnText = File.ReadAllText(Path.Combine(gameDir, "Scenes", "Ui", "HideoutScreen.tscn"))
+    let mainStackMatch =
+        Regex.Match(
+            hideoutTscnText,
+            """\[node name="MainStack" type="VBoxContainer"[^\]]*\]([\s\S]*?)(?=\n\[node |\z)""")
+    Assert.True(mainStackMatch.Success, "Expected MainStack in HideoutScreen.tscn")
+    let sepMatch = Regex.Match(mainStackMatch.Value, """theme_override_constants/separation = (\d+)""")
+    Assert.True(sepMatch.Success, "Expected MainStack separation constant")
+    Assert.True(int sepMatch.Groups.[1].Value <= 10, $"Expected compact MainStack separation <= 10 for 720p, got {sepMatch.Groups.[1].Value}")
+
+    let launchMatch =
+        Regex.Match(
+            hideoutTscnText,
+            """\[node name="LaunchRaidButton" type="Button"[^\]]*\]([\s\S]*?)(?=\n\[node |\z)""")
+    Assert.True(launchMatch.Success, "Expected LaunchRaidButton in HideoutScreen.tscn")
+    let sizeMatch = Regex.Match(launchMatch.Value, """custom_minimum_size = Vector2\(\d+,\s*(\d+)\)""")
+    Assert.True(sizeMatch.Success, "Expected LaunchRaidButton custom_minimum_size")
+    Assert.True(int sizeMatch.Groups.[1].Value <= 38, $"Expected compact LaunchRaidButton height <= 38 for 720p, got {sizeMatch.Groups.[1].Value}")
+
+

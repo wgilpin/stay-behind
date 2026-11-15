@@ -30,10 +30,10 @@ Found during `epic-02-operation-hideout-screen` review: `src/StayBehind/Scripts/
 ## ISS-13 — Run manual Godot desktop walkthrough (DC-6) for HideoutScreen to FarmsteadSlice1 roundtrip.
 
 **Raised:** 2026-11-15
-**Status:** open
-**Lands in:** unplanned
+**Status:** fixed 2026-11-15
+**Lands in:** fixed on main
 
-Logged from `epic-03-raid-roundtrip-flow`: run `godot --path src/StayBehind` to visually verify `HideoutScreen` -> `LAUNCH RAID` -> `B` + `E` open extraction -> `RETURN TO HIDEOUT` -> `DAY 2 / 7` and wounded/`KIA` carryover in Godot 4.7.2.
+Logged from `epic-03-raid-roundtrip-flow`: run `godot --path src/StayBehind` to visually verify `HideoutScreen` -> `LAUNCH RAID` -> `B` + `E` open extraction -> `RETURN TO HIDEOUT` -> `DAY 2 / 7` and wounded/`KIA` carryover in Godot 4.7.2. Executed rendered Metal Forward+ Godot 4.7.2 walkthrough (`1280x720`) covering `HideoutScreen` (`DAY 1 / 7`) -> `LAUNCH RAID` -> `B` (`EXTRACT [E / RMB]` + `BERGEN: CACHED [EXTRACT READY]`) -> `E` (`0` casualties) -> `RETURN TO HIDEOUT` -> `DAY 2 / 7`, plus Raid 2 wounded (`25%` `RevivedCap`) & `KIA` carryover into `DAY 3 / 7` / Raid 3 and standalone `FarmsteadSlice1.tscn` fallback (`AllowOpenExtraction = false`), with visual inspection of 6 rendered PNG screenshots. Caught and fixed `HideoutScreen.tscn` vertical clipping at 720p and missing `StyleBoxFlat` overrides on `TacticalHud.tscn` `ReturnToHideout` buttons; backed by `ISS_13_HideoutScreen_fits_720p_and_TacticalHud_ReturnToHideout_buttons_define_visible_styles` in `tests/StayBehind.Core.Tests/RaidRoundtripTests.fs`.
 
 ## ISS-14 — Preserve uncarried overflow bundles in CachedBergenLoot when retrieving a bergen cache with fewer soldiers in range.
 
@@ -130,3 +130,19 @@ Logged from Phase 05 (`test-plan.md` DC-6): run `godot --path src/StayBehind` to
 **Lands in:** fixed on main
 
 `Operation.stepHideoutDay` (`src/StayBehind.Core/Operation.fs`) leaves untreated soldiers' `Hp` unchanged overnight instead of granting passive recovery (`+10`/`+20`/`+30` by warmth/dryness/fed state, capped at `RevivedCap`); `tests/StayBehind.Core.Tests/HideoutMedicalRadioTests.fs` currently asserts no change. Added `Readiness.overnightHpRecovery` in `src/StayBehind.Core/Readiness.fs` and wired passive overnight HP recovery (capped at `RevivedCap`, without lowering `Hp >= RevivedCap` or stacking onto Med-treated soldiers) into `Operation.stepHideoutDay`; verified by `ISS_25_Untreated_soldiers_recover_HP_overnight_by_warmth_dryness_and_fed_state_capped_by_RevivedCap` and updated `Medical_rest_spends_meds_with_zero_signature_and_heals_25pct_revived_soldier_to_full_over_two_days` in `tests/StayBehind.Core.Tests/HideoutMedicalRadioTests.fs`.
+
+## ISS-26 — Render buildings semi-transparently when a visible (LOS) soldier, spotted enemy, or object is occluded behind them.
+
+**Raised:** 2026-11-15
+**Status:** open
+**Lands in:** unplanned
+
+`CommandController.cs` (`ISS-22`) lets clicks fall through `ObstacleCollisionLayer`, while `RoofCutawayController.cs` only hides `RoofVisual` when a living squadmate enters `InteriorCutawayArea`. Building visuals (`FarmShed`, `BarnOutbuilding`, `RoadsidePharmacy`) lack camera-ray occlusion transparency alongside `FogOfWarRenderer.MaterialOverlay` so occluded in-LOS units and objects remain hidden.
+
+## ISS-27 — Reduce Rain weather ambience loop volume to half amplitude (-14.5 dB).
+
+**Raised:** 2026-11-15
+**Status:** open
+**Lands in:** unplanned
+
+`AmbienceAndUiAudioPresenter.cs` (`src/StayBehind/Scripts/Presentation/AmbienceAndUiAudioPresenter.cs`) applies a single `WeatherAmbienceVolumeDb = -8.5f` in `_Ready` and `StartWeatherPlayback` across all weather cues, making `amb_weather_rain.wav` too loud. Halve the rain cue volume (~`-6.0 dB` quieter, `-14.5 dB`) while keeping `amb_weather_fog` and `amb_weather_snow` at `-8.5 dB`.
