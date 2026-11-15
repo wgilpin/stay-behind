@@ -69,6 +69,7 @@ let ``ISS_29_LootInteractablePresenter_omits_CylinderMesh_marker_for_Corpse_whil
 
     Assert.DoesNotContain("BoxMesh", presenterText)
     Assert.DoesNotContain("_corpseMaterial", presenterText)
+    Assert.DoesNotContain("_containerMaterial", presenterText)
 
     let buildRx = Regex("""private Node3D BuildLootNodeVisual\(LootNodeSnapshotDto dto\)[\s\S]*?\n    \}""")
     let buildMatch = buildRx.Match(presenterText)
@@ -79,7 +80,7 @@ let ``ISS_29_LootInteractablePresenter_omits_CylinderMesh_marker_for_Corpse_whil
     Assert.Contains("loot_node_id", body)
     Assert.Contains("InteractShape", body)
     Assert.Contains("ShouldBuildMarkerMesh(dto.Kind)", body)
-    Assert.Contains("new CylinderMesh", body)
+    Assert.Contains("BuildLootPropVisual(dto)", body)
     Assert.Contains("Label3D", body)
 
     withStayBehindAssembly (fun asm ->

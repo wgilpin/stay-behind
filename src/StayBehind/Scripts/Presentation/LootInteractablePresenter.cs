@@ -6,7 +6,7 @@ using System.Collections.Generic;
 namespace StayBehind.Presentation;
 
 /// <summary>
-/// Renders non-empty farmstead containers and comms relays with CylinderMesh markers and
+/// Renders non-empty containers and comms relays with label-appropriate realistic 3D props and
 /// downed-patrol corpses as layer-32 interactable colliders/labels (leaving the downed patrol rig clear),
 /// tagging each collider with metadata/loot_node_id.
 /// </summary>
@@ -19,7 +19,6 @@ public partial class LootInteractablePresenter : Node3D
 
     private SimulationHost _simulationHost;
     private readonly Dictionary<string, Node3D> _lootNodes = new();
-    private StandardMaterial3D _containerMaterial;
     private StandardMaterial3D _relayLockedMaterial;
     private StandardMaterial3D _relayReadyMaterial;
     private StandardMaterial3D _relayRiggedMaterial;
@@ -122,7 +121,8 @@ public partial class LootInteractablePresenter : Node3D
                 nodeDto.Position.Z);
 
             if (nodeDto.Kind == LootNodeKind.CommsRelay
-                && visualRoot.GetNodeOrNull<MeshInstance3D>("MarkerMesh") is MeshInstance3D relayMesh)
+                && (visualRoot.GetNodeOrNull<MeshInstance3D>("PropVisual/MarkerMesh")
+                    ?? visualRoot.GetNodeOrNull<MeshInstance3D>("MarkerMesh")) is MeshInstance3D relayMesh)
             {
                 relayMesh.MaterialOverride = snapshot.IsRelayRigged
                     ? _relayRiggedMaterial
@@ -163,25 +163,40 @@ public partial class LootInteractablePresenter : Node3D
 
     private void EnsureMaterials()
     {
-        _containerMaterial ??= new StandardMaterial3D
-        {
-            AlbedoColor = new Color(0.76f, 0.62f, 0.28f),
-            Roughness = 0.72f
-        };
         _relayLockedMaterial ??= new StandardMaterial3D
         {
-            AlbedoColor = new Color(0.75f, 0.26f, 0.24f),
-            Roughness = 0.60f
+            AlbedoColor = new Color(0.78f, 0.24f, 0.22f),
+            Roughness = 0.42f,
+            EmissionEnabled = true,
+            Emission = new Color(0.65f, 0.14f, 0.12f),
+            EmissionEnergyMultiplier = 0.85f
         };
         _relayReadyMaterial ??= new StandardMaterial3D
         {
             AlbedoColor = new Color(0.92f, 0.65f, 0.18f),
-            Roughness = 0.45f
+            Roughness = 0.35f,
+            EmissionEnabled = true,
+            Emission = new Color(0.85f, 0.52f, 0.10f),
+            EmissionEnergyMultiplier = 0.95f
         };
         _relayRiggedMaterial ??= new StandardMaterial3D
         {
             AlbedoColor = new Color(0.28f, 0.86f, 0.45f),
-            Roughness = 0.45f
+            Roughness = 0.35f,
+            EmissionEnabled = true,
+            Emission = new Color(0.20f, 0.78f, 0.35f),
+            EmissionEnergyMultiplier = 1.05f
+        };
+    }
+
+    private static CylinderMesh CreateRelayBeaconMesh()
+    {
+        return new CylinderMesh
+        {
+            TopRadius = 0.11f,
+            BottomRadius = 0.13f,
+            Height = 0.20f,
+            RadialSegments = 14
         };
     }
 
@@ -202,37 +217,25 @@ public partial class LootInteractablePresenter : Node3D
         var collider = new CollisionShape3D
         {
             Name = "InteractShape",
-            Position = new Vector3(0.0f, isRelay ? 0.60f : 0.45f, 0.0f),
+            Position = new Vector3(0.0f, isRelay ? 0.65f : 0.50f, 0.0f),
             Shape = new CylinderShape3D
             {
-                Radius = isRelay ? 0.70f : 0.55f,
-                Height = isRelay ? 1.20f : 0.90f
+                Radius = isRelay ? 0.72f : 0.58f,
+                Height = isRelay ? 1.30f : 1.00f
             }
         };
         body.AddChild(collider);
 
         if (ShouldBuildMarkerMesh(dto.Kind))
         {
-            var mesh = new MeshInstance3D
-            {
-                Name = "MarkerMesh",
-                Position = new Vector3(0.0f, isRelay ? 0.55f : 0.28f, 0.0f),
-                Mesh = new CylinderMesh
-                {
-                    TopRadius = isRelay ? 0.38f : 0.32f,
-                    BottomRadius = isRelay ? 0.46f : 0.38f,
-                    Height = isRelay ? 1.10f : 0.56f,
-                    RadialSegments = 12
-                },
-                MaterialOverride = isRelay ? _relayLockedMaterial : _containerMaterial
-            };
-            root.AddChild(mesh);
+            root.AddChild(BuildLootPropVisual(dto));
         }
 
+        var propKind = ResolveContainerPropKind(dto.Id, dto.Label, dto.Kind);
         var label = new Label3D
         {
             Name = "Label3D",
-            Position = new Vector3(0.0f, isRelay ? 1.45f : 1.05f, 0.0f),
+            Position = new Vector3(0.0f, ResolveLabelHeight(propKind), 0.0f),
             Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
             FontSize = 14,
             Modulate = dto.Kind == LootNodeKind.Corpse

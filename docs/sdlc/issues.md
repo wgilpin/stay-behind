@@ -166,7 +166,7 @@ Logged from Phase 05 (`test-plan.md` DC-6): run `godot --path src/StayBehind` to
 ## ISS-30 — Match each loot container's 3D prop and plausible contents to its label instead of yellow cylinders.
 
 **Raised:** 2026-11-15
-**Status:** open
-**Lands in:** unplanned
+**Status:** fixed 2026-11-15
+**Lands in:** fixed on main
 
-`LootInteractablePresenter.BuildLootNodeVisual` (`src/StayBehind/Scripts/Presentation/LootInteractablePresenter.cs`) renders all `LootNodeKind.Container` nodes as yellow `CylinderMesh` markers (`_containerMaterial`). Replace them with label-appropriate realistic props (e.g. jerrycan for `Shed Jerrycan`, olive-green ammo/supply box, wooden crate, pharmacy cabinet, van/relay cabinet) while keeping `InteractBody`/`Label3D`, and ensure contents fit the container (`Logistics.seedFarmsteadContainers` in `src/StayBehind.Core/Logistics.fs` currently puts `Batteries` inside `Shed Jerrycan`, which should only hold fuel or water).
+`LootInteractablePresenter.BuildLootNodeVisual` (`src/StayBehind/Scripts/Presentation/LootInteractablePresenter.cs`) renders all `LootNodeKind.Container` nodes as yellow `CylinderMesh` markers (`_containerMaterial`). Replace them with label-appropriate realistic props (e.g. jerrycan for `Shed Jerrycan`, olive-green ammo/supply box, wooden crate, pharmacy cabinet, van/relay cabinet) while keeping `InteractBody`/`Label3D`, and ensure contents fit the container (`Logistics.seedFarmsteadContainers` in `src/StayBehind.Core/Logistics.fs` currently puts `Batteries` inside `Shed Jerrycan`, which should only hold fuel or water). Updated `Logistics.seedFarmsteadContainers` so `Shed Jerrycan` (`loot-shed`) holds only `Fuel` (moving `Batteries` to `Trough Cache` `loot-east-yard`), and replaced `_containerMaterial` yellow cylinders in `LootInteractablePresenter.cs` / `LootInteractablePresenter.Props.cs` with 9 distinct procedural `ArrayMesh`/`CylinderMesh` props (zero `BoxMesh`); verified in rendered Godot 4.7.2 screenshots and by `tests/StayBehind.Core.Tests/ContainerPropsTests.fs`.

@@ -264,8 +264,7 @@ module Logistics =
                 Position = Vec3.create -3.0f 0.0f -6.6f
                 Label = "Shed Jerrycan"
                 Contents =
-                  [ { Kind = SupplyKind.Fuel; Quantity = qty r1 1 }
-                    { Kind = SupplyKind.Batteries; Quantity = qty r2 1 } ]
+                  [ { Kind = SupplyKind.Fuel; Quantity = qty r1 1 } ]
                 SearchDurationSeconds = DefaultContainerSearchSeconds }
               { Id = NodeId "loot-west-yard"
                 Kind = LootNodeKind.Container
@@ -281,7 +280,8 @@ module Logistics =
                 Label = "Trough Cache"
                 Contents =
                   [ { Kind = SupplyKind.Fuel; Quantity = qty r3 1 }
-                    { Kind = SupplyKind.DemoParts; Quantity = 1 } ]
+                    { Kind = SupplyKind.DemoParts; Quantity = 1 }
+                    { Kind = SupplyKind.Batteries; Quantity = qty r2 1 } ]
                 SearchDurationSeconds = DefaultContainerSearchSeconds } ]
 
         nodes |> List.map (fun n -> n.Id, n) |> Map.ofList

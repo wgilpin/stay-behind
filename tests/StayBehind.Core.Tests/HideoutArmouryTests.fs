@@ -359,18 +359,26 @@ let ``Multi_raid_scavenge_retreat_and_545_swap_roundtrip_end_to_end`` () =
         Assert.Equal(RifleCalibre.Nato556, r2s1.EquippedCalibre)
         Assert.Equal(118, r2s1.AmmoRounds + r2s3.AmmoRounds + r2s4.AmmoRounds)
 
-        // Cache bergens, loot 1 light Batteries bundle in Fighting Order while heavy Fuel stays in shed, then retreat off southern map edge
+        // Cache bergens; verify Shed Jerrycan only holds heavy Fuel (Fighting Order leaves it), then loot light Batteries from Trough Cache and retreat
         let cached2 = Interop.Step { raid2Init with Patrol = Map.empty } 0.25f [| PlayerCommandDto.CacheBergens("soldier-1") |] emptySensors
         let shedPos = cached2.State.LootNodes.[NodeId "loot-shed"].Position
         let atShed = stepToPosition cached2.State "soldier-1" shedPos 30
         let afterShed = Interop.Step atShed 2.6f [| PlayerCommandDto.Interact("soldier-1", "loot-shed") |] emptySensors
-        let s1Fighting = afterShed.State.Soldiers.[ActorId "soldier-1"]
+        let s1AtShed = afterShed.State.Soldiers.[ActorId "soldier-1"]
+        Assert.False(s1AtShed.CarryingBergen)
+        Assert.True(s1AtShed.PocketItem.IsNone)
+        Assert.True(afterShed.State.LootNodes.[NodeId "loot-shed"].Contents |> List.forall (fun b -> b.Kind = SupplyKind.Fuel))
+
+        let cachePos = afterShed.State.LootNodes.[NodeId "loot-east-yard"].Position
+        let atCache = stepToPosition afterShed.State "soldier-1" cachePos 45
+        let afterCache = Interop.Step atCache 2.6f [| PlayerCommandDto.Interact("soldier-1", "loot-east-yard") |] emptySensors
+        let s1Fighting = afterCache.State.Soldiers.[ActorId "soldier-1"]
         Assert.False(s1Fighting.CarryingBergen)
         Assert.True(s1Fighting.PocketItem.IsSome)
         Assert.Equal(SupplyKind.Batteries, s1Fighting.PocketItem.Value.Kind)
-        Assert.True(afterShed.State.LootNodes.[NodeId "loot-shed"].Contents |> List.exists (fun b -> b.Kind = SupplyKind.Fuel))
+        Assert.True(afterCache.State.LootNodes.[NodeId "loot-east-yard"].Contents |> List.exists (fun b -> b.Kind = SupplyKind.Fuel))
 
-        let mutable raid2Done = afterShed.State
+        let mutable raid2Done = afterCache.State
         let mutable retreatIssued = false
         let mutable rTicks = 0
         while raid2Done.Outcome = InProgress && rTicks < 100 do

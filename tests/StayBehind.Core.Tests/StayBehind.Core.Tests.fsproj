@@ -65,6 +65,7 @@
     <Compile Include="SiteLootDemolitionPrepTests.fs" />
     <Compile Include="CommsRelayFinaleTests.fs" />
     <Compile Include="BuildingOcclusionTests.fs" />
+    <Compile Include="ContainerPropsTests.fs" />
   </ItemGroup>
 
   <ItemGroup>

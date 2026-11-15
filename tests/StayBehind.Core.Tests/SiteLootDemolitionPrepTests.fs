@@ -265,13 +265,15 @@ let ``Sites_seed_asymmetric_Farmstead_and_RoadsideRelay_loot_pools_with_walkable
 
     Assert.Equal(SupplyKind.Rations, barn.Contents.[0].Kind)
     Assert.Equal(SupplyKind.Meds, barn.Contents.[1].Kind)
+    Assert.Single(shed.Contents) |> ignore
     Assert.Equal(SupplyKind.Fuel, shed.Contents.[0].Kind)
-    Assert.Equal(SupplyKind.Batteries, shed.Contents.[1].Kind)
+    Assert.DoesNotContain(shed.Contents, fun b -> b.Kind = SupplyKind.Batteries)
 
     Assert.Contains(westYard.Contents, fun b -> b.Kind = SupplyKind.Rations && b.Quantity >= 1)
     Assert.Contains(westYard.Contents, fun b -> b.Kind = SupplyKind.RelayCodes && b.Quantity = 1)
     Assert.Contains(eastYard.Contents, fun b -> b.Kind = SupplyKind.Fuel && b.Quantity >= 1)
     Assert.Contains(eastYard.Contents, fun b -> b.Kind = SupplyKind.DemoParts && b.Quantity = 1)
+    Assert.Contains(eastYard.Contents, fun b -> b.Kind = SupplyKind.Batteries && b.Quantity >= 1)
 
     // AC-2: RoadsideRelay seeds 4 containers with pharmacy Meds/Batteries and roadside/relay DemoParts
     let relayContainers = op.Sites.[RoadsideRelay].Containers
