@@ -1,4 +1,4 @@
-[gd_scene load_steps=5 format=3 uid="uid://c8hideoutscreen01"]
+[gd_scene load_steps=6 format=3 uid="uid://c8hideoutscreen01"]
 
 [ext_resource type="Script" path="res://Scripts/Presentation/HideoutScreenController.cs" id="1_hideout"]
 
@@ -25,6 +25,18 @@ corner_radius_top_left = 4
 corner_radius_top_right = 4
 corner_radius_bottom_right = 4
 corner_radius_bottom_left = 4
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_bugout_banner"]
+bg_color = Color(0.2, 0.1, 0.04, 0.95)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.96, 0.58, 0.2, 0.95)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_defeat_banner"]
 bg_color = Color(0.16, 0.06, 0.06, 0.95)
@@ -208,6 +220,13 @@ mouse_filter = 2
 theme_override_colors/font_color = Color(0.55, 0.88, 0.96, 1)
 theme_override_font_sizes/font_size = 15
 text = "DRONE CHARGE: 100%"
+
+[node name="RelocationStatusLabel" type="Label" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/StockpilePanel/MarginContainer/StockpileStack"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.78, 0.86, 0.76, 1)
+theme_override_font_sizes/font_size = 14
+text = "CARRY: 2 / 16"
 
 [node name="RosterPanel" type="PanelContainer" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack"]
 layout_mode = 2
@@ -494,12 +513,42 @@ size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 16
 text = "EXECUTE DAY PLAN"
 
+[node name="RelocateHideoutButton" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/ActionBar"]
+custom_minimum_size = Vector2(0, 42)
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 0
+theme_override_font_sizes/font_size = 15
+text = "RELOCATE HIDEOUT [1 DAY]"
+
 [node name="LaunchRaidButton" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/ActionBar"]
 custom_minimum_size = Vector2(0, 42)
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 16
 text = "LAUNCH RAID"
+
+[node name="BugOutBanner" type="PanelContainer" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack"]
+visible = false
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_bugout_banner")
+
+[node name="MarginContainer" type="MarginContainer" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/BugOutBanner"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 8
+
+[node name="BugOutBannerLabel" type="Label" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/BugOutBanner/MarginContainer"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.98, 0.68, 0.28, 1)
+theme_override_font_sizes/font_size = 18
+text = "MIDNIGHT BUG-OUT — STORES LOST"
+horizontal_alignment = 1
 
 [node name="OperationFailedBanner" type="PanelContainer" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack"]
 visible = false

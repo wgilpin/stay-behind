@@ -181,7 +181,7 @@ let ``ResolveRaid_spikes_ParishAlert_and_HideoutCompromise_on_escaped_runners_an
     Assert.Equal(0, lowAlertRested.ParishAlert)
     Assert.Equal(18, lowAlertRested.HideoutCompromise)
 
-    // 6. Clamping at 100 without forcing bug-out defeat in Phase 03
+    // 6. Clamping ParishAlert at 100 while Phase 04 forced bug-out triggers at >= 100 HideoutCompromise (without OperationDefeat)
     let highStart = { fresh with Day = 2; ParishAlert = 90; HideoutCompromise = 92 }
     let twoRunnersScattered =
         { baseRaid with
@@ -190,8 +190,16 @@ let ``ResolveRaid_spikes_ParishAlert_and_HideoutCompromise_on_escaped_runners_an
             Outcome = ScatteredByQrf(allLiving, []) }
     let clamped = Operation.resolveRaid highStart twoRunnersScattered
     Assert.Equal(100, clamped.ParishAlert)
-    Assert.Equal(100, clamped.HideoutCompromise)
+    Assert.True(clamped.WasForcedBugOut)
+    Assert.Equal(15, clamped.HideoutCompromise)
     Assert.Equal(OperationOutcome.OperationActive, clamped.Outcome)
+
+    // On Day = MaxDays, OperationDefeat takes precedence and clamps HideoutCompromise to 100
+    let day7Clamped = Operation.resolveRaid { highStart with Day = fresh.MaxDays } twoRunnersScattered
+    Assert.Equal(100, day7Clamped.ParishAlert)
+    Assert.Equal(100, day7Clamped.HideoutCompromise)
+    Assert.False(day7Clamped.WasForcedBugOut)
+    Assert.Equal(OperationOutcome.OperationDefeat, day7Clamped.Outcome)
 
 [<Fact>]
 let ``BeginRaid_scales_patrol_count_durability_sweep_goal_and_Qrf_window_with_walkable_Farmstead_spawns`` () =

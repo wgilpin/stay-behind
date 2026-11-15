@@ -339,6 +339,7 @@ type OperationState =
       Seed: uint32
       HasRadioWeatherIntel: bool
       HasRadioPatrolIntel: bool
+      WasForcedBugOut: bool
       Outcome: OperationOutcome }
     member this.FirstAidKits = this.Supplies.Meds
 

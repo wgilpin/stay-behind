@@ -279,3 +279,102 @@ module Logistics =
             [ { Kind = SupplyKind.Ammo545; Quantity = 15 }
               { Kind = SupplyKind.Rifle545; Quantity = 1 } ]
           SearchDurationSeconds = DefaultCorpseSearchSeconds }
+
+    let hideoutRelocationCarryLimit (livingSoldierCount: int) : int =
+        BergenSlotCapacity * max 0 livingSoldierCount
+
+    let private countSurplusAmmoPacks (surplusRounds: int) : int =
+        if surplusRounds <= 0 then 0 else (surplusRounds + 29) / 30
+
+    let countBulkSupplyUnitsForCounts (livingNato556Count: int) (livingRu545Count: int) (stock: SupplyStock) : int =
+        let assigned545 = min (max 0 stock.Rifles545) (max 0 livingRu545Count)
+        let spare545 = max 0 (stock.Rifles545 - assigned545)
+        let personal556 = max 0 livingNato556Count * StandardCombatLoadRounds
+        let personal545 = max 0 livingRu545Count * StandardCombatLoadRounds
+        let surplus556Packs = countSurplusAmmoPacks (max 0 (stock.Ammo556 - personal556))
+        let surplus545Packs = countSurplusAmmoPacks (max 0 (stock.Ammo545 - personal545))
+        max 0 stock.DemolitionParts
+        + max 0 stock.RelayCodes
+        + max 0 stock.Meds
+        + max 0 stock.DroneBatteries
+        + max 0 stock.Fuel
+        + max 0 stock.Rations
+        + spare545
+        + surplus556Packs
+        + surplus545Packs
+
+    let trimStockForRelocationWithCounts
+        (livingSoldierCount: int)
+        (livingNato556Count: int)
+        (livingRu545Count: int)
+        (stock: SupplyStock)
+        : SupplyStock =
+        let mutable remaining = hideoutRelocationCarryLimit livingSoldierCount
+        let take (count: int) =
+            let kept = min (max 0 count) remaining
+            remaining <- remaining - kept
+            kept
+        let demoParts = take stock.DemolitionParts
+        let relayCodes = take stock.RelayCodes
+        let meds = take stock.Meds
+        let batteries = take stock.DroneBatteries
+        let fuel = take stock.Fuel
+        let rations = take stock.Rations
+        let assigned545 = min (max 0 stock.Rifles545) (max 0 livingRu545Count)
+        let spare545 = max 0 (stock.Rifles545 - assigned545)
+        let keptSpare545 = take spare545
+        let personal556 = min (max 0 stock.Ammo556) (max 0 livingNato556Count * StandardCombatLoadRounds)
+        let personal545 = min (max 0 stock.Ammo545) (max 0 livingRu545Count * StandardCombatLoadRounds)
+        let surplus556 = max 0 (stock.Ammo556 - personal556)
+        let surplus545 = max 0 (stock.Ammo545 - personal545)
+        let takeSurplusAmmo (surplus: int) =
+            let packs = countSurplusAmmoPacks surplus
+            let keptPacks = take packs
+            min surplus (keptPacks * 30)
+        let keptSurplus556, keptSurplus545 =
+            if livingRu545Count > 0 && livingNato556Count = 0 then
+                let s545 = takeSurplusAmmo surplus545
+                let s556 = takeSurplusAmmo surplus556
+                s556, s545
+            else
+                let s556 = takeSurplusAmmo surplus556
+                let s545 = takeSurplusAmmo surplus545
+                s556, s545
+        { Rations = rations
+          Fuel = fuel
+          Meds = meds
+          DroneBatteries = batteries
+          Ammo556 = personal556 + keptSurplus556
+          Ammo545 = personal545 + keptSurplus545
+          Rifles545 = assigned545 + keptSpare545
+          DemolitionParts = demoParts
+          RelayCodes = relayCodes }
+
+    let BugOutAmmoRoundsPerSoldier = 30
+
+    let trimStockForForcedBugOutWithCounts
+        (livingSoldierCount: int)
+        (livingNato556Count: int)
+        (livingRu545Count: int)
+        (stock: SupplyStock)
+        : SupplyStock =
+        let assigned545 = min (max 0 stock.Rifles545) (max 0 livingRu545Count)
+        let keptAmmo556 = min (max 0 stock.Ammo556) (max 0 livingNato556Count * BugOutAmmoRoundsPerSoldier)
+        let keptAmmo545 = min (max 0 stock.Ammo545) (max 0 livingRu545Count * BugOutAmmoRoundsPerSoldier)
+        let mutable remainingLight = max 0 livingSoldierCount
+        let takeLight (count: int) =
+            let kept = min (max 0 count) remainingLight
+            remainingLight <- remainingLight - kept
+            kept
+        let relayCodes = takeLight stock.RelayCodes
+        let meds = takeLight stock.Meds
+        let batteries = takeLight stock.DroneBatteries
+        { Rations = 0
+          Fuel = 0
+          Meds = meds
+          DroneBatteries = batteries
+          Ammo556 = keptAmmo556
+          Ammo545 = keptAmmo545
+          Rifles545 = assigned545
+          DemolitionParts = 0
+          RelayCodes = relayCodes }

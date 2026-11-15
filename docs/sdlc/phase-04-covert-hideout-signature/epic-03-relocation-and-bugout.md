@@ -41,3 +41,65 @@ After this epic, rising `HideoutCompromise` becomes a real operational clock. Be
 ## Notes
 
 - Ensure assigned `Ru545` rifles carried in the hands of living squadmates survive both voluntary relocation and forced midnight bug-outs (only *unassigned* spare `Rifles545` sitting in hideout storage are subject to carry-limit trimming or bug-out loss).
+
+---
+
+## Build note — 2026-11-15
+
+**Result:** green
+
+### Tasks done
+
+- Added `WasForcedBugOut: bool` to `OperationState` (`Domain.fs`), `Readiness.ColdExhaustedBugOutReadiness`, and `Readiness.applyRelocationMarchFatigue` (`Readiness.fs`).
+- Implemented `Logistics.hideoutRelocationCarryLimit`, `Logistics.countBulkSupplyUnitsForCounts`, `Logistics.trimStockForRelocationWithCounts`, and `Logistics.trimStockForForcedBugOutWithCounts` (`Logistics.fs`), preserving assigned `Ru545` rifles in living squadmates' hands and personal ammo loads while trimming bulk/spare stores by priority.
+- Implemented `Operation.relocateHideout`, `Operation.relocationCarryLimit`, `Operation.currentBulkSupplyUnits`, and `Operation.resolveForcedBugOutIfNeeded` across `Operation.stepHideoutDay` and `Operation.resolveRaid` (`Operation.fs`) with `OperationDefeat` precedence and `WasForcedBugOut` reset on subsequent non-bug-out transitions.
+- Extended `OperationSnapshotDto` (preserving backwards-compatible overloads) and exposed `Interop.RelocateHideout` (`Interop.fs`), wired `OperationSessionCoordinator.RelocateHideout` / `OperationSession.RelocateHideout` / `WasForcedBugOut` (`OperationSession.cs`), and added `RelocateHideoutButton`, `RelocationStatusLabel`, `BugOutBanner`, `SignaturePreviewLabel` `BUG-OUT!` warning, and `HideoutViewModel` properties (`HideoutScreen.tscn`, `HideoutScreenController.cs`).
+
+### Tests added
+
+- `tests/StayBehind.Core.Tests/HideoutRelocationBugOutTests.fs`:
+  - `RelocateHideout_spends_one_day_resets_compromise_to_zero_and_trims_supplies_to_squad_bergen_carry_limit`
+  - `Reaching_100pct_HideoutCompromise_forces_midnight_bugout_losing_bulk_stores_draining_drone_and_leaving_squad_cold_and_exhausted`
+  - `HideoutScreen_renders_Relocate_carry_cap_and_MidnightBugOut_banner`
+  - `Multi_day_survival_vs_signature_relocation_and_bugout_roundtrip`
+
+### Suite result
+
+- `/usr/local/share/dotnet/dotnet build StayBehind.sln`: `Build succeeded. 0 Warning(s) 0 Error(s)`
+- `/usr/local/share/dotnet/dotnet test tests/StayBehind.Core.Tests`: `Passed!  - Failed:     0, Passed:   163, Skipped:     0, Total:   163, Duration: 157 ms - StayBehind.Core.Tests.dll (net10.0)`
+
+### Deviations from the plan
+
+- Updated `ParishAlertEscalationTests.ResolveRaid_spikes_ParishAlert_and_HideoutCompromise_on_escaped_runners_and_Qrf_scatter_while_ghost_raid_adds_zero` (Phase 03 pre-bug-out assertion) so that reaching `100` `HideoutCompromise` on an active `Day = 2` raid reflects Phase 04 AC-2's forced midnight bug-out reset (`HideoutCompromise = 15`, `WasForcedBugOut = true`) while asserting `HideoutCompromise = 100` clamping on `Day = MaxDays` (`OperationDefeat`).
+- Also added `Readiness.applyRelocationMarchFatigue` and `Readiness.ColdExhaustedBugOutReadiness` in `src/StayBehind.Core/Readiness.fs` to keep readiness transitions cohesive with `Readiness.applyColdAndDarkOvernight`.
+
+### Follow-ups
+
+- None.
+
+---
+
+## Review — 2026-11-15
+
+**Verdict:** pass
+
+### Acceptance criteria
+
+| AC | Met | Proved by |
+|---|---|---|
+| AC-1 | yes | `HideoutRelocationBugOutTests.RelocateHideout_spends_one_day_resets_compromise_to_zero_and_trims_supplies_to_squad_bergen_carry_limit` |
+| AC-2 | yes | `HideoutRelocationBugOutTests.Reaching_100pct_HideoutCompromise_forces_midnight_bugout_losing_bulk_stores_draining_drone_and_leaving_squad_cold_and_exhausted` |
+| AC-3 | yes | `HideoutRelocationBugOutTests.HideoutScreen_renders_Relocate_carry_cap_and_MidnightBugOut_banner` |
+| AC-4 | yes | `HideoutRelocationBugOutTests.Multi_day_survival_vs_signature_relocation_and_bugout_roundtrip` |
+
+### Drift
+
+None.
+
+### Findings
+
+None.
+
+### Follow-ups
+
+- None.

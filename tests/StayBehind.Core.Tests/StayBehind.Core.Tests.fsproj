@@ -58,6 +58,7 @@
     <Compile Include="ParishAlertEscalationTests.fs" />
     <Compile Include="HideoutStoveChargerTests.fs" />
     <Compile Include="HideoutMedicalRadioTests.fs" />
+    <Compile Include="HideoutRelocationBugOutTests.fs" />
   </ItemGroup>
 
   <ItemGroup>
