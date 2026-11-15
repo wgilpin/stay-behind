@@ -43,3 +43,51 @@ Relay-rigging immediate QRF trigger (`Phase 05`), spawned QRF combat waves (expl
 
 - Evaluate extraction (`Victory`), map-edge retreat (`RetreatedMapEdge`), and full squad wipe (`Defeat`) before checking `QrfRemainingSeconds <= 0.0f` on the same tick so a squad stepping into the extraction zone at `0:00` is not unfairly scattered on the exact arrival frame.
 - Every new non-button control in `TacticalHud.tscn` MUST include `mouse_filter = 2` (`RaidRoundtripTests` and `AmbienceAndUiSfxTests` scan every node block in `TacticalHud.tscn`).
+
+## Build note — 2026-11-15
+
+- Tasks done:
+  - Extended `Domain.fs` with `MissionOutcome.ScatteredByQrf`, `SimulationState` fields (`EnableQrfTimer`, `QrfTriggerDurationSeconds`, `QrfRemainingSeconds`), `ScenarioConfig` fields (`EnableQrfTimer`, `QrfTriggerDurationSeconds`), and `SimEvent` cases (`QrfTriggered`, `SquadScatteredByQrf`).
+  - Extended `Simulation.fs` with `MinQrfDurationSeconds` (`75.0f`), `MaxQrfDurationSeconds` (`120.0f`), `DefaultQrfDurationSeconds` (`120.0f`), `clampQrfDuration`, covert `QrfRemainingSeconds = None` preservation during ghost raids, first-shot / confirmed-awareness (`Awareness >= 1.0f` or `Posture = Engaging` on living non-escaped patrol) countdown trigger emitting `QrfTriggered`, per-step countdown decrement, precedence of `Defeat` / `RetreatedMapEdge` / `Victory` before `0:00` scatter, and Fighting-Order `ScatteredByQrf` resolution stripping mobile soldiers (`CarryingBergen = false`, `CarriedBergenLoot = []`, `ActiveInteraction = None`) and clearing cached bergen state.
+  - Updated `Operation.fs` (`beginRaid` sets `EnableQrfTimer = true` and `QrfTriggerDurationSeconds = 120.0f`; `resolveRaid` folds `ScatteredByQrf` via `resolveRosterWithSurvivors` with `isVictory = false`, carrying over survivor `Hp`/`RevivedCap`/`PocketItem`/personal rounds while forfeiting bergen loot, shared medkits, and `0`-HP casualties including `Rifles545`).
+  - Updated `Interop.fs` (`MissionOutcomeKind.Scattered = 4`, `SimEventKind.QrfTriggered = 13`, `SimEventKind.SquadScatteredByQrf = 14`, `Slice1ScenarioConfigDto` and `SimulationSnapshotDto` with `IsQrfEnabled`/`HasQrfTimer`/`QrfRemainingSeconds`, keeping legacy constructors defaulting `EnableQrfTimer = false`).
+  - Updated `TacticalHud.tscn`, `TacticalHud.cs`, `SimulationHost.cs`, and `ActorPresenter.cs` with `QrfStatusLabel` (`QRF: COVERT` / `QRF: MM:SS`, `mouse_filter = 2`), `SquadScatteredBanner` (`QRF OVERRUN — SCATTERED`) + `ScatterReturnToHideoutButton` (`mouse_filter = 0`, `focus_mode = 0`), `QrfTriggered` / `SquadScatteredByQrf` signals, and `BERGENS [LOST]` stash readout on scatter.
+- Tests added:
+  - 4 tests in `tests/StayBehind.Core.Tests/QrfScatterTests.fs` (registered in `tests/StayBehind.Core.Tests/StayBehind.Core.Tests.fsproj`):
+    - `QrfScatterTests.Qrf_stays_None_during_covert_ghost_raid_and_triggers_countdown_on_first_shot_or_confirmed_awareness`
+    - `QrfScatterTests.Qrf_reaching_zero_resolves_ScatteredByQrf_preserving_survivor_PocketItem_while_forfeiting_bergens_bulk_loot_and_downed_casualties`
+    - `QrfScatterTests.TacticalHud_formats_Qrf_covert_countdown_and_scattered_banner_without_mouse_filter_regressions`
+    - `QrfScatterTests.Legacy_Slice1_scenarios_keep_EnableQrfTimer_false`
+- Suite result:
+  - `/usr/local/share/dotnet/dotnet build StayBehind.sln` -> Build succeeded (0 Warning(s), 0 Error(s)).
+  - `/usr/local/share/dotnet/dotnet test tests/StayBehind.Core.Tests` -> Passed: 149, Failed: 0, Skipped: 0, Total: 149.
+- Deviations: Also updated `src/StayBehind/Scripts/Presentation/ActorPresenter.cs` (`FormatBergenStashText`) so `MissionOutcomeKind.Scattered` displays `BERGENS [LOST]` alongside `MissionOutcomeKind.Retreated`.
+- Follow-ups: None.
+
+---
+
+## Review — 2026-11-15
+
+**Verdict:** pass
+
+### Acceptance criteria
+
+| AC | Met | Proved by |
+|---|---|---|
+| AC-1 | yes | `QrfScatterTests.Qrf_stays_None_during_covert_ghost_raid_and_triggers_countdown_on_first_shot_or_confirmed_awareness` |
+| AC-2 | yes | `QrfScatterTests.Qrf_stays_None_during_covert_ghost_raid_and_triggers_countdown_on_first_shot_or_confirmed_awareness` |
+| AC-3 | yes | `QrfScatterTests.Qrf_reaching_zero_resolves_ScatteredByQrf_preserving_survivor_PocketItem_while_forfeiting_bergens_bulk_loot_and_downed_casualties` |
+| AC-4 | yes | `QrfScatterTests.Qrf_reaching_zero_resolves_ScatteredByQrf_preserving_survivor_PocketItem_while_forfeiting_bergens_bulk_loot_and_downed_casualties` |
+| AC-5 | yes | `QrfScatterTests.TacticalHud_formats_Qrf_covert_countdown_and_scattered_banner_without_mouse_filter_regressions` and `QrfScatterTests.Legacy_Slice1_scenarios_keep_EnableQrfTimer_false` |
+
+### Drift
+
+None.
+
+### Findings
+
+None.
+
+### Follow-ups
+
+None.

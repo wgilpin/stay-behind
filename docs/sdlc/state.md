@@ -32,7 +32,7 @@ Updated: 2026-11-15
   - [x] epic-04-hideout-armoury-stockpile — merged 2026-11-15
 - [ ] 03-runners-and-qrf — in progress
   - [x] epic-01-patrol-runners — merged 2026-11-15
-  - [ ] epic-02-qrf-countdown-scatter — pending
+  - [x] epic-02-qrf-countdown-scatter — merged 2026-11-15
   - [ ] epic-03-parish-alert-escalation — pending
 - [ ] 04-covert-hideout-signature — in progress
   - [ ] epic-01-stove-charger-signature — pending

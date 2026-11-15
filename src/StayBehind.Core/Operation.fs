@@ -108,6 +108,8 @@ module Operation =
                   PatrolRetreatExit = Simulation.DefaultPatrolRetreatExit
                   AllowOpenExtraction = true
                   EnablePatrolRunners = true
+                  EnableQrfTimer = true
+                  QrfTriggerDurationSeconds = Simulation.DefaultQrfDurationSeconds
                   TrackAmmo = true }
 
         let persistentSoldiers =
@@ -318,6 +320,8 @@ module Operation =
                 resolveRosterWithSurvivors op raid extracted lost true
             | RetreatedMapEdge(retreated, lost) ->
                 resolveRosterWithSurvivors op raid retreated lost false
+            | ScatteredByQrf(scattered, lost) ->
+                resolveRosterWithSurvivors op raid scattered lost false
 
     let stepHideoutColdRest (op: OperationState) : OperationState =
         if op.Outcome <> OperationOutcome.OperationActive then

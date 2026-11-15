@@ -70,6 +70,12 @@ module Simulation =
     let DefaultRevivalRange = 1.25f
     let DefaultExtractionRadius = 1.75f
     let DefaultRunnerEscapeRadius = 2.0f
+    let MinQrfDurationSeconds = 75.0f
+    let MaxQrfDurationSeconds = 120.0f
+    let DefaultQrfDurationSeconds = 120.0f
+
+    let clampQrfDuration (seconds: float32) : float32 =
+        System.Math.Clamp(seconds, MinQrfDurationSeconds, MaxQrfDurationSeconds)
     let DefaultMapEdgeRetreatTarget = Vec3.create 0.0f 0.0f 25.5f
     let DefaultMapEdgeRetreatMinZ = 24.5f
     let DefaultMapEdgeRetreatRadius = 4.5f
@@ -218,6 +224,13 @@ module Simulation =
           IsPatrolRouted = false
           AllowOpenExtraction = config.AllowOpenExtraction
           EnablePatrolRunners = config.EnablePatrolRunners
+          EnableQrfTimer = config.EnableQrfTimer
+          QrfTriggerDurationSeconds =
+            if config.QrfTriggerDurationSeconds <= 0.0f then
+                DefaultQrfDurationSeconds
+            else
+                clampQrfDuration config.QrfTriggerDurationSeconds
+          QrfRemainingSeconds = None
           EscapedRunnerIds = []
           PatrolFallbackState = PatrolFallbackState.NotTriggered
           FallbackElapsedSeconds = 0.0f
@@ -2521,11 +2534,92 @@ module Simulation =
                 else
                     state.Outcome, finalSoldiers, bergenCacheAfterCommands, cachedLootAfterCommands, revEventsAfterPatrolFire
 
+            let finalOutcome, finalSoldiersAfterQrf, finalBergenCacheAfterQrf, finalCachedLootAfterQrf, nextQrfRemaining, revAllEventsWithQrf =
+                if not stateAfterCommands.EnableQrfTimer then
+                    outcome, finalSoldiersAfterOutcome, finalBergenCache, finalCachedLoot, stateAfterCommands.QrfRemainingSeconds, revAllEvents
+                elif outcome <> InProgress then
+                    let decremented =
+                        stateAfterCommands.QrfRemainingSeconds
+                        |> Option.map (fun rem -> max 0.0f (rem - input.DeltaSeconds))
+                    outcome, finalSoldiersAfterOutcome, finalBergenCache, finalCachedLoot, decremented, revAllEvents
+                else
+                    match stateAfterCommands.QrfRemainingSeconds with
+                    | Some remaining ->
+                        let nextRemaining = remaining - input.DeltaSeconds
+                        if nextRemaining <= 0.0f then
+                            let scattered =
+                                finalSoldiersAfterOutcome
+                                |> Map.toList
+                                |> List.choose (fun (id, s) -> if s.Hp > 0 then Some id else None)
+                            let lost =
+                                finalSoldiersAfterOutcome
+                                |> Map.toList
+                                |> List.choose (fun (id, s) -> if s.Hp <= 0 then Some id else None)
+                            let strippedSoldiers =
+                                finalSoldiersAfterOutcome
+                                |> Map.map (fun _ s ->
+                                    if s.Hp > 0 then
+                                        let nextOrder =
+                                            match s.ActiveOrder with
+                                            | Interact _ -> Hold
+                                            | other -> other
+                                        { s with
+                                            CarryingBergen = false
+                                            CarriedBergenLoot = []
+                                            ActiveOrder = nextOrder
+                                            ActiveInteraction = None }
+                                    else
+                                        { s with ActiveInteraction = None })
+                            ScatteredByQrf(scattered, lost),
+                            strippedSoldiers,
+                            Uncached,
+                            [],
+                            Some 0.0f,
+                            SquadScatteredByQrf(scattered, lost) :: revAllEvents
+                        else
+                            outcome,
+                            finalSoldiersAfterOutcome,
+                            finalBergenCache,
+                            finalCachedLoot,
+                            Some nextRemaining,
+                            revAllEvents
+                    | None ->
+                        let shotFiredThisStep =
+                            revEventsAfterPatrolFire
+                            |> List.exists (function
+                                | ShotFired _ -> true
+                                | _ -> false)
+                        let patrolConfirmedThisStep =
+                            finalPatrol
+                            |> Map.exists (fun _ m ->
+                                m.Hp > 0
+                                && m.Posture <> EscapedOffMap
+                                && (m.Awareness >= 1.0f || m.Posture = Engaging))
+                        if shotFiredThisStep || patrolConfirmedThisStep then
+                            let duration =
+                                if stateAfterCommands.QrfTriggerDurationSeconds <= 0.0f then
+                                    DefaultQrfDurationSeconds
+                                else
+                                    clampQrfDuration stateAfterCommands.QrfTriggerDurationSeconds
+                            outcome,
+                            finalSoldiersAfterOutcome,
+                            finalBergenCache,
+                            finalCachedLoot,
+                            Some duration,
+                            QrfTriggered duration :: revAllEvents
+                        else
+                            outcome,
+                            finalSoldiersAfterOutcome,
+                            finalBergenCache,
+                            finalCachedLoot,
+                            None,
+                            revAllEvents
+
             let finalDrone =
                 steppedDrone
                 |> Option.map (fun d ->
                     if d.FlightMode = DroneFlightMode.Piloted then
-                        match Map.tryFind d.OperatorId finalSoldiersAfterOutcome with
+                        match Map.tryFind d.OperatorId finalSoldiersAfterQrf with
                         | Some op when op.Hp > 0 && isPilotDroneOrder op.ActiveOrder -> d
                         | _ ->
                             { d with
@@ -2539,20 +2633,21 @@ module Simulation =
                 Rng = nextRng
                 Weather = weatherAfterCommands
                 Roe = roeAfterCommands
-                Soldiers = finalSoldiersAfterOutcome
+                Soldiers = finalSoldiersAfterQrf
                 Patrol = finalPatrol
                 IsPatrolRouted = isPatrolRouted
+                QrfRemainingSeconds = nextQrfRemaining
                 EscapedRunnerIds = escapedRunnerIdsAfterStep
                 PatrolFallbackState = nextFallbackState
                 FallbackElapsedSeconds = nextFallbackElapsed
                 Drone = finalDrone
-                BergenCache = finalBergenCache
-                CachedBergenLoot = finalCachedLoot
+                BergenCache = finalBergenCacheAfterQrf
+                CachedBergenLoot = finalCachedLootAfterQrf
                 LootNodes = lootNodesAfterShots
                 FirstAidKits = kitsAfterLoot
                 LootedMedsIntoKits = lootedMedsAfterLoot
-                Outcome = outcome },
-            List.rev revAllEvents
+                Outcome = finalOutcome },
+            List.rev revAllEventsWithQrf
 
     let step (state: SimulationState) (input: StepInput) : SimulationState * SimEvent list =
         if state.Outcome <> InProgress then

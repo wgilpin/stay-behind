@@ -181,6 +181,7 @@ type MissionOutcome =
     | Victory of extracted: ActorId list * lost: ActorId list
     | Defeat
     | RetreatedMapEdge of retreated: ActorId list * lost: ActorId list
+    | ScatteredByQrf of scattered: ActorId list * lost: ActorId list
 
 type SimulationState =
     { ElapsedSeconds: float32
@@ -202,6 +203,9 @@ type SimulationState =
       IsPatrolRouted: bool
       AllowOpenExtraction: bool
       EnablePatrolRunners: bool
+      EnableQrfTimer: bool
+      QrfTriggerDurationSeconds: float32
+      QrfRemainingSeconds: float32 option
       EscapedRunnerIds: ActorId list
       PatrolFallbackState: PatrolFallbackState
       FallbackElapsedSeconds: float32
@@ -265,6 +269,8 @@ type SimEvent =
     | SquadExtracted of extracted: ActorId list * lost: ActorId list
     | SquadRetreatedMapEdge of retreated: ActorId list * lost: ActorId list
     | RunnerEscaped of actorId: ActorId * position: Vec3
+    | QrfTriggered of durationSeconds: float32
+    | SquadScatteredByQrf of scattered: ActorId list * lost: ActorId list
 
 type SoldierSpawnConfig =
     { Id: ActorId
@@ -292,7 +298,9 @@ type ScenarioConfig =
       PatrolRetreatExit: Vec3
       AllowOpenExtraction: bool
       TrackAmmo: bool
-      EnablePatrolRunners: bool }
+      EnablePatrolRunners: bool
+      EnableQrfTimer: bool
+      QrfTriggerDurationSeconds: float32 }
 
 type RaidSiteId =
     | Farmstead

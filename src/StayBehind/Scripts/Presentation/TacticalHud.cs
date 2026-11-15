@@ -51,6 +51,18 @@ public partial class TacticalHud : CanvasLayer
     public NodePath RetreatReturnToHideoutButtonPath { get; set; } = new("TopCenter/BannerStack/SquadRetreatedBanner/MarginContainer/BannerContent/RetreatReturnToHideoutButton");
 
     [Export]
+    public NodePath SquadScatteredBannerPath { get; set; } = new("TopCenter/BannerStack/SquadScatteredBanner");
+
+    [Export]
+    public NodePath SquadScatteredLabelPath { get; set; } = new("TopCenter/BannerStack/SquadScatteredBanner/MarginContainer/BannerContent/SquadScatteredLabel");
+
+    [Export]
+    public NodePath ScatterSummaryLabelPath { get; set; } = new("TopCenter/BannerStack/SquadScatteredBanner/MarginContainer/BannerContent/ScatterSummaryLabel");
+
+    [Export]
+    public NodePath ScatterReturnToHideoutButtonPath { get; set; } = new("TopCenter/BannerStack/SquadScatteredBanner/MarginContainer/BannerContent/ScatterReturnToHideoutButton");
+
+    [Export]
     public NodePath DefeatReturnToHideoutButtonPath { get; set; } = new("TopCenter/BannerStack/SquadWipedBanner/MarginContainer/BannerContent/DefeatReturnToHideoutButton");
 
     [Export]
@@ -73,6 +85,9 @@ public partial class TacticalHud : CanvasLayer
 
     [Export]
     public NodePath PatrolStatusLabelPath { get; set; } = new("TopLeft/SquadStatusPanel/MarginContainer/StatusStack/PatrolStatusLabel");
+
+    [Export]
+    public NodePath QrfStatusLabelPath { get; set; } = new("TopLeft/SquadStatusPanel/MarginContainer/StatusStack/QrfStatusLabel");
 
     [Export]
     public NodePath RoeStatusLabelPath { get; set; } = new("TopLeft/SquadStatusPanel/MarginContainer/StatusStack/RoeStatusLabel");
@@ -147,6 +162,10 @@ public partial class TacticalHud : CanvasLayer
     private Label _squadRetreatedLabel;
     private Label _retreatSummaryLabel;
     private Button _retreatReturnToHideoutButton;
+    private Control _squadScatteredBanner;
+    private Label _squadScatteredLabel;
+    private Label _scatterSummaryLabel;
+    private Button _scatterReturnToHideoutButton;
     private Button _defeatReturnToHideoutButton;
     private Label _bergenStatusLabel;
     private Label _firstAidLabel;
@@ -155,6 +174,7 @@ public partial class TacticalHud : CanvasLayer
     private Label _droneTelemetryLabel;
     private Label _weatherStatusLabel;
     private Label _patrolStatusLabel;
+    private Label _qrfStatusLabel;
     private Label _roeStatusLabel;
     private Button _roeHoldButton;
     private Button _roeTightButton;
@@ -185,14 +205,18 @@ public partial class TacticalHud : CanvasLayer
     public bool IsSquadWipedBannerVisible => _squadWipedBanner != null && _squadWipedBanner.Visible;
     public bool IsMissionCompleteBannerVisible => _missionCompleteBanner != null && _missionCompleteBanner.Visible;
     public bool IsSquadRetreatedBannerVisible => _squadRetreatedBanner != null && _squadRetreatedBanner.Visible;
+    public bool IsSquadScatteredBannerVisible => _squadScatteredBanner != null && _squadScatteredBanner.Visible;
     public bool IsReturnToHideoutVisible =>
         (_returnToHideoutButton != null && _returnToHideoutButton.Visible) ||
         (_retreatReturnToHideoutButton != null && _retreatReturnToHideoutButton.Visible) ||
+        (_scatterReturnToHideoutButton != null && _scatterReturnToHideoutButton.Visible) ||
         (_defeatReturnToHideoutButton != null && _defeatReturnToHideoutButton.Visible);
     public string MissionCompleteText => _missionCompleteLabel != null ? _missionCompleteLabel.Text : "";
     public string ExtractionSummaryText => _extractionSummaryLabel != null ? _extractionSummaryLabel.Text : "";
     public string SquadRetreatedText => _squadRetreatedLabel != null ? _squadRetreatedLabel.Text : "";
     public string RetreatSummaryText => _retreatSummaryLabel != null ? _retreatSummaryLabel.Text : "";
+    public string SquadScatteredText => _squadScatteredLabel != null ? _squadScatteredLabel.Text : "";
+    public string ScatterSummaryText => _scatterSummaryLabel != null ? _scatterSummaryLabel.Text : "";
     public bool IsSelectedCardVisible => _selectedSoldierCard != null && _selectedSoldierCard.Visible;
     public string BergenStatusText => _bergenStatusLabel != null ? _bergenStatusLabel.Text : "";
     public string FirstAidText => _firstAidLabel != null ? _firstAidLabel.Text : "";
@@ -200,6 +224,7 @@ public partial class TacticalHud : CanvasLayer
     public string DroneTelemetryText => _droneTelemetryLabel != null ? _droneTelemetryLabel.Text : "";
     public string WeatherStatusText => _weatherStatusLabel != null ? _weatherStatusLabel.Text : "";
     public string PatrolStatusText => _patrolStatusLabel != null ? _patrolStatusLabel.Text : "";
+    public string QrfStatusText => _qrfStatusLabel != null ? _qrfStatusLabel.Text : "";
     public string RoeStatusText => _roeStatusLabel != null ? _roeStatusLabel.Text : "";
     public SquadRoe ActiveHighlightedRoe => _activeHighlightedRoe;
     public string ControlLegendText => _controlLegendLabel != null ? _controlLegendLabel.Text : "";
@@ -263,9 +288,14 @@ public partial class TacticalHud : CanvasLayer
         _squadRetreatedLabel = GetNodeOrNull<Label>(SquadRetreatedLabelPath);
         _retreatSummaryLabel = GetNodeOrNull<Label>(RetreatSummaryLabelPath);
         _retreatReturnToHideoutButton = GetNodeOrNull<Button>(RetreatReturnToHideoutButtonPath);
+        _squadScatteredBanner = GetNodeOrNull<Control>(SquadScatteredBannerPath);
+        _squadScatteredLabel = GetNodeOrNull<Label>(SquadScatteredLabelPath);
+        _scatterSummaryLabel = GetNodeOrNull<Label>(ScatterSummaryLabelPath);
+        _scatterReturnToHideoutButton = GetNodeOrNull<Button>(ScatterReturnToHideoutButtonPath);
         _defeatReturnToHideoutButton = GetNodeOrNull<Button>(DefeatReturnToHideoutButtonPath);
         if (_returnToHideoutButton != null) _returnToHideoutButton.Pressed += OnReturnToHideoutPressed;
         if (_retreatReturnToHideoutButton != null) _retreatReturnToHideoutButton.Pressed += OnReturnToHideoutPressed;
+        if (_scatterReturnToHideoutButton != null) _scatterReturnToHideoutButton.Pressed += OnReturnToHideoutPressed;
         if (_defeatReturnToHideoutButton != null) _defeatReturnToHideoutButton.Pressed += OnReturnToHideoutPressed;
         _bergenStatusLabel = GetNodeOrNull<Label>(BergenStatusLabelPath);
         _firstAidLabel = GetNodeOrNull<Label>(FirstAidLabelPath);
@@ -274,6 +304,7 @@ public partial class TacticalHud : CanvasLayer
         _droneTelemetryLabel = GetNodeOrNull<Label>(DroneTelemetryLabelPath);
         _weatherStatusLabel = GetNodeOrNull<Label>(WeatherStatusLabelPath);
         _patrolStatusLabel = GetNodeOrNull<Label>(PatrolStatusLabelPath);
+        _qrfStatusLabel = GetNodeOrNull<Label>(QrfStatusLabelPath);
         _roeStatusLabel = GetNodeOrNull<Label>(RoeStatusLabelPath);
         _roeHoldButton = GetNodeOrNull<Button>(RoeHoldButtonPath);
         _roeTightButton = GetNodeOrNull<Button>(RoeTightButtonPath);
@@ -321,6 +352,7 @@ public partial class TacticalHud : CanvasLayer
             _simulationHost.SquadDefeated += OnSquadDefeated;
             _simulationHost.SquadExtracted += OnSquadExtracted;
             _simulationHost.SquadRetreatedMapEdge += OnSquadRetreatedMapEdge;
+            _simulationHost.SquadScatteredByQrf += OnSquadScatteredByQrf;
             _simulationHost.SnapshotChanged += OnSnapshotChanged;
             UpdatePauseBanner(_simulationHost.IsPaused);
             ApplySnapshot(_simulationHost.CurrentSnapshot);
@@ -332,12 +364,14 @@ public partial class TacticalHud : CanvasLayer
             UpdateBanner(_squadWipedBanner, false);
             UpdateBanner(_missionCompleteBanner, false);
             UpdateBanner(_squadRetreatedBanner, false);
+            UpdateBanner(_squadScatteredBanner, false);
             UpdateReturnToHideoutButtons(false, StayBehind.Core.MissionOutcomeKind.InProgress);
             UpdateBergenStatus(false, false);
             UpdateFirstAidStatus(StayBehind.Core.Combat.DefaultFirstAidKits);
             UpdateDroneStatus(null);
             UpdateWeatherStatus(StayBehind.Core.WeatherCondition.Clear, StayBehind.Core.Simulation.DefaultMaxSightRange);
             UpdatePatrolStatus(null);
+            UpdateQrfStatus(null);
             UpdateRoeStatus(SquadRoe.WeaponsTight);
             UpdateSquadRoster(null);
             UpdateSelectedSoldierCard(null);
@@ -351,6 +385,7 @@ public partial class TacticalHud : CanvasLayer
         if (_roeFreeButton != null) _roeFreeButton.Pressed -= OnRoeFreePressed;
         if (_returnToHideoutButton != null) _returnToHideoutButton.Pressed -= OnReturnToHideoutPressed;
         if (_retreatReturnToHideoutButton != null) _retreatReturnToHideoutButton.Pressed -= OnReturnToHideoutPressed;
+        if (_scatterReturnToHideoutButton != null) _scatterReturnToHideoutButton.Pressed -= OnReturnToHideoutPressed;
         if (_defeatReturnToHideoutButton != null) _defeatReturnToHideoutButton.Pressed -= OnReturnToHideoutPressed;
 
         if (_commandController != null)
@@ -365,6 +400,7 @@ public partial class TacticalHud : CanvasLayer
             _simulationHost.SquadDefeated -= OnSquadDefeated;
             _simulationHost.SquadExtracted -= OnSquadExtracted;
             _simulationHost.SquadRetreatedMapEdge -= OnSquadRetreatedMapEdge;
+            _simulationHost.SquadScatteredByQrf -= OnSquadScatteredByQrf;
             _simulationHost.SnapshotChanged -= OnSnapshotChanged;
         }
     }
@@ -399,6 +435,13 @@ public partial class TacticalHud : CanvasLayer
         UpdateReturnToHideoutButtons(IsCampaignReturnToHideoutAllowed(), StayBehind.Core.MissionOutcomeKind.Retreated);
     }
 
+    private void OnSquadScatteredByQrf(int scatteredCount, int lostCount)
+    {
+        UpdateBanner(_patrolRoutedBanner, false);
+        UpdateSquadScatteredBanner(true, scatteredCount, lostCount);
+        UpdateReturnToHideoutButtons(IsCampaignReturnToHideoutAllowed(), StayBehind.Core.MissionOutcomeKind.Scattered);
+    }
+
     private bool IsCampaignReturnToHideoutAllowed()
     {
         if (_simulationHost == null || !_simulationHost.IsCampaignRaid)
@@ -415,6 +458,7 @@ public partial class TacticalHud : CanvasLayer
         return isCampaignRaid &&
                (outcome == StayBehind.Core.MissionOutcomeKind.Victory ||
                 outcome == StayBehind.Core.MissionOutcomeKind.Retreated ||
+                outcome == StayBehind.Core.MissionOutcomeKind.Scattered ||
                 outcome == StayBehind.Core.MissionOutcomeKind.Defeat);
     }
 
@@ -429,6 +473,29 @@ public partial class TacticalHud : CanvasLayer
     public static string FormatRetreatSummaryText(int retreatedCount, int lostCount)
     {
         return $"RETREATED: {retreatedCount} | LOST: {lostCount}";
+    }
+
+    public static string FormatScatterSummaryText(int scatteredCount, int lostCount)
+    {
+        return $"SCATTERED: {scatteredCount} | LOST: {lostCount}";
+    }
+
+    public static string FormatQrfStatusText(StayBehind.Core.SimulationSnapshotDto snapshot)
+    {
+        if (snapshot == null || !snapshot.IsQrfEnabled)
+        {
+            return "QRF: OFF";
+        }
+
+        if (!snapshot.HasQrfTimer)
+        {
+            return "QRF: COVERT";
+        }
+
+        int totalSeconds = Mathf.CeilToInt(Mathf.Max(0.0f, snapshot.QrfRemainingSeconds));
+        int minutes = totalSeconds / 60;
+        int seconds = totalSeconds % 60;
+        return $"QRF: {minutes:00}:{seconds:00}";
     }
 
     public bool ReturnToHideout()
@@ -469,6 +536,11 @@ public partial class TacticalHud : CanvasLayer
             _retreatReturnToHideoutButton.Visible = show && outcome == StayBehind.Core.MissionOutcomeKind.Retreated;
         }
 
+        if (_scatterReturnToHideoutButton != null)
+        {
+            _scatterReturnToHideoutButton.Visible = show && outcome == StayBehind.Core.MissionOutcomeKind.Scattered;
+        }
+
         if (_defeatReturnToHideoutButton != null)
         {
             _defeatReturnToHideoutButton.Visible = show && outcome == StayBehind.Core.MissionOutcomeKind.Defeat;
@@ -499,6 +571,7 @@ public partial class TacticalHud : CanvasLayer
         bool inProgress = snapshot.Outcome == StayBehind.Core.MissionOutcomeKind.InProgress;
         bool isVictory = snapshot.Outcome == StayBehind.Core.MissionOutcomeKind.Victory;
         bool isRetreated = snapshot.Outcome == StayBehind.Core.MissionOutcomeKind.Retreated;
+        bool isScattered = snapshot.Outcome == StayBehind.Core.MissionOutcomeKind.Scattered;
         UpdateBanner(_patrolRoutedBanner, snapshot.IsPatrolRouted && inProgress);
         UpdateBanner(_squadWipedBanner, snapshot.Outcome == StayBehind.Core.MissionOutcomeKind.Defeat);
         UpdateMissionCompleteBanner(
@@ -509,6 +582,10 @@ public partial class TacticalHud : CanvasLayer
             isRetreated,
             snapshot.ExtractedSoldierIds.Length,
             snapshot.LostSoldierIds.Length);
+        UpdateSquadScatteredBanner(
+            isScattered,
+            snapshot.ExtractedSoldierIds.Length,
+            snapshot.LostSoldierIds.Length);
         UpdateReturnToHideoutButtons(IsCampaignReturnToHideoutAllowed(), snapshot.Outcome);
         UpdateBergenStatus(snapshot.HasBergenCache, snapshot.CanExtract);
         UpdateFirstAidStatus(snapshot.FirstAidKits);
@@ -516,6 +593,7 @@ public partial class TacticalHud : CanvasLayer
         UpdateDroneStatus(snapshot);
         UpdateWeatherStatus(snapshot.Weather, snapshot.EffectiveSightRange);
         UpdatePatrolStatus(snapshot);
+        UpdateQrfStatus(snapshot);
         UpdateRoeStatus(snapshot.Roe);
         UpdateSquadRoster(snapshot);
         UpdateSelectedSoldierCard(snapshot);
@@ -719,6 +797,27 @@ public partial class TacticalHud : CanvasLayer
         _patrolStatusLabel.Text = FormatPatrolStatusText(snapshot);
     }
 
+    private void UpdateQrfStatus(StayBehind.Core.SimulationSnapshotDto snapshot)
+    {
+        if (_qrfStatusLabel == null)
+        {
+            return;
+        }
+
+        bool show = snapshot != null && snapshot.IsQrfEnabled;
+        _qrfStatusLabel.Visible = show;
+        if (show)
+        {
+            _qrfStatusLabel.Text = FormatQrfStatusText(snapshot);
+            Color color = !snapshot.HasQrfTimer
+                ? new Color(0.58f, 0.88f, 0.68f)
+                : snapshot.QrfRemainingSeconds <= 20.0f
+                    ? new Color(0.98f, 0.38f, 0.34f)
+                    : new Color(0.98f, 0.82f, 0.38f);
+            _qrfStatusLabel.AddThemeColorOverride("font_color", color);
+        }
+    }
+
     private void UpdateSquadRoster(StayBehind.Core.SimulationSnapshotDto snapshot)
     {
         if (snapshot == null)
@@ -803,6 +902,15 @@ public partial class TacticalHud : CanvasLayer
         if (visible && _retreatSummaryLabel != null)
         {
             _retreatSummaryLabel.Text = FormatRetreatSummaryText(retreatedCount, lostCount);
+        }
+    }
+
+    private void UpdateSquadScatteredBanner(bool visible, int scatteredCount, int lostCount)
+    {
+        UpdateBanner(_squadScatteredBanner, visible);
+        if (visible && _scatterSummaryLabel != null)
+        {
+            _scatterSummaryLabel.Text = FormatScatterSummaryText(scatteredCount, lostCount);
         }
     }
 

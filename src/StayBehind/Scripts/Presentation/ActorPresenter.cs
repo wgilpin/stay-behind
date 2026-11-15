@@ -746,7 +746,7 @@ void fragment() {
             return "BERGENS [EXTRACTED]";
         }
 
-        if (snapshot.Outcome == MissionOutcomeKind.Retreated)
+        if (snapshot.Outcome == MissionOutcomeKind.Retreated || snapshot.Outcome == MissionOutcomeKind.Scattered)
         {
             return "BERGENS [LOST]";
         }

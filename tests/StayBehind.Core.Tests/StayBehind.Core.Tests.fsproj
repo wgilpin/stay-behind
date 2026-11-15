@@ -54,6 +54,7 @@
     <Compile Include="CalibreScarcityTests.fs" />
     <Compile Include="HideoutArmouryTests.fs" />
     <Compile Include="PatrolRunnersTests.fs" />
+    <Compile Include="QrfScatterTests.fs" />
   </ItemGroup>
 
   <ItemGroup>

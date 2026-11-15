@@ -30,6 +30,12 @@ public partial class SimulationHost : Node
     public delegate void SquadRetreatedMapEdgeEventHandler(int retreatedCount, int lostCount);
 
     [Signal]
+    public delegate void QrfTriggeredEventHandler(float durationSeconds);
+
+    [Signal]
+    public delegate void SquadScatteredByQrfEventHandler(int scatteredCount, int lostCount);
+
+    [Signal]
     public delegate void SnapshotChangedEventHandler();
 
     public event System.Action<SimulationSnapshotDto, SimEventDto[]> StepEventsDispatched;
@@ -108,6 +114,12 @@ public partial class SimulationHost : Node
         _state != null ? CurrentSnapshot.PatrolFallbackState : PatrolFallbackState.NotTriggered;
 
     public bool HasCampfire => _state != null && CurrentSnapshot.HasCampfire;
+
+    public bool IsQrfEnabled => _state != null && CurrentSnapshot.IsQrfEnabled;
+
+    public bool HasQrfTimer => _state != null && CurrentSnapshot.HasQrfTimer;
+
+    public float QrfRemainingSeconds => _state != null ? CurrentSnapshot.QrfRemainingSeconds : 0.0f;
 
     public float EffectiveSightRange => _state != null ? CurrentSnapshot.EffectiveSightRange : Simulation.DefaultMaxSightRange;
 
@@ -278,6 +290,17 @@ public partial class SimulationHost : Node
             {
                 EmitSignal(
                     SignalName.SquadRetreatedMapEdge,
+                    result.Snapshot.ExtractedSoldierIds.Length,
+                    result.Snapshot.LostSoldierIds.Length);
+            }
+            else if (result.Events[i].Kind == SimEventKind.QrfTriggered)
+            {
+                EmitSignal(SignalName.QrfTriggered, (float)result.Events[i].Damage);
+            }
+            else if (result.Events[i].Kind == SimEventKind.SquadScatteredByQrf)
+            {
+                EmitSignal(
+                    SignalName.SquadScatteredByQrf,
                     result.Snapshot.ExtractedSoldierIds.Length,
                     result.Snapshot.LostSoldierIds.Length);
             }
