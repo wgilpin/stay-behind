@@ -107,6 +107,7 @@ module Operation =
                   PatrolSpawns = Simulation.FarmsteadBivouacPatrolSpawns
                   PatrolRetreatExit = Simulation.DefaultPatrolRetreatExit
                   AllowOpenExtraction = true
+                  EnablePatrolRunners = true
                   TrackAmmo = true }
 
         let persistentSoldiers =

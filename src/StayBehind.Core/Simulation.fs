@@ -69,6 +69,7 @@ module Simulation =
     let ProneMoveSpeedMultiplier = 0.30f
     let DefaultRevivalRange = 1.25f
     let DefaultExtractionRadius = 1.75f
+    let DefaultRunnerEscapeRadius = 2.0f
     let DefaultMapEdgeRetreatTarget = Vec3.create 0.0f 0.0f 25.5f
     let DefaultMapEdgeRetreatMinZ = 24.5f
     let DefaultMapEdgeRetreatRadius = 4.5f
@@ -216,6 +217,8 @@ module Simulation =
           PatrolRetreatExit = config.PatrolRetreatExit
           IsPatrolRouted = false
           AllowOpenExtraction = config.AllowOpenExtraction
+          EnablePatrolRunners = config.EnablePatrolRunners
+          EscapedRunnerIds = []
           PatrolFallbackState = PatrolFallbackState.NotTriggered
           FallbackElapsedSeconds = 0.0f
           PatrolGoal = PatrolGoalKind.WaypointPatrol
@@ -276,7 +279,7 @@ module Simulation =
 
     let private isLivingPatrolTarget (patrol: Map<ActorId, PatrolMemberState>) (targetId: ActorId) : bool =
         match Map.tryFind targetId patrol with
-        | Some target -> target.Hp > 0
+        | Some target -> target.Hp > 0 && target.Posture <> EscapedOffMap
         | None -> false
 
     let private isPilotDroneOrder (order: ActiveOrder) : bool =
@@ -850,7 +853,7 @@ module Simulation =
                     None
                 else
                     match Map.tryFind targetId state.Patrol with
-                    | Some target when target.Hp > 0 ->
+                    | Some target when target.Hp > 0 && target.Posture <> EscapedOffMap ->
                         if hasSteer && Vec3.distance soldier.Position target.Position > state.ArrivalRadius then
                             let sprintFactor, nextStamina, stillSprinting =
                                 stepMovementStamina dt canSprint maxStam availStamina
@@ -1368,7 +1371,7 @@ module Simulation =
         let stepped =
             patrol
             |> Map.map (fun patrolId memberState ->
-                if memberState.Hp <= 0 then
+                if memberState.Hp <= 0 || memberState.Posture = EscapedOffMap then
                     { memberState with
                         Awareness = 0.0f
                         ShockRemainingSeconds = 0.0f
@@ -1421,7 +1424,7 @@ module Simulation =
         else
             stepped
             |> Map.map (fun mateId mateState ->
-                if mateState.Hp <= 0 || mateState.Awareness >= 1.0f then
+                if mateState.Hp <= 0 || mateState.Posture = EscapedOffMap || mateState.Awareness >= 1.0f then
                     mateState
                 else
                     let nearbyAlert =
@@ -1456,7 +1459,10 @@ module Simulation =
             patrol
             |> Map.fold
                 (fun (accPatrol, accRng) patrolId memberState ->
-                    if memberState.Hp <= 0 || memberState.Awareness >= 1.0f then
+                    if memberState.Hp <= 0
+                       || memberState.Posture = EscapedOffMap
+                       || memberState.Posture = RunningOffMap
+                       || memberState.Awareness >= 1.0f then
                         Map.add patrolId memberState accPatrol, accRng
                     else
                         let shooterPos =
@@ -1514,7 +1520,19 @@ module Simulation =
         (soldiers: Map<ActorId, SoldierState>)
         (memberState: PatrolMemberState)
         : PatrolMemberState =
-        if memberState.Hp <= 0 then
+        if memberState.Posture = EscapedOffMap then
+            { memberState with
+                IsSpotted = false
+                Cover = None
+                WeaponCooldown = 0.0f
+                DwellRemainingSeconds = 0.0f
+                MoveTarget = None
+                Awareness = 0.0f
+                ShockRemainingSeconds = 0.0f
+                ShockFlinchRemainingSeconds = 0.0f
+                KnownThreatPosition = None
+                FallbackTarget = None }
+        elif memberState.Hp <= 0 then
             { memberState with
                 Cover = None
                 WeaponCooldown = 0.0f
@@ -1534,7 +1552,51 @@ module Simulation =
             let isTactical = Ai.usesTacticalAwareness state.PatrolGoal
             let adjacentCoverOpt = Map.tryFind memberState.Id sensors.AdjacentCover
 
-            if isPatrolRouted then
+            if memberState.Posture = RunningOffMap then
+                let runnerStepDistance = stepDistance * Ai.RunnerSpeedMultiplier
+                let nextPos, _ =
+                    advanceTowardDestination
+                        memberState.Position
+                        state.PatrolRetreatExit
+                        runnerStepDistance
+                        state.ArrivalRadius
+                        steer
+                        hasSteer
+                let distanceToExit =
+                    Vec3.distance (Vec3.flattenXZ nextPos) (Vec3.flattenXZ state.PatrolRetreatExit)
+                if distanceToExit <= DefaultRunnerEscapeRadius then
+                    { memberState with
+                        Position = nextPos
+                        Posture = EscapedOffMap
+                        IsSpotted = false
+                        Cover = None
+                        WeaponCooldown = 0.0f
+                        DwellRemainingSeconds = 0.0f
+                        MoveTarget = None
+                        Awareness = 0.0f
+                        ShockRemainingSeconds = 0.0f
+                        ShockFlinchRemainingSeconds = 0.0f
+                        KnownThreatPosition = None
+                        FallbackTarget = None }
+                else
+                    let facing =
+                        directionXZ
+                            memberState.Position
+                            nextPos
+                            (directionXZ memberState.Position state.PatrolRetreatExit memberState.Facing)
+                    { memberState with
+                        Position = nextPos
+                        Posture = RunningOffMap
+                        Cover = None
+                        WeaponCooldown = cooledCooldown
+                        Facing = facing
+                        Stance = SoldierStance.Standing
+                        DwellRemainingSeconds = 0.0f
+                        MoveTarget = Some state.PatrolRetreatExit
+                        ShockRemainingSeconds = 0.0f
+                        ShockFlinchRemainingSeconds = 0.0f
+                        FallbackTarget = None }
+            elif isPatrolRouted then
                 let nextPos, _ =
                     advanceTowardDestination
                         memberState.Position
@@ -2049,20 +2111,25 @@ module Simulation =
             let rawSpottedPatrol =
                 state.Patrol
                 |> Map.map (fun patrolId memberState ->
-                    { memberState with
-                        IsSpotted =
-                            isPatrolMemberSpotted
-                                effectiveSightRange
-                                droneReconRadius
-                                steppedDrone
-                                movedSoldiersAfterDrone
-                                input.Sensors.Sightlines
-                                patrolId
-                        Cover =
-                            if memberState.Hp > 0 then
-                                Map.tryFind patrolId input.Sensors.AdjacentCover
-                            else
-                                None })
+                    if memberState.Posture = EscapedOffMap then
+                        { memberState with
+                            IsSpotted = false
+                            Cover = None }
+                    else
+                        { memberState with
+                            IsSpotted =
+                                isPatrolMemberSpotted
+                                    effectiveSightRange
+                                    droneReconRadius
+                                    steppedDrone
+                                    movedSoldiersAfterDrone
+                                    input.Sensors.Sightlines
+                                    patrolId
+                            Cover =
+                                if memberState.Hp > 0 then
+                                    Map.tryFind patrolId input.Sensors.AdjacentCover
+                                else
+                                    None })
 
             let spottedPatrol =
                 if Ai.usesTacticalAwareness stateAfterCommands.PatrolGoal then
@@ -2159,43 +2226,88 @@ module Simulation =
                 |> Map.filter (fun _ m -> m.Hp <= 0)
                 |> Map.count
 
-            let livingPatrolIds =
+            let escapedBeforeStepCount =
+                patrolAfterSoldierFire
+                |> Map.filter (fun _ m -> m.Hp > 0 && m.Posture = EscapedOffMap)
+                |> Map.count
+
+            let activePatrolIdsBeforeStep =
                 patrolAfterSoldierFire
                 |> Map.toList
-                |> List.choose (fun (id, m) -> if m.Hp > 0 then Some id else None)
+                |> List.choose (fun (id, m) ->
+                    if m.Hp > 0 && m.Posture <> EscapedOffMap then Some id else None)
 
-            let routTriggeredNow =
-                not state.IsPatrolRouted
-                && stateAfterCommands.InitialPatrolCount > 0
-                && List.isEmpty livingPatrolIds
-                && downedPatrolCount >= stateAfterCommands.InitialPatrolCount
+            let activePatrolCountBeforeStep = List.length activePatrolIdsBeforeStep
+            let brokenPatrolCount = downedPatrolCount + escapedBeforeStepCount
 
-            let isPatrolRouted = state.IsPatrolRouted || routTriggeredNow
+            let runnersBreakTriggered =
+                stateAfterCommands.EnablePatrolRunners
+                && not state.IsPatrolRouted
+                && stateAfterCommands.InitialPatrolCount >= 2
+                && downedPatrolCount >= 1
+                && activePatrolCountBeforeStep > 0
+                && (activePatrolCountBeforeStep <= 1
+                    || brokenPatrolCount * 10 >= stateAfterCommands.InitialPatrolCount * 7)
 
-            let revEventsAfterRout =
-                if routTriggeredNow then
-                    PatrolRouted :: revAfterSoldierFire
+            let patrolPreparedForRunners =
+                if runnersBreakTriggered then
+                    patrolAfterSoldierFire
+                    |> Map.map (fun _ memberState ->
+                        let isAlerted =
+                            memberState.Awareness >= 1.0f
+                            || memberState.Posture = Engaging
+                            || memberState.Posture = FallingBack
+                            || memberState.Posture = RunningOffMap
+                        if memberState.Hp > 0 && memberState.Posture <> EscapedOffMap && isAlerted then
+                            { memberState with
+                                Posture = RunningOffMap
+                                Cover = None
+                                Stance = SoldierStance.Standing
+                                DwellRemainingSeconds = 0.0f
+                                FallbackTarget = None
+                                MoveTarget = Some stateAfterCommands.PatrolRetreatExit
+                                ShockRemainingSeconds = 0.0f
+                                ShockFlinchRemainingSeconds = 0.0f
+                                Facing =
+                                    directionXZ
+                                        memberState.Position
+                                        stateAfterCommands.PatrolRetreatExit
+                                        memberState.Facing }
+                        else
+                            memberState)
                 else
-                    revAfterSoldierFire
+                    patrolAfterSoldierFire
+
+            let fallbackEligibleIds =
+                patrolPreparedForRunners
+                |> Map.toList
+                |> List.choose (fun (id, m) ->
+                    if m.Hp > 0 && m.Posture <> EscapedOffMap && m.Posture <> RunningOffMap then
+                        Some id
+                    else
+                        None)
 
             let fallbackTriggeredNow =
-                not isPatrolRouted
+                not state.IsPatrolRouted
+                && not runnersBreakTriggered
                 && stateAfterCommands.PatrolFallbackState = PatrolFallbackState.NotTriggered
                 && stateAfterCommands.InitialPatrolCount >= 3
                 && downedPatrolCount >= 2
-                && not (List.isEmpty livingPatrolIds)
+                && not (List.isEmpty fallbackEligibleIds)
 
             let sharedThreatPos =
-                patrolAfterSoldierFire
+                patrolPreparedForRunners
                 |> Map.tryPick (fun _ m -> m.KnownThreatPosition)
 
             let patrolPreparedForFallback, activeFallbackState, fallbackElapsedBeforeStep =
                 if fallbackTriggeredNow then
-                    let assignedTargets = Ai.assignFallbackRallyPoints livingPatrolIds
+                    let assignedTargets = Ai.assignFallbackRallyPoints fallbackEligibleIds
                     let updated =
-                        patrolAfterSoldierFire
+                        patrolPreparedForRunners
                         |> Map.map (fun id memberState ->
-                            if memberState.Hp <= 0 then
+                            if memberState.Hp <= 0
+                               || memberState.Posture = EscapedOffMap
+                               || memberState.Posture = RunningOffMap then
                                 memberState
                             else
                                 let rally =
@@ -2216,14 +2328,14 @@ module Simulation =
                                     Facing = directionXZ memberState.Position rally memberState.Facing })
                     updated, PatrolFallbackState.FallingBack, 0.0f
                 else
-                    patrolAfterSoldierFire, stateAfterCommands.PatrolFallbackState, stateAfterCommands.FallbackElapsedSeconds
+                    patrolPreparedForRunners, stateAfterCommands.PatrolFallbackState, stateAfterCommands.FallbackElapsedSeconds
 
             let steppedPatrolRaw =
                 patrolPreparedForFallback
                 |> Map.map (fun _ memberState ->
                     stepPatrolMember
                         stateAfterCommands
-                        isPatrolRouted
+                        state.IsPatrolRouted
                         activeFallbackState
                         input.DeltaSeconds
                         input.Sensors
@@ -2231,12 +2343,14 @@ module Simulation =
                         memberState)
 
             let steppedPatrol, nextFallbackState, nextFallbackElapsed =
-                if not isPatrolRouted && activeFallbackState = PatrolFallbackState.FallingBack then
+                if not state.IsPatrolRouted && activeFallbackState = PatrolFallbackState.FallingBack then
                     let elapsed = fallbackElapsedBeforeStep + input.DeltaSeconds
                     let allLivingArrived =
                         steppedPatrolRaw
                         |> Map.forall (fun _ m ->
                             m.Hp <= 0
+                            || m.Posture = EscapedOffMap
+                            || m.Posture = RunningOffMap
                             || match m.FallbackTarget with
                                | Some target ->
                                    Vec3.distance (Vec3.flattenXZ m.Position) (Vec3.flattenXZ target) <= Ai.FallbackArrivalRadius
@@ -2245,7 +2359,7 @@ module Simulation =
                         let regroupedPatrol =
                             steppedPatrolRaw
                             |> Map.map (fun id m ->
-                                if m.Hp <= 0 then
+                                if m.Hp <= 0 || m.Posture = EscapedOffMap || m.Posture = RunningOffMap then
                                     m
                                 else
                                     let adjCover = Map.tryFind id input.Sensors.AdjacentCover
@@ -2270,6 +2384,52 @@ module Simulation =
                         steppedPatrolRaw, PatrolFallbackState.FallingBack, elapsed
                 else
                     steppedPatrolRaw, activeFallbackState, fallbackElapsedBeforeStep
+
+            let existingEscapedSet = Set.ofList stateAfterCommands.EscapedRunnerIds
+
+            let newlyEscapedRunners =
+                steppedPatrol
+                |> Map.toList
+                |> List.choose (fun (id, m) ->
+                    if m.Posture = EscapedOffMap && not (Set.contains id existingEscapedSet) then
+                        Some(id, m.Position)
+                    else
+                        None)
+
+            let escapedRunnerIdsAfterStep =
+                stateAfterCommands.EscapedRunnerIds @ (newlyEscapedRunners |> List.map fst)
+
+            let revEventsAfterRunnerEscapes =
+                newlyEscapedRunners
+                |> List.fold (fun acc (id, pos) -> RunnerEscaped(id, pos) :: acc) revAfterSoldierFire
+
+            let activePatrolRemaining =
+                steppedPatrol
+                |> Map.exists (fun _ m -> m.Hp > 0 && m.Posture <> EscapedOffMap)
+
+            let routTriggeredNow =
+                not state.IsPatrolRouted
+                && stateAfterCommands.InitialPatrolCount > 0
+                && not activePatrolRemaining
+
+            let isPatrolRouted = state.IsPatrolRouted || routTriggeredNow
+
+            let revEventsAfterRout =
+                if routTriggeredNow then
+                    PatrolRouted :: revEventsAfterRunnerEscapes
+                else
+                    revEventsAfterRunnerEscapes
+
+            let soldiersAfterEscapedTargetClear =
+                soldiersAfterAttackClear
+                |> Map.map (fun _ soldier ->
+                    match soldier.ActiveOrder with
+                    | AttackTarget targetId when not (isLivingPatrolTarget steppedPatrol targetId) ->
+                        { soldier with
+                            ActiveOrder = Hold
+                            IsSprinting = false }
+                        |> snapSoldierCover stateAfterCommands input.Sensors steppedPatrol
+                    | _ -> soldier)
 
             let effectiveWeaponRange = min stateAfterCommands.WeaponRange effectiveSightRange
 
@@ -2301,7 +2461,7 @@ module Simulation =
                                 resolvePatrolShot stateAfterCommands memberState target sightline accSoldiers accRng accEvents
                             nextSoldiers, Map.add id updatedPatrolMember accPatrol, rngAfterShot, eventsAfterHit
                         | None -> accSoldiers, Map.add id memberState accPatrol, accRng, accEvents)
-                    (soldiersAfterAttackClear, Map.empty, rngAfterSoldierFire, revEventsAfterRout)
+                    (soldiersAfterEscapedTargetClear, Map.empty, rngAfterSoldierFire, revEventsAfterRout)
 
             let allSoldiersDowned =
                 not (Map.isEmpty finalSoldiers)
@@ -2382,6 +2542,7 @@ module Simulation =
                 Soldiers = finalSoldiersAfterOutcome
                 Patrol = finalPatrol
                 IsPatrolRouted = isPatrolRouted
+                EscapedRunnerIds = escapedRunnerIdsAfterStep
                 PatrolFallbackState = nextFallbackState
                 FallbackElapsedSeconds = nextFallbackElapsed
                 Drone = finalDrone

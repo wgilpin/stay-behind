@@ -51,6 +51,7 @@ module Ai =
     let NearbyCoverSearchRadius = 8.0f
     let NearbyCoverMinSeparation = 1.2f
     let FallbackSpeedMultiplier = 1.25f
+    let RunnerSpeedMultiplier = 1.30f
     let FallbackArrivalRadius = 1.5f
     let FallbackMaxSeconds = 8.0f
 
@@ -241,7 +242,7 @@ module Ai =
         let effectiveRange = min weaponRange maxSightRange
 
         match Map.tryFind targetId patrol with
-        | Some memberState when memberState.Hp > 0 ->
+        | Some memberState when memberState.Hp > 0 && memberState.Posture <> EscapedOffMap ->
             tryFindEngageableSightline soldierId targetId effectiveRange sightlines
             |> Option.map (fun sample -> memberState, sample)
         | _ -> None
@@ -259,7 +260,7 @@ module Ai =
         patrol
         |> Map.toSeq
         |> Seq.choose (fun (patrolId, memberState) ->
-            if memberState.Hp <= 0 || not memberState.IsSpotted then
+            if memberState.Hp <= 0 || memberState.Posture = EscapedOffMap || not memberState.IsSpotted then
                 None
             else
                 match tryFindEngageableSightline soldierId patrolId effectiveRange sightlines with
@@ -434,12 +435,14 @@ module Ai =
             |> Map.exists (fun _ memberState ->
                 memberState.Hp > 0
                 && memberState.Posture <> Routing
+                && memberState.Posture <> EscapedOffMap
                 && (memberState.Posture = Engaging || memberState.Awareness >= 1.0f))
         else
             patrol
             |> Map.exists (fun patrolId memberState ->
                 memberState.Hp > 0
                 && memberState.Posture <> Routing
+                && memberState.Posture <> EscapedOffMap
                 && (memberState.Posture = Engaging
                     || memberState.Posture = FallingBack
                     || Option.isSome (

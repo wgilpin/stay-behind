@@ -974,10 +974,16 @@ public partial class FogOfWarRenderer : Node
                 continue;
             }
 
-            node.Visible = member.IsSpotted;
+            bool isEscaped = member.Posture == PatrolPostureKind.EscapedOffMap;
+            bool visible = !isEscaped && member.IsSpotted;
+            node.Visible = visible;
             if (node.GetNodeOrNull<CollisionShape3D>("SelectionBody/CollisionShape3D") is CollisionShape3D shape)
             {
-                shape.Disabled = !member.IsSpotted || member.Hp <= 0;
+                shape.Disabled = isEscaped || !member.IsSpotted || member.Hp <= 0;
+            }
+            if (node.GetNodeOrNull<CollisionShape3D>("PresenceArea/PresenceShape") is CollisionShape3D presenceShape)
+            {
+                presenceShape.Disabled = isEscaped || member.Hp <= 0;
             }
         }
     }
