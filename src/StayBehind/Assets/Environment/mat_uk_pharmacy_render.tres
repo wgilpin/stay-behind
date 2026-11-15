@@ -1,0 +1,38 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[sub_resource type="Gradient" id="Gradient_pharmacy"]
+colors = PackedColorArray(0.71, 0.67, 0.58, 1, 0.84, 0.80, 0.71, 1)
+
+[sub_resource type="FastNoiseLite" id="FastNoiseLite_pharmacy_alb"]
+seed = 901
+frequency = 0.08
+fractal_octaves = 4
+
+[sub_resource type="NoiseTexture2D" id="NoiseTexture2D_pharmacy_alb"]
+width = 256
+height = 256
+noise = SubResource("FastNoiseLite_pharmacy_alb")
+color_ramp = SubResource("Gradient_pharmacy")
+seamless = true
+
+[sub_resource type="FastNoiseLite" id="FastNoiseLite_pharmacy_nrm"]
+seed = 902
+frequency = 0.14
+fractal_octaves = 3
+
+[sub_resource type="NoiseTexture2D" id="NoiseTexture2D_pharmacy_nrm"]
+width = 256
+height = 256
+noise = SubResource("FastNoiseLite_pharmacy_nrm")
+seamless = true
+as_normal_map = true
+bump_strength = 3.5
+
+[resource]
+albedo_color = Color(0.95, 0.93, 0.88, 1)
+albedo_texture = SubResource("NoiseTexture2D_pharmacy_alb")
+roughness = 0.89
+normal_enabled = true
+normal_scale = 0.4
+normal_texture = SubResource("NoiseTexture2D_pharmacy_nrm")
+uv1_scale = Vector3(2, 2, 2)

@@ -59,59 +59,78 @@ module Operation =
           CampfirePosition: Vec3 option
           QrfDurationSeconds: float32 }
 
-    let private raidProfileForAlert (parishAlert: int) : AlertRaidProfile =
+    let private raidProfileForAlert (site: RaidSiteId) (parishAlert: int) : AlertRaidProfile =
+        let bivouacSpawns, sweepSpawns, reinforcement7, reinforcement8, campfirePos =
+            match site with
+            | Farmstead ->
+                Simulation.FarmsteadBivouacPatrolSpawns,
+                Simulation.FarmsteadVillageSweepPatrolSpawns,
+                Simulation.FarmsteadReinforcementPatrol7,
+                Simulation.FarmsteadReinforcementPatrol8,
+                Simulation.DefaultCampfirePosition
+            | RoadsideRelay ->
+                Simulation.RoadsideRelayBivouacPatrolSpawns,
+                Simulation.RoadsideRelayVillageSweepPatrolSpawns,
+                Simulation.RoadsideRelayReinforcementPatrol7,
+                Simulation.RoadsideRelayReinforcementPatrol8,
+                Simulation.RoadsideRelayCampfirePosition
+
         let clamped = Math.Clamp(parishAlert, 0, 100)
         if clamped >= 60 then
-            { PatrolSpawns =
-                Simulation.FarmsteadVillageSweepPatrolSpawns
-                @ [ Simulation.FarmsteadReinforcementPatrol7; Simulation.FarmsteadReinforcementPatrol8 ]
+            { PatrolSpawns = sweepSpawns @ [ reinforcement7; reinforcement8 ]
               PatrolHp = 90
               PatrolDamage = 14
               PatrolGoal = PatrolGoalKind.VillageSweep
               CampfirePosition = None
               QrfDurationSeconds = 90.0f }
         elif clamped >= 40 then
-            { PatrolSpawns =
-                Simulation.FarmsteadVillageSweepPatrolSpawns
-                @ [ Simulation.FarmsteadReinforcementPatrol7 ]
+            { PatrolSpawns = sweepSpawns @ [ reinforcement7 ]
               PatrolHp = 75
               PatrolDamage = 12
               PatrolGoal = PatrolGoalKind.VillageSweep
               CampfirePosition = None
               QrfDurationSeconds = 105.0f }
         elif clamped >= 25 then
-            { PatrolSpawns =
-                Simulation.FarmsteadBivouacPatrolSpawns
-                @ [ Simulation.FarmsteadReinforcementPatrol7 ]
+            { PatrolSpawns = bivouacSpawns @ [ reinforcement7 ]
               PatrolHp = 75
               PatrolDamage = 12
               PatrolGoal = PatrolGoalKind.Bivouac
-              CampfirePosition = Some Simulation.DefaultCampfirePosition
+              CampfirePosition = Some campfirePos
               QrfDurationSeconds = 105.0f }
         else
-            { PatrolSpawns = Simulation.FarmsteadBivouacPatrolSpawns
+            { PatrolSpawns = bivouacSpawns
               PatrolHp = 60
               PatrolDamage = 10
               PatrolGoal = PatrolGoalKind.Bivouac
-              CampfirePosition = Some Simulation.DefaultCampfirePosition
+              CampfirePosition = Some campfirePos
               QrfDurationSeconds = 120.0f }
 
     let expectedPatrolCount (op: OperationState) : int =
-        (raidProfileForAlert op.ParishAlert).PatrolSpawns.Length
+        (raidProfileForAlert op.TargetSite op.ParishAlert).PatrolSpawns.Length
 
     let expectedQrfSeconds (op: OperationState) : int =
-        int (MathF.Round((raidProfileForAlert op.ParishAlert).QrfDurationSeconds))
+        int (MathF.Round((raidProfileForAlert op.TargetSite op.ParishAlert).QrfDurationSeconds))
 
     let expectedPatrolGoal (op: OperationState) : PatrolGoalKind =
-        (raidProfileForAlert op.ParishAlert).PatrolGoal
+        (raidProfileForAlert op.TargetSite op.ParishAlert).PatrolGoal
 
     let expectedPatrolHp (op: OperationState) : int =
-        (raidProfileForAlert op.ParishAlert).PatrolHp
+        (raidProfileForAlert op.TargetSite op.ParishAlert).PatrolHp
+
+    let private soldierSlotsForSite (site: RaidSiteId) : SoldierSpawnConfig list =
+        match site with
+        | Farmstead -> Simulation.FarmsteadSoldierSlots
+        | RoadsideRelay -> Simulation.RoadsideRelaySoldierSlots
+
+    let private retreatExitForSite (site: RaidSiteId) : Vec3 =
+        match site with
+        | Farmstead -> Simulation.DefaultPatrolRetreatExit
+        | RoadsideRelay -> Simulation.RoadsideRelayRetreatExit
 
     let beginRaid (op: OperationState) : SimulationState =
-        let profile = raidProfileForAlert op.ParishAlert
+        let profile = raidProfileForAlert op.TargetSite op.ParishAlert
         let livingSlots =
-            Simulation.FarmsteadSoldierSlots
+            soldierSlotsForSite op.TargetSite
             |> List.choose (fun slot ->
                 match Map.tryFind slot.Id op.Roster with
                 | Some ps when not ps.IsDead && ps.Hp > 0 -> Some(slot, ps)
@@ -177,7 +196,7 @@ module Operation =
                   DroneOperatorId = droneOp
                   Spawns = spawns
                   PatrolSpawns = profile.PatrolSpawns
-                  PatrolRetreatExit = Simulation.DefaultPatrolRetreatExit
+                  PatrolRetreatExit = retreatExitForSite op.TargetSite
                   AllowOpenExtraction = true
                   EnablePatrolRunners = true
                   EnableQrfTimer = true
@@ -745,3 +764,9 @@ module Operation =
                         Roster = Map.add actorId { ps with EquippedCalibre = RifleCalibre.Nato556 } op.Roster }
                 | _ -> op
             | _ -> op
+
+    let selectTargetSite (site: RaidSiteId) (op: OperationState) : OperationState =
+        if op.Outcome <> OperationOutcome.OperationActive then
+            op
+        else
+            { op with TargetSite = site }

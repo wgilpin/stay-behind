@@ -1,0 +1,424 @@
+[gd_scene load_steps=26 format=3]
+
+[ext_resource type="Script" path="res://Scripts/CoreBridge/SimulationHost.cs" id="1_simhost"]
+[ext_resource type="Script" path="res://Scripts/Sensors/SpatialSensorService.cs" id="2_sensors"]
+[ext_resource type="Script" path="res://Scripts/Presentation/ActorPresenter.cs" id="3_presenter"]
+[ext_resource type="PackedScene" path="res://Scenes/Actors/SoldierActor.tscn" id="4_soldier"]
+[ext_resource type="Script" path="res://Scripts/Camera/IsometricCameraRig.cs" id="5_camrig"]
+[ext_resource type="Script" path="res://Scripts/Input/CommandController.cs" id="6_cmdctrl"]
+[ext_resource type="PackedScene" path="res://Scenes/Ui/TacticalHud.tscn" id="7_hud"]
+[ext_resource type="PackedScene" path="res://Scenes/Actors/PatrolActor.tscn" id="8_patrol"]
+[ext_resource type="Script" path="res://Scripts/Presentation/FogOfWarRenderer.cs" id="9_fog"]
+[ext_resource type="PackedScene" path="res://Scenes/Actors/DroneActor.tscn" id="10_drone"]
+[ext_resource type="PackedScene" path="res://Assets/Environment/uk_roadside_terrain.glb" id="11_terrain_glb"]
+[ext_resource type="Shape3D" path="res://Assets/Environment/shape_uk_roadside_terrain.tres" id="12_terrain_shape"]
+[ext_resource type="MeshLibrary" path="res://Assets/Environment/RuralCoverMeshLibrary.tres" id="13_cover_ml"]
+[ext_resource type="PackedScene" path="res://Assets/Environment/uk_pharmacy_shell.glb" id="14_pharmacy_shell_glb"]
+[ext_resource type="PackedScene" path="res://Assets/Environment/uk_pharmacy_roof.glb" id="15_pharmacy_roof_glb"]
+[ext_resource type="Script" path="res://Scripts/Presentation/RoofCutawayController.cs" id="16_roof_cutaway"]
+[ext_resource type="PackedScene" path="res://Assets/Environment/uk_comms_relay_compound.glb" id="17_compound_glb"]
+[ext_resource type="PackedScene" path="res://Assets/Environment/uk_comms_relay_mast.glb" id="18_mast_glb"]
+[ext_resource type="PackedScene" path="res://Assets/Environment/uk_field_gatepost.glb" id="19_gatepost_glb"]
+[ext_resource type="PackedScene" path="res://Assets/Environment/uk_yard_trough.glb" id="20_trough_glb"]
+[ext_resource type="Material" path="res://Shaders/mat_fog_of_war.tres" id="21_fog_mat"]
+[ext_resource type="Script" path="res://Scripts/Presentation/WeatherAtmosphereController.cs" id="22_weather_ctrl"]
+[ext_resource type="Script" path="res://Scripts/Presentation/CombatAudioPresenter.cs" id="23_combat_audio"]
+[ext_resource type="Script" path="res://Scripts/Presentation/ThreatAudioPresenter.cs" id="24_threat_audio"]
+[ext_resource type="Script" path="res://Scripts/Presentation/AmbienceAndUiAudioPresenter.cs" id="25_ambience_audio"]
+[ext_resource type="Script" path="res://Scripts/Presentation/LootInteractablePresenter.cs" id="26_loot_presenter"]
+
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_uk"]
+sky_top_color = Color(0.46, 0.52, 0.58, 1)
+sky_horizon_color = Color(0.68, 0.72, 0.75, 1)
+sky_curve = 0.18
+ground_bottom_color = Color(0.2, 0.23, 0.19, 1)
+ground_horizon_color = Color(0.52, 0.56, 0.53, 1)
+
+[sub_resource type="Sky" id="Sky_uk"]
+sky_material = SubResource("ProceduralSkyMaterial_uk")
+
+[sub_resource type="Environment" id="Environment_uk"]
+background_mode = 2
+sky = SubResource("Sky_uk")
+ambient_light_source = 3
+ambient_light_color = Color(0.76, 0.81, 0.85, 1)
+ambient_light_energy = 1.05
+tonemap_mode = 2
+ssao_enabled = true
+ssao_radius = 1.2
+ssao_intensity = 1.25
+
+[sub_resource type="NavigationMesh" id="NavigationMesh_roadside_relay"]
+vertices = PackedVector3Array(4.25, 0.42000002, -19.5, 6, 0.42000002, -19.75, 5.75, 0.42000002, -29.5, -5.75, 0.42000002, -2, 4.75, 0.42000002, -8.25, 4.25, 0.42000002, -8.5, -6, 0.42000002, -2.5, -29.5, 1.42, -29.5, -29.5, 1.67, -0.25, -14.75, 0.42000002, -2.5, -23.625, 0.42000002, -29.5, -22.125, 0.42000002, -1.375, -24.021383, 0.42000002, -4.4788723, -28.496202, 1.17, -1.5140667, -15, 0.42000002, -0.25, -22.25, 0.42000002, -0.25, 14, 0.42000002, -19.75, 14.25, 0.42000002, -29.5, 15.5, 0.42000002, -19.75, 15.75, 0.42000002, -18, 29.5, 1.92, -18.25, 29.5, 1.42, -29.5, 22.568184, 0.42000002, -29.5, 22.625, 0.42000002, -18.125, 22.5057, 0.42000002, -19.487747, 10.5, 0.42000002, -16.5, 11, 0.42000002, -16.75, 11, 0.42000002, -18.25, 5.75, 0.42000002, -18.25, 7, 0.42000002, -9, 9, 0.42000002, -9, 9.25, 0.42000002, -9.75, 10.5, 0.42000002, -14.5, 6.75, 0.42000002, -9.75, 5.75, 0.42000002, -9.75, 14.25, 0.42000002, -14, 12.75, 0.42000002, -14.25, 14.25, 0.42000002, -9.75, 13.25, 0.42000002, -14.5, 13.25, 0.42000002, -16.5, 14.25, 0.42000002, -18.25, 15.75, 0.42000002, -10, 29.5, 1.42, -9.75, 22.625, 0.42000002, -9.875, 25.490349, 0.67, -12.006374, 11.5, 2.67, -15.75, 11.5, 2.67, -15.25, 12, 2.67, -15.25, 12, 2.67, -15.75, -6.75, 0.42000002, 2.25, -6.5, 0.42000002, 4, -5.75, 0.42000002, 4.25, -5.75, 0.42000002, 1.75, 6.75, 0.42000002, -8.25, 9.25, 0.42000002, -8.25, -5.75, 0.42000002, 8.25, 15.5, 0.42000002, -8.25, 23.900002, 0.42000002, -9.15, -6.25, 0.42000002, 8.75, -7.5, 0.42000002, 29.5, 29.5, 1.67, 29.5, 22.099998, 0.42000002, 29.5, 29.5, 1.42, 16.416668, 29.5, 1.92, 4.787037, 22.510616, 0.42000002, -1.514658, 22.523338, 0.42000002, 15.018425, 27.015652, 0.92, -1.4816971, 28.516495, 1.42, 4.4874, 28.487, 1.67, 7.4988556, -7.75, 0.42000002, 8.75, -7.5, 0.42000002, 4.25, -7.5, 0.42000002, 2, -13.5, 0.42000002, -1, -13.5, 0.42000002, 7, -7.5, 0.42000002, 7, -7.5, 0.42000002, -1, -29.5, 1.92, 6.5, -15, 0.42000002, 6.5, -22.25, 0.42000002, 6.5, -28.494783, 1.42, 4.52277, -15, 0.42000002, 8.5, -22.25, 0.42000002, 7.5, -13.25, 0.42000002, 8.75, -29.5, 1.67, 29.5, -13.5, 0.42000002, 29.5, -22.227272, 0.42000002, 29.5, -22.504856, 0.42000002, 10.506847, -28.494541, 1.17, 14.992508, -27.008566, 0.92, 26.982464)
+polygons = [PackedInt32Array(2, 1, 0), PackedInt32Array(6, 5, 3), PackedInt32Array(3, 5, 4), PackedInt32Array(0, 10, 2), PackedInt32Array(10, 12, 7), PackedInt32Array(7, 13, 8), PackedInt32Array(8, 13, 11), PackedInt32Array(11, 12, 9), PackedInt32Array(9, 10, 0), PackedInt32Array(12, 13, 7), PackedInt32Array(10, 9, 12), PackedInt32Array(13, 12, 11), PackedInt32Array(8, 11, 15), PackedInt32Array(15, 11, 14), PackedInt32Array(14, 11, 9), PackedInt32Array(6, 9, 5), PackedInt32Array(5, 9, 0), PackedInt32Array(1, 2, 16), PackedInt32Array(16, 2, 17), PackedInt32Array(18, 16, 17), PackedInt32Array(20, 24, 21), PackedInt32Array(21, 24, 22), PackedInt32Array(22, 18, 17), PackedInt32Array(18, 24, 19), PackedInt32Array(19, 24, 23), PackedInt32Array(23, 24, 20), PackedInt32Array(24, 18, 22), PackedInt32Array(26, 25, 27), PackedInt32Array(27, 25, 28), PackedInt32Array(29, 33, 30), PackedInt32Array(30, 33, 31), PackedInt32Array(31, 33, 32), PackedInt32Array(25, 32, 28), PackedInt32Array(28, 32, 33), PackedInt32Array(28, 33, 34), PackedInt32Array(36, 35, 32), PackedInt32Array(32, 35, 37), PackedInt32Array(32, 37, 31), PackedInt32Array(36, 38, 35), PackedInt32Array(38, 39, 35), PackedInt32Array(35, 39, 40), PackedInt32Array(26, 27, 39), PackedInt32Array(39, 27, 40), PackedInt32Array(42, 44, 20), PackedInt32Array(20, 44, 23), PackedInt32Array(23, 43, 19), PackedInt32Array(19, 43, 41), PackedInt32Array(43, 44, 42), PackedInt32Array(44, 43, 23), PackedInt32Array(48, 47, 45), PackedInt32Array(45, 47, 46), PackedInt32Array(50, 49, 51), PackedInt32Array(51, 49, 52), PackedInt32Array(30, 53, 29), PackedInt32Array(51, 54, 55), PackedInt32Array(55, 54, 56), PackedInt32Array(30, 54, 53), PackedInt32Array(53, 54, 52), PackedInt32Array(52, 54, 51), PackedInt32Array(4, 53, 3), PackedInt32Array(3, 53, 52), PackedInt32Array(42, 57, 43), PackedInt32Array(43, 57, 41), PackedInt32Array(41, 57, 56), PackedInt32Array(57, 64, 56), PackedInt32Array(56, 64, 55), PackedInt32Array(55, 59, 58), PackedInt32Array(59, 65, 61), PackedInt32Array(61, 62, 60), PackedInt32Array(62, 68, 63), PackedInt32Array(63, 66, 42), PackedInt32Array(42, 66, 57), PackedInt32Array(57, 66, 64), PackedInt32Array(64, 65, 55), PackedInt32Array(55, 65, 59), PackedInt32Array(65, 62, 61), PackedInt32Array(68, 67, 63), PackedInt32Array(62, 65, 68), PackedInt32Array(63, 67, 66), PackedInt32Array(66, 67, 64), PackedInt32Array(64, 68, 65), PackedInt32Array(68, 64, 67), PackedInt32Array(59, 69, 58), PackedInt32Array(49, 50, 71), PackedInt32Array(71, 50, 70), PackedInt32Array(70, 73, 71), PackedInt32Array(71, 73, 72), PackedInt32Array(70, 74, 73), PackedInt32Array(72, 75, 71), PackedInt32Array(15, 79, 8), PackedInt32Array(8, 79, 76), PackedInt32Array(76, 79, 78), PackedInt32Array(78, 15, 77), PackedInt32Array(77, 15, 14), PackedInt32Array(15, 78, 79), PackedInt32Array(76, 78, 81), PackedInt32Array(81, 78, 77), PackedInt32Array(81, 77, 80), PackedInt32Array(85, 86, 84), PackedInt32Array(84, 80, 82), PackedInt32Array(80, 86, 81), PackedInt32Array(81, 86, 76), PackedInt32Array(76, 87, 83), PackedInt32Array(83, 88, 85), PackedInt32Array(86, 80, 84), PackedInt32Array(85, 87, 86), PackedInt32Array(86, 87, 76), PackedInt32Array(87, 88, 83), PackedInt32Array(88, 87, 85), PackedInt32Array(82, 69, 84), PackedInt32Array(84, 69, 59)]
+geometry_parsed_geometry_type = 1
+cell_size = 0.25
+cell_height = 0.25
+agent_height = 2.0
+agent_radius = 0.5
+agent_max_climb = 0.25
+
+[sub_resource type="BoxShape3D" id="Shape_pharmacy_wall_w"]
+size = Vector3(0.4, 3.2, 10)
+
+[sub_resource type="BoxShape3D" id="Shape_pharmacy_wall_ns"]
+size = Vector3(8, 3.2, 0.4)
+
+[sub_resource type="BoxShape3D" id="Shape_pharmacy_wall_epier"]
+size = Vector3(0.4, 3.2, 3.5)
+
+[sub_resource type="BoxShape3D" id="Shape_pharmacy_door_lintel"]
+size = Vector3(0.4, 0.72, 3)
+
+[sub_resource type="BoxShape3D" id="Shape_pharmacy_floor"]
+size = Vector3(8, 0.1, 10)
+
+[sub_resource type="BoxShape3D" id="Shape_pharmacy_threshold"]
+size = Vector3(0.5, 0.1, 3.2)
+
+[sub_resource type="BoxShape3D" id="Shape_pharmacy_cutaway_area"]
+size = Vector3(7.2, 2.4, 9.2)
+
+[sub_resource type="BoxShape3D" id="Shape_compound_pad"]
+size = Vector3(10.2, 0.1, 10.2)
+
+[sub_resource type="BoxShape3D" id="Shape_compound_fence_n"]
+size = Vector3(10.2, 2.3, 0.3)
+
+[sub_resource type="BoxShape3D" id="Shape_compound_fence_ew"]
+size = Vector3(0.3, 2.3, 10.2)
+
+[sub_resource type="BoxShape3D" id="Shape_compound_fence_sw"]
+size = Vector3(1.5, 2.3, 0.3)
+
+[sub_resource type="BoxShape3D" id="Shape_compound_fence_se"]
+size = Vector3(5.5, 2.3, 0.3)
+
+[sub_resource type="BoxShape3D" id="Shape_compound_mast_base"]
+size = Vector3(1.4, 2.2, 1.4)
+
+[sub_resource type="Gradient" id="Gradient_soft_particle"]
+colors = PackedColorArray(1, 1, 1, 1, 1, 1, 1, 0)
+
+[sub_resource type="GradientTexture2D" id="GradientTexture2D_soft_particle"]
+gradient = SubResource("Gradient_soft_particle")
+width = 64
+height = 64
+fill = 1
+fill_from = Vector2(0.5, 0.5)
+fill_to = Vector2(0.5, 0)
+
+[sub_resource type="Gradient" id="Gradient_particle_fade"]
+offsets = PackedFloat32Array(0, 0.2, 0.8, 1)
+colors = PackedColorArray(1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0)
+
+[sub_resource type="GradientTexture1D" id="GradientTexture1D_particle_fade"]
+gradient = SubResource("Gradient_particle_fade")
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_rain"]
+transparency = 1
+cull_mode = 2
+shading_mode = 0
+vertex_color_use_as_albedo = true
+albedo_color = Color(0.76, 0.85, 0.96, 0.62)
+
+[sub_resource type="QuadMesh" id="QuadMesh_rain"]
+material = SubResource("StandardMaterial3D_rain")
+size = Vector2(0.05, 1.35)
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_rain"]
+particle_flag_align_y = true
+emission_shape = 3
+emission_box_extents = Vector3(28, 8, 28)
+direction = Vector3(-0.42, -1, 0.2)
+spread = 4.0
+initial_velocity_min = 20.0
+initial_velocity_max = 26.0
+gravity = Vector3(-7.5, -20, 3.5)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_fog"]
+transparency = 1
+depth_draw_mode = 2
+shading_mode = 0
+vertex_color_use_as_albedo = true
+albedo_color = Color(0.86, 0.9, 0.92, 0.34)
+albedo_texture = SubResource("GradientTexture2D_soft_particle")
+billboard_mode = 3
+billboard_keep_scale = true
+
+[sub_resource type="QuadMesh" id="QuadMesh_fog"]
+material = SubResource("StandardMaterial3D_fog")
+size = Vector2(10.5, 5.2)
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_fog"]
+emission_shape = 3
+emission_box_extents = Vector3(26, 1.6, 26)
+direction = Vector3(1, 0.04, 0.35)
+spread = 18.0
+initial_velocity_min = 0.8
+initial_velocity_max = 1.6
+gravity = Vector3(0, 0, 0)
+scale_min = 0.9
+scale_max = 1.6
+color = Color(0.9, 0.93, 0.95, 0.42)
+color_ramp = SubResource("GradientTexture1D_particle_fade")
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_snow"]
+transparency = 1
+depth_draw_mode = 2
+shading_mode = 0
+vertex_color_use_as_albedo = true
+albedo_color = Color(0.95, 0.97, 1, 0.92)
+albedo_texture = SubResource("GradientTexture2D_soft_particle")
+billboard_mode = 3
+billboard_keep_scale = true
+
+[sub_resource type="QuadMesh" id="QuadMesh_snow"]
+material = SubResource("StandardMaterial3D_snow")
+size = Vector2(0.24, 0.24)
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_snow"]
+emission_shape = 3
+emission_box_extents = Vector3(28, 8, 28)
+direction = Vector3(-0.25, -1, 0.15)
+spread = 24.0
+initial_velocity_min = 2.0
+initial_velocity_max = 3.5
+gravity = Vector3(-0.6, -2.5, 0.35)
+scale_min = 0.75
+scale_max = 1.45
+color_ramp = SubResource("GradientTexture1D_particle_fade")
+turbulence_enabled = true
+turbulence_noise_strength = 1.2
+
+[node name="RoadsideRelay" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_uk")
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866025, -0.353553, 0.353553, 0, 0.707107, 0.707107, -0.5, -0.612372, 0.612372, 12, 20, 12)
+light_color = Color(0.92, 0.94, 0.98, 1)
+light_energy = 1.15
+shadow_enabled = true
+shadow_opacity = 0.52
+shadow_blur = 2.0
+directional_shadow_mode = 2
+directional_shadow_max_distance = 85.0
+
+[node name="IsometricCameraRig" type="Node3D" parent="."]
+script = ExtResource("5_camrig")
+
+[node name="Camera3D" type="Camera3D" parent="IsometricCameraRig"]
+transform = Transform3D(0.707107, -0.408248, 0.57735, 0, 0.816497, 0.57735, -0.707107, -0.408248, 0.57735, 18, 18, 18)
+projection = 1
+current = true
+size = 24.0
+near = 0.1
+far = 150.0
+
+[node name="AudioListener3D" type="AudioListener3D" parent="IsometricCameraRig"]
+transform = Transform3D(0.707107, 0, 0.707107, 0, 1, 0, -0.707107, 0, 0.707107, 0, 6, 0)
+current = true
+
+[node name="NavigationRegion3D" type="NavigationRegion3D" parent="."]
+navigation_mesh = SubResource("NavigationMesh_roadside_relay")
+
+[node name="Ground" type="StaticBody3D" parent="NavigationRegion3D"]
+collision_layer = 1
+collision_mask = 0
+
+[node name="TerrainVisual" parent="NavigationRegion3D/Ground" instance=ExtResource("11_terrain_glb")]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="NavigationRegion3D/Ground"]
+shape = ExtResource("12_terrain_shape")
+
+[node name="CoverGridMap" type="GridMap" parent="NavigationRegion3D"]
+mesh_library = ExtResource("13_cover_ml")
+cell_size = Vector3(1, 0.1, 1)
+collision_layer = 16
+collision_mask = 0
+bake_navigation = false
+data = {
+"cells": PackedInt32Array(65517, 65514, 1, 65517, 65515, 1, 65517, 65516, 1, 65517, 65517, 1, 65517, 65518, 1, 65517, 65519, 1, 65517, 65520, 1, 65517, 65521, 1, 65517, 65522, 1, 65517, 65523, 1, 65517, 65524, 1, 65517, 65532, 1, 65517, 65533, 1, 65517, 65534, 1, 65517, 65535, 1, 65517, 0, 1, 65517, 1, 1, 65517, 2, 1, 65517, 3, 1, 65517, 4, 1, 65517, 5, 1, 65517, 6, 1, 65517, 7, 1, 65517, 8, 1, 65517, 9, 1, 65517, 10, 1, 65517, 11, 1, 65517, 12, 1, 19, 65516, 1, 19, 65517, 1, 19, 65518, 1, 19, 65519, 1, 19, 65520, 1, 19, 65521, 1, 19, 65522, 1, 19, 65523, 1, 19, 65524, 1, 19, 65525, 1, 19, 65526, 1, 19, 65527, 1, 19, 65528, 1, 19, 65534, 1, 19, 65535, 1, 19, 0, 1, 19, 1, 1, 19, 2, 1, 19, 3, 1, 19, 4, 1, 19, 5, 1, 19, 6, 1, 19, 7, 1, 19, 8, 1, 19, 9, 1, 19, 10, 1, 19, 11, 1, 19, 12, 1, 65532, 65515, 0, 65532, 65516, 0, 65532, 65517, 0, 65532, 65518, 0, 65532, 65519, 0, 65532, 65520, 0, 4, 65533, 0, 4, 65534, 0, 4, 65535, 0, 4, 0, 0, 4, 1, 0, 4, 2, 0, 65531, 13, 0, 65531, 14, 0, 65531, 15, 0, 65531, 16, 0, 65523, 16, 655360, 65524, 16, 655360, 65525, 16, 655360, 65526, 16, 655360, 65527, 16, 655360, 65528, 16, 655360, 8, 16, 655360, 9, 16, 655360, 10, 16, 655360, 11, 16, 655360, 12, 16, 655360, 13, 16, 655360, 65522, 65512, 655360, 65523, 65512, 655360, 65524, 65512, 655360, 65525, 65512, 655360, 65526, 65512, 655360, 65527, 65512, 655360, 65528, 65512, 655360, 65529, 65512, 655360, 7, 65512, 655360, 8, 65512, 655360, 9, 65512, 655360, 10, 65512, 655360, 11, 65512, 655360, 12, 65512, 655360, 13, 65512, 655360, 14, 65512, 655360)
+}
+
+[node name="RoadsidePharmacy" type="Node3D" parent="NavigationRegion3D"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10.5, 0, 3)
+
+[node name="ShellVisual" parent="NavigationRegion3D/RoadsidePharmacy" instance=ExtResource("14_pharmacy_shell_glb")]
+
+[node name="RoofVisual" parent="NavigationRegion3D/RoadsidePharmacy" instance=ExtResource("15_pharmacy_roof_glb")]
+
+[node name="WallsBody" type="StaticBody3D" parent="NavigationRegion3D/RoadsidePharmacy"]
+collision_layer = 4
+collision_mask = 0
+
+[node name="WestWall" type="CollisionShape3D" parent="NavigationRegion3D/RoadsidePharmacy/WallsBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.8, 1.6, 0)
+shape = SubResource("Shape_pharmacy_wall_w")
+
+[node name="NorthWall" type="CollisionShape3D" parent="NavigationRegion3D/RoadsidePharmacy/WallsBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.6, -4.8)
+shape = SubResource("Shape_pharmacy_wall_ns")
+
+[node name="SouthWall" type="CollisionShape3D" parent="NavigationRegion3D/RoadsidePharmacy/WallsBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.6, 4.8)
+shape = SubResource("Shape_pharmacy_wall_ns")
+
+[node name="EastWallNorth" type="CollisionShape3D" parent="NavigationRegion3D/RoadsidePharmacy/WallsBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.8, 1.6, -3.25)
+shape = SubResource("Shape_pharmacy_wall_epier")
+
+[node name="EastWallSouth" type="CollisionShape3D" parent="NavigationRegion3D/RoadsidePharmacy/WallsBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.8, 1.6, 3.25)
+shape = SubResource("Shape_pharmacy_wall_epier")
+
+[node name="EastDoorLintel" type="CollisionShape3D" parent="NavigationRegion3D/RoadsidePharmacy/WallsBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.8, 2.84, 0)
+shape = SubResource("Shape_pharmacy_door_lintel")
+
+[node name="FloorBody" type="StaticBody3D" parent="NavigationRegion3D/RoadsidePharmacy"]
+collision_layer = 1
+collision_mask = 0
+
+[node name="FloorShape" type="CollisionShape3D" parent="NavigationRegion3D/RoadsidePharmacy/FloorBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.03, 0)
+shape = SubResource("Shape_pharmacy_floor")
+
+[node name="ThresholdShape" type="CollisionShape3D" parent="NavigationRegion3D/RoadsidePharmacy/FloorBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.15, -0.03, 0)
+shape = SubResource("Shape_pharmacy_threshold")
+
+[node name="InteriorCutawayArea" type="Area3D" parent="NavigationRegion3D/RoadsidePharmacy"]
+collision_layer = 0
+collision_mask = 2
+monitoring = true
+monitorable = false
+script = ExtResource("16_roof_cutaway")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="NavigationRegion3D/RoadsidePharmacy/InteriorCutawayArea"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.2, 0)
+shape = SubResource("Shape_pharmacy_cutaway_area")
+
+[node name="CommsRelayCompound" type="Node3D" parent="NavigationRegion3D"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10, 0, -14)
+
+[node name="CompoundVisual" parent="NavigationRegion3D/CommsRelayCompound" instance=ExtResource("17_compound_glb")]
+
+[node name="MastVisual" parent="NavigationRegion3D/CommsRelayCompound" instance=ExtResource("18_mast_glb")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.8, 0, -1.5)
+
+[node name="CompoundFloor" type="StaticBody3D" parent="NavigationRegion3D/CommsRelayCompound"]
+collision_layer = 1
+collision_mask = 0
+
+[node name="PadShape" type="CollisionShape3D" parent="NavigationRegion3D/CommsRelayCompound/CompoundFloor"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.03, 0)
+shape = SubResource("Shape_compound_pad")
+
+[node name="CompoundWalls" type="StaticBody3D" parent="NavigationRegion3D/CommsRelayCompound"]
+collision_layer = 4
+collision_mask = 0
+
+[node name="NorthFence" type="CollisionShape3D" parent="NavigationRegion3D/CommsRelayCompound/CompoundWalls"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.15, -5)
+shape = SubResource("Shape_compound_fence_n")
+
+[node name="EastFence" type="CollisionShape3D" parent="NavigationRegion3D/CommsRelayCompound/CompoundWalls"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5, 1.15, 0)
+shape = SubResource("Shape_compound_fence_ew")
+
+[node name="WestFence" type="CollisionShape3D" parent="NavigationRegion3D/CommsRelayCompound/CompoundWalls"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5, 1.15, 0)
+shape = SubResource("Shape_compound_fence_ew")
+
+[node name="SouthFenceWest" type="CollisionShape3D" parent="NavigationRegion3D/CommsRelayCompound/CompoundWalls"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.35, 1.15, 5)
+shape = SubResource("Shape_compound_fence_sw")
+
+[node name="SouthFenceEast" type="CollisionShape3D" parent="NavigationRegion3D/CommsRelayCompound/CompoundWalls"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.35, 1.15, 5)
+shape = SubResource("Shape_compound_fence_se")
+
+[node name="MastBaseCollider" type="CollisionShape3D" parent="NavigationRegion3D/CommsRelayCompound/CompoundWalls"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.8, 1.1, -1.5)
+shape = SubResource("Shape_compound_mast_base")
+
+[node name="RoadsideProps" type="Node3D" parent="NavigationRegion3D"]
+
+[node name="GatepostSouthWest" parent="NavigationRegion3D/RoadsideProps" instance=ExtResource("19_gatepost_glb")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.5, 0, 13.5)
+
+[node name="GatepostSouthEast" parent="NavigationRegion3D/RoadsideProps" instance=ExtResource("19_gatepost_glb")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.5, 0, 13.5)
+
+[node name="RoadsideTrough" parent="NavigationRegion3D/RoadsideProps" instance=ExtResource("20_trough_glb")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.8, 0, -6.5)
+
+[node name="SpatialSensorService" type="Node" parent="."]
+script = ExtResource("2_sensors")
+
+[node name="FogOfWarRenderer" type="Node" parent="."]
+script = ExtResource("9_fog")
+FogMaterial = ExtResource("21_fog_mat")
+
+[node name="ActorPresenter" type="Node3D" parent="."]
+script = ExtResource("3_presenter")
+SoldierScene = ExtResource("4_soldier")
+PatrolScene = ExtResource("8_patrol")
+DroneScene = ExtResource("10_drone")
+FogOfWarRendererPath = NodePath("../FogOfWarRenderer")
+
+[node name="LootInteractablePresenter" type="Node3D" parent="."]
+script = ExtResource("26_loot_presenter")
+
+[node name="SimulationHost" type="Node" parent="."]
+script = ExtResource("1_simhost")
+
+[node name="CombatAudioPresenter" type="Node3D" parent="."]
+script = ExtResource("23_combat_audio")
+
+[node name="ThreatAudioPresenter" type="Node3D" parent="."]
+script = ExtResource("24_threat_audio")
+
+[node name="AmbienceAndUiAudioPresenter" type="Node3D" parent="."]
+script = ExtResource("25_ambience_audio")
+
+[node name="CommandController" type="Node" parent="."]
+script = ExtResource("6_cmdctrl")
+
+[node name="TacticalHud" parent="." instance=ExtResource("7_hud")]
+
+[node name="WeatherAtmosphere" type="Node3D" parent="."]
+script = ExtResource("22_weather_ctrl")
+
+[node name="RainParticles" type="GPUParticles3D" parent="WeatherAtmosphere"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 11, 0)
+emitting = false
+amount = 650
+lifetime = 0.9
+preprocess = 0.5
+visibility_aabb = AABB(-35, -14, -35, 70, 28, 70)
+process_material = SubResource("ParticleProcessMaterial_rain")
+draw_pass_1 = SubResource("QuadMesh_rain")
+
+[node name="FogParticles" type="GPUParticles3D" parent="WeatherAtmosphere"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.6, 0)
+emitting = false
+amount = 140
+lifetime = 4.5
+preprocess = 2.0
+visibility_aabb = AABB(-35, -8, -35, 70, 20, 70)
+process_material = SubResource("ParticleProcessMaterial_fog")
+draw_pass_1 = SubResource("QuadMesh_fog")
+
+[node name="SnowParticles" type="GPUParticles3D" parent="WeatherAtmosphere"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 9, 0)
+emitting = false
+amount = 420
+lifetime = 3.2
+preprocess = 1.5
+visibility_aabb = AABB(-35, -14, -35, 70, 28, 70)
+process_material = SubResource("ParticleProcessMaterial_snow")
+draw_pass_1 = SubResource("QuadMesh_snow")

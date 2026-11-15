@@ -1096,8 +1096,64 @@ type OperationSnapshotDto
         expectedPatrolHp: int,
         relocationCarryCap: int,
         currentBulkSupplyUnits: int,
-        wasForcedBugOut: bool
+        wasForcedBugOut: bool,
+        targetSite: RaidSiteKind
     ) =
+    new
+        (
+            day: int,
+            maxDays: int,
+            firstAidKits: int,
+            weather: WeatherCondition,
+            targetSiteName: string,
+            outcome: OperationOutcomeKind,
+            roster: PersistentSoldierSnapshotDto[],
+            supplies: SupplyStock,
+            availableRifles545: int,
+            parishAlert: int,
+            hideoutCompromise: int,
+            expectedPatrolCount: int,
+            expectedQrfSeconds: int,
+            droneCharge: float32,
+            hasRadioWeatherIntel: bool,
+            hasRadioPatrolIntel: bool,
+            expectedPatrolGoal: PatrolGoalKind,
+            expectedPatrolHp: int,
+            relocationCarryCap: int,
+            currentBulkSupplyUnits: int,
+            wasForcedBugOut: bool
+        ) =
+        let inferredSite =
+            if not (isNull targetSiteName)
+               && targetSiteName.Contains("Roadside", StringComparison.OrdinalIgnoreCase) then
+                RaidSiteKind.RoadsideRelay
+            else
+                RaidSiteKind.Farmstead
+
+        OperationSnapshotDto(
+            day,
+            maxDays,
+            firstAidKits,
+            weather,
+            targetSiteName,
+            outcome,
+            roster,
+            supplies,
+            availableRifles545,
+            parishAlert,
+            hideoutCompromise,
+            expectedPatrolCount,
+            expectedQrfSeconds,
+            droneCharge,
+            hasRadioWeatherIntel,
+            hasRadioPatrolIntel,
+            expectedPatrolGoal,
+            expectedPatrolHp,
+            relocationCarryCap,
+            currentBulkSupplyUnits,
+            wasForcedBugOut,
+            inferredSite)
+
     new
         (
             day: int,
@@ -1312,6 +1368,7 @@ type OperationSnapshotDto
     member _.FirstAidKits = firstAidKits
     member _.Weather = weather
     member _.TargetSiteName = targetSiteName
+    member _.TargetSiteKind = targetSite
     member _.Outcome = outcome
     member _.Roster = if isNull (box roster) then Array.empty else roster
     member _.Supplies = supplies
@@ -1484,73 +1541,90 @@ module Interop =
           Soldiers = patrolAiConfig.Soldiers
           Patrol = patrolAiConfig.Patrol }
 
-    let CreateSlice1ConfigForGoal (goal: PatrolGoalKind) : Slice1ScenarioConfigDto =
+    let private toPatrolSpawnDto (p: PatrolSpawnConfig) : PatrolAiSpawnDto =
+        { Id = ActorId.value p.Id
+          Position = p.SpawnPosition
+          Waypoints = List.toArray p.Waypoints }
+
+    let private createSiteConfigForGoal (site: RaidSiteId) (goal: PatrolGoalKind) : Slice1ScenarioConfigDto =
+        let soldierSlots, retreatExit, bivouacSpawns, sweepSpawns, campfirePos =
+            match site with
+            | Farmstead ->
+                Simulation.FarmsteadSoldierSlots,
+                Simulation.DefaultPatrolRetreatExit,
+                Simulation.FarmsteadBivouacPatrolSpawns,
+                Simulation.FarmsteadVillageSweepPatrolSpawns,
+                Simulation.DefaultCampfirePosition
+            | RoadsideRelay ->
+                Simulation.RoadsideRelaySoldierSlots,
+                Simulation.RoadsideRelayRetreatExit,
+                Simulation.RoadsideRelayBivouacPatrolSpawns,
+                Simulation.RoadsideRelayVillageSweepPatrolSpawns,
+                Simulation.RoadsideRelayCampfirePosition
+
         let soldiers : SoldierSpawnDto[] =
-            Simulation.FarmsteadSoldierSlots
+            soldierSlots
             |> List.map (fun (slot: SoldierSpawnConfig) ->
                 { SoldierSpawnDto.Id = ActorId.value slot.Id
                   Position = slot.SpawnPosition })
             |> List.toArray
-        let campfirePos = Simulation.DefaultCampfirePosition
+
         let patrol, patrolGoal, hasCampfire, dwellSeconds =
             match goal with
             | PatrolGoalKind.WaypointPatrol ->
-                [| { Id = "patrol-1"
-                     Position = Vec3.create 2.0f 0.0f -18.5f
-                     Waypoints =
-                        [| Vec3.create 1.5f 0.0f -17.5f
-                           Vec3.create 4.0f 0.0f -19.5f
-                           Vec3.create 2.0f 0.0f -18.5f |] }
-                   { Id = "patrol-2"
-                     Position = Vec3.create 13.0f 0.0f -20.5f
-                     Waypoints =
-                        [| Vec3.create 12.5f 0.0f -18.5f
-                           Vec3.create 15.0f 0.0f -21.5f
-                           Vec3.create 8.5f 0.0f -21.0f |] }
-                   { Id = "patrol-3"
-                     Position = Vec3.create -10.5f 0.0f -18.5f
-                     Waypoints =
-                        [| Vec3.create -8.5f 0.0f -17.5f
-                           Vec3.create -12.5f 0.0f -20.5f
-                           Vec3.create -10.5f 0.0f -18.5f |] }
-                   { Id = "patrol-4"
-                     Position = Vec3.create -3.5f 0.0f -17.5f
-                     Waypoints =
-                        [| Vec3.create -5.0f 0.0f -20.5f
-                           Vec3.create -1.0f 0.0f -20.5f
-                           Vec3.create -3.5f 0.0f -17.5f |] }
-                   { Id = "patrol-5"
-                     Position = Vec3.create 1.5f 0.0f -20.0f
-                     Waypoints =
-                        [| Vec3.create 2.5f 0.0f -22.5f
-                           Vec3.create -1.5f 0.0f -22.0f
-                           Vec3.create 1.5f 0.0f -20.0f |] }
-                   { Id = "patrol-6"
-                     Position = Vec3.create 8.5f 0.0f -21.0f
-                     Waypoints =
-                        [| Vec3.create 5.5f 0.0f -22.5f
-                           Vec3.create 11.5f 0.0f -22.0f
-                           Vec3.create 8.5f 0.0f -21.0f |] } |],
-                PatrolGoalKind.WaypointPatrol,
-                false,
-                0.0f
+                match site with
+                | Farmstead ->
+                    [| { Id = "patrol-1"
+                         Position = Vec3.create 2.0f 0.0f -18.5f
+                         Waypoints =
+                            [| Vec3.create 1.5f 0.0f -17.5f
+                               Vec3.create 4.0f 0.0f -19.5f
+                               Vec3.create 2.0f 0.0f -18.5f |] }
+                       { Id = "patrol-2"
+                         Position = Vec3.create 13.0f 0.0f -20.5f
+                         Waypoints =
+                            [| Vec3.create 12.5f 0.0f -18.5f
+                               Vec3.create 15.0f 0.0f -21.5f
+                               Vec3.create 8.5f 0.0f -21.0f |] }
+                       { Id = "patrol-3"
+                         Position = Vec3.create -10.5f 0.0f -18.5f
+                         Waypoints =
+                            [| Vec3.create -8.5f 0.0f -17.5f
+                               Vec3.create -12.5f 0.0f -20.5f
+                               Vec3.create -10.5f 0.0f -18.5f |] }
+                       { Id = "patrol-4"
+                         Position = Vec3.create -3.5f 0.0f -17.5f
+                         Waypoints =
+                            [| Vec3.create -5.0f 0.0f -20.5f
+                               Vec3.create -1.0f 0.0f -20.5f
+                               Vec3.create -3.5f 0.0f -17.5f |] }
+                       { Id = "patrol-5"
+                         Position = Vec3.create 1.5f 0.0f -20.0f
+                         Waypoints =
+                            [| Vec3.create 2.5f 0.0f -22.5f
+                               Vec3.create -1.5f 0.0f -22.0f
+                               Vec3.create 1.5f 0.0f -20.0f |] }
+                       { Id = "patrol-6"
+                         Position = Vec3.create 8.5f 0.0f -21.0f
+                         Waypoints =
+                            [| Vec3.create 5.5f 0.0f -22.5f
+                               Vec3.create 11.5f 0.0f -22.0f
+                               Vec3.create 8.5f 0.0f -21.0f |] } |],
+                    PatrolGoalKind.WaypointPatrol,
+                    false,
+                    0.0f
+                | RoadsideRelay ->
+                    sweepSpawns |> List.map toPatrolSpawnDto |> List.toArray,
+                    PatrolGoalKind.WaypointPatrol,
+                    false,
+                    0.0f
             | PatrolGoalKind.VillageSweep ->
-                Simulation.FarmsteadVillageSweepPatrolSpawns
-                |> List.map (fun p ->
-                    { Id = ActorId.value p.Id
-                      Position = p.SpawnPosition
-                      Waypoints = List.toArray p.Waypoints })
-                |> List.toArray,
+                sweepSpawns |> List.map toPatrolSpawnDto |> List.toArray,
                 PatrolGoalKind.VillageSweep,
                 false,
                 Simulation.DefaultWaypointDwellSeconds
             | _ ->
-                Simulation.FarmsteadBivouacPatrolSpawns
-                |> List.map (fun p ->
-                    { Id = ActorId.value p.Id
-                      Position = p.SpawnPosition
-                      Waypoints = List.toArray p.Waypoints })
-                |> List.toArray,
+                bivouacSpawns |> List.map toPatrolSpawnDto |> List.toArray,
                 PatrolGoalKind.Bivouac,
                 true,
                 Simulation.DefaultWaypointDwellSeconds
@@ -1565,7 +1639,7 @@ module Interop =
           PatrolWeaponDamage = 10
           PatrolHp = 60
           Seed = DeterministicRng.DefaultSeed
-          PatrolRetreatExit = Simulation.DefaultPatrolRetreatExit
+          PatrolRetreatExit = retreatExit
           StartCarryingBergens = true
           FirstAidKits = Combat.DefaultFirstAidKits
           DroneOperatorId = "soldier-1"
@@ -1583,8 +1657,17 @@ module Interop =
           Soldiers = soldiers
           Patrol = patrol }
 
+    let CreateSlice1ConfigForGoal (goal: PatrolGoalKind) : Slice1ScenarioConfigDto =
+        createSiteConfigForGoal Farmstead goal
+
     let DefaultSlice1Config () : Slice1ScenarioConfigDto =
         CreateSlice1ConfigForGoal PatrolGoalKind.Bivouac
+
+    let CreateRoadsideRelayConfigForGoal (goal: PatrolGoalKind) : Slice1ScenarioConfigDto =
+        createSiteConfigForGoal RoadsideRelay goal
+
+    let DefaultRoadsideRelayConfig () : Slice1ScenarioConfigDto =
+        CreateRoadsideRelayConfigForGoal PatrolGoalKind.VillageSweep
 
     let private toSupplyBundleDto (bundle: SupplyBundle) : SupplyBundleDto =
         { Kind = bundle.Kind
@@ -2517,6 +2600,29 @@ module Interop =
         else
             Operation.toggleSoldierCalibre (ActorId actorId) op
 
+    let private toRaidSiteKind (site: RaidSiteId) : RaidSiteKind =
+        match site with
+        | Farmstead -> RaidSiteKind.Farmstead
+        | RoadsideRelay -> RaidSiteKind.RoadsideRelay
+
+    let private toRaidSiteId (site: RaidSiteKind) : RaidSiteId =
+        match site with
+        | RaidSiteKind.RoadsideRelay -> RoadsideRelay
+        | _ -> Farmstead
+
+    let TargetSiteKind (op: OperationState) : RaidSiteKind =
+        toRaidSiteKind op.TargetSite
+
+    let SelectTargetSite (op: OperationState, site: RaidSiteKind) : OperationState =
+        Operation.selectTargetSite (toRaidSiteId site) op
+
+    let CycleTargetSite (op: OperationState) : OperationState =
+        let nextSite =
+            match op.TargetSite with
+            | Farmstead -> RoadsideRelay
+            | RoadsideRelay -> Farmstead
+        Operation.selectTargetSite nextSite op
+
     let ToOperationSnapshot (op: OperationState) : OperationSnapshotDto =
         let outcome =
             match op.Outcome with
@@ -2527,6 +2633,9 @@ module Interop =
         let targetSiteName =
             match op.TargetSite with
             | Farmstead -> "Farmstead"
+            | RoadsideRelay -> "Roadside Relay"
+
+        let targetSiteKind = toRaidSiteKind op.TargetSite
 
         let roster =
             Simulation.FarmsteadSoldierSlots
@@ -2566,4 +2675,5 @@ module Interop =
             Operation.expectedPatrolHp op,
             Operation.relocationCarryLimit op,
             Operation.currentBulkSupplyUnits op,
-            op.WasForcedBugOut)
+            op.WasForcedBugOut,
+            targetSiteKind)

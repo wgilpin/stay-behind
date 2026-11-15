@@ -14,3 +14,10 @@ All modular `.glb` environment kit assets in `src/StayBehind/Assets/Environment/
 - `uk_hay_bale_stack.glb` — low-poly stacked UK straw/hay bales on weathered timber skids tucked beside farm buildings (Epic 04)
 
 Surface shading uses repository-local procedural `NoiseTexture2D` `StandardMaterial3D` `.tres` overrides (`mat_uk_pasture_grass.tres`, `mat_uk_mud_track.tres`, `mat_uk_earth_bank.tres`, `mat_uk_hawthorn_hedge.tres`, `mat_uk_dry_stone.tres`, `mat_uk_farm_stone.tres`, `mat_uk_slate_roof.tres`, `mat_uk_weathered_timber.tres`, `mat_uk_straw_bale.tres`, `mat_uk_ironwork.tres`) bound via `.glb.import` `_subresources` and `RuralCoverMeshLibrary.tres`.
+
+- `uk_pharmacy_shell.glb`: Procedurally generated CC0 binary glTF 2.0 single-storey UK village pharmacy shell (`8m x 10m`, east-facing shopfront with `3.0m` wide x `2.48m` high open doorway); author: procedural Godot SurfaceTool generator; license: CC0.
+- `uk_pharmacy_roof.glb`: Procedurally generated CC0 binary glTF 2.0 Welsh-slate pitched pharmacy roof visual with timber ridge/eaves and chimney; author: procedural Godot SurfaceTool generator; license: CC0.
+- `uk_comms_relay_compound.glb`: Procedurally generated CC0 binary glTF 2.0 fenced comms relay compound (`10m x 10m` concrete equipment pad, steel perimeter palisade fence with `3.0m` south gateway); author: procedural Godot SurfaceTool generator; license: CC0.
+- `uk_comms_relay_mast.glb`: Procedurally generated CC0 binary glTF 2.0 tapered lattice steel communications relay mast with base transmitter cabinet and repeater aerials; author: procedural Godot SurfaceTool generator; license: CC0.
+- `uk_roadside_terrain.glb` / `shape_uk_roadside_terrain.tres`: Procedurally generated CC0 binary glTF 2.0 UK B-road, verges, and roadside embankments (`60m x 60m`) + matching `HeightMapShape3D`; author: procedural Godot SurfaceTool generator; license: CC0.
+- `mat_uk_pharmacy_render.tres`, `mat_uk_tarmac_road.tres`, `mat_uk_concrete_pad.tres`: Procedural `StandardMaterial3D` + `NoiseTexture2D` surface shaders; license: CC0.

@@ -5,7 +5,9 @@ module Simulation =
     let DefaultArrivalRadius = 0.25f
     let DefaultMaxSightRange = 28.0f
     let DefaultPatrolRetreatExit = Vec3.create 0.0f 0.0f -26.0f
+    let RoadsideRelayRetreatExit = Vec3.create 0.0f 0.0f -26.0f
     let DefaultCampfirePosition = Vec3.create 0.0f 0.0f -19.0f
+    let RoadsideRelayCampfirePosition = Vec3.create 1.5f 0.0f -5.5f
     let DefaultWaypointDwellSeconds = 2.5f
     let DefaultPatrolFacing = Vec3.create 0.0f 0.0f 1.0f
 
@@ -106,6 +108,95 @@ module Simulation =
             [ Vec3.create 11.5f 0.0f -10.5f
               Vec3.create 10.0f 0.0f -1.5f
               Vec3.create 10.0f 0.0f -5.0f ] }
+
+    let RoadsideRelaySoldierSlots : SoldierSpawnConfig list =
+        [ { Id = ActorId "soldier-1"; SpawnPosition = Vec3.create -5.0f 0.0f 19.5f }
+          { Id = ActorId "soldier-2"; SpawnPosition = Vec3.create -1.8f 0.0f 20.0f }
+          { Id = ActorId "soldier-3"; SpawnPosition = Vec3.create 1.8f 0.0f 20.0f }
+          { Id = ActorId "soldier-4"; SpawnPosition = Vec3.create 5.0f 0.0f 19.5f } ]
+
+    let RoadsideRelayBivouacPatrolSpawns : PatrolSpawnConfig list =
+        [ { Id = ActorId "patrol-1"
+            SpawnPosition = Vec3.create 8.0f 0.0f -11.5f
+            Waypoints =
+              [ Vec3.create 8.0f 0.0f -15.0f
+                Vec3.create 8.0f 0.0f -6.5f
+                Vec3.create 11.5f 0.0f -11.5f ] }
+          { Id = ActorId "patrol-2"
+            SpawnPosition = Vec3.create -4.5f 0.0f 3.0f
+            Waypoints =
+              [ Vec3.create -9.5f 0.0f 3.0f
+                Vec3.create -9.5f 0.0f 0.0f
+                Vec3.create -4.5f 0.0f 3.0f ] }
+          { Id = ActorId "patrol-3"
+            SpawnPosition = Vec3.create 1.5f 0.0f -5.5f
+            Waypoints =
+              [ Vec3.create 0.5f 0.0f -12.0f
+                Vec3.create 3.0f 0.0f -5.5f
+                Vec3.create 1.5f 0.0f -5.5f ] }
+          { Id = ActorId "patrol-4"
+            SpawnPosition = Vec3.create 2.0f 0.0f 6.0f
+            Waypoints =
+              [ Vec3.create 2.0f 0.0f 1.0f
+                Vec3.create 1.0f 0.0f -3.5f
+                Vec3.create 2.0f 0.0f 6.0f ] } ]
+
+    let RoadsideRelayVillageSweepPatrolSpawns : PatrolSpawnConfig list =
+        [ { Id = ActorId "patrol-1"
+            SpawnPosition = Vec3.create 8.0f 0.0f -11.5f
+            Waypoints =
+              [ Vec3.create 8.0f 0.0f -15.0f
+                Vec3.create 8.0f 0.0f -6.5f
+                Vec3.create 11.5f 0.0f -11.5f ] }
+          { Id = ActorId "patrol-2"
+            SpawnPosition = Vec3.create -4.5f 0.0f 3.0f
+            Waypoints =
+              [ Vec3.create -9.5f 0.0f 3.0f
+                Vec3.create -9.5f 0.0f 0.0f
+                Vec3.create -4.5f 0.0f 3.0f
+                Vec3.create -4.5f 0.0f 10.5f ] }
+          { Id = ActorId "patrol-3"
+            SpawnPosition = Vec3.create 0.5f 0.0f -12.0f
+            Waypoints =
+              [ Vec3.create 0.5f 0.0f -21.0f
+                Vec3.create -1.5f 0.0f -4.0f
+                Vec3.create 8.0f 0.0f -7.0f ] }
+          { Id = ActorId "patrol-4"
+            SpawnPosition = Vec3.create 16.5f 0.0f -4.0f
+            Waypoints =
+              [ Vec3.create 16.5f 0.0f -6.0f
+                Vec3.create 16.5f 0.0f 5.0f
+                Vec3.create 6.5f 0.0f -5.0f ] }
+          { Id = ActorId "patrol-5"
+            SpawnPosition = Vec3.create -17.0f 0.0f 2.0f
+            Waypoints =
+              [ Vec3.create -17.0f 0.0f -8.0f
+                Vec3.create -5.0f 0.0f -12.0f
+                Vec3.create -16.5f 0.0f 9.0f ] }
+          { Id = ActorId "patrol-6"
+            SpawnPosition = Vec3.create 2.0f 0.0f 8.0f
+            Waypoints =
+              [ Vec3.create -3.0f 0.0f 12.0f
+                Vec3.create 5.5f 0.0f 11.0f
+                Vec3.create 1.5f 0.0f 2.0f ] } ]
+
+    let RoadsideRelayPatrolSpawns : PatrolSpawnConfig list = RoadsideRelayVillageSweepPatrolSpawns
+
+    let RoadsideRelayReinforcementPatrol7 : PatrolSpawnConfig =
+        { Id = ActorId "patrol-7"
+          SpawnPosition = Vec3.create -1.5f 0.0f -23.0f
+          Waypoints =
+            [ Vec3.create -1.5f 0.0f -14.0f
+              Vec3.create -4.0f 0.0f -4.0f
+              Vec3.create -1.5f 0.0f 5.0f ] }
+
+    let RoadsideRelayReinforcementPatrol8 : PatrolSpawnConfig =
+        { Id = ActorId "patrol-8"
+          SpawnPosition = Vec3.create 17.0f 0.0f -22.5f
+          Waypoints =
+            [ Vec3.create 11.0f 0.0f -22.5f
+              Vec3.create 4.0f 0.0f -16.0f
+              Vec3.create 8.0f 0.0f -10.5f ] }
 
     let directionXZ (fromPos: Vec3) (toPos: Vec3) (fallback: Vec3) : Vec3 =
         let delta = Vec3.flattenXZ (Vec3.sub toPos fromPos)

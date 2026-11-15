@@ -49,3 +49,57 @@ Asymmetric site loot tables and persistent container depletion (`Epic 02`), and 
 - Author the `.glb` meshes procedurally via a headless Godot `GLTFDocument` + `SurfaceTool` builder script (just like Slice 1's `uk_cutaway_outbuilding_shell.glb`) and bake `NavigationMesh_roadside_relay` via `NavigationServer3D` so `RoadsideRelay.tscn` ships with real baked vertices and polygons.
 - Keep `DoorLintel` bottom `Y >= 2.40m` above floor level (`>= 2.35m` hard floor from `architecture.md`) so `agent_height = 2.0` + `cell_height = 0.25` voxelization never clips the pharmacy threshold (`ISS-4`).
 - Keep `Operation.createNew()` defaulting to `TargetSite = Farmstead` so `HideoutScreenTests` (`Assert.Contains("Farmstead", targetSiteProp...)`) remains untouched.
+
+## Build note — 2026-11-15
+
+**Result:** green
+
+### Tasks done
+- Core (`Domain.fs`, `Simulation.fs`, `Operation.fs`, `Interop.fs`): Added `RaidSiteId.RoadsideRelay` and `RaidSiteKind`, defined `RoadsideRelaySoldierSlots`, `RoadsideRelayBivouacPatrolSpawns`, `RoadsideRelayVillageSweepPatrolSpawns`, `RoadsideRelayPatrolSpawns`, `RoadsideRelayReinforcementPatrol7`, `RoadsideRelayReinforcementPatrol8`, `RoadsideRelayCampfirePosition`, and `RoadsideRelayRetreatExit`, added `Operation.selectTargetSite` and `Interop.SelectTargetSite` / `Interop.CycleTargetSite` / `Interop.DefaultRoadsideRelayConfig` / `Interop.CreateRoadsideRelayConfigForGoal`, routed `Operation.beginRaid` & alert profile lookups by `op.TargetSite`, and extended `OperationSnapshotDto` with `TargetSiteKind` while keeping `Operation.createNew().TargetSite` defaulting to `Farmstead` and preserving all legacy constructors.
+- Assets & Scene (`src/StayBehind/Assets/Environment/`, `src/StayBehind/Scenes/Maps/RoadsideRelay.tscn`): Procedurally generated binary glTF 2.0 assets (`uk_pharmacy_shell.glb`, `uk_pharmacy_roof.glb`, `uk_comms_relay_compound.glb`, `uk_comms_relay_mast.glb`, `uk_roadside_terrain.glb` + `shape_uk_roadside_terrain.tres`) and `StandardMaterial3D` shaders (`mat_uk_pharmacy_render.tres`, `mat_uk_tarmac_road.tres`, `mat_uk_concrete_pad.tres`), bound external `.tres` materials via `.glb.import`, updated `PROVENANCE.md`, authored `RoadsideRelay.tscn` with `RoadsidePharmacy` (`WallsBody` layer 4, `FloorBody` layer 1, non-colliding `RoofVisual`, `InteriorCutawayArea` layer 0 / mask 2 with `RoofCutawayController.cs`, `3.0 m` wide doorway with `2.46 m` lintel clearance above floor), `CommsRelayCompound` (`3.2 m` south gateway gap), `CoverGridMap` (`RuralCoverMeshLibrary.tres`, layer 16, `bake_navigation = false`), zero `BoxMesh`, full tactical/audio/weather node wiring, and baked `NavigationMesh_roadside_relay` (`89` vertices, `111` polygons).
+- C# Bridge & Hideout UI (`OperationSession.cs`, `SimulationHost.cs`, `HideoutScreen.tscn`, `HideoutScreenController.cs`): Exposed `SelectTargetSite` / `CycleTargetSite` on `OperationSessionCoordinator` & `OperationSession`, added `CycleTargetSiteButton` (`mouse_filter = 0`) to `HideoutScreen.tscn`, wired `HideoutScreenController.ResolveRaidScenePath` and scene-switching in `LaunchRaid()`, and added `SimulationHost.ResolveFallbackSiteForScenePath` + `ResolveBootScenarioForSite` so standalone `RoadsideRelay.tscn` boots with Slice 1 flags (`AllowOpenExtraction = false`, `TrackAmmo = false`, `EnablePatrolRunners = false`, `EnableQrfTimer = false`) while keeping `ResolveBootScenario(OperationSessionCoordinator)` defaulting to Farmstead.
+
+### Tests added
+- `tests/StayBehind.Core.Tests/RoadsideRelayMapTests.fs` (registered in `tests/StayBehind.Core.Tests/StayBehind.Core.Tests.fsproj`):
+  - `RoadsideRelay_tscn_wires_glb_cutaway_pharmacy_235m_doorway_fenced_compound_zero_BoxMesh_and_connected_navmesh`
+  - `SelectTargetSite_and_HideoutScreen_switch_between_Farmstead_and_RoadsideRelay_scene_paths`
+  - `Standalone_RoadsideRelay_and_Farmstead_fallback_preserve_Slice1_and_ADR_0001_contracts`
+
+### Suite result
+- `/usr/local/share/dotnet/dotnet build StayBehind.sln`: Build succeeded, 0 Warning(s), 0 Error(s).
+- `/usr/local/share/dotnet/dotnet test tests/StayBehind.Core.Tests`: 166 passed, 0 failed, 0 skipped (166 total).
+- `/Applications/Godot_mono.app/Contents/MacOS/Godot --headless --path src/StayBehind --quit`, `res://Scenes/Maps/RoadsideRelay.tscn --quit`, and `res://Scenes/Ui/HideoutScreen.tscn --quit`: exited 0 cleanly.
+
+### Deviations from the plan
+- Named the site-aware simulation host helper `ResolveBootScenarioForSite(OperationSessionCoordinator, RaidSiteKind)` and snapshot helper `ResolveRaidScenePathForSnapshot(OperationSnapshotDto)` rather than overloading `ResolveBootScenario` / `ResolveRaidScenePath` by name, so existing reflection calls (`GetMethod("ResolveBootScenario")`) in earlier test suites remain unambiguous.
+- Added `uk_roadside_terrain.glb` + `shape_uk_roadside_terrain.tres` alongside the four named structure/mast `.glb` files so `RoadsideRelay.tscn` has a dedicated B-road carriageway and pull-in/gate aprons instead of reusing the Farmstead terrain mesh.
+
+### Follow-ups
+- None for Epic 01; Epics 02 (`epic-02-site-loot-and-demolition-prep`) and 03 (`epic-03-comms-relay-rigging-finale`) will populate site-specific pharmacy loot containers and the `relay-comms` rigging interactable inside `CommsRelayCompound`.
+
+---
+
+## Review — 2026-11-15
+
+**Verdict:** pass
+
+### Acceptance criteria
+
+| AC | Met | Proved by |
+|---|---|---|
+| AC-1 | yes | `RoadsideRelayMapTests.SelectTargetSite_and_HideoutScreen_switch_between_Farmstead_and_RoadsideRelay_scene_paths` |
+| AC-2 | yes | `RoadsideRelayMapTests.RoadsideRelay_tscn_wires_glb_cutaway_pharmacy_235m_doorway_fenced_compound_zero_BoxMesh_and_connected_navmesh` |
+| AC-3 | yes | `RoadsideRelayMapTests.RoadsideRelay_tscn_wires_glb_cutaway_pharmacy_235m_doorway_fenced_compound_zero_BoxMesh_and_connected_navmesh` |
+| AC-4 | yes | `RoadsideRelayMapTests.SelectTargetSite_and_HideoutScreen_switch_between_Farmstead_and_RoadsideRelay_scene_paths`, `RoadsideRelayMapTests.Standalone_RoadsideRelay_and_Farmstead_fallback_preserve_Slice1_and_ADR_0001_contracts` |
+
+### Drift
+
+None.
+
+### Findings
+
+None — clean diff, zero `BoxMesh` placeholders, `2.46m` doorway lintel clearance (`>= 2.35m`), ADR 0001 Godot-free `StayBehind.Core/*.fs` verified, `166/166` tests passing with `0` warnings and `0` errors.
+
+### Follow-ups
+
+None.
