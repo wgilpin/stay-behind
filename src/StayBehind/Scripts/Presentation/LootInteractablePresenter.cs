@@ -6,8 +6,9 @@ using System.Collections.Generic;
 namespace StayBehind.Presentation;
 
 /// <summary>
-/// Renders non-empty farmstead containers and downed-patrol corpses as layer-32 interactables
-/// using CylinderMesh markers, tagging each collider with metadata/loot_node_id.
+/// Renders non-empty farmstead containers and comms relays with CylinderMesh markers and
+/// downed-patrol corpses as layer-32 interactable colliders/labels (leaving the downed patrol rig clear),
+/// tagging each collider with metadata/loot_node_id.
 /// </summary>
 public partial class LootInteractablePresenter : Node3D
 {
@@ -19,7 +20,6 @@ public partial class LootInteractablePresenter : Node3D
     private SimulationHost _simulationHost;
     private readonly Dictionary<string, Node3D> _lootNodes = new();
     private StandardMaterial3D _containerMaterial;
-    private StandardMaterial3D _corpseMaterial;
     private StandardMaterial3D _relayLockedMaterial;
     private StandardMaterial3D _relayReadyMaterial;
     private StandardMaterial3D _relayRiggedMaterial;
@@ -30,6 +30,11 @@ public partial class LootInteractablePresenter : Node3D
     {
         return nodeDto.Kind == LootNodeKind.CommsRelay
                || (nodeDto.Contents != null && nodeDto.Contents.Length > 0);
+    }
+
+    public static bool ShouldBuildMarkerMesh(LootNodeKind kind)
+    {
+        return kind != LootNodeKind.Corpse;
     }
 
     public static string FormatLootNodeLabelText(LootNodeSnapshotDto nodeDto, SimulationSnapshotDto snapshot)
@@ -163,11 +168,6 @@ public partial class LootInteractablePresenter : Node3D
             AlbedoColor = new Color(0.76f, 0.62f, 0.28f),
             Roughness = 0.72f
         };
-        _corpseMaterial ??= new StandardMaterial3D
-        {
-            AlbedoColor = new Color(0.58f, 0.24f, 0.22f),
-            Roughness = 0.85f
-        };
         _relayLockedMaterial ??= new StandardMaterial3D
         {
             AlbedoColor = new Color(0.75f, 0.26f, 0.24f),
@@ -211,22 +211,23 @@ public partial class LootInteractablePresenter : Node3D
         };
         body.AddChild(collider);
 
-        var mesh = new MeshInstance3D
+        if (ShouldBuildMarkerMesh(dto.Kind))
         {
-            Name = "MarkerMesh",
-            Position = new Vector3(0.0f, dto.Kind == LootNodeKind.Corpse ? 0.16f : (isRelay ? 0.55f : 0.28f), 0.0f),
-            Mesh = new CylinderMesh
+            var mesh = new MeshInstance3D
             {
-                TopRadius = dto.Kind == LootNodeKind.Corpse ? 0.40f : (isRelay ? 0.38f : 0.32f),
-                BottomRadius = dto.Kind == LootNodeKind.Corpse ? 0.44f : (isRelay ? 0.46f : 0.38f),
-                Height = dto.Kind == LootNodeKind.Corpse ? 0.28f : (isRelay ? 1.10f : 0.56f),
-                RadialSegments = 12
-            },
-            MaterialOverride = dto.Kind == LootNodeKind.Corpse
-                ? _corpseMaterial
-                : (isRelay ? _relayLockedMaterial : _containerMaterial)
-        };
-        root.AddChild(mesh);
+                Name = "MarkerMesh",
+                Position = new Vector3(0.0f, isRelay ? 0.55f : 0.28f, 0.0f),
+                Mesh = new CylinderMesh
+                {
+                    TopRadius = isRelay ? 0.38f : 0.32f,
+                    BottomRadius = isRelay ? 0.46f : 0.38f,
+                    Height = isRelay ? 1.10f : 0.56f,
+                    RadialSegments = 12
+                },
+                MaterialOverride = isRelay ? _relayLockedMaterial : _containerMaterial
+            };
+            root.AddChild(mesh);
+        }
 
         var label = new Label3D
         {

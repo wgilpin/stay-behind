@@ -51,6 +51,7 @@
     <Compile Include="HideoutScreenTests.fs" />
     <Compile Include="RaidRoundtripTests.fs" />
     <Compile Include="ScavengingLogisticsTests.fs" />
+    <Compile Include="CorpseDownedVisualTests.fs" />
     <Compile Include="MapEdgeRetreatTests.fs" />
     <Compile Include="CalibreScarcityTests.fs" />
     <Compile Include="HideoutArmouryTests.fs" />

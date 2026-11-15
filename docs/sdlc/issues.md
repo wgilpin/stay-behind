@@ -158,10 +158,10 @@ Logged from Phase 05 (`test-plan.md` DC-6): run `godot --path src/StayBehind` to
 ## ISS-29 — Replace the red corpse cylinder marker on downed patrol bodies with a red-coloured center on the body.
 
 **Raised:** 2026-11-15
-**Status:** open
-**Lands in:** unplanned
+**Status:** fixed 2026-11-15
+**Lands in:** fixed on main
 
-`LootInteractablePresenter.BuildLootNodeVisual` (`src/StayBehind/Scripts/Presentation/LootInteractablePresenter.cs`) spawns a red `CylinderMesh` (`_corpseMaterial`) on top of `LootNodeKind.Corpse` markers instead of letting the downed patrol rig remain clear. Remove the corpse `CylinderMesh` marker (keeping the `InteractBody` collider/label) and colour the center/torso of the downed patrol body red in `ActorPresenter.cs`.
+`LootInteractablePresenter.BuildLootNodeVisual` (`src/StayBehind/Scripts/Presentation/LootInteractablePresenter.cs`) spawns a red `CylinderMesh` (`_corpseMaterial`) on top of `LootNodeKind.Corpse` markers instead of letting the downed patrol rig remain clear. Remove the corpse `CylinderMesh` marker (keeping the `InteractBody` collider/label) and colour the center/torso of the downed patrol body red in `ActorPresenter.cs`. Removed `_corpseMaterial` and `CylinderMesh` spawning for `LootNodeKind.Corpse` in `LootInteractablePresenter.cs` (via `ShouldBuildMarkerMesh`) and split/overrode the downed patrol torso surface in `ActorPresenter.cs` (`PatrolDownedTorsoColor`); verified in rendered Godot 4.7.2 screenshot and by 2 tests in `tests/StayBehind.Core.Tests/CorpseDownedVisualTests.fs`.
 
 ## ISS-30 — Match each loot container's 3D prop and plausible contents to its label instead of yellow cylinders.
 

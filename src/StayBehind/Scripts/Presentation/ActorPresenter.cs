@@ -33,11 +33,14 @@ public partial class ActorPresenter : Node3D
     private readonly Dictionary<string, float> _shotFireTimers = new();
     private readonly Dictionary<string, Vector3> _shotTargetPositions = new();
     private readonly Dictionary<string, StandardMaterial3D> _actorAccentMaterials = new();
+    private readonly Dictionary<string, (MeshInstance3D MeshNode, int TorsoSurfaceIndex)> _patrolTorsoTargets = new();
+    private readonly Dictionary<Mesh, (ArrayMesh SplitMesh, int TorsoSurfaceIndex)> _patrolSplitMeshCache = new();
     private readonly Dictionary<string, ShaderMaterial> _soldierHealthBarMaterials = new();
     private readonly List<ActiveTracer> _activeTracers = new();
     private readonly List<string> _expiredFireTimerKeys = new();
     private FogOfWarRenderer _fogOfWarRenderer;
     private Shader _healthBarShader;
+    private StandardMaterial3D _patrolDownedTorsoMaterial;
     private Node3D _bergenStashNode;
     private Node3D _droneNode;
     private Node3D _campfireNode;
@@ -84,6 +87,8 @@ public partial class ActorPresenter : Node3D
 
     private static readonly Color PatrolColor = new(0.68f, 0.22f, 0.20f);
     private static readonly Color DownedColor = new(0.28f, 0.25f, 0.25f);
+    public static readonly Color PatrolDownedTorsoColor = new(0.78f, 0.15f, 0.15f);
+    private static readonly string[] PatrolTorsoBoneNames = { "Spine", "Chest", "UpperChest" };
     public const float TracerDurationSeconds = 0.18f;
     public const float MinTracerDurationSeconds = 0.06f;
     public const float TracerSpeedMetersPerSecond = 110.0f;
@@ -378,7 +383,8 @@ void fragment() {
                     PatrolColor,
                     initiallyVisible: false,
                     applySquadAccentOverride: false,
-                    initialYaw: initialYaw);
+                    initialYaw: initialYaw,
+                    preparePatrolDownedTorso: true);
                 _patrolNodes[patrol.Id] = node;
             }
 
@@ -822,6 +828,24 @@ void fragment() {
         return bundleCount > 0 ? $"BERGENS [CACHED: {bundleCount}]" : "BERGENS [CACHED]";
     }
 
+    public static bool ShouldHighlightPatrolDownedTorso(int hp)
+    {
+        return hp <= 0;
+    }
+
+    public static bool IsPatrolTorsoBoneName(string boneName)
+    {
+        for (int i = 0; i < PatrolTorsoBoneNames.Length; i++)
+        {
+            if (string.Equals(PatrolTorsoBoneNames[i], boneName, System.StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private Node3D SpawnActorNode(
         PackedScene scene,
         string id,
@@ -829,7 +853,8 @@ void fragment() {
         bool initiallyVisible,
         bool applySquadAccentOverride,
         float initialYaw,
-        bool enableHealthBar = false)
+        bool enableHealthBar = false,
+        bool preparePatrolDownedTorso = false)
     {
         var node = scene != null
             ? scene.Instantiate<Node3D>()
@@ -891,9 +916,155 @@ void fragment() {
                 BindBoneAttachment(rig, skeleton, "RifleAttachment", "RightHand");
                 BindBoneAttachment(rig, skeleton, "BergenAttachment", "UpperChest");
             }
+
+            if (preparePatrolDownedTorso)
+            {
+                PreparePatrolDownedTorsoTarget(id, rig);
+            }
         }
 
         return node;
+    }
+
+    private void PreparePatrolDownedTorsoTarget(string id, Node3D rig)
+    {
+        if (FindSkeleton3D(rig) is not Skeleton3D skeleton ||
+            FindFirstMeshInstance(rig) is not MeshInstance3D rigMesh ||
+            rigMesh.Mesh is not ArrayMesh origMesh ||
+            origMesh.GetSurfaceCount() == 0)
+        {
+            return;
+        }
+
+        if (!_patrolSplitMeshCache.TryGetValue(origMesh, out var cached))
+        {
+            if (!TryBuildPatrolTorsoSplitMesh(origMesh, skeleton, out var splitMesh, out int torsoSurfaceIndex))
+            {
+                return;
+            }
+
+            cached = (splitMesh, torsoSurfaceIndex);
+            _patrolSplitMeshCache[origMesh] = cached;
+        }
+
+        rigMesh.Mesh = cached.SplitMesh;
+        _patrolTorsoTargets[id] = (rigMesh, cached.TorsoSurfaceIndex);
+    }
+
+    private static bool TryBuildPatrolTorsoSplitMesh(
+        ArrayMesh origMesh,
+        Skeleton3D skeleton,
+        out ArrayMesh splitMesh,
+        out int torsoSurfaceIndex)
+    {
+        splitMesh = null;
+        torsoSurfaceIndex = -1;
+
+        var torsoBoneIndices = new HashSet<int>();
+        for (int i = 0; i < PatrolTorsoBoneNames.Length; i++)
+        {
+            int boneIndex = skeleton.FindBone(PatrolTorsoBoneNames[i]);
+            if (boneIndex >= 0)
+            {
+                torsoBoneIndices.Add(boneIndex);
+            }
+        }
+
+        if (torsoBoneIndices.Count == 0)
+        {
+            return false;
+        }
+
+        var s0Arrays = origMesh.SurfaceGetArrays(0);
+        var verts = s0Arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
+        var bones = s0Arrays[(int)Mesh.ArrayType.Bones].AsInt32Array();
+        var weights = s0Arrays[(int)Mesh.ArrayType.Weights].AsFloat32Array();
+        var indices = s0Arrays[(int)Mesh.ArrayType.Index].AsInt32Array();
+        if (verts == null || verts.Length == 0 || bones == null || weights == null || indices == null || indices.Length < 3)
+        {
+            return false;
+        }
+
+        int stride = bones.Length / verts.Length;
+        if (stride <= 0 || bones.Length != verts.Length * stride || weights.Length != verts.Length * stride)
+        {
+            return false;
+        }
+
+        var isTorsoVertex = new bool[verts.Length];
+        for (int v = 0; v < verts.Length; v++)
+        {
+            int bestBone = -1;
+            float bestWeight = -1.0f;
+            int offset = v * stride;
+            for (int k = 0; k < stride; k++)
+            {
+                float w = weights[offset + k];
+                if (w > bestWeight)
+                {
+                    bestWeight = w;
+                    bestBone = bones[offset + k];
+                }
+            }
+
+            isTorsoVertex[v] = torsoBoneIndices.Contains(bestBone);
+        }
+
+        var bodyIndices = new List<int>(indices.Length);
+        var torsoIndices = new List<int>(indices.Length / 4);
+        for (int t = 0; t + 2 < indices.Length; t += 3)
+        {
+            int a = indices[t];
+            int b = indices[t + 1];
+            int c = indices[t + 2];
+            if (isTorsoVertex[a] && isTorsoVertex[b] && isTorsoVertex[c])
+            {
+                torsoIndices.Add(a);
+                torsoIndices.Add(b);
+                torsoIndices.Add(c);
+            }
+            else
+            {
+                bodyIndices.Add(a);
+                bodyIndices.Add(b);
+                bodyIndices.Add(c);
+            }
+        }
+
+        if (torsoIndices.Count == 0 || bodyIndices.Count == 0)
+        {
+            return false;
+        }
+
+        var origFormat = origMesh.SurfaceGetFormat(0);
+        var origUniformMat = origMesh.SurfaceGetMaterial(0);
+        var mesh = new ArrayMesh();
+
+        var bodyArrays = s0Arrays.Duplicate();
+        bodyArrays[(int)Mesh.ArrayType.Index] = Variant.From(bodyIndices.ToArray());
+        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, bodyArrays, null, null, origFormat);
+        mesh.SurfaceSetMaterial(0, origUniformMat);
+
+        int origSurfaceCount = origMesh.GetSurfaceCount();
+        for (int s = 1; s < origSurfaceCount; s++)
+        {
+            mesh.AddSurfaceFromArrays(
+                Mesh.PrimitiveType.Triangles,
+                origMesh.SurfaceGetArrays(s),
+                null,
+                null,
+                origMesh.SurfaceGetFormat(s));
+            mesh.SurfaceSetMaterial(s, origMesh.SurfaceGetMaterial(s));
+        }
+
+        var torsoArrays = s0Arrays.Duplicate();
+        torsoArrays[(int)Mesh.ArrayType.Index] = Variant.From(torsoIndices.ToArray());
+        torsoSurfaceIndex = origSurfaceCount;
+        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, torsoArrays, null, null, origFormat);
+        mesh.SurfaceSetMaterial(torsoSurfaceIndex, origUniformMat);
+
+        splitMesh = mesh;
+        return true;
     }
 
     private static void BindBoneAttachment(Node3D rig, Skeleton3D skeleton, string attachmentName, string defaultBoneName)
@@ -1154,6 +1325,23 @@ void fragment() {
             if (_actorAccentMaterials.TryGetValue(id, out var accentMat))
             {
                 accentMat.AlbedoColor = isDowned ? DownedColor : baseColor;
+            }
+
+            if (_patrolTorsoTargets.TryGetValue(id, out var torsoTarget))
+            {
+                if (ShouldHighlightPatrolDownedTorso(hp))
+                {
+                    _patrolDownedTorsoMaterial ??= new StandardMaterial3D
+                    {
+                        AlbedoColor = PatrolDownedTorsoColor,
+                        Roughness = 0.72f
+                    };
+                    torsoTarget.MeshNode.SetSurfaceOverrideMaterial(torsoTarget.TorsoSurfaceIndex, _patrolDownedTorsoMaterial);
+                }
+                else
+                {
+                    torsoTarget.MeshNode.SetSurfaceOverrideMaterial(torsoTarget.TorsoSurfaceIndex, null);
+                }
             }
 
             if (rig.GetNodeOrNull<BoneAttachment3D>("BergenAttachment") is BoneAttachment3D bergenAttachment)
