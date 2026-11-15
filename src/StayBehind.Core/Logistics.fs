@@ -215,7 +215,7 @@ module Logistics =
                 let orderedRecipientIds =
                     actorId :: (inRangeIds |> List.filter (fun id -> id <> actorId))
 
-                let updatedSoldiers, _ =
+                let updatedSoldiers, remainingLoot =
                     orderedRecipientIds
                     |> List.fold
                         (fun (accSoldiers: Map<ActorId, SoldierState>, remainingLoot: SupplyBundle list) recipientId ->
@@ -231,7 +231,14 @@ module Logistics =
                             Map.add recipientId updated accSoldiers, left)
                         (soldiers, cachedLoot)
 
-                updatedSoldiers, [], Uncached, 0, true
+                let nextCacheState =
+                    if List.isEmpty remainingLoot then Uncached else CachedAt cachePos
+
+                let reShouldered =
+                    remainingLoot.Length < cachedLoot.Length
+                    || (orderedRecipientIds |> List.exists (fun id -> not soldiers.[id].CarryingBergen))
+
+                updatedSoldiers, remainingLoot, nextCacheState, 0, reShouldered
         | _ -> soldiers, cachedLoot, CachedAt cachePos, 0, false
 
     let seedFarmsteadContainers (seed: uint32) : Map<NodeId, LootNode> =

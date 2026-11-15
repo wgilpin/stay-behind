@@ -38,10 +38,10 @@ Logged from `epic-03-raid-roundtrip-flow`: run `godot --path src/StayBehind` to 
 ## ISS-14 — Preserve uncarried overflow bundles in CachedBergenLoot when retrieving a bergen cache with fewer soldiers in range.
 
 **Raised:** 2026-11-15
-**Status:** open
-**Lands in:** unplanned
+**Status:** fixed 2026-11-15
+**Lands in:** fixed on main
 
-Logged from `epic-01-timed-scavenging-bergens`: `Logistics.retrieveOrDepositAtCache` (`src/StayBehind.Core/Logistics.fs` lines 115–131) clears `CachedBergenLoot` even when fewer soldiers are in range than cached loot slots require; preserve uncarried overflow bundles in `CachedBergenLoot` (or retain `CachedAt`).
+Logged from `epic-01-timed-scavenging-bergens`: `Logistics.retrieveOrDepositAtCache` (`src/StayBehind.Core/Logistics.fs` lines 115–131) clears `CachedBergenLoot` even when fewer soldiers are in range than cached loot slots require; preserve uncarried overflow bundles in `CachedBergenLoot` (or retain `CachedAt`). Updated `Logistics.retrieveOrDepositAtCache` to preserve `remainingLoot` in `CachedBergenLoot` and retain `CachedAt` while overflow bundles remain, emitting `BergensRetrieved` only when a soldier re-shoulders a bergen or takes a bundle; verified by 2 new tests in `tests/StayBehind.Core.Tests/ScavengingLogisticsTests.fs`.
 
 ## ISS-15 — Allow right-click ground move fallthrough on emptied loot colliders before visual despawn.
 

@@ -542,3 +542,144 @@ let ``Standalone_Slice1_scenarios_preserve_CachedAt_Victory_and_unlimited_ammo_d
         combatSim <- s.State
         shotCount <- shotCount + (s.Events |> Array.filter (fun e -> e.Kind = SimEventKind.ShotFired && e.ActorId = "soldier-1") |> Array.length)
     Assert.True(shotCount >= 8, $"Expected unlimited Slice 1 firing across 15 cycles, got {shotCount} shots")
+
+[<Fact>]
+let ``Retrieving_bergen_cache_with_fewer_soldiers_in_range_preserves_overflow_bundles_and_CachedAt_until_collected`` () =
+    let baseOp = Interop.CreateNewOperation()
+    let baseRaid = Interop.BeginRaid(baseOp)
+    let b1 = { Kind = SupplyKind.Rations; Quantity = 2 }
+    let b2 = { Kind = SupplyKind.Fuel; Quantity = 1 }
+    let b3 = { Kind = SupplyKind.DemoParts; Quantity = 1 }
+    let b4 = { Kind = SupplyKind.Rifle545; Quantity = 1 }
+    let b5 = { Kind = SupplyKind.Batteries; Quantity = 2 }
+    let b6 = { Kind = SupplyKind.Meds; Quantity = 1 }
+
+    let raidWithSixBundles =
+        { baseRaid with
+            Patrol = Map.empty
+            IsPatrolRouted = true
+            Soldiers =
+                baseRaid.Soldiers
+                |> Map.map (fun id s ->
+                    if id = ActorId "soldier-1" then
+                        { s with CarryingBergen = true; CarriedBergenLoot = [ b1; b2; b3; b4 ] }
+                    elif id = ActorId "soldier-2" then
+                        { s with CarryingBergen = true; CarriedBergenLoot = [ b5 ] }
+                    else
+                        { s with CarryingBergen = true; CarriedBergenLoot = [] }) }
+
+    let cachePos = raidWithSixBundles.Soldiers.[ActorId "soldier-1"].Position
+    let cachedStep = Interop.Step raidWithSixBundles 0.1f [| PlayerCommandDto.CacheBergens("soldier-1") |] emptySensors
+    Assert.Equal(BergenCacheState.CachedAt cachePos, cachedStep.State.BergenCache)
+    Assert.Equal(5, cachedStep.State.CachedBergenLoot.Length)
+
+    // Move soldier-2..4 out of range; give soldier-1 a PocketItem b6 to deposit first
+    let distantOffset = Vec3.create 10.0f 0.0f 0.0f
+    let stateBeforeDeposit =
+        { cachedStep.State with
+            Soldiers =
+                cachedStep.State.Soldiers
+                |> Map.map (fun id s ->
+                    if id = ActorId "soldier-1" then
+                        { s with Position = cachePos; PocketItem = Some b6 }
+                    else
+                        { s with Position = Vec3.add cachePos distantOffset; PocketItem = None }) }
+
+    let depositStep = Interop.Step stateBeforeDeposit 0.1f [| PlayerCommandDto.RetrieveBergens("soldier-1") |] emptySensors
+    Assert.Equal(BergenCacheState.CachedAt cachePos, depositStep.State.BergenCache)
+    Assert.Equal<SupplyBundle list>([ b1; b2; b3; b4; b5; b6 ], depositStep.State.CachedBergenLoot)
+    Assert.True(depositStep.State.Soldiers.[ActorId "soldier-1"].PocketItem.IsNone)
+
+    // Single soldier in range retrieves 4 bundles; 2 overflow bundles and CachedAt must remain
+    let partialStep = Interop.Step depositStep.State 0.1f [| PlayerCommandDto.RetrieveBergens("soldier-1") |] emptySensors
+    Assert.Equal(BergenCacheState.CachedAt cachePos, partialStep.State.BergenCache)
+    Assert.True(partialStep.Snapshot.HasBergenCache)
+    Assert.Equal(cachePos, partialStep.Snapshot.BergenCachePosition)
+    Assert.Equal<SupplyBundle list>([ b5; b6 ], partialStep.State.CachedBergenLoot)
+    Assert.Equal(2, partialStep.Snapshot.CachedBergenLoot.Length)
+    Assert.True(partialStep.State.Soldiers.[ActorId "soldier-1"].CarryingBergen)
+    Assert.Equal<SupplyBundle list>([ b1; b2; b3; b4 ], partialStep.State.Soldiers.[ActorId "soldier-1"].CarriedBergenLoot)
+    Assert.False(partialStep.State.Soldiers.[ActorId "soldier-2"].CarryingBergen)
+    Assert.Empty(partialStep.State.Soldiers.[ActorId "soldier-2"].CarriedBergenLoot)
+    Assert.Contains(partialStep.Events, fun e -> e.Kind = SimEventKind.BergensRetrieved && e.ActorId = "soldier-1")
+
+    // Calling RetrieveBergens again while only full soldier-1 is in range is a safe no-op
+    let repeatFullStep = Interop.Step partialStep.State 0.1f [| PlayerCommandDto.RetrieveBergens("soldier-1") |] emptySensors
+    Assert.Equal(BergenCacheState.CachedAt cachePos, repeatFullStep.State.BergenCache)
+    Assert.Equal<SupplyBundle list>([ b5; b6 ], repeatFullStep.State.CachedBergenLoot)
+    Assert.Equal<SupplyBundle list>([ b1; b2; b3; b4 ], repeatFullStep.State.Soldiers.[ActorId "soldier-1"].CarriedBergenLoot)
+    Assert.Empty(repeatFullStep.Events |> Array.filter (fun e -> e.Kind = SimEventKind.BergensRetrieved))
+
+    // Second soldier moves into range and retrieves remaining overflow bundles, clearing CachedAt
+    let withSecondInRange =
+        { repeatFullStep.State with
+            Soldiers =
+                repeatFullStep.State.Soldiers
+                |> Map.change (ActorId "soldier-2") (Option.map (fun s -> { s with Position = Vec3.add cachePos (Vec3.create 1.0f 0.0f 0.0f) })) }
+    let finishStep = Interop.Step withSecondInRange 0.1f [| PlayerCommandDto.RetrieveBergens("soldier-1") |] emptySensors
+    Assert.Equal(BergenCacheState.Uncached, finishStep.State.BergenCache)
+    Assert.False(finishStep.Snapshot.HasBergenCache)
+    Assert.Empty(finishStep.State.CachedBergenLoot)
+    Assert.Empty(finishStep.Snapshot.CachedBergenLoot)
+    Assert.Equal<SupplyBundle list>([ b1; b2; b3; b4 ], finishStep.State.Soldiers.[ActorId "soldier-1"].CarriedBergenLoot)
+    Assert.True(finishStep.State.Soldiers.[ActorId "soldier-2"].CarryingBergen)
+    Assert.Equal<SupplyBundle list>([ b5; b6 ], finishStep.State.Soldiers.[ActorId "soldier-2"].CarriedBergenLoot)
+    Assert.Contains(finishStep.Events, fun e -> e.Kind = SimEventKind.BergensRetrieved && e.ActorId = "soldier-1")
+
+[<Fact>]
+let ``Extracting_or_scattering_with_overflow_bundles_at_CachedAt_recovers_on_Victory_and_forfeits_on_Scatter`` () =
+    let baseOp = Interop.CreateNewOperation()
+    let baseRaid = Interop.BeginRaid(baseOp)
+    let b1 = { Kind = SupplyKind.Rations; Quantity = 2 }
+    let b2 = { Kind = SupplyKind.Fuel; Quantity = 1 }
+    let b3 = { Kind = SupplyKind.DemoParts; Quantity = 1 }
+    let b4 = { Kind = SupplyKind.Rifle545; Quantity = 1 }
+    let b5 = { Kind = SupplyKind.Batteries; Quantity = 2 }
+
+    let cachePos = baseRaid.Soldiers.[ActorId "soldier-1"].Position
+    let withCachedLoot =
+        { baseRaid with
+            Patrol = Map.empty
+            IsPatrolRouted = true
+            Soldiers =
+                baseRaid.Soldiers
+                |> Map.map (fun id s ->
+                    if id = ActorId "soldier-1" then
+                        { s with Position = cachePos; CarryingBergen = true; CarriedBergenLoot = [ b1; b2; b3; b4 ] }
+                    elif id = ActorId "soldier-2" then
+                        { s with Position = Vec3.add cachePos (Vec3.create 10.0f 0.0f 0.0f); CarryingBergen = true; CarriedBergenLoot = [ b5 ] }
+                    else
+                        { s with Position = Vec3.add cachePos (Vec3.create 10.0f 0.0f 0.0f); CarryingBergen = true; CarriedBergenLoot = [] }) }
+
+    let cached = Interop.Step withCachedLoot 0.1f [| PlayerCommandDto.CacheBergens("soldier-1") |] emptySensors
+    let partialRetrieve = Interop.Step cached.State 0.1f [| PlayerCommandDto.RetrieveBergens("soldier-1") |] emptySensors
+    Assert.Equal(BergenCacheState.CachedAt cachePos, partialRetrieve.State.BergenCache)
+    Assert.Equal<SupplyBundle list>([ b5 ], partialRetrieve.State.CachedBergenLoot)
+
+    // Squad rallies to cachePos and extracts without picking up the 1 overflow bundle: Victory recovers all 5 bundles
+    let ralliedForExtract =
+        { partialRetrieve.State with
+            Soldiers =
+                partialRetrieve.State.Soldiers
+                |> Map.map (fun _ s -> { s with Position = cachePos }) }
+    let extractStep = Interop.Step ralliedForExtract 0.1f [| PlayerCommandDto.ExtractSquad() |] emptySensors
+    Assert.Equal(MissionOutcomeKind.Victory, extractStep.Snapshot.Outcome)
+    let resolvedOp = Operation.resolveRaid baseOp extractStep.State
+    Assert.Equal(baseOp.Supplies.Rations + 2, resolvedOp.Supplies.Rations)
+    Assert.Equal(baseOp.Supplies.Fuel + 1, resolvedOp.Supplies.Fuel)
+    Assert.Equal(baseOp.Supplies.DemolitionParts + 1, resolvedOp.Supplies.DemolitionParts)
+    Assert.Equal(baseOp.Supplies.Rifles545 + 1, resolvedOp.Supplies.Rifles545)
+    Assert.Equal(baseOp.Supplies.DroneBatteries + 2, resolvedOp.Supplies.DroneBatteries)
+
+    // QRF scatter while overflow remains clears both CachedAt/CachedBergenLoot and CarriedBergenLoot
+    let aboutToScatter =
+        { partialRetrieve.State with
+            EnableQrfTimer = true
+            QrfRemainingSeconds = Some 0.1f }
+    let scatterStep = Interop.Step aboutToScatter 0.25f Array.empty emptySensors
+    Assert.Equal(MissionOutcomeKind.Scattered, scatterStep.Snapshot.Outcome)
+    Assert.Equal(BergenCacheState.Uncached, scatterStep.State.BergenCache)
+    Assert.Empty(scatterStep.State.CachedBergenLoot)
+    Assert.All(scatterStep.Snapshot.Soldiers, fun s ->
+        Assert.False(s.CarryingBergen)
+        Assert.Empty(s.CarriedBergenLoot))
