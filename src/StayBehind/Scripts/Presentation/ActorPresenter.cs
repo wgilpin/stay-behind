@@ -268,7 +268,8 @@ void fragment() {
             bool hasMoveOrder = soldier.OrderKind == OrderKind.MoveTo ||
                                 soldier.OrderKind == OrderKind.ReviveAlly ||
                                 soldier.OrderKind == OrderKind.Extract ||
-                                soldier.OrderKind == OrderKind.AttackTarget;
+                                soldier.OrderKind == OrderKind.AttackTarget ||
+                                (soldier.OrderKind == OrderKind.Interact && !soldier.IsSearching);
             bool isMoving = UpdateLocomotionAndYaw(
                 node,
                 soldier.Id,
@@ -283,6 +284,7 @@ void fragment() {
             Vector3? threatDir = ResolveNearestSpottedPatrolPos(snapshot, targetPos);
 
             string pilotSuffix = soldier.OrderKind == OrderKind.PilotDrone ? " [PILOT]" : "";
+            string searchSuffix = soldier.IsSearching ? " [SEARCH]" : "";
             string stanceSuffix = soldier.Stance switch
             {
                 SoldierStance.Prone => " [PRONE]",
@@ -298,7 +300,7 @@ void fragment() {
                 soldier.WeaponCooldown,
                 soldier.InCover,
                 soldier.CoverNormal,
-                pilotSuffix + stanceSuffix,
+                pilotSuffix + searchSuffix + stanceSuffix,
                 revivedCap: soldier.RevivedCap,
                 disableColliderWhenDowned: false,
                 stance: soldier.Stance,
@@ -694,19 +696,29 @@ void fragment() {
 
         if (_bergenStashNode.GetNodeOrNull<Label3D>("Label3D") is Label3D stashLabel)
         {
-            if (snapshot.Outcome == MissionOutcomeKind.Victory)
-            {
-                stashLabel.Text = "BERGENS [EXTRACTED]";
-            }
-            else if (snapshot.IsPatrolRouted)
-            {
-                stashLabel.Text = "EXTRACT [E / RMB]";
-            }
-            else
-            {
-                stashLabel.Text = "BERGENS [CACHED]";
-            }
+            stashLabel.Text = FormatBergenStashText(snapshot);
         }
+    }
+
+    public static string FormatBergenStashText(SimulationSnapshotDto snapshot)
+    {
+        if (snapshot == null)
+        {
+            return "BERGENS [CACHED]";
+        }
+
+        if (snapshot.Outcome == MissionOutcomeKind.Victory)
+        {
+            return "BERGENS [EXTRACTED]";
+        }
+
+        if (snapshot.CanExtract)
+        {
+            return "EXTRACT [E / RMB]";
+        }
+
+        int bundleCount = snapshot.CachedBergenLoot != null ? snapshot.CachedBergenLoot.Length : 0;
+        return bundleCount > 0 ? $"BERGENS [CACHED: {bundleCount}]" : "BERGENS [CACHED]";
     }
 
     private Node3D SpawnActorNode(

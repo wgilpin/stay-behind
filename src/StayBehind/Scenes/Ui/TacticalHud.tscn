@@ -73,7 +73,7 @@ script = ExtResource("1_hud")
 offset_left = 20.0
 offset_top = 20.0
 offset_right = 380.0
-offset_bottom = 296.0
+offset_bottom = 330.0
 mouse_filter = 2
 
 [node name="SquadStatusPanel" type="PanelContainer" parent="TopLeft"]
@@ -107,6 +107,13 @@ mouse_filter = 2
 theme_override_colors/font_color = Color(0.88, 0.92, 0.85, 1)
 theme_override_font_sizes/font_size = 18
 text = "FIRST AID: 2"
+
+[node name="StashLootLabel" type="Label" parent="TopLeft/SquadStatusPanel/MarginContainer/StatusStack"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.86, 0.90, 0.72, 1)
+theme_override_font_sizes/font_size = 15
+text = "STASH LOOT: Empty"
 
 [node name="DroneStatusLabel" type="Label" parent="TopLeft/SquadStatusPanel/MarginContainer/StatusStack"]
 layout_mode = 2
@@ -384,7 +391,7 @@ anchors_preset = 2
 anchor_top = 1.0
 anchor_bottom = 1.0
 offset_left = 20.0
-offset_top = -248.0
+offset_top = -340.0
 offset_right = 340.0
 offset_bottom = -20.0
 grow_vertical = 0
@@ -467,6 +474,39 @@ mouse_filter = 2
 theme_override_colors/font_color = Color(0.88, 0.92, 0.85, 1)
 theme_override_font_sizes/font_size = 16
 text = "FIRST AID: 2"
+
+[node name="SelectedPocketLabel" type="Label" parent="BottomLeft/SelectedSoldierCard/MarginContainer/CardStack"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.88, 0.92, 0.85, 1)
+theme_override_font_sizes/font_size = 15
+text = "POCKET: EMPTY"
+
+[node name="SelectedBergenLootLabel" type="Label" parent="BottomLeft/SelectedSoldierCard/MarginContainer/CardStack"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.88, 0.92, 0.85, 1)
+theme_override_font_sizes/font_size = 15
+text = "BERGEN LOOT (0/4): Empty"
+
+[node name="SelectedSearchLabel" type="Label" parent="BottomLeft/SelectedSoldierCard/MarginContainer/CardStack"]
+visible = false
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.95, 0.88, 0.45, 1)
+theme_override_font_sizes/font_size = 14
+text = ""
+
+[node name="SelectedSearchBar" type="ProgressBar" parent="BottomLeft/SelectedSoldierCard/MarginContainer/CardStack"]
+visible = false
+custom_minimum_size = Vector2(0, 10)
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/background = SubResource("StyleBoxFlat_stamina_bg")
+theme_override_styles/fill = SubResource("StyleBoxFlat_stamina_fill")
+max_value = 100.0
+value = 0.0
+show_percentage = false
 
 [node name="BottomRight" type="MarginContainer" parent="."]
 anchors_preset = 3

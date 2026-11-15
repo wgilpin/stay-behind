@@ -68,6 +68,7 @@ module Operation =
                   WeaponDamage = 35
                   Seed = raidSeed
                   StartCarryingBergens = true
+                  SeedRaidLoot = true
                   FirstAidKits = max 0 op.FirstAidKits
                   DroneOperatorId = droneOp
                   Spawns = spawns

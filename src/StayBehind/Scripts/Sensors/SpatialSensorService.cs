@@ -11,6 +11,7 @@ public partial class SpatialSensorService : Node
     public const uint ObstacleLayer = 4u;
     public const uint PatrolLayer = 8u;
     public const uint CoverLayer = 16u;
+    public const uint InteractablesLayer = 32u;
     public const float EyeHeight = 1.5f;
     public const float KneelingHeight = 0.85f;
     public const float ProneHeight = 0.30f;
@@ -236,6 +237,11 @@ public partial class SpatialSensorService : Node
             else if (soldier.OrderKind == OrderKind.Extract && snapshot.HasBergenCache)
             {
                 toPos = snapshot.BergenCachePosition;
+            }
+            else if (soldier.OrderKind == OrderKind.Interact &&
+                     TryGetLootNodePosition(snapshot, soldier.InteractTargetId, out var lootPos))
+            {
+                toPos = lootPos;
             }
             else
             {
@@ -1149,5 +1155,24 @@ public partial class SpatialSensorService : Node
 
         entry = new AdjacentCoverEntryDto(actorId, bestGrade, new Vec3(bestNormal.X, 0.0f, bestNormal.Z));
         return true;
+    }
+
+    private static bool TryGetLootNodePosition(SimulationSnapshotDto snapshot, string nodeId, out Vec3 pos)
+    {
+        if (snapshot?.LootNodes != null && !string.IsNullOrEmpty(nodeId))
+        {
+            for (int i = 0; i < snapshot.LootNodes.Length; i++)
+            {
+                var node = snapshot.LootNodes[i];
+                if (node.Id == nodeId && node.Contents != null && node.Contents.Length > 0)
+                {
+                    pos = node.Position;
+                    return true;
+                }
+            }
+        }
+
+        pos = default;
+        return false;
     }
 }
