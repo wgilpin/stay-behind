@@ -9,6 +9,7 @@ public sealed class HideoutViewModel
 {
     public string DayHeaderText { get; init; } = "DAY 1 / 7";
     public string[] RosterRows { get; init; } = Array.Empty<string>();
+    public string[] RosterReadinessRows { get; init; } = Array.Empty<string>();
     public string[] CalibreButtonTexts { get; init; } = Array.Empty<string>();
     public bool[] CalibreButtonEnabled { get; init; } = Array.Empty<bool>();
     public string FirstAidText { get; init; } = "FIRST AID: 2";
@@ -20,6 +21,18 @@ public sealed class HideoutViewModel
     public string QrfForecastText { get; init; } = "QRF: ~120s";
     public string SitePressureText { get; init; } = "PATROL: 6 | QRF: ~120s";
     public string StockpileSummaryText { get; init; } = "RATIONS: 0 | FUEL: 0 | MEDS: 2 | BATTERIES: 0\n5.56MM: 120 | 5.45MM: 0 | 5.45 RIFLES: 0/0";
+    public string DroneChargeText { get; init; } = "DRONE CHARGE: 100%";
+    public string SignaturePreviewText { get; init; } = "PLAN COST: 0 FUEL, 0 RATIONS | SIG: +0% (TOTAL 0%)";
+    public bool CookHotMealChecked { get; init; }
+    public bool DryKitChecked { get; init; }
+    public bool ChargeDroneChecked { get; init; }
+    public bool CanCookHotMeal { get; init; }
+    public bool CanDryKit { get; init; }
+    public bool CanChargeDrone { get; init; }
+    public bool CanCommitDayPlan { get; init; } = true;
+    public int PlannedFuelCost { get; init; }
+    public int PlannedRationsCost { get; init; }
+    public int PlannedCompromiseDelta { get; init; }
     public string RationsText { get; init; } = "RATIONS: 0";
     public string FuelText { get; init; } = "FUEL: 0";
     public string MedsText { get; init; } = "MEDS: 2";
@@ -64,10 +77,28 @@ public partial class HideoutScreenController : Control
     public NodePath StockpileSummaryLabelPath { get; set; } = new("CenterContainer/HideoutPanel/MarginContainer/MainStack/StockpilePanel/MarginContainer/StockpileStack/StockpileSummaryLabel");
 
     [Export]
+    public NodePath DroneChargeLabelPath { get; set; } = new("CenterContainer/HideoutPanel/MarginContainer/MainStack/StockpilePanel/MarginContainer/StockpileStack/DroneChargeLabel");
+
+    [Export]
     public NodePath RosterListPath { get; set; } = new("CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList");
 
     [Export]
+    public NodePath CookHotMealTogglePath { get; set; } = new("CenterContainer/HideoutPanel/MarginContainer/MainStack/DayPlanPanel/MarginContainer/DayPlanStack/TaskToggleRow/CookHotMealToggle");
+
+    [Export]
+    public NodePath DryKitTogglePath { get; set; } = new("CenterContainer/HideoutPanel/MarginContainer/MainStack/DayPlanPanel/MarginContainer/DayPlanStack/TaskToggleRow/DryKitToggle");
+
+    [Export]
+    public NodePath ChargeDroneTogglePath { get; set; } = new("CenterContainer/HideoutPanel/MarginContainer/MainStack/DayPlanPanel/MarginContainer/DayPlanStack/TaskToggleRow/ChargeDroneToggle");
+
+    [Export]
+    public NodePath SignaturePreviewLabelPath { get; set; } = new("CenterContainer/HideoutPanel/MarginContainer/MainStack/DayPlanPanel/MarginContainer/DayPlanStack/SignaturePreviewLabel");
+
+    [Export]
     public NodePath RestDayButtonPath { get; set; } = new("CenterContainer/HideoutPanel/MarginContainer/MainStack/ActionBar/RestDayButton");
+
+    [Export]
+    public NodePath CommitDayButtonPath { get; set; } = new("CenterContainer/HideoutPanel/MarginContainer/MainStack/ActionBar/CommitDayButton");
 
     [Export]
     public NodePath LaunchRaidButtonPath { get; set; } = new("CenterContainer/HideoutPanel/MarginContainer/MainStack/ActionBar/LaunchRaidButton");
@@ -79,6 +110,9 @@ public partial class HideoutScreenController : Control
     public NodePath NewOperationButtonPath { get; set; } = new("CenterContainer/HideoutPanel/MarginContainer/MainStack/OperationFailedBanner/MarginContainer/BannerStack/NewOperationButton");
 
     private OperationSession _operationSession;
+    private HideoutDayPlan _dayPlan = HideoutDayPlan.Empty;
+    private bool _suppressToggleEvents;
+    private int _lastObservedDay = -1;
     private Label _dayHeaderLabel;
     private Label _weatherLabel;
     private Label _targetSiteLabel;
@@ -87,12 +121,21 @@ public partial class HideoutScreenController : Control
     private Label _hideoutCompromiseLabel;
     private Label _sitePressureLabel;
     private Label _stockpileSummaryLabel;
+    private Label _droneChargeLabel;
     private readonly Label[] _rosterRows = new Label[4];
+    private readonly Label[] _readinessLabels = new Label[4];
     private readonly Button[] _calibreButtons = new Button[4];
+    private CheckBox _cookHotMealToggle;
+    private CheckBox _dryKitToggle;
+    private CheckBox _chargeDroneToggle;
+    private Label _signaturePreviewLabel;
     private Button _restDayButton;
+    private Button _commitDayButton;
     private Button _launchRaidButton;
     private Control _operationFailedBanner;
     private Button _newOperationButton;
+
+    public HideoutDayPlan CurrentDayPlan => _dayPlan;
 
     public static string FormatDayHeaderText(int day, int maxDays)
     {
@@ -189,20 +232,54 @@ public partial class HideoutScreenController : Control
         return $"{FormatPatrolForecastText(expectedPatrolCount)} | {FormatQrfForecastText(expectedQrfSeconds)}";
     }
 
+    public static string FormatDroneChargeText(float droneCharge)
+    {
+        int pct = (int)MathF.Round(Math.Clamp(droneCharge, 0.0f, 1.0f) * 100.0f);
+        return $"DRONE CHARGE: {pct}%";
+    }
+
+    public static string FormatSoldierReadinessText(PersistentSoldierSnapshotDto soldier)
+    {
+        if (soldier.IsDead || soldier.Hp <= 0)
+        {
+            return "KIA";
+        }
+
+        int stam = (int)MathF.Round(soldier.MaxStamina);
+        int acc = (int)MathF.Round(soldier.AccuracyMultiplier * 100.0f);
+        return $"STAM {stam} | ACC {acc}%";
+    }
+
+    public static string FormatSignaturePreviewText(OperationSnapshotDto snapshot, HideoutDayPlanPreviewDto preview)
+    {
+        int totalCompromise = snapshot != null ? preview.ProjectedCompromise : 0;
+        return $"PLAN COST: {preview.FuelCost} FUEL, {preview.RationsCost} RATIONS | SIG: +{preview.CompromiseDelta}% (TOTAL {totalCompromise}%)";
+    }
+
     public static HideoutViewModel BuildViewModel(OperationSnapshotDto snapshot)
+    {
+        return BuildDayPlanViewModel(snapshot, HideoutDayPlan.Empty);
+    }
+
+    public static HideoutViewModel BuildDayPlanViewModel(OperationSnapshotDto snapshot, HideoutDayPlan plan)
     {
         if (snapshot == null)
         {
             return new HideoutViewModel();
         }
 
+        var safePlan = plan ?? HideoutDayPlan.Empty;
+        var preview = Interop.PreviewHideoutDayPlanFromSnapshot(safePlan, snapshot);
+
         var rows = new string[snapshot.Roster.Length];
+        var readinessRows = new string[snapshot.Roster.Length];
         var btnTexts = new string[snapshot.Roster.Length];
         var btnEnabled = new bool[snapshot.Roster.Length];
         for (int i = 0; i < snapshot.Roster.Length; i++)
         {
             var soldier = snapshot.Roster[i];
             rows[i] = FormatRosterRowText(soldier);
+            readinessRows[i] = FormatSoldierReadinessText(soldier);
             btnTexts[i] = FormatCalibreButtonText(soldier.EquippedCalibre);
             btnEnabled[i] = CanToggleSoldierCalibre(snapshot, soldier);
         }
@@ -214,6 +291,7 @@ public partial class HideoutScreenController : Control
         {
             DayHeaderText = FormatDayHeaderText(snapshot.Day, snapshot.MaxDays),
             RosterRows = rows,
+            RosterReadinessRows = readinessRows,
             CalibreButtonTexts = btnTexts,
             CalibreButtonEnabled = btnEnabled,
             FirstAidText = FormatFirstAidText(snapshot.FirstAidKits),
@@ -225,6 +303,18 @@ public partial class HideoutScreenController : Control
             QrfForecastText = FormatQrfForecastText(snapshot.ExpectedQrfSeconds),
             SitePressureText = FormatSitePressureText(snapshot.ExpectedPatrolCount, snapshot.ExpectedQrfSeconds),
             StockpileSummaryText = FormatStockpileSummaryText(snapshot),
+            DroneChargeText = FormatDroneChargeText(snapshot.DroneCharge),
+            SignaturePreviewText = FormatSignaturePreviewText(snapshot, preview),
+            CookHotMealChecked = safePlan.CookHotMeal && preview.CanCookHotMeal,
+            DryKitChecked = safePlan.DryKit && preview.CanDryKit,
+            ChargeDroneChecked = safePlan.ChargeDrone && preview.CanChargeDrone,
+            CanCookHotMeal = preview.CanCookHotMeal,
+            CanDryKit = preview.CanDryKit,
+            CanChargeDrone = preview.CanChargeDrone,
+            CanCommitDayPlan = isActive,
+            PlannedFuelCost = preview.FuelCost,
+            PlannedRationsCost = preview.RationsCost,
+            PlannedCompromiseDelta = preview.CompromiseDelta,
             RationsText = $"RATIONS: {Math.Max(0, snapshot.Rations)}",
             FuelText = $"FUEL: {Math.Max(0, snapshot.Fuel)}",
             MedsText = $"MEDS: {Math.Max(0, snapshot.Meds)}",
@@ -247,12 +337,14 @@ public partial class HideoutScreenController : Control
         _hideoutCompromiseLabel = GetNodeOrNull<Label>(HideoutCompromiseLabelPath);
         _sitePressureLabel = GetNodeOrNull<Label>(SitePressureLabelPath);
         _stockpileSummaryLabel = GetNodeOrNull<Label>(StockpileSummaryLabelPath);
+        _droneChargeLabel = GetNodeOrNull<Label>(DroneChargeLabelPath);
 
         var rosterList = GetNodeOrNull<Node>(RosterListPath);
         for (int i = 0; i < _rosterRows.Length; i++)
         {
             _rosterRows[i] = rosterList?.GetNodeOrNull<Label>($"RosterSlot{i}/RosterRow{i}")
                 ?? rosterList?.GetNodeOrNull<Label>($"RosterRow{i}");
+            _readinessLabels[i] = rosterList?.GetNodeOrNull<Label>($"RosterSlot{i}/ReadinessLabel{i}");
             _calibreButtons[i] = rosterList?.GetNodeOrNull<Button>($"RosterSlot{i}/CalibreButton{i}");
             if (_calibreButtons[i] != null)
             {
@@ -261,14 +353,39 @@ public partial class HideoutScreenController : Control
             }
         }
 
+        _cookHotMealToggle = GetNodeOrNull<CheckBox>(CookHotMealTogglePath);
+        _dryKitToggle = GetNodeOrNull<CheckBox>(DryKitTogglePath);
+        _chargeDroneToggle = GetNodeOrNull<CheckBox>(ChargeDroneTogglePath);
+        _signaturePreviewLabel = GetNodeOrNull<Label>(SignaturePreviewLabelPath);
         _restDayButton = GetNodeOrNull<Button>(RestDayButtonPath);
+        _commitDayButton = GetNodeOrNull<Button>(CommitDayButtonPath);
         _launchRaidButton = GetNodeOrNull<Button>(LaunchRaidButtonPath);
         _operationFailedBanner = GetNodeOrNull<Control>(OperationFailedBannerPath);
         _newOperationButton = GetNodeOrNull<Button>(NewOperationButtonPath);
 
+        if (_cookHotMealToggle != null)
+        {
+            _cookHotMealToggle.Toggled += pressed => { if (!_suppressToggleEvents) SetCookHotMeal(pressed); };
+        }
+
+        if (_dryKitToggle != null)
+        {
+            _dryKitToggle.Toggled += pressed => { if (!_suppressToggleEvents) SetDryKit(pressed); };
+        }
+
+        if (_chargeDroneToggle != null)
+        {
+            _chargeDroneToggle.Toggled += pressed => { if (!_suppressToggleEvents) SetChargeDrone(pressed); };
+        }
+
         if (_restDayButton != null)
         {
             _restDayButton.Pressed += OnRestDayPressed;
+        }
+
+        if (_commitDayButton != null)
+        {
+            _commitDayButton.Pressed += OnCommitDayPressed;
         }
 
         if (_launchRaidButton != null)
@@ -309,7 +426,41 @@ public partial class HideoutScreenController : Control
             return null;
         }
 
+        _dayPlan = HideoutDayPlan.Empty;
         var snapshot = session.RestDayColdAndDark();
+        ApplySnapshot(snapshot);
+        return snapshot;
+    }
+
+    public void SetCookHotMeal(bool enabled)
+    {
+        _dayPlan = Interop.CreateHideoutDayPlan(enabled, _dayPlan.DryKit, _dayPlan.ChargeDrone);
+        RefreshCurrentSnapshot();
+    }
+
+    public void SetDryKit(bool enabled)
+    {
+        _dayPlan = Interop.CreateHideoutDayPlan(_dayPlan.CookHotMeal, enabled, _dayPlan.ChargeDrone);
+        RefreshCurrentSnapshot();
+    }
+
+    public void SetChargeDrone(bool enabled)
+    {
+        _dayPlan = Interop.CreateHideoutDayPlan(_dayPlan.CookHotMeal, _dayPlan.DryKit, enabled);
+        RefreshCurrentSnapshot();
+    }
+
+    public OperationSnapshotDto ExecuteDayPlan()
+    {
+        var session = ResolveOperationSession();
+        if (session == null)
+        {
+            return null;
+        }
+
+        var planToCommit = _dayPlan;
+        _dayPlan = HideoutDayPlan.Empty;
+        var snapshot = session.StepHideoutDay(planToCommit);
         ApplySnapshot(snapshot);
         return snapshot;
     }
@@ -322,6 +473,7 @@ public partial class HideoutScreenController : Control
             return null;
         }
 
+        _dayPlan = HideoutDayPlan.Empty;
         var snapshot = session.StartNewOperation();
         ApplySnapshot(snapshot);
         return snapshot;
@@ -373,17 +525,40 @@ public partial class HideoutScreenController : Control
         return _operationSession;
     }
 
+    private void RefreshCurrentSnapshot()
+    {
+        var session = ResolveOperationSession();
+        if (session != null)
+        {
+            ApplySnapshot(session.CurrentSnapshot);
+        }
+        else
+        {
+            ApplySnapshot(Interop.ToOperationSnapshot(Interop.CreateNewOperation()));
+        }
+    }
+
     private void OnOperationChanged()
     {
         if (_operationSession != null)
         {
-            ApplySnapshot(_operationSession.CurrentSnapshot);
+            var snap = _operationSession.CurrentSnapshot;
+            if (_lastObservedDay != snap.Day)
+            {
+                _dayPlan = HideoutDayPlan.Empty;
+            }
+            ApplySnapshot(snap);
         }
     }
 
     private void OnRestDayPressed()
     {
         RestDayColdAndDark();
+    }
+
+    private void OnCommitDayPressed()
+    {
+        ExecuteDayPlan();
     }
 
     private void OnLaunchRaidPressed()
@@ -398,7 +573,12 @@ public partial class HideoutScreenController : Control
 
     private void ApplySnapshot(OperationSnapshotDto snapshot)
     {
-        var vm = BuildViewModel(snapshot);
+        if (snapshot != null)
+        {
+            _lastObservedDay = snapshot.Day;
+        }
+
+        var vm = BuildDayPlanViewModel(snapshot, _dayPlan);
 
         if (_dayHeaderLabel != null)
         {
@@ -444,6 +624,42 @@ public partial class HideoutScreenController : Control
             _stockpileSummaryLabel.Text = vm.StockpileSummaryText;
         }
 
+        if (_droneChargeLabel != null)
+        {
+            _droneChargeLabel.Text = vm.DroneChargeText;
+        }
+
+        if (_signaturePreviewLabel != null)
+        {
+            _signaturePreviewLabel.Text = vm.SignaturePreviewText;
+        }
+
+        _suppressToggleEvents = true;
+        try
+        {
+            if (_cookHotMealToggle != null)
+            {
+                _cookHotMealToggle.ButtonPressed = vm.CookHotMealChecked;
+                _cookHotMealToggle.Disabled = !vm.CanCookHotMeal;
+            }
+
+            if (_dryKitToggle != null)
+            {
+                _dryKitToggle.ButtonPressed = vm.DryKitChecked;
+                _dryKitToggle.Disabled = !vm.CanDryKit;
+            }
+
+            if (_chargeDroneToggle != null)
+            {
+                _chargeDroneToggle.ButtonPressed = vm.ChargeDroneChecked;
+                _chargeDroneToggle.Disabled = !vm.CanChargeDrone;
+            }
+        }
+        finally
+        {
+            _suppressToggleEvents = false;
+        }
+
         for (int i = 0; i < _rosterRows.Length; i++)
         {
             var row = _rosterRows[i];
@@ -461,6 +677,20 @@ public partial class HideoutScreenController : Control
                 else
                 {
                     row.Visible = false;
+                }
+            }
+
+            var readinessLabel = _readinessLabels[i];
+            if (readinessLabel != null)
+            {
+                if (i < vm.RosterReadinessRows.Length)
+                {
+                    readinessLabel.Text = vm.RosterReadinessRows[i];
+                    readinessLabel.Visible = true;
+                }
+                else
+                {
+                    readinessLabel.Visible = false;
                 }
             }
 
@@ -488,6 +718,11 @@ public partial class HideoutScreenController : Control
         if (_restDayButton != null)
         {
             _restDayButton.Disabled = !vm.CanRestOrLaunch;
+        }
+
+        if (_commitDayButton != null)
+        {
+            _commitDayButton.Disabled = !vm.CanCommitDayPlan;
         }
 
         if (_launchRaidButton != null)
