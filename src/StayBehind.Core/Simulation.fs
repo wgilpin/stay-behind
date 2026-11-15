@@ -113,6 +113,8 @@ module Simulation =
                   PocketItem = None
                   CarriedBergenLoot = []
                   ActiveInteraction = None
+                  EquippedCalibre = RifleCalibre.Nato556
+                  AmmoRounds = Logistics.StandardCombatLoadRounds
                   Readiness = Readiness.DefaultFullReadiness
                   Stamina = Readiness.maxStamina Readiness.DefaultFullReadiness
                   IsSprinting = false
@@ -228,6 +230,13 @@ module Simulation =
             else
                 Map.empty
           FirstAidKits = max 0 config.FirstAidKits
+          TrackAmmo = config.TrackAmmo
+          AllocatedAmmo556 = 0
+          AllocatedAmmo545 = 0
+          AllocatedMeds = 0
+          LootedMedsIntoKits = 0
+          CarriedInPocketSupplies = Logistics.emptySupplyStock
+          StartingCalibres = Map.empty
           Outcome = InProgress }
 
     let tunePatrolForGoal
@@ -1098,13 +1107,16 @@ module Simulation =
 
     let private resolveLootInteractions
         (dt: float32)
+        (trackAmmo: bool)
         (soldiers: Map<ActorId, SoldierState>)
         (lootNodes: Map<NodeId, LootNode>)
+        (initialKits: int)
+        (initialLootedMeds: int)
         (initialRevEvents: SimEvent list)
-        : Map<ActorId, SoldierState> * Map<NodeId, LootNode> * SimEvent list =
+        : Map<ActorId, SoldierState> * Map<NodeId, LootNode> * int * int * SimEvent list =
         soldiers
         |> Map.fold
-            (fun (accSoldiers, accNodes, accEvents) soldierId _ ->
+            (fun (accSoldiers, accNodes, accKits, accLootedMeds, accEvents) soldierId _ ->
                 match Map.tryFind soldierId accSoldiers with
                 | Some soldier when soldier.Hp > 0 ->
                     match soldier.ActiveOrder with
@@ -1119,8 +1131,8 @@ module Simulation =
                                     | _ -> total
                                 let nextRemaining = max 0.0f (currentRemaining - dt)
                                 if nextRemaining <= 0.0f then
-                                    let lootedSoldier, collected, remaining =
-                                        Logistics.transferLootToSoldier soldier node.Contents
+                                    let lootedSoldier, collected, remaining, medsDelta =
+                                        Logistics.transferLootToSoldierWithAmmo trackAmmo soldier node.Contents
                                     let completedSoldier =
                                         { lootedSoldier with
                                             ActiveOrder = Hold
@@ -1128,28 +1140,28 @@ module Simulation =
                                             IsSprinting = false }
                                     let updatedNodes = Map.add nodeId { node with Contents = remaining } accNodes
                                     let nextEvents = LootCollected(soldierId, nodeId, collected.Length) :: accEvents
-                                    Map.add soldierId completedSoldier accSoldiers, updatedNodes, nextEvents
+                                    Map.add soldierId completedSoldier accSoldiers, updatedNodes, accKits + medsDelta, accLootedMeds + medsDelta, nextEvents
                                 else
                                     let searchingSoldier =
                                         { soldier with
                                             ActiveInteraction = Some(Searching(nodeId, nextRemaining, total))
                                             IsSprinting = false }
-                                    Map.add soldierId searchingSoldier accSoldiers, accNodes, accEvents
+                                    Map.add soldierId searchingSoldier accSoldiers, accNodes, accKits, accLootedMeds, accEvents
                             else
-                                Map.add soldierId { soldier with ActiveInteraction = None } accSoldiers, accNodes, accEvents
+                                Map.add soldierId { soldier with ActiveInteraction = None } accSoldiers, accNodes, accKits, accLootedMeds, accEvents
                         | _ ->
                             let cleared =
                                 { soldier with
                                     ActiveOrder = Hold
                                     ActiveInteraction = None }
-                            Map.add soldierId cleared accSoldiers, accNodes, accEvents
+                            Map.add soldierId cleared accSoldiers, accNodes, accKits, accLootedMeds, accEvents
                     | _ ->
                         if soldier.ActiveInteraction.IsSome then
-                            Map.add soldierId { soldier with ActiveInteraction = None } accSoldiers, accNodes, accEvents
+                            Map.add soldierId { soldier with ActiveInteraction = None } accSoldiers, accNodes, accKits, accLootedMeds, accEvents
                         else
-                            accSoldiers, accNodes, accEvents
-                | _ -> accSoldiers, accNodes, accEvents)
-            (soldiers, lootNodes, initialRevEvents)
+                            accSoldiers, accNodes, accKits, accLootedMeds, accEvents
+                | _ -> accSoldiers, accNodes, accKits, accLootedMeds, accEvents)
+            (soldiers, lootNodes, initialKits, initialLootedMeds, initialRevEvents)
 
     let private isPatrolMemberSpotted
         (maxSightRange: float32)
@@ -1311,7 +1323,10 @@ module Simulation =
             else
                 accPatrol, accLootNodes, shotEv :: accEvents
 
-        let updatedSoldier = { soldier with WeaponCooldown = state.SoldierWeaponCooldownSeconds }
+        let updatedSoldier =
+            { soldier with
+                WeaponCooldown = state.SoldierWeaponCooldownSeconds
+                AmmoRounds = Combat.consumeShotAmmo state.TrackAmmo soldier.AmmoRounds }
         updatedSoldier, nextPatrol, nextLootNodes, rngAfterShot, eventsAfterHit
 
     let private selectPatrolVisibleTarget
@@ -2006,8 +2021,15 @@ module Simulation =
             let revivedSoldiers, kitsAfterRevival, revEventsAfterRevival =
                 resolveRevivals rawMovedSoldiers state.FirstAidKits revMoveEvents
 
-            let lootSteppedSoldiers, lootNodesAfterInteractions, revEventsAfterLoot =
-                resolveLootInteractions input.DeltaSeconds revivedSoldiers state.LootNodes revEventsAfterRevival
+            let lootSteppedSoldiers, lootNodesAfterInteractions, kitsAfterLoot, lootedMedsAfterLoot, revEventsAfterLoot =
+                resolveLootInteractions
+                    input.DeltaSeconds
+                    stateAfterCommands.TrackAmmo
+                    revivedSoldiers
+                    state.LootNodes
+                    kitsAfterRevival
+                    state.LootedMedsIntoKits
+                    revEventsAfterRevival
 
             let movedSoldiers =
                 lootSteppedSoldiers
@@ -2071,7 +2093,9 @@ module Simulation =
                 |> Map.fold
                     (fun (accSoldiers, accPatrol, accLootNodes, accRng, accEvents) id soldier ->
                         let maybeTarget =
-                            if soldier.Hp <= 0 || soldier.WeaponCooldown > 0.0f then
+                            if soldier.Hp <= 0
+                               || soldier.WeaponCooldown > 0.0f
+                               || not (Combat.canSoldierFire stateAfterCommands.TrackAmmo soldier.AmmoRounds) then
                                 None
                             else
                                 match soldier.ActiveOrder with
@@ -2364,7 +2388,8 @@ module Simulation =
                 BergenCache = finalBergenCache
                 CachedBergenLoot = finalCachedLoot
                 LootNodes = lootNodesAfterShots
-                FirstAidKits = kitsAfterRevival
+                FirstAidKits = kitsAfterLoot
+                LootedMedsIntoKits = lootedMedsAfterLoot
                 Outcome = outcome },
             List.rev revAllEvents
 

@@ -135,7 +135,7 @@ let ``OperationSession_roundtrip_folds_open_extraction_and_wipe_outcomes_into_ne
         let customOp : OperationState =
             { baseOp with
                 Day = 1
-                FirstAidKits = 2
+                Supplies = { baseOp.Supplies with Meds = 2 }
                 Roster =
                     baseOp.Roster
                     |> Map.change (ActorId "soldier-1") (Option.map (fun s -> { s with Hp = 60 }))

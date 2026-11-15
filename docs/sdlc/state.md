@@ -28,7 +28,7 @@ Updated: 2026-11-15
 - [ ] 02-scavenge-and-calibre — in progress
   - [x] epic-01-timed-scavenging-bergens — merged 2026-11-15
   - [x] epic-02-map-edge-retreat — merged 2026-11-15
-  - [ ] epic-03-calibre-ammo-scarcity — pending
+  - [x] epic-03-calibre-ammo-scarcity — merged 2026-11-15
   - [ ] epic-04-hideout-armoury-stockpile — pending
 - [ ] 03-runners-and-qrf — in progress
   - [ ] epic-01-patrol-runners — pending

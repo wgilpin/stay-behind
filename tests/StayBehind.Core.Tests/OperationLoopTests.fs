@@ -56,7 +56,7 @@ let ``CreateNewOperation_and_beginRaid_spawn_only_living_roster_with_persistent_
     let customized =
         { fresh with
             Day = 3
-            FirstAidKits = 1
+            Supplies = { fresh.Supplies with Meds = 1 }
             Weather = WeatherCondition.Rain
             Roster =
                 fresh.Roster

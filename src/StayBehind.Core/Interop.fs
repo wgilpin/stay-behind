@@ -96,6 +96,7 @@ type Slice1ScenarioConfigDto =
       CampfirePosition: Vec3
       WaypointDwellSeconds: float32
       AllowOpenExtraction: bool
+      TrackAmmo: bool
       Soldiers: SoldierSpawnDto[]
       Patrol: PatrolAiSpawnDto[] }
 
@@ -173,7 +174,9 @@ type SoldierSnapshotDto =
       InCover: bool
       CoverGrade: CoverGrade
       CoverNormal: Vec3
-      WeaponCooldown: float32 }
+      WeaponCooldown: float32
+      EquippedCalibre: RifleCalibre
+      AmmoRounds: int }
 
 [<Struct>]
 type DroneSnapshotDto =
@@ -446,8 +449,59 @@ type SimulationSnapshotDto
         patrolFallbackState: PatrolFallbackState,
         canExtract: bool,
         lootNodes: LootNodeSnapshotDto[],
-        cachedBergenLoot: SupplyBundleDto[]
+        cachedBergenLoot: SupplyBundleDto[],
+        trackAmmo: bool
     ) =
+    new
+        (
+            elapsedSeconds: float32,
+            soldiers: SoldierSnapshotDto[],
+            patrol: PatrolMemberSnapshotDto[],
+            isPatrolRouted: bool,
+            outcome: MissionOutcomeKind,
+            patrolRetreatExit: Vec3,
+            hasBergenCache: bool,
+            bergenCachePosition: Vec3,
+            firstAidKits: int,
+            extractedSoldierIds: string[],
+            lostSoldierIds: string[],
+            drone: DroneSnapshotDto,
+            weather: WeatherCondition,
+            effectiveSightRange: float32,
+            roe: SquadRoe,
+            patrolGoal: PatrolGoalKind,
+            hasCampfire: bool,
+            campfirePosition: Vec3,
+            patrolFallbackState: PatrolFallbackState,
+            canExtract: bool,
+            lootNodes: LootNodeSnapshotDto[],
+            cachedBergenLoot: SupplyBundleDto[]
+        ) =
+        SimulationSnapshotDto(
+            elapsedSeconds,
+            soldiers,
+            patrol,
+            isPatrolRouted,
+            outcome,
+            patrolRetreatExit,
+            hasBergenCache,
+            bergenCachePosition,
+            firstAidKits,
+            extractedSoldierIds,
+            lostSoldierIds,
+            drone,
+            weather,
+            effectiveSightRange,
+            roe,
+            patrolGoal,
+            hasCampfire,
+            campfirePosition,
+            patrolFallbackState,
+            canExtract,
+            lootNodes,
+            cachedBergenLoot,
+            false)
+
     new
         (
             elapsedSeconds: float32,
@@ -837,6 +891,7 @@ type SimulationSnapshotDto
     member _.CanExtract = canExtract
     member _.LootNodes = if isNull (box lootNodes) then Array.empty else lootNodes
     member _.CachedBergenLoot = if isNull (box cachedBergenLoot) then Array.empty else cachedBergenLoot
+    member _.TrackAmmo = trackAmmo
 
 type StepResultDto(state: SimulationState, snapshot: SimulationSnapshotDto, events: SimEventDto[]) =
     member _.State = state
@@ -854,6 +909,7 @@ type PersistentSoldierSnapshotDto =
       Hp: int
       RevivedCap: int
       IsDead: bool
+      EquippedCalibre: RifleCalibre
       Food: float32
       Hydration: float32
       Warmth: float32
@@ -867,8 +923,29 @@ type OperationSnapshotDto
         weather: WeatherCondition,
         targetSiteName: string,
         outcome: OperationOutcomeKind,
-        roster: PersistentSoldierSnapshotDto[]
+        roster: PersistentSoldierSnapshotDto[],
+        supplies: SupplyStock
     ) =
+    new
+        (
+            day: int,
+            maxDays: int,
+            firstAidKits: int,
+            weather: WeatherCondition,
+            targetSiteName: string,
+            outcome: OperationOutcomeKind,
+            roster: PersistentSoldierSnapshotDto[]
+        ) =
+        OperationSnapshotDto(
+            day,
+            maxDays,
+            firstAidKits,
+            weather,
+            targetSiteName,
+            outcome,
+            roster,
+            { Logistics.emptySupplyStock with Meds = max 0 firstAidKits })
+
     member _.Day = day
     member _.MaxDays = maxDays
     member _.FirstAidKits = firstAidKits
@@ -876,6 +953,7 @@ type OperationSnapshotDto
     member _.TargetSiteName = targetSiteName
     member _.Outcome = outcome
     member _.Roster = if isNull (box roster) then Array.empty else roster
+    member _.Supplies = supplies
 
 [<Struct>]
 type CameraRigConfigDto =
@@ -1153,6 +1231,7 @@ module Interop =
           CampfirePosition = if hasCampfire then campfirePos else Vec3.zero
           WaypointDwellSeconds = dwellSeconds
           AllowOpenExtraction = false
+          TrackAmmo = false
           Soldiers = soldiers
           Patrol = patrol }
 
@@ -1231,7 +1310,9 @@ module Interop =
                   InCover = coverGrade <> CoverGrade.None
                   CoverGrade = coverGrade
                   CoverNormal = coverNormal
-                  WeaponCooldown = soldier.WeaponCooldown })
+                  WeaponCooldown = soldier.WeaponCooldown
+                  EquippedCalibre = soldier.EquippedCalibre
+                  AmmoRounds = soldier.AmmoRounds })
             |> Seq.toArray
 
         let patrol =
@@ -1386,7 +1467,8 @@ module Interop =
             state.PatrolFallbackState,
             canExtract,
             lootNodeDtos,
-            cachedLootDtos)
+            cachedLootDtos,
+            state.TrackAmmo)
 
     let private toCommandList (commands: IReadOnlyList<PlayerCommandDto>) : PlayerCommand list =
         if isNull commands then
@@ -1494,7 +1576,8 @@ module Interop =
               Spawns = toSoldierSpawns config.Spawns
               PatrolSpawns = []
               PatrolRetreatExit = Simulation.DefaultPatrolRetreatExit
-              AllowOpenExtraction = false }
+              AllowOpenExtraction = false
+              TrackAmmo = false }
 
     let CreatePatrolScenario (config: PatrolScenarioConfigDto) : SimulationState =
         let patrolSpawns : PatrolSpawnConfig list =
@@ -1523,7 +1606,8 @@ module Interop =
               Spawns = toSoldierSpawns config.Soldiers
               PatrolSpawns = patrolSpawns
               PatrolRetreatExit = Simulation.DefaultPatrolRetreatExit
-              AllowOpenExtraction = false }
+              AllowOpenExtraction = false
+              TrackAmmo = false }
 
     let CreateCombatScenario (config: CombatScenarioConfigDto) : SimulationState =
         let patrolSpawns : PatrolSpawnConfig list =
@@ -1552,7 +1636,8 @@ module Interop =
               Spawns = toSoldierSpawns config.Soldiers
               PatrolSpawns = patrolSpawns
               PatrolRetreatExit = Simulation.DefaultPatrolRetreatExit
-              AllowOpenExtraction = false }
+              AllowOpenExtraction = false
+              TrackAmmo = false }
 
     let CreatePatrolAiScenario (config: PatrolAiScenarioConfigDto) : SimulationState =
         Simulation.createScenario
@@ -1570,7 +1655,8 @@ module Interop =
               Spawns = toSoldierSpawns config.Soldiers
               PatrolSpawns = toPatrolAiSpawns config.Patrol
               PatrolRetreatExit = config.PatrolRetreatExit
-              AllowOpenExtraction = false }
+              AllowOpenExtraction = false
+              TrackAmmo = false }
 
     let CreateSurvivalScenario (config: SurvivalScenarioConfigDto) : SimulationState =
         Simulation.createScenario
@@ -1588,7 +1674,8 @@ module Interop =
               Spawns = toSoldierSpawns config.Soldiers
               PatrolSpawns = toPatrolAiSpawns config.Patrol
               PatrolRetreatExit = config.PatrolRetreatExit
-              AllowOpenExtraction = false }
+              AllowOpenExtraction = false
+              TrackAmmo = false }
 
     let CreateSlice1Scenario (config: Slice1ScenarioConfigDto) : SimulationState =
         let droneOp =
@@ -1622,7 +1709,8 @@ module Interop =
                   Spawns = toSoldierSpawns config.Soldiers
                   PatrolSpawns = toPatrolAiSpawns config.Patrol
                   PatrolRetreatExit = config.PatrolRetreatExit
-                  AllowOpenExtraction = config.AllowOpenExtraction }
+                  AllowOpenExtraction = config.AllowOpenExtraction
+                  TrackAmmo = config.TrackAmmo }
         let soldierCooldown =
             if config.SoldierWeaponCooldownSeconds > 0.0f then
                 config.SoldierWeaponCooldownSeconds
@@ -1882,6 +1970,7 @@ module Interop =
                       Hp = s.Hp
                       RevivedCap = s.RevivedCap
                       IsDead = s.IsDead
+                      EquippedCalibre = s.EquippedCalibre
                       Food = s.Readiness.Food
                       Hydration = s.Readiness.Hydration
                       Warmth = s.Readiness.Warmth
@@ -1895,4 +1984,5 @@ module Interop =
             op.Weather,
             targetSiteName,
             outcome,
-            roster)
+            roster,
+            op.Supplies)
