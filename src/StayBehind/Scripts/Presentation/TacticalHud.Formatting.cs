@@ -1,0 +1,256 @@
+using Godot;
+using StayBehind.Core;
+using System;
+
+namespace StayBehind.Presentation;
+
+public partial class TacticalHud
+{
+    public const float QrfCriticalThresholdSeconds = 30.0f;
+    public const float QrfFinalUrgencyThresholdSeconds = 10.0f;
+
+    public static bool ShouldShowReturnToHideoutButton(bool isCampaignRaid, MissionOutcomeKind outcome)
+    {
+        return isCampaignRaid &&
+               (outcome == MissionOutcomeKind.Victory ||
+                outcome == MissionOutcomeKind.Retreated ||
+                outcome == MissionOutcomeKind.Scattered ||
+                outcome == MissionOutcomeKind.Defeat);
+    }
+
+    public static bool ShouldShowReturnToHideoutButtonForOperation(
+        bool isCampaignRaid,
+        bool isOperationActive,
+        MissionOutcomeKind outcome)
+    {
+        return isOperationActive && ShouldShowReturnToHideoutButton(isCampaignRaid, outcome);
+    }
+
+    public static string FormatRetreatSummaryText(int retreatedCount, int lostCount)
+    {
+        return $"RETREATED: {retreatedCount} | LOST: {lostCount}";
+    }
+
+    public static string FormatScatterSummaryText(int scatteredCount, int lostCount)
+    {
+        return $"SCATTERED: {scatteredCount} | LOST: {lostCount}";
+    }
+
+    public static string FormatQrfStatusText(SimulationSnapshotDto snapshot)
+    {
+        if (snapshot == null || !snapshot.IsQrfEnabled)
+        {
+            return "QRF: OFF";
+        }
+
+        if (!snapshot.HasQrfTimer)
+        {
+            return "QRF: COVERT";
+        }
+
+        return $"QRF: {FormatQrfCountdownClockText(snapshot)}";
+    }
+
+    public static bool ShouldShowQrfCountdownBanner(SimulationSnapshotDto snapshot)
+    {
+        return snapshot != null &&
+               snapshot.IsQrfEnabled &&
+               snapshot.HasQrfTimer &&
+               snapshot.Outcome == MissionOutcomeKind.InProgress;
+    }
+
+    public static bool IsQrfCountdownCritical(float remainingSeconds)
+    {
+        return remainingSeconds <= QrfCriticalThresholdSeconds;
+    }
+
+    public static string FormatQrfCountdownHeaderText(SimulationSnapshotDto snapshot)
+    {
+        if (!ShouldShowQrfCountdownBanner(snapshot))
+        {
+            return "";
+        }
+
+        return IsQrfCountdownCritical(snapshot.QrfRemainingSeconds)
+            ? "QRF IMMINENT — EXTRACT NOW!"
+            : "QRF INBOUND — EXTRACT NOW";
+    }
+
+    public static string FormatQrfCountdownClockText(SimulationSnapshotDto snapshot)
+    {
+        if (snapshot == null || !snapshot.IsQrfEnabled || !snapshot.HasQrfTimer)
+        {
+            return "00:00";
+        }
+
+        int totalSeconds = Mathf.CeilToInt(Mathf.Max(0.0f, snapshot.QrfRemainingSeconds));
+        int minutes = totalSeconds / 60;
+        int seconds = totalSeconds % 60;
+        return $"{minutes:00}:{seconds:00}";
+    }
+
+    public static double ComputeQrfCountdownProgressPercent(float remainingSeconds, float totalDurationSeconds)
+    {
+        float denominator = Mathf.Max(1.0f, totalDurationSeconds);
+        return Mathf.Clamp(remainingSeconds / denominator, 0.0f, 1.0f) * 100.0;
+    }
+
+    public static string FormatPatrolStatusText(SimulationSnapshotDto snapshot)
+    {
+        if (snapshot == null)
+        {
+            return "PATROL [BIVOUAC]: 0 SPOTTED | 0/0 DOWN";
+        }
+
+        int total = snapshot.Patrol.Length;
+        int spotted = 0;
+        int downed = 0;
+        bool anyFallingBack = false;
+        bool anyRunnerFleeing = false;
+        for (int i = 0; i < total; i++)
+        {
+            var p = snapshot.Patrol[i];
+            if (p.Hp <= 0)
+            {
+                downed++;
+            }
+            else if (p.Posture != PatrolPostureKind.EscapedOffMap)
+            {
+                if (p.IsSpotted)
+                {
+                    spotted++;
+                }
+
+                if (p.Posture == PatrolPostureKind.FallingBack)
+                {
+                    anyFallingBack = true;
+                }
+                else if (p.Posture == PatrolPostureKind.RunningOffMap)
+                {
+                    anyRunnerFleeing = true;
+                }
+            }
+        }
+
+        int escapedCount = snapshot.EscapedRunnerIds != null ? snapshot.EscapedRunnerIds.Length : 0;
+        string escapedSuffix = escapedCount > 0 ? $" [ESCAPED: {escapedCount}]" : "";
+
+        string goalTag = FormatPatrolGoalTag(snapshot.PatrolGoal);
+        if (snapshot.IsPatrolRouted)
+        {
+            return $"PATROL [{goalTag}]: {spotted} SPOTTED | {downed}/{total} DOWN [CLEARED]{escapedSuffix}";
+        }
+
+        if (anyRunnerFleeing)
+        {
+            return $"PATROL [{goalTag}]: {spotted} SPOTTED | {downed}/{total} DOWN [RUNNER FLEEING]{escapedSuffix}";
+        }
+
+        if (snapshot.PatrolFallbackState == PatrolFallbackState.FallingBack || anyFallingBack)
+        {
+            return $"PATROL [{goalTag}]: {spotted} SPOTTED | {downed}/{total} DOWN [FALLBACK]{escapedSuffix}";
+        }
+
+        return $"PATROL [{goalTag}]: {spotted} SPOTTED | {downed}/{total} DOWN{escapedSuffix}";
+    }
+
+    public static string FormatRelayObjectiveText(SimulationSnapshotDto snapshot)
+    {
+        if (snapshot == null || !snapshot.HasCommsRelay)
+        {
+            return "";
+        }
+
+        if (snapshot.IsRelayRigged)
+        {
+            return "RELAY: RIGGED — EXTRACT!";
+        }
+
+        if (snapshot.CanRigRelay)
+        {
+            return "RELAY: RIG CHARGES";
+        }
+
+        return "RELAY: NEED DEMO + CODES";
+    }
+
+    public static string FormatCalibreLabel(RifleCalibre calibre)
+    {
+        return calibre switch
+        {
+            RifleCalibre.Ru545 => "5.45",
+            _ => "5.56"
+        };
+    }
+
+    public static string FormatAmmoReadout(SoldierSnapshotDto soldier)
+    {
+        string cal = FormatCalibreLabel(soldier.EquippedCalibre);
+        string rounds = soldier.AmmoRounds <= 0 ? "DRY" : soldier.AmmoRounds.ToString();
+        return $"{cal}:{rounds}";
+    }
+
+    public static string FormatSelectedAmmoText(SoldierSnapshotDto soldier)
+    {
+        string cal = FormatCalibreLabel(soldier.EquippedCalibre);
+        string rounds = soldier.AmmoRounds <= 0 ? "DRY" : soldier.AmmoRounds.ToString();
+        return $"AMMO: {cal} x {rounds}";
+    }
+
+    public static string FormatSupplyKindLabel(SupplyKind kind)
+    {
+        return kind switch
+        {
+            SupplyKind.Rations => "Rations",
+            SupplyKind.Fuel => "Fuel",
+            SupplyKind.Meds => "Meds",
+            SupplyKind.Batteries => "Batteries",
+            SupplyKind.Ammo556 => "5.56",
+            SupplyKind.Ammo545 => "5.45",
+            SupplyKind.Rifle545 => "5.45 Rifle",
+            SupplyKind.RelayCodes => "Codes",
+            SupplyKind.DemoParts => "Demo",
+            _ => kind.ToString()
+        };
+    }
+
+    public static string FormatSupplyBundleSummary(SupplyBundleDto[] bundles)
+    {
+        if (bundles == null || bundles.Length == 0)
+        {
+            return "Empty";
+        }
+
+        var parts = new string[bundles.Length];
+        for (int i = 0; i < bundles.Length; i++)
+        {
+            parts[i] = $"{bundles[i].Quantity}x {FormatSupplyKindLabel(bundles[i].Kind)}";
+        }
+
+        return string.Join(", ", parts);
+    }
+
+    public static string FormatStashLootText(SimulationSnapshotDto snapshot)
+    {
+        var bundles = snapshot?.CachedBergenLoot;
+        return $"STASH LOOT: {FormatSupplyBundleSummary(bundles)}";
+    }
+
+    public static string FormatPocketLootText(SoldierSnapshotDto soldier)
+    {
+        return soldier.HasPocketItem
+            ? $"POCKET: {soldier.PocketItem.Quantity}x {FormatSupplyKindLabel(soldier.PocketItem.Kind)}"
+            : "POCKET: EMPTY";
+    }
+
+    public static string FormatBergenLootText(SoldierSnapshotDto soldier)
+    {
+        if (!soldier.CarryingBergen)
+        {
+            return "BERGEN LOOT: FIGHTING ORDER";
+        }
+
+        var bundles = soldier.CarriedBergenLoot ?? Array.Empty<SupplyBundleDto>();
+        return $"BERGEN LOOT ({bundles.Length}/{Logistics.BergenSlotCapacity}): {FormatSupplyBundleSummary(bundles)}";
+    }
+}

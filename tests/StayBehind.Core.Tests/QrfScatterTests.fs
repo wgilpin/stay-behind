@@ -398,9 +398,15 @@ let ``TacticalHud_formats_Qrf_covert_countdown_and_scattered_banner_without_mous
     let hostCsText = File.ReadAllText(Path.Combine(gameDir, "Scripts", "CoreBridge", "SimulationHost.cs"))
 
     Assert.Contains("QrfStatusLabel", hudTscnText)
+    Assert.Contains("""[node name="QrfCountdownBanner" type="PanelContainer" parent="TopCenter/BannerStack"]""", hudTscnText)
+    Assert.Contains("QrfCountdownHeaderLabel", hudTscnText)
+    Assert.Contains("QrfCountdownTimerLabel", hudTscnText)
+    Assert.Contains("QrfCountdownBar", hudTscnText)
+    Assert.Contains("QRF INBOUND — EXTRACT NOW", hudTscnText)
     Assert.Contains("SquadScatteredBanner", hudTscnText)
     Assert.Contains("QRF OVERRUN — SCATTERED", hudTscnText)
     Assert.Contains("ScatterReturnToHideoutButton", hudTscnText)
+    Assert.Contains("QrfTriggered", hudCsText)
     Assert.Contains("SquadScatteredByQrf", hudCsText)
     Assert.Contains("SquadScatteredByQrf", hostCsText)
 
@@ -436,22 +442,41 @@ let ``TacticalHud_formats_Qrf_covert_countdown_and_scattered_banner_without_mous
         Assert.NotNull(hudType.GetProperty("SquadScatteredText", BindingFlags.Public ||| BindingFlags.Instance))
         Assert.NotNull(hudType.GetProperty("ScatterSummaryText", BindingFlags.Public ||| BindingFlags.Instance))
         Assert.NotNull(hudType.GetProperty("QrfStatusText", BindingFlags.Public ||| BindingFlags.Instance))
+        Assert.NotNull(hudType.GetProperty("IsQrfCountdownBannerVisible", BindingFlags.Public ||| BindingFlags.Instance))
+        Assert.NotNull(hudType.GetProperty("QrfCountdownHeaderText", BindingFlags.Public ||| BindingFlags.Instance))
+        Assert.NotNull(hudType.GetProperty("QrfCountdownTimerText", BindingFlags.Public ||| BindingFlags.Instance))
+        Assert.NotNull(hudType.GetProperty("QrfCountdownProgressValue", BindingFlags.Public ||| BindingFlags.Instance))
 
         let formatQrf = hudType.GetMethod("FormatQrfStatusText", BindingFlags.Public ||| BindingFlags.Static)
+        let shouldShowBanner = hudType.GetMethod("ShouldShowQrfCountdownBanner", BindingFlags.Public ||| BindingFlags.Static)
+        let formatBannerHeader = hudType.GetMethod("FormatQrfCountdownHeaderText", BindingFlags.Public ||| BindingFlags.Static)
+        let formatBannerClock = hudType.GetMethod("FormatQrfCountdownClockText", BindingFlags.Public ||| BindingFlags.Static)
+        let computeProgress = hudType.GetMethod("ComputeQrfCountdownProgressPercent", BindingFlags.Public ||| BindingFlags.Static)
         Assert.NotNull(formatQrf)
+        Assert.NotNull(shouldShowBanner)
+        Assert.NotNull(formatBannerHeader)
+        Assert.NotNull(formatBannerClock)
+        Assert.NotNull(computeProgress)
 
         let opRaid = Operation.beginRaid (Operation.createNew ())
         let covertSnap = Interop.ToSnapshot opRaid
         Assert.Equal("QRF: COVERT", formatQrf.Invoke(null, [| box covertSnap |]) :?> string)
+        Assert.False(shouldShowBanner.Invoke(null, [| box covertSnap |]) :?> bool)
 
         let countdown120Snap = Interop.ToSnapshot { opRaid with QrfRemainingSeconds = Some 120.0f }
         Assert.Equal("QRF: 02:00", formatQrf.Invoke(null, [| box countdown120Snap |]) :?> string)
+        Assert.True(shouldShowBanner.Invoke(null, [| box countdown120Snap |]) :?> bool)
+        Assert.Equal("QRF INBOUND — EXTRACT NOW", formatBannerHeader.Invoke(null, [| box countdown120Snap |]) :?> string)
+        Assert.Equal("02:00", formatBannerClock.Invoke(null, [| box countdown120Snap |]) :?> string)
 
         let countdown90Snap = Interop.ToSnapshot { opRaid with QrfRemainingSeconds = Some 90.0f }
         Assert.Equal("QRF: 01:30", formatQrf.Invoke(null, [| box countdown90Snap |]) :?> string)
+        Assert.Equal(75.0, computeProgress.Invoke(null, [| box 90.0f; box 120.0f |]) :?> double, 3)
 
         let countdown4Snap = Interop.ToSnapshot { opRaid with QrfRemainingSeconds = Some 4.2f }
         Assert.Equal("QRF: 00:05", formatQrf.Invoke(null, [| box countdown4Snap |]) :?> string)
+        Assert.Equal("QRF IMMINENT — EXTRACT NOW!", formatBannerHeader.Invoke(null, [| box countdown4Snap |]) :?> string)
+        Assert.Equal("00:05", formatBannerClock.Invoke(null, [| box countdown4Snap |]) :?> string)
 
         let countdownZeroSnap = Interop.ToSnapshot { opRaid with QrfRemainingSeconds = Some 0.0f }
         Assert.Equal("QRF: 00:00", formatQrf.Invoke(null, [| box countdownZeroSnap |]) :?> string)

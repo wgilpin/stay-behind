@@ -1,0 +1,363 @@
+using Godot;
+using StayBehind.Core;
+
+namespace StayBehind.Presentation;
+
+public partial class TacticalHud
+{
+    private void EnsureQrfCountdownStyles()
+    {
+        if (_qrfCountdownPanelStyle == null)
+        {
+            _qrfCountdownPanelStyle = new StyleBoxFlat
+            {
+                BgColor = new Color(0.17f, 0.10f, 0.03f, 0.94f),
+                BorderWidthLeft = 3,
+                BorderWidthTop = 3,
+                BorderWidthRight = 3,
+                BorderWidthBottom = 3,
+                BorderColor = new Color(0.98f, 0.72f, 0.20f, 0.98f),
+                CornerRadiusTopLeft = 6,
+                CornerRadiusTopRight = 6,
+                CornerRadiusBottomRight = 6,
+                CornerRadiusBottomLeft = 6,
+            };
+        }
+
+        if (_qrfCountdownFillStyle == null)
+        {
+            _qrfCountdownFillStyle = new StyleBoxFlat
+            {
+                BgColor = new Color(0.96f, 0.72f, 0.22f, 0.96f),
+                CornerRadiusTopLeft = 3,
+                CornerRadiusTopRight = 3,
+                CornerRadiusBottomRight = 3,
+                CornerRadiusBottomLeft = 3,
+            };
+        }
+    }
+
+    private void ApplyQrfCountdownBannerStyle(float remainingSeconds, float pulseFactor)
+    {
+        EnsureQrfCountdownStyles();
+        bool critical = IsQrfCountdownCritical(remainingSeconds);
+
+        Color baseBg = critical
+            ? new Color(0.22f, 0.05f, 0.05f, 0.95f)
+            : new Color(0.17f, 0.10f, 0.03f, 0.94f);
+        Color accentBg = critical
+            ? new Color(0.34f, 0.07f, 0.07f, 0.97f)
+            : new Color(0.27f, 0.16f, 0.04f, 0.96f);
+
+        Color baseBorder = critical
+            ? new Color(1.0f, 0.30f, 0.26f, 1.0f)
+            : new Color(0.98f, 0.72f, 0.20f, 0.98f);
+        Color accentBorder = critical
+            ? new Color(1.0f, 0.84f, 0.78f, 1.0f)
+            : new Color(1.0f, 0.92f, 0.56f, 1.0f);
+
+        Color headerColor = critical
+            ? baseBorder.Lerp(accentBorder, pulseFactor * 0.65f)
+            : new Color(1.0f, 0.78f, 0.32f);
+        Color timerColor = critical
+            ? new Color(1.0f, 0.36f, 0.32f).Lerp(new Color(1.0f, 0.92f, 0.88f), pulseFactor)
+            : new Color(1.0f, 0.92f, 0.44f).Lerp(new Color(1.0f, 0.98f, 0.78f), pulseFactor);
+        Color barFillColor = critical
+            ? new Color(0.98f, 0.30f, 0.26f, 0.98f)
+            : new Color(0.96f, 0.72f, 0.22f, 0.96f);
+
+        _qrfCountdownPanelStyle.BgColor = baseBg.Lerp(accentBg, pulseFactor);
+        _qrfCountdownPanelStyle.BorderColor = baseBorder.Lerp(accentBorder, pulseFactor);
+        _qrfCountdownFillStyle.BgColor = barFillColor;
+
+        if (_qrfCountdownBanner is PanelContainer panel)
+        {
+            panel.AddThemeStyleboxOverride("panel", _qrfCountdownPanelStyle);
+        }
+
+        _qrfCountdownHeaderLabel?.AddThemeColorOverride("font_color", headerColor);
+        _qrfCountdownTimerLabel?.AddThemeColorOverride("font_color", timerColor);
+        _qrfCountdownBar?.AddThemeStyleboxOverride("fill", _qrfCountdownFillStyle);
+    }
+
+    private void UpdateWeatherStatus(WeatherCondition weather, float effectiveSightRange)
+    {
+        if (_weatherStatusLabel == null)
+        {
+            return;
+        }
+
+        string label = weather switch
+        {
+            WeatherCondition.Rain => "WEATHER: RAIN",
+            WeatherCondition.Fog => "WEATHER: FOG",
+            WeatherCondition.Snow => "WEATHER: SNOW",
+            _ => "WEATHER: CLEAR"
+        };
+        _weatherStatusLabel.Text = $"{label} | LOS: {effectiveSightRange:0.#}m";
+    }
+
+    private void UpdatePatrolStatus(SimulationSnapshotDto snapshot)
+    {
+        if (_patrolStatusLabel == null)
+        {
+            return;
+        }
+
+        _patrolStatusLabel.Text = FormatPatrolStatusText(snapshot);
+    }
+
+    private void UpdateRelayObjectiveStatus(SimulationSnapshotDto snapshot)
+    {
+        if (_relayObjectiveLabel == null)
+        {
+            return;
+        }
+
+        bool show = snapshot != null && snapshot.HasCommsRelay;
+        _relayObjectiveLabel.Visible = show;
+        if (show)
+        {
+            _relayObjectiveLabel.Text = FormatRelayObjectiveText(snapshot);
+            Color color = snapshot.IsRelayRigged
+                ? new Color(0.55f, 0.96f, 0.62f)
+                : (snapshot.CanRigRelay ? new Color(0.98f, 0.78f, 0.34f) : new Color(0.92f, 0.48f, 0.45f));
+            _relayObjectiveLabel.AddThemeColorOverride("font_color", color);
+        }
+    }
+
+    private void UpdateSquadRoster(SimulationSnapshotDto snapshot)
+    {
+        if (snapshot == null)
+        {
+            for (int i = 0; i < _squadRosterRows.Length; i++)
+            {
+                if (_squadRosterRows[i] != null)
+                {
+                    _squadRosterRows[i].Visible = false;
+                }
+            }
+            return;
+        }
+
+        string droneOp = snapshot.HasDrone ? snapshot.Drone.OperatorId : "";
+        for (int i = 0; i < _squadRosterRows.Length; i++)
+        {
+            var row = _squadRosterRows[i];
+            if (row == null)
+            {
+                continue;
+            }
+
+            if (i >= snapshot.Soldiers.Length)
+            {
+                row.Visible = false;
+                continue;
+            }
+
+            var s = snapshot.Soldiers[i];
+            bool isSelected = !string.IsNullOrEmpty(_selectedSoldierId) && s.Id == _selectedSoldierId;
+            string marker = isSelected ? ">" : " ";
+            string droneTag = !string.IsNullOrEmpty(droneOp) && s.Id == droneOp ? " [DRONE]" : "";
+
+            if (s.Hp <= 0)
+            {
+                row.Text = $"{marker} {s.Id}{droneTag} | DOWN";
+                row.AddThemeColorOverride("font_color", new Color(0.86f, 0.42f, 0.40f));
+            }
+            else
+            {
+                string orderTag = s.OrderKind switch
+                {
+                    OrderKind.PilotDrone => "PILOT",
+                    OrderKind.MoveTo => "MOVE",
+                    OrderKind.AttackTarget => "ATK",
+                    OrderKind.ReviveAlly => "REV",
+                    OrderKind.Extract => "EXT",
+                    OrderKind.RetreatMapEdge => "RET",
+                    OrderKind.Interact => s.IsRigging ? "RIG" : (s.IsSearching ? "SRCH" : "LOOT"),
+                    _ => "HOLD"
+                };
+                string flags = FormatSoldierStanceTag(s.Stance);
+                if (s.IsSprinting) flags += " [SPR]";
+                if (s.InCover) flags += " [COV]";
+                if (s.CarryingBergen) flags += " [B]";
+
+                row.Text = $"{marker} {s.Id}{droneTag} | {FormatAmmoReadout(s)} | HP {s.Hp}/{s.RevivedCap} | {orderTag}{flags}";
+                row.AddThemeColorOverride(
+                    "font_color",
+                    isSelected ? new Color(0.98f, 0.92f, 0.46f) : new Color(0.88f, 0.92f, 0.85f));
+            }
+
+            row.Visible = true;
+        }
+    }
+
+    private void UpdateFirstAidStatus(int kits)
+    {
+        if (_firstAidLabel != null)
+        {
+            _firstAidLabel.Text = $"FIRST AID: {kits}";
+        }
+    }
+
+    private void UpdateDroneStatus(SimulationSnapshotDto snapshot)
+    {
+        if (snapshot == null || !snapshot.HasDrone)
+        {
+            if (_droneStatusLabel != null)
+            {
+                _droneStatusLabel.Text = "DRONE: NONE";
+            }
+
+            if (_droneTelemetryLabel != null)
+            {
+                _droneTelemetryLabel.Text = "BAT: -- | SIG: --";
+            }
+
+            return;
+        }
+
+        var drone = snapshot.Drone;
+        if (_droneStatusLabel != null)
+        {
+            _droneStatusLabel.Text = drone.FlightMode switch
+            {
+                DroneFlightMode.Piloted => "DRONE: PILOTED",
+                DroneFlightMode.HoverLocked => "DRONE: HOVER-LOCKED",
+                _ => "DRONE: GROUNDED"
+            };
+        }
+
+        if (_droneTelemetryLabel != null)
+        {
+            int batteryPct = Mathf.RoundToInt(Mathf.Clamp(drone.Battery, 0.0f, 1.0f) * 100.0f);
+            int signalPct = Mathf.RoundToInt(Mathf.Clamp(drone.SignalQuality, 0.0f, 1.0f) * 100.0f);
+            _droneTelemetryLabel.Text = drone.Battery <= 0.0f
+                ? "BAT: 0% | SIG: 0% (EMPTY)"
+                : $"BAT: {batteryPct}% | SIG: {signalPct}%";
+        }
+    }
+
+    private void UpdateSelectedSoldierCard(SimulationSnapshotDto snapshot)
+    {
+        if (_selectedSoldierCard == null)
+        {
+            return;
+        }
+
+        if (snapshot == null || string.IsNullOrEmpty(_selectedSoldierId))
+        {
+            _selectedSoldierCard.Visible = false;
+            return;
+        }
+
+        SoldierSnapshotDto? found = null;
+        for (int i = 0; i < snapshot.Soldiers.Length; i++)
+        {
+            if (snapshot.Soldiers[i].Id == _selectedSoldierId)
+            {
+                found = snapshot.Soldiers[i];
+                break;
+            }
+        }
+
+        if (!found.HasValue || found.Value.Hp <= 0)
+        {
+            _selectedSoldierCard.Visible = false;
+            return;
+        }
+
+        var soldier = found.Value;
+        _selectedSoldierCard.Visible = true;
+
+        if (_selectedNameLabel != null)
+        {
+            _selectedNameLabel.Text = soldier.IsSprinting
+                ? $"SOLDIER: {soldier.Id} [SPRINT]"
+                : $"SOLDIER: {soldier.Id}";
+        }
+
+        if (_selectedStanceLabel != null)
+        {
+            _selectedStanceLabel.Text = FormatSoldierStanceLabel(soldier.Stance);
+        }
+
+        if (_selectedHpLabel != null)
+        {
+            _selectedHpLabel.Text = $"HP: {soldier.Hp}/{soldier.RevivedCap}";
+        }
+
+        if (_selectedStaminaLabel != null)
+        {
+            _selectedStaminaLabel.Text = $"STAMINA: {soldier.Stamina:F0} / {soldier.MaxStamina:F0}";
+        }
+
+        if (_selectedStaminaBar != null)
+        {
+            _selectedStaminaBar.MaxValue = Mathf.Max(1.0f, soldier.MaxStamina);
+            _selectedStaminaBar.Value = Mathf.Clamp(soldier.Stamina, 0.0f, soldier.MaxStamina);
+        }
+
+        if (_selectedAccuracyLabel != null)
+        {
+            int accuracyPct = Mathf.RoundToInt(soldier.AccuracyMultiplier * 100.0f);
+            _selectedAccuracyLabel.Text = $"ACCURACY: {accuracyPct}%";
+        }
+
+        if (_selectedBergenLabel != null)
+        {
+            _selectedBergenLabel.Text = snapshot.HasBergenCache ? "BERGEN: CACHED" : "BERGEN: CARRIED";
+        }
+
+        if (_selectedAmmoLabel != null)
+        {
+            _selectedAmmoLabel.Text = FormatSelectedAmmoText(soldier);
+        }
+
+        if (_selectedFirstAidLabel != null)
+        {
+            _selectedFirstAidLabel.Text = $"FIRST AID: {snapshot.FirstAidKits}";
+        }
+
+        if (_selectedPocketLabel != null)
+        {
+            _selectedPocketLabel.Text = FormatPocketLootText(soldier);
+        }
+
+        if (_selectedBergenLootLabel != null)
+        {
+            _selectedBergenLootLabel.Text = FormatBergenLootText(soldier);
+        }
+
+        if (_selectedSearchLabel != null && _selectedSearchBar != null)
+        {
+            bool searching = (soldier.IsSearching || soldier.IsRigging) && soldier.InteractionDurationSeconds > 0.0f;
+            _selectedSearchLabel.Visible = searching;
+            _selectedSearchBar.Visible = searching;
+            if (searching)
+            {
+                _selectedSearchLabel.Text = FormatSearchProgressText(soldier);
+                float completed = Mathf.Clamp(
+                    1.0f - (soldier.InteractionRemainingSeconds / Mathf.Max(0.01f, soldier.InteractionDurationSeconds)),
+                    0.0f,
+                    1.0f);
+                _selectedSearchBar.MaxValue = 100.0;
+                _selectedSearchBar.Value = completed * 100.0;
+            }
+            else
+            {
+                _selectedSearchLabel.Text = "";
+                _selectedSearchBar.Value = 0.0;
+            }
+        }
+    }
+
+    private void UpdateStashLootStatus(SimulationSnapshotDto snapshot)
+    {
+        if (_stashLootLabel != null)
+        {
+            _stashLootLabel.Text = FormatStashLootText(snapshot);
+        }
+    }
+}

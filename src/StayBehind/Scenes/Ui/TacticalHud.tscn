@@ -1,4 +1,4 @@
-[gd_scene load_steps=10 format=3 uid="uid://c8tacticalhud01"]
+[gd_scene load_steps=12 format=3 uid="uid://c8tacticalhud01"]
 
 [ext_resource type="Script" path="res://Scripts/Presentation/TacticalHud.cs" id="1_hud"]
 [ext_resource type="Script" path="res://Scripts/Presentation/DroneFeedPresenter.cs" id="2_drone_feed"]
@@ -61,6 +61,25 @@ corner_radius_bottom_left = 3
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_stamina_fill"]
 bg_color = Color(0.36, 0.78, 0.44, 0.95)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_right = 3
+corner_radius_bottom_left = 3
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_qrf_banner"]
+bg_color = Color(0.17, 0.1, 0.03, 0.94)
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(0.98, 0.72, 0.2, 0.98)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_qrf_bar_fill"]
+bg_color = Color(0.96, 0.72, 0.22, 0.96)
 corner_radius_top_left = 3
 corner_radius_top_right = 3
 corner_radius_bottom_right = 3
@@ -261,22 +280,74 @@ theme_override_colors/font_color = Color(0.9, 0.94, 0.86, 1)
 theme_override_font_sizes/font_size = 14
 text = "  soldier-4 | HP 100 | HOLD"
 
-[node name="TopCenter" type="CenterContainer" parent="."]
+[node name="TopCenter" type="MarginContainer" parent="."]
 anchors_preset = 10
 anchor_right = 1.0
-offset_top = 20.0
-offset_bottom = 220.0
+offset_top = 16.0
+offset_bottom = 64.0
 grow_horizontal = 2
 mouse_filter = 2
 
 [node name="BannerStack" type="VBoxContainer" parent="TopCenter"]
 layout_mode = 2
+size_flags_horizontal = 4
+size_flags_vertical = 0
 mouse_filter = 2
 theme_override_constants/separation = 8
+
+[node name="QrfCountdownBanner" type="PanelContainer" parent="TopCenter/BannerStack"]
+visible = false
+custom_minimum_size = Vector2(320, 0)
+layout_mode = 2
+size_flags_horizontal = 4
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_qrf_banner")
+
+[node name="MarginContainer" type="MarginContainer" parent="TopCenter/BannerStack/QrfCountdownBanner"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 20
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 20
+theme_override_constants/margin_bottom = 10
+
+[node name="BannerContent" type="VBoxContainer" parent="TopCenter/BannerStack/QrfCountdownBanner/MarginContainer"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="QrfCountdownHeaderLabel" type="Label" parent="TopCenter/BannerStack/QrfCountdownBanner/MarginContainer/BannerContent"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 0.78, 0.32, 1)
+theme_override_font_sizes/font_size = 15
+text = "QRF INBOUND — EXTRACT NOW"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="QrfCountdownTimerLabel" type="Label" parent="TopCenter/BannerStack/QrfCountdownBanner/MarginContainer/BannerContent"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 0.92, 0.44, 1)
+theme_override_font_sizes/font_size = 40
+text = "02:00"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="QrfCountdownBar" type="ProgressBar" parent="TopCenter/BannerStack/QrfCountdownBanner/MarginContainer/BannerContent"]
+custom_minimum_size = Vector2(260, 8)
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/background = SubResource("StyleBoxFlat_stamina_bg")
+theme_override_styles/fill = SubResource("StyleBoxFlat_qrf_bar_fill")
+max_value = 100.0
+value = 100.0
+show_percentage = false
 
 [node name="PauseBanner" type="PanelContainer" parent="TopCenter/BannerStack"]
 visible = false
 layout_mode = 2
+size_flags_horizontal = 4
 mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_pause_banner")
 
@@ -300,6 +371,7 @@ vertical_alignment = 1
 [node name="PatrolRoutedBanner" type="PanelContainer" parent="TopCenter/BannerStack"]
 visible = false
 layout_mode = 2
+size_flags_horizontal = 4
 mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_rout_banner")
 
@@ -323,6 +395,7 @@ vertical_alignment = 1
 [node name="SquadWipedBanner" type="PanelContainer" parent="TopCenter/BannerStack"]
 visible = false
 layout_mode = 2
+size_flags_horizontal = 4
 mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_defeat_banner")
 
@@ -359,6 +432,7 @@ text = "RETURN TO HIDEOUT"
 [node name="MissionCompleteBanner" type="PanelContainer" parent="TopCenter/BannerStack"]
 visible = false
 layout_mode = 2
+size_flags_horizontal = 4
 mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_rout_banner")
 
@@ -404,6 +478,7 @@ text = "RETURN TO HIDEOUT"
 [node name="SquadRetreatedBanner" type="PanelContainer" parent="TopCenter/BannerStack"]
 visible = false
 layout_mode = 2
+size_flags_horizontal = 4
 mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_rout_banner")
 
@@ -449,6 +524,7 @@ text = "RETURN TO HIDEOUT"
 [node name="SquadScatteredBanner" type="PanelContainer" parent="TopCenter/BannerStack"]
 visible = false
 layout_mode = 2
+size_flags_horizontal = 4
 mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_defeat_banner")
 

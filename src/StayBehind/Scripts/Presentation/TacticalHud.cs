@@ -6,8 +6,8 @@ using StayBehind.PlayerInput;
 namespace StayBehind.Presentation;
 
 /// <summary>
-/// Tactical HUD overlay displaying squad status, selected-soldier readiness card, and mission banners
-/// while keeping pointer input transparent.
+/// Tactical HUD overlay displaying squad status, selected-soldier readiness card, prominent top-centre QRF countdown,
+/// and mission banners while keeping pointer input transparent.
 /// </summary>
 public partial class TacticalHud : CanvasLayer
 {
@@ -16,6 +16,18 @@ public partial class TacticalHud : CanvasLayer
 
     [Export]
     public NodePath CommandControllerPath { get; set; } = new("../CommandController");
+
+    [Export]
+    public NodePath QrfCountdownBannerPath { get; set; } = new("TopCenter/BannerStack/QrfCountdownBanner");
+
+    [Export]
+    public NodePath QrfCountdownHeaderLabelPath { get; set; } = new("TopCenter/BannerStack/QrfCountdownBanner/MarginContainer/BannerContent/QrfCountdownHeaderLabel");
+
+    [Export]
+    public NodePath QrfCountdownTimerLabelPath { get; set; } = new("TopCenter/BannerStack/QrfCountdownBanner/MarginContainer/BannerContent/QrfCountdownTimerLabel");
+
+    [Export]
+    public NodePath QrfCountdownBarPath { get; set; } = new("TopCenter/BannerStack/QrfCountdownBanner/MarginContainer/BannerContent/QrfCountdownBar");
 
     [Export]
     public NodePath PauseBannerPath { get; set; } = new("TopCenter/BannerStack/PauseBanner");
@@ -154,6 +166,16 @@ public partial class TacticalHud : CanvasLayer
 
     private SimulationHost _simulationHost;
     private CommandController _commandController;
+    private Control _qrfCountdownBanner;
+    private Label _qrfCountdownHeaderLabel;
+    private Label _qrfCountdownTimerLabel;
+    private ProgressBar _qrfCountdownBar;
+    private StyleBoxFlat _qrfCountdownPanelStyle;
+    private StyleBoxFlat _qrfCountdownFillStyle;
+    private float _qrfTotalDurationSeconds;
+    private float _qrfLastRemainingSeconds;
+    private float _qrfTriggerFlashRemainingSeconds;
+    private float _qrfPulsePhaseSeconds;
     private Control _pauseBanner;
     private Control _patrolRoutedBanner;
     private Control _squadWipedBanner;
@@ -204,6 +226,10 @@ public partial class TacticalHud : CanvasLayer
     private ProgressBar _selectedSearchBar;
     private string _selectedSoldierId;
 
+    public bool IsQrfCountdownBannerVisible => _qrfCountdownBanner != null && _qrfCountdownBanner.Visible;
+    public string QrfCountdownHeaderText => _qrfCountdownHeaderLabel != null ? _qrfCountdownHeaderLabel.Text : "";
+    public string QrfCountdownTimerText => _qrfCountdownTimerLabel != null ? _qrfCountdownTimerLabel.Text : "";
+    public double QrfCountdownProgressValue => _qrfCountdownBar != null ? _qrfCountdownBar.Value : 0.0;
     public bool IsPauseBannerVisible => _pauseBanner != null && _pauseBanner.Visible;
     public bool IsPatrolRoutedBannerVisible => _patrolRoutedBanner != null && _patrolRoutedBanner.Visible;
     public bool IsSquadWipedBannerVisible => _squadWipedBanner != null && _squadWipedBanner.Visible;
@@ -263,6 +289,7 @@ public partial class TacticalHud : CanvasLayer
 
         return _squadRosterRows[index].Text;
     }
+
     public string SelectedSoldierNameText => _selectedNameLabel != null ? _selectedNameLabel.Text : "";
     public string SelectedStanceText => _selectedStanceLabel != null ? _selectedStanceLabel.Text : "";
     public string SelectedHpText => _selectedHpLabel != null ? _selectedHpLabel.Text : "";
@@ -282,6 +309,10 @@ public partial class TacticalHud : CanvasLayer
 
     public override void _Ready()
     {
+        _qrfCountdownBanner = GetNodeOrNull<Control>(QrfCountdownBannerPath);
+        _qrfCountdownHeaderLabel = GetNodeOrNull<Label>(QrfCountdownHeaderLabelPath);
+        _qrfCountdownTimerLabel = GetNodeOrNull<Label>(QrfCountdownTimerLabelPath);
+        _qrfCountdownBar = GetNodeOrNull<ProgressBar>(QrfCountdownBarPath);
         _pauseBanner = GetNodeOrNull<Control>(PauseBannerPath);
         _patrolRoutedBanner = GetNodeOrNull<Control>(PatrolRoutedBannerPath);
         _squadWipedBanner = GetNodeOrNull<Control>(SquadWipedBannerPath);
@@ -358,6 +389,7 @@ public partial class TacticalHud : CanvasLayer
             _simulationHost.SquadDefeated += OnSquadDefeated;
             _simulationHost.SquadExtracted += OnSquadExtracted;
             _simulationHost.SquadRetreatedMapEdge += OnSquadRetreatedMapEdge;
+            _simulationHost.QrfTriggered += OnQrfTriggered;
             _simulationHost.SquadScatteredByQrf += OnSquadScatteredByQrf;
             _simulationHost.SnapshotChanged += OnSnapshotChanged;
             UpdatePauseBanner(_simulationHost.IsPaused);
@@ -366,16 +398,17 @@ public partial class TacticalHud : CanvasLayer
         else
         {
             UpdatePauseBanner(false);
+            UpdateBanner(_qrfCountdownBanner, false);
             UpdateBanner(_patrolRoutedBanner, false);
             UpdateBanner(_squadWipedBanner, false);
             UpdateBanner(_missionCompleteBanner, false);
             UpdateBanner(_squadRetreatedBanner, false);
             UpdateBanner(_squadScatteredBanner, false);
-            UpdateReturnToHideoutButtons(false, StayBehind.Core.MissionOutcomeKind.InProgress);
+            UpdateReturnToHideoutButtons(false, MissionOutcomeKind.InProgress);
             UpdateBergenStatus(false, false);
-            UpdateFirstAidStatus(StayBehind.Core.Combat.DefaultFirstAidKits);
+            UpdateFirstAidStatus(Combat.DefaultFirstAidKits);
             UpdateDroneStatus(null);
-            UpdateWeatherStatus(StayBehind.Core.WeatherCondition.Clear, StayBehind.Core.Simulation.DefaultMaxSightRange);
+            UpdateWeatherStatus(WeatherCondition.Clear, Simulation.DefaultMaxSightRange);
             UpdatePatrolStatus(null);
             UpdateQrfStatus(null);
             UpdateRelayObjectiveStatus(null);
@@ -407,46 +440,85 @@ public partial class TacticalHud : CanvasLayer
             _simulationHost.SquadDefeated -= OnSquadDefeated;
             _simulationHost.SquadExtracted -= OnSquadExtracted;
             _simulationHost.SquadRetreatedMapEdge -= OnSquadRetreatedMapEdge;
+            _simulationHost.QrfTriggered -= OnQrfTriggered;
             _simulationHost.SquadScatteredByQrf -= OnSquadScatteredByQrf;
             _simulationHost.SnapshotChanged -= OnSnapshotChanged;
         }
     }
 
-    private void OnPauseChanged(bool isPaused)
+    public override void _Process(double delta)
     {
-        UpdatePauseBanner(isPaused);
+        if (_qrfCountdownBanner == null || !_qrfCountdownBanner.Visible)
+        {
+            return;
+        }
+
+        float dt = (float)delta;
+        if (_qrfTriggerFlashRemainingSeconds > 0.0f)
+        {
+            _qrfTriggerFlashRemainingSeconds = Mathf.Max(0.0f, _qrfTriggerFlashRemainingSeconds - dt);
+        }
+
+        bool shouldPulse = _qrfTriggerFlashRemainingSeconds > 0.0f || IsQrfCountdownCritical(_qrfLastRemainingSeconds);
+        float pulseFactor = 0.0f;
+        if (shouldPulse)
+        {
+            float frequencyHz = _qrfLastRemainingSeconds <= QrfFinalUrgencyThresholdSeconds ? 3.2f : 1.8f;
+            _qrfPulsePhaseSeconds += dt * frequencyHz * Mathf.Tau;
+            pulseFactor = 0.5f + (0.5f * Mathf.Sin(_qrfPulsePhaseSeconds));
+        }
+        else
+        {
+            _qrfPulsePhaseSeconds = 0.0f;
+        }
+
+        ApplyQrfCountdownBannerStyle(_qrfLastRemainingSeconds, pulseFactor);
     }
 
-    private void OnPatrolRouted()
-    {
-        UpdateBanner(_patrolRoutedBanner, true);
-    }
+    private void OnPauseChanged(bool isPaused) => UpdatePauseBanner(isPaused);
+
+    private void OnPatrolRouted() => UpdateBanner(_patrolRoutedBanner, true);
 
     private void OnSquadDefeated()
     {
+        UpdateBanner(_qrfCountdownBanner, false);
         UpdateBanner(_squadWipedBanner, true);
-        UpdateReturnToHideoutButtons(IsCampaignReturnToHideoutAllowed(), StayBehind.Core.MissionOutcomeKind.Defeat);
+        UpdateReturnToHideoutButtons(IsCampaignReturnToHideoutAllowed(), MissionOutcomeKind.Defeat);
     }
 
     private void OnSquadExtracted(int extractedCount, int lostCount)
     {
+        UpdateBanner(_qrfCountdownBanner, false);
         UpdateBanner(_patrolRoutedBanner, false);
         UpdateMissionCompleteBanner(true, extractedCount, lostCount);
-        UpdateReturnToHideoutButtons(IsCampaignReturnToHideoutAllowed(), StayBehind.Core.MissionOutcomeKind.Victory);
+        UpdateReturnToHideoutButtons(IsCampaignReturnToHideoutAllowed(), MissionOutcomeKind.Victory);
     }
 
     private void OnSquadRetreatedMapEdge(int retreatedCount, int lostCount)
     {
+        UpdateBanner(_qrfCountdownBanner, false);
         UpdateBanner(_patrolRoutedBanner, false);
         UpdateSquadRetreatedBanner(true, retreatedCount, lostCount);
-        UpdateReturnToHideoutButtons(IsCampaignReturnToHideoutAllowed(), StayBehind.Core.MissionOutcomeKind.Retreated);
+        UpdateReturnToHideoutButtons(IsCampaignReturnToHideoutAllowed(), MissionOutcomeKind.Retreated);
+    }
+
+    private void OnQrfTriggered(float durationSeconds)
+    {
+        _qrfTotalDurationSeconds = Mathf.Max(1.0f, durationSeconds);
+        _qrfTriggerFlashRemainingSeconds = 3.0f;
+        _qrfPulsePhaseSeconds = 0.0f;
+        if (_simulationHost != null)
+        {
+            UpdateQrfStatus(_simulationHost.CurrentSnapshot);
+        }
     }
 
     private void OnSquadScatteredByQrf(int scatteredCount, int lostCount)
     {
+        UpdateBanner(_qrfCountdownBanner, false);
         UpdateBanner(_patrolRoutedBanner, false);
         UpdateSquadScatteredBanner(true, scatteredCount, lostCount);
-        UpdateReturnToHideoutButtons(IsCampaignReturnToHideoutAllowed(), StayBehind.Core.MissionOutcomeKind.Scattered);
+        UpdateReturnToHideoutButtons(IsCampaignReturnToHideoutAllowed(), MissionOutcomeKind.Scattered);
     }
 
     private bool IsCampaignReturnToHideoutAllowed()
@@ -458,51 +530,6 @@ public partial class TacticalHud : CanvasLayer
 
         var session = OperationSession.Instance;
         return session == null || session.IsOperationActive;
-    }
-
-    public static bool ShouldShowReturnToHideoutButton(bool isCampaignRaid, StayBehind.Core.MissionOutcomeKind outcome)
-    {
-        return isCampaignRaid &&
-               (outcome == StayBehind.Core.MissionOutcomeKind.Victory ||
-                outcome == StayBehind.Core.MissionOutcomeKind.Retreated ||
-                outcome == StayBehind.Core.MissionOutcomeKind.Scattered ||
-                outcome == StayBehind.Core.MissionOutcomeKind.Defeat);
-    }
-
-    public static bool ShouldShowReturnToHideoutButtonForOperation(
-        bool isCampaignRaid,
-        bool isOperationActive,
-        StayBehind.Core.MissionOutcomeKind outcome)
-    {
-        return isOperationActive && ShouldShowReturnToHideoutButton(isCampaignRaid, outcome);
-    }
-
-    public static string FormatRetreatSummaryText(int retreatedCount, int lostCount)
-    {
-        return $"RETREATED: {retreatedCount} | LOST: {lostCount}";
-    }
-
-    public static string FormatScatterSummaryText(int scatteredCount, int lostCount)
-    {
-        return $"SCATTERED: {scatteredCount} | LOST: {lostCount}";
-    }
-
-    public static string FormatQrfStatusText(StayBehind.Core.SimulationSnapshotDto snapshot)
-    {
-        if (snapshot == null || !snapshot.IsQrfEnabled)
-        {
-            return "QRF: OFF";
-        }
-
-        if (!snapshot.HasQrfTimer)
-        {
-            return "QRF: COVERT";
-        }
-
-        int totalSeconds = Mathf.CeilToInt(Mathf.Max(0.0f, snapshot.QrfRemainingSeconds));
-        int minutes = totalSeconds / 60;
-        int seconds = totalSeconds % 60;
-        return $"QRF: {minutes:00}:{seconds:00}";
     }
 
     public bool ReturnToHideout()
@@ -525,32 +552,29 @@ public partial class TacticalHud : CanvasLayer
         return true;
     }
 
-    private void OnReturnToHideoutPressed()
-    {
-        ReturnToHideout();
-    }
+    private void OnReturnToHideoutPressed() => ReturnToHideout();
 
-    private void UpdateReturnToHideoutButtons(bool isCampaignRaid, StayBehind.Core.MissionOutcomeKind outcome)
+    private void UpdateReturnToHideoutButtons(bool isCampaignRaid, MissionOutcomeKind outcome)
     {
         bool show = ShouldShowReturnToHideoutButton(isCampaignRaid, outcome);
         if (_returnToHideoutButton != null)
         {
-            _returnToHideoutButton.Visible = show && outcome == StayBehind.Core.MissionOutcomeKind.Victory;
+            _returnToHideoutButton.Visible = show && outcome == MissionOutcomeKind.Victory;
         }
 
         if (_retreatReturnToHideoutButton != null)
         {
-            _retreatReturnToHideoutButton.Visible = show && outcome == StayBehind.Core.MissionOutcomeKind.Retreated;
+            _retreatReturnToHideoutButton.Visible = show && outcome == MissionOutcomeKind.Retreated;
         }
 
         if (_scatterReturnToHideoutButton != null)
         {
-            _scatterReturnToHideoutButton.Visible = show && outcome == StayBehind.Core.MissionOutcomeKind.Scattered;
+            _scatterReturnToHideoutButton.Visible = show && outcome == MissionOutcomeKind.Scattered;
         }
 
         if (_defeatReturnToHideoutButton != null)
         {
-            _defeatReturnToHideoutButton.Visible = show && outcome == StayBehind.Core.MissionOutcomeKind.Defeat;
+            _defeatReturnToHideoutButton.Visible = show && outcome == MissionOutcomeKind.Defeat;
         }
     }
 
@@ -573,14 +597,14 @@ public partial class TacticalHud : CanvasLayer
         }
     }
 
-    private void ApplySnapshot(StayBehind.Core.SimulationSnapshotDto snapshot)
+    private void ApplySnapshot(SimulationSnapshotDto snapshot)
     {
-        bool inProgress = snapshot.Outcome == StayBehind.Core.MissionOutcomeKind.InProgress;
-        bool isVictory = snapshot.Outcome == StayBehind.Core.MissionOutcomeKind.Victory;
-        bool isRetreated = snapshot.Outcome == StayBehind.Core.MissionOutcomeKind.Retreated;
-        bool isScattered = snapshot.Outcome == StayBehind.Core.MissionOutcomeKind.Scattered;
+        bool inProgress = snapshot.Outcome == MissionOutcomeKind.InProgress;
+        bool isVictory = snapshot.Outcome == MissionOutcomeKind.Victory;
+        bool isRetreated = snapshot.Outcome == MissionOutcomeKind.Retreated;
+        bool isScattered = snapshot.Outcome == MissionOutcomeKind.Scattered;
         UpdateBanner(_patrolRoutedBanner, snapshot.IsPatrolRouted && inProgress);
-        UpdateBanner(_squadWipedBanner, snapshot.Outcome == StayBehind.Core.MissionOutcomeKind.Defeat);
+        UpdateBanner(_squadWipedBanner, snapshot.Outcome == MissionOutcomeKind.Defeat);
         UpdateMissionCompleteBanner(
             isVictory,
             snapshot.ExtractedSoldierIds.Length,
@@ -605,6 +629,66 @@ public partial class TacticalHud : CanvasLayer
         UpdateRoeStatus(snapshot.Roe);
         UpdateSquadRoster(snapshot);
         UpdateSelectedSoldierCard(snapshot);
+    }
+
+    private void UpdateQrfStatus(SimulationSnapshotDto snapshot)
+    {
+        if (_qrfStatusLabel != null)
+        {
+            bool showLeft = snapshot != null && snapshot.IsQrfEnabled;
+            _qrfStatusLabel.Visible = showLeft;
+            if (showLeft)
+            {
+                _qrfStatusLabel.Text = FormatQrfStatusText(snapshot);
+                Color color = !snapshot.HasQrfTimer
+                    ? new Color(0.58f, 0.88f, 0.68f)
+                    : snapshot.QrfRemainingSeconds <= 20.0f
+                        ? new Color(0.98f, 0.38f, 0.34f)
+                        : new Color(0.98f, 0.82f, 0.38f);
+                _qrfStatusLabel.AddThemeColorOverride("font_color", color);
+            }
+        }
+
+        bool showTopBanner = ShouldShowQrfCountdownBanner(snapshot);
+        if (!showTopBanner)
+        {
+            if (snapshot == null || !snapshot.HasQrfTimer)
+            {
+                _qrfTotalDurationSeconds = 0.0f;
+                _qrfLastRemainingSeconds = 0.0f;
+                _qrfTriggerFlashRemainingSeconds = 0.0f;
+                _qrfPulsePhaseSeconds = 0.0f;
+            }
+
+            UpdateBanner(_qrfCountdownBanner, false);
+            return;
+        }
+
+        _qrfLastRemainingSeconds = Mathf.Max(0.0f, snapshot.QrfRemainingSeconds);
+        if (_qrfTotalDurationSeconds <= 0.0f || _qrfLastRemainingSeconds > _qrfTotalDurationSeconds)
+        {
+            float sessionExpected = OperationSession.Instance != null ? OperationSession.Instance.ExpectedQrfSeconds : 0.0f;
+            _qrfTotalDurationSeconds = Mathf.Max(1.0f, Mathf.Max(_qrfLastRemainingSeconds, sessionExpected));
+        }
+
+        UpdateBanner(_qrfCountdownBanner, true);
+        if (_qrfCountdownHeaderLabel != null)
+        {
+            _qrfCountdownHeaderLabel.Text = FormatQrfCountdownHeaderText(snapshot);
+        }
+
+        if (_qrfCountdownTimerLabel != null)
+        {
+            _qrfCountdownTimerLabel.Text = FormatQrfCountdownClockText(snapshot);
+        }
+
+        if (_qrfCountdownBar != null)
+        {
+            _qrfCountdownBar.MaxValue = 100.0;
+            _qrfCountdownBar.Value = ComputeQrfCountdownProgressPercent(_qrfLastRemainingSeconds, _qrfTotalDurationSeconds);
+        }
+
+        ApplyQrfCountdownBannerStyle(_qrfLastRemainingSeconds, 0.0f);
     }
 
     public static string FormatRoeStatusText(SquadRoe roe)
@@ -709,23 +793,6 @@ public partial class TacticalHud : CanvasLayer
         button.SelfModulate = isActive ? new Color(1.0f, 1.0f, 1.0f, 1.0f) : new Color(0.75f, 0.78f, 0.75f, 0.9f);
     }
 
-    private void UpdateWeatherStatus(StayBehind.Core.WeatherCondition weather, float effectiveSightRange)
-    {
-        if (_weatherStatusLabel == null)
-        {
-            return;
-        }
-
-        string label = weather switch
-        {
-            StayBehind.Core.WeatherCondition.Rain => "WEATHER: RAIN",
-            StayBehind.Core.WeatherCondition.Fog => "WEATHER: FOG",
-            StayBehind.Core.WeatherCondition.Snow => "WEATHER: SNOW",
-            _ => "WEATHER: CLEAR"
-        };
-        _weatherStatusLabel.Text = $"{label} | LOS: {effectiveSightRange:0.#}m";
-    }
-
     public static string FormatPatrolGoalTag(PatrolGoalKind goal)
     {
         return goal switch
@@ -736,202 +803,57 @@ public partial class TacticalHud : CanvasLayer
         };
     }
 
-    public static string FormatPatrolStatusText(StayBehind.Core.SimulationSnapshotDto snapshot)
+    public static string FormatSoldierStanceTag(SoldierStance stance)
     {
-        if (snapshot == null)
+        return stance switch
         {
-            return "PATROL [BIVOUAC]: 0 SPOTTED | 0/0 DOWN";
-        }
-
-        int total = snapshot.Patrol.Length;
-        int spotted = 0;
-        int downed = 0;
-        bool anyFallingBack = false;
-        bool anyRunnerFleeing = false;
-        for (int i = 0; i < total; i++)
-        {
-            var p = snapshot.Patrol[i];
-            if (p.Hp <= 0)
-            {
-                downed++;
-            }
-            else if (p.Posture != StayBehind.Core.PatrolPostureKind.EscapedOffMap)
-            {
-                if (p.IsSpotted)
-                {
-                    spotted++;
-                }
-
-                if (p.Posture == StayBehind.Core.PatrolPostureKind.FallingBack)
-                {
-                    anyFallingBack = true;
-                }
-                else if (p.Posture == StayBehind.Core.PatrolPostureKind.RunningOffMap)
-                {
-                    anyRunnerFleeing = true;
-                }
-            }
-        }
-
-        int escapedCount = snapshot.EscapedRunnerIds != null ? snapshot.EscapedRunnerIds.Length : 0;
-        string escapedSuffix = escapedCount > 0 ? $" [ESCAPED: {escapedCount}]" : "";
-
-        string goalTag = FormatPatrolGoalTag(snapshot.PatrolGoal);
-        if (snapshot.IsPatrolRouted)
-        {
-            return $"PATROL [{goalTag}]: {spotted} SPOTTED | {downed}/{total} DOWN [CLEARED]{escapedSuffix}";
-        }
-
-        if (anyRunnerFleeing)
-        {
-            return $"PATROL [{goalTag}]: {spotted} SPOTTED | {downed}/{total} DOWN [RUNNER FLEEING]{escapedSuffix}";
-        }
-
-        if (snapshot.PatrolFallbackState == StayBehind.Core.PatrolFallbackState.FallingBack || anyFallingBack)
-        {
-            return $"PATROL [{goalTag}]: {spotted} SPOTTED | {downed}/{total} DOWN [FALLBACK]{escapedSuffix}";
-        }
-
-        return $"PATROL [{goalTag}]: {spotted} SPOTTED | {downed}/{total} DOWN{escapedSuffix}";
+            SoldierStance.Prone => " [PRONE]",
+            SoldierStance.Kneeling => " [KNEEL]",
+            _ => ""
+        };
     }
 
-    private void UpdatePatrolStatus(StayBehind.Core.SimulationSnapshotDto snapshot)
+    public static string FormatSoldierStanceLabel(SoldierStance stance)
     {
-        if (_patrolStatusLabel == null)
+        return stance switch
         {
-            return;
-        }
-
-        _patrolStatusLabel.Text = FormatPatrolStatusText(snapshot);
+            SoldierStance.Prone => "STANCE: PRONE",
+            SoldierStance.Kneeling => "STANCE: KNEEL",
+            _ => "STANCE: STAND",
+        };
     }
 
-    private void UpdateQrfStatus(StayBehind.Core.SimulationSnapshotDto snapshot)
+    public static string FormatBergenStatusText(bool hasBergenCache, bool canExtract)
     {
-        if (_qrfStatusLabel == null)
+        if (!hasBergenCache)
         {
-            return;
+            return "BERGEN: CARRIED";
         }
 
-        bool show = snapshot != null && snapshot.IsQrfEnabled;
-        _qrfStatusLabel.Visible = show;
-        if (show)
+        return canExtract ? "BERGEN: CACHED [EXTRACT READY]" : "BERGEN: CACHED";
+    }
+
+    private void UpdateBergenStatus(bool hasBergenCache, bool canExtract)
+    {
+        if (_bergenStatusLabel != null)
         {
-            _qrfStatusLabel.Text = FormatQrfStatusText(snapshot);
-            Color color = !snapshot.HasQrfTimer
-                ? new Color(0.58f, 0.88f, 0.68f)
-                : snapshot.QrfRemainingSeconds <= 20.0f
-                    ? new Color(0.98f, 0.38f, 0.34f)
-                    : new Color(0.98f, 0.82f, 0.38f);
-            _qrfStatusLabel.AddThemeColorOverride("font_color", color);
+            _bergenStatusLabel.Text = FormatBergenStatusText(hasBergenCache, canExtract);
         }
     }
 
-    public static string FormatRelayObjectiveText(StayBehind.Core.SimulationSnapshotDto snapshot)
+    public static string FormatSearchProgressText(SoldierSnapshotDto soldier)
     {
-        if (snapshot == null || !snapshot.HasCommsRelay)
+        if (soldier.IsRigging)
+        {
+            return $"RIGGING {soldier.ActiveInteractionNodeId}: {soldier.InteractionRemainingSeconds:F1}s";
+        }
+
+        if (!soldier.IsSearching)
         {
             return "";
         }
 
-        if (snapshot.IsRelayRigged)
-        {
-            return "RELAY: RIGGED — EXTRACT!";
-        }
-
-        if (snapshot.CanRigRelay)
-        {
-            return "RELAY: RIG CHARGES";
-        }
-
-        return "RELAY: NEED DEMO + CODES";
-    }
-
-    private void UpdateRelayObjectiveStatus(StayBehind.Core.SimulationSnapshotDto snapshot)
-    {
-        if (_relayObjectiveLabel == null)
-        {
-            return;
-        }
-
-        bool show = snapshot != null && snapshot.HasCommsRelay;
-        _relayObjectiveLabel.Visible = show;
-        if (show)
-        {
-            _relayObjectiveLabel.Text = FormatRelayObjectiveText(snapshot);
-            Color color = snapshot.IsRelayRigged
-                ? new Color(0.55f, 0.96f, 0.62f)
-                : (snapshot.CanRigRelay ? new Color(0.98f, 0.78f, 0.34f) : new Color(0.92f, 0.48f, 0.45f));
-            _relayObjectiveLabel.AddThemeColorOverride("font_color", color);
-        }
-    }
-
-    private void UpdateSquadRoster(StayBehind.Core.SimulationSnapshotDto snapshot)
-    {
-        if (snapshot == null)
-        {
-            for (int i = 0; i < _squadRosterRows.Length; i++)
-            {
-                if (_squadRosterRows[i] != null)
-                {
-                    _squadRosterRows[i].Visible = false;
-                }
-            }
-            return;
-        }
-
-        string droneOp = snapshot.HasDrone ? snapshot.Drone.OperatorId : "";
-        for (int i = 0; i < _squadRosterRows.Length; i++)
-        {
-            var row = _squadRosterRows[i];
-            if (row == null)
-            {
-                continue;
-            }
-
-            if (i >= snapshot.Soldiers.Length)
-            {
-                row.Visible = false;
-                continue;
-            }
-
-            var s = snapshot.Soldiers[i];
-            bool isSelected = !string.IsNullOrEmpty(_selectedSoldierId) && s.Id == _selectedSoldierId;
-            string marker = isSelected ? ">" : " ";
-            string droneTag = !string.IsNullOrEmpty(droneOp) && s.Id == droneOp ? " [DRONE]" : "";
-
-            if (s.Hp <= 0)
-            {
-                row.Text = $"{marker} {s.Id}{droneTag} | DOWN";
-                row.AddThemeColorOverride("font_color", new Color(0.86f, 0.42f, 0.40f));
-            }
-            else
-            {
-                string orderTag = s.OrderKind switch
-                {
-                    StayBehind.Core.OrderKind.PilotDrone => "PILOT",
-                    StayBehind.Core.OrderKind.MoveTo => "MOVE",
-                    StayBehind.Core.OrderKind.AttackTarget => "ATK",
-                    StayBehind.Core.OrderKind.ReviveAlly => "REV",
-                    StayBehind.Core.OrderKind.Extract => "EXT",
-                    StayBehind.Core.OrderKind.RetreatMapEdge => "RET",
-                    StayBehind.Core.OrderKind.Interact => s.IsRigging ? "RIG" : (s.IsSearching ? "SRCH" : "LOOT"),
-                    _ => "HOLD"
-                };
-                string flags = "";
-                if (s.Stance == StayBehind.Core.SoldierStance.Prone) flags += " [PRONE]";
-                else if (s.Stance == StayBehind.Core.SoldierStance.Kneeling) flags += " [KNEEL]";
-                if (s.IsSprinting) flags += " [SPR]";
-                if (s.InCover) flags += " [COV]";
-                if (s.CarryingBergen) flags += " [B]";
-
-                row.Text = $"{marker} {s.Id}{droneTag} | {FormatAmmoReadout(s)} | HP {s.Hp}/{s.RevivedCap} | {orderTag}{flags}";
-                row.AddThemeColorOverride(
-                    "font_color",
-                    isSelected ? new Color(0.98f, 0.92f, 0.46f) : new Color(0.88f, 0.92f, 0.85f));
-            }
-
-            row.Visible = true;
-        }
+        return $"SEARCHING {soldier.ActiveInteractionNodeId}: {soldier.InteractionRemainingSeconds:F1}s";
     }
 
     private void UpdateMissionCompleteBanner(bool visible, int extractedCount, int lostCount)
@@ -961,296 +883,7 @@ public partial class TacticalHud : CanvasLayer
         }
     }
 
-    public static string FormatBergenStatusText(bool hasBergenCache, bool canExtract)
-    {
-        if (!hasBergenCache)
-        {
-            return "BERGEN: CARRIED";
-        }
-
-        return canExtract ? "BERGEN: CACHED [EXTRACT READY]" : "BERGEN: CACHED";
-    }
-
-    private void UpdateBergenStatus(bool hasBergenCache, bool canExtract)
-    {
-        if (_bergenStatusLabel != null)
-        {
-            _bergenStatusLabel.Text = FormatBergenStatusText(hasBergenCache, canExtract);
-        }
-    }
-
-    private void UpdateFirstAidStatus(int kits)
-    {
-        if (_firstAidLabel != null)
-        {
-            _firstAidLabel.Text = $"FIRST AID: {kits}";
-        }
-    }
-
-    private void UpdateDroneStatus(StayBehind.Core.SimulationSnapshotDto snapshot)
-    {
-        if (snapshot == null || !snapshot.HasDrone)
-        {
-            if (_droneStatusLabel != null)
-            {
-                _droneStatusLabel.Text = "DRONE: NONE";
-            }
-
-            if (_droneTelemetryLabel != null)
-            {
-                _droneTelemetryLabel.Text = "BAT: -- | SIG: --";
-            }
-
-            return;
-        }
-
-        var drone = snapshot.Drone;
-        if (_droneStatusLabel != null)
-        {
-            _droneStatusLabel.Text = drone.FlightMode switch
-            {
-                StayBehind.Core.DroneFlightMode.Piloted => "DRONE: PILOTED",
-                StayBehind.Core.DroneFlightMode.HoverLocked => "DRONE: HOVER-LOCKED",
-                _ => "DRONE: GROUNDED"
-            };
-        }
-
-        if (_droneTelemetryLabel != null)
-        {
-            int batteryPct = Mathf.RoundToInt(Mathf.Clamp(drone.Battery, 0.0f, 1.0f) * 100.0f);
-            int signalPct = Mathf.RoundToInt(Mathf.Clamp(drone.SignalQuality, 0.0f, 1.0f) * 100.0f);
-            _droneTelemetryLabel.Text = drone.Battery <= 0.0f
-                ? "BAT: 0% | SIG: 0% (EMPTY)"
-                : $"BAT: {batteryPct}% | SIG: {signalPct}%";
-        }
-    }
-
-    private void UpdateSelectedSoldierCard(StayBehind.Core.SimulationSnapshotDto snapshot)
-    {
-        if (_selectedSoldierCard == null)
-        {
-            return;
-        }
-
-        if (snapshot == null || string.IsNullOrEmpty(_selectedSoldierId))
-        {
-            _selectedSoldierCard.Visible = false;
-            return;
-        }
-
-        StayBehind.Core.SoldierSnapshotDto? found = null;
-        for (int i = 0; i < snapshot.Soldiers.Length; i++)
-        {
-            if (snapshot.Soldiers[i].Id == _selectedSoldierId)
-            {
-                found = snapshot.Soldiers[i];
-                break;
-            }
-        }
-
-        if (!found.HasValue || found.Value.Hp <= 0)
-        {
-            _selectedSoldierCard.Visible = false;
-            return;
-        }
-
-        var soldier = found.Value;
-        _selectedSoldierCard.Visible = true;
-
-        if (_selectedNameLabel != null)
-        {
-            _selectedNameLabel.Text = soldier.IsSprinting
-                ? $"SOLDIER: {soldier.Id} [SPRINT]"
-                : $"SOLDIER: {soldier.Id}";
-        }
-
-        if (_selectedStanceLabel != null)
-        {
-            _selectedStanceLabel.Text = soldier.Stance switch
-            {
-                StayBehind.Core.SoldierStance.Prone => "STANCE: PRONE",
-                StayBehind.Core.SoldierStance.Kneeling => "STANCE: KNEEL",
-                _ => "STANCE: STAND",
-            };
-        }
-
-        if (_selectedHpLabel != null)
-        {
-            _selectedHpLabel.Text = $"HP: {soldier.Hp}/{soldier.RevivedCap}";
-        }
-
-        if (_selectedStaminaLabel != null)
-        {
-            _selectedStaminaLabel.Text = $"STAMINA: {soldier.Stamina:F0} / {soldier.MaxStamina:F0}";
-        }
-
-        if (_selectedStaminaBar != null)
-        {
-            _selectedStaminaBar.MaxValue = Mathf.Max(1.0f, soldier.MaxStamina);
-            _selectedStaminaBar.Value = Mathf.Clamp(soldier.Stamina, 0.0f, soldier.MaxStamina);
-        }
-
-        if (_selectedAccuracyLabel != null)
-        {
-            int accuracyPct = Mathf.RoundToInt(soldier.AccuracyMultiplier * 100.0f);
-            _selectedAccuracyLabel.Text = $"ACCURACY: {accuracyPct}%";
-        }
-
-        if (_selectedBergenLabel != null)
-        {
-            _selectedBergenLabel.Text = snapshot.HasBergenCache ? "BERGEN: CACHED" : "BERGEN: CARRIED";
-        }
-
-        if (_selectedAmmoLabel != null)
-        {
-            _selectedAmmoLabel.Text = FormatSelectedAmmoText(soldier);
-        }
-
-        if (_selectedFirstAidLabel != null)
-        {
-            _selectedFirstAidLabel.Text = $"FIRST AID: {snapshot.FirstAidKits}";
-        }
-
-        if (_selectedPocketLabel != null)
-        {
-            _selectedPocketLabel.Text = FormatPocketLootText(soldier);
-        }
-
-        if (_selectedBergenLootLabel != null)
-        {
-            _selectedBergenLootLabel.Text = FormatBergenLootText(soldier);
-        }
-
-        if (_selectedSearchLabel != null && _selectedSearchBar != null)
-        {
-            bool searching = (soldier.IsSearching || soldier.IsRigging) && soldier.InteractionDurationSeconds > 0.0f;
-            _selectedSearchLabel.Visible = searching;
-            _selectedSearchBar.Visible = searching;
-            if (searching)
-            {
-                _selectedSearchLabel.Text = FormatSearchProgressText(soldier);
-                float completed = Mathf.Clamp(
-                    1.0f - (soldier.InteractionRemainingSeconds / Mathf.Max(0.01f, soldier.InteractionDurationSeconds)),
-                    0.0f,
-                    1.0f);
-                _selectedSearchBar.MaxValue = 100.0;
-                _selectedSearchBar.Value = completed * 100.0;
-            }
-            else
-            {
-                _selectedSearchLabel.Text = "";
-                _selectedSearchBar.Value = 0.0;
-            }
-        }
-    }
-
-    public static string FormatCalibreLabel(RifleCalibre calibre)
-    {
-        return calibre switch
-        {
-            RifleCalibre.Ru545 => "5.45",
-            _ => "5.56"
-        };
-    }
-
-    public static string FormatAmmoReadout(SoldierSnapshotDto soldier)
-    {
-        string cal = FormatCalibreLabel(soldier.EquippedCalibre);
-        string rounds = soldier.AmmoRounds <= 0 ? "DRY" : soldier.AmmoRounds.ToString();
-        return $"{cal}:{rounds}";
-    }
-
-    public static string FormatSelectedAmmoText(SoldierSnapshotDto soldier)
-    {
-        string cal = FormatCalibreLabel(soldier.EquippedCalibre);
-        string rounds = soldier.AmmoRounds <= 0 ? "DRY" : soldier.AmmoRounds.ToString();
-        return $"AMMO: {cal} x {rounds}";
-    }
-
-    public static string FormatSupplyKindLabel(SupplyKind kind)
-    {
-        return kind switch
-        {
-            SupplyKind.Rations => "Rations",
-            SupplyKind.Fuel => "Fuel",
-            SupplyKind.Meds => "Meds",
-            SupplyKind.Batteries => "Batteries",
-            SupplyKind.Ammo556 => "5.56",
-            SupplyKind.Ammo545 => "5.45",
-            SupplyKind.Rifle545 => "5.45 Rifle",
-            SupplyKind.RelayCodes => "Codes",
-            SupplyKind.DemoParts => "Demo",
-            _ => kind.ToString()
-        };
-    }
-
-    public static string FormatSupplyBundleSummary(SupplyBundleDto[] bundles)
-    {
-        if (bundles == null || bundles.Length == 0)
-        {
-            return "Empty";
-        }
-
-        var parts = new string[bundles.Length];
-        for (int i = 0; i < bundles.Length; i++)
-        {
-            parts[i] = $"{bundles[i].Quantity}x {FormatSupplyKindLabel(bundles[i].Kind)}";
-        }
-
-        return string.Join(", ", parts);
-    }
-
-    public static string FormatStashLootText(SimulationSnapshotDto snapshot)
-    {
-        var bundles = snapshot?.CachedBergenLoot;
-        return $"STASH LOOT: {FormatSupplyBundleSummary(bundles)}";
-    }
-
-    public static string FormatPocketLootText(SoldierSnapshotDto soldier)
-    {
-        return soldier.HasPocketItem
-            ? $"POCKET: {soldier.PocketItem.Quantity}x {FormatSupplyKindLabel(soldier.PocketItem.Kind)}"
-            : "POCKET: EMPTY";
-    }
-
-    public static string FormatBergenLootText(SoldierSnapshotDto soldier)
-    {
-        if (!soldier.CarryingBergen)
-        {
-            return "BERGEN LOOT: FIGHTING ORDER";
-        }
-
-        var bundles = soldier.CarriedBergenLoot ?? System.Array.Empty<SupplyBundleDto>();
-        return $"BERGEN LOOT ({bundles.Length}/{Logistics.BergenSlotCapacity}): {FormatSupplyBundleSummary(bundles)}";
-    }
-
-    public static string FormatSearchProgressText(SoldierSnapshotDto soldier)
-    {
-        if (soldier.IsRigging)
-        {
-            return $"RIGGING {soldier.ActiveInteractionNodeId}: {soldier.InteractionRemainingSeconds:F1}s";
-        }
-
-        if (!soldier.IsSearching)
-        {
-            return "";
-        }
-
-        return $"SEARCHING {soldier.ActiveInteractionNodeId}: {soldier.InteractionRemainingSeconds:F1}s";
-    }
-
-    private void UpdateStashLootStatus(SimulationSnapshotDto snapshot)
-    {
-        if (_stashLootLabel != null)
-        {
-            _stashLootLabel.Text = FormatStashLootText(snapshot);
-        }
-    }
-
-    private void UpdatePauseBanner(bool isPaused)
-    {
-        UpdateBanner(_pauseBanner, isPaused);
-    }
+    private void UpdatePauseBanner(bool isPaused) => UpdateBanner(_pauseBanner, isPaused);
 
     private static void UpdateBanner(Control banner, bool visible)
     {
