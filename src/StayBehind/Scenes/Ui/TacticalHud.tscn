@@ -73,7 +73,7 @@ script = ExtResource("1_hud")
 offset_left = 20.0
 offset_top = 20.0
 offset_right = 380.0
-offset_bottom = 330.0
+offset_bottom = 356.0
 mouse_filter = 2
 
 [node name="SquadStatusPanel" type="PanelContainer" parent="TopLeft"]
@@ -142,6 +142,13 @@ mouse_filter = 2
 theme_override_colors/font_color = Color(0.94, 0.72, 0.66, 1)
 theme_override_font_sizes/font_size = 16
 text = "PATROL: 0 SPOTTED | 0/6 DOWN"
+
+[node name="QrfStatusLabel" type="Label" parent="TopLeft/SquadStatusPanel/MarginContainer/StatusStack"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.58, 0.88, 0.68, 1)
+theme_override_font_sizes/font_size = 16
+text = "QRF: COVERT"
 
 [node name="RoeStatusLabel" type="Label" parent="TopLeft/SquadStatusPanel/MarginContainer/StatusStack"]
 layout_mode = 2
@@ -424,6 +431,51 @@ horizontal_alignment = 1
 vertical_alignment = 1
 
 [node name="RetreatReturnToHideoutButton" type="Button" parent="TopCenter/BannerStack/SquadRetreatedBanner/MarginContainer/BannerContent"]
+visible = false
+layout_mode = 2
+focus_mode = 0
+mouse_filter = 0
+theme_override_font_sizes/font_size = 16
+text = "RETURN TO HIDEOUT"
+
+[node name="SquadScatteredBanner" type="PanelContainer" parent="TopCenter/BannerStack"]
+visible = false
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_defeat_banner")
+
+[node name="MarginContainer" type="MarginContainer" parent="TopCenter/BannerStack/SquadScatteredBanner"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 18
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 18
+theme_override_constants/margin_bottom = 8
+
+[node name="BannerContent" type="VBoxContainer" parent="TopCenter/BannerStack/SquadScatteredBanner/MarginContainer"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="SquadScatteredLabel" type="Label" parent="TopCenter/BannerStack/SquadScatteredBanner/MarginContainer/BannerContent"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.98, 0.44, 0.36, 1)
+theme_override_font_sizes/font_size = 22
+text = "QRF OVERRUN — SCATTERED"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="ScatterSummaryLabel" type="Label" parent="TopCenter/BannerStack/SquadScatteredBanner/MarginContainer/BannerContent"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.94, 0.88, 0.86, 1)
+theme_override_font_sizes/font_size = 18
+text = "SCATTERED: 0 | LOST: 0"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="ScatterReturnToHideoutButton" type="Button" parent="TopCenter/BannerStack/SquadScatteredBanner/MarginContainer/BannerContent"]
 visible = false
 layout_mode = 2
 focus_mode = 0

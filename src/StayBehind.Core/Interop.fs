@@ -97,6 +97,8 @@ type Slice1ScenarioConfigDto =
       WaypointDwellSeconds: float32
       AllowOpenExtraction: bool
       EnablePatrolRunners: bool
+      EnableQrfTimer: bool
+      QrfTriggerDurationSeconds: float32
       TrackAmmo: bool
       Soldiers: SoldierSpawnDto[]
       Patrol: PatrolAiSpawnDto[] }
@@ -114,6 +116,7 @@ type MissionOutcomeKind =
     | Victory = 1
     | Defeat = 2
     | Retreated = 3
+    | Scattered = 4
 
 type OrderKind =
     | Hold = 0
@@ -418,6 +421,8 @@ type SimEventKind =
     | BergensRetrieved = 10
     | SquadRetreatedMapEdge = 11
     | RunnerEscaped = 12
+    | QrfTriggered = 13
+    | SquadScatteredByQrf = 14
 
 [<Struct>]
 type SimEventDto =
@@ -456,8 +461,68 @@ type SimulationSnapshotDto
         cachedBergenLoot: SupplyBundleDto[],
         trackAmmo: bool,
         enablePatrolRunners: bool,
-        escapedRunnerIds: string[]
+        escapedRunnerIds: string[],
+        isQrfEnabled: bool,
+        hasQrfTimer: bool,
+        qrfRemainingSeconds: float32
     ) =
+    new
+        (
+            elapsedSeconds: float32,
+            soldiers: SoldierSnapshotDto[],
+            patrol: PatrolMemberSnapshotDto[],
+            isPatrolRouted: bool,
+            outcome: MissionOutcomeKind,
+            patrolRetreatExit: Vec3,
+            hasBergenCache: bool,
+            bergenCachePosition: Vec3,
+            firstAidKits: int,
+            extractedSoldierIds: string[],
+            lostSoldierIds: string[],
+            drone: DroneSnapshotDto,
+            weather: WeatherCondition,
+            effectiveSightRange: float32,
+            roe: SquadRoe,
+            patrolGoal: PatrolGoalKind,
+            hasCampfire: bool,
+            campfirePosition: Vec3,
+            patrolFallbackState: PatrolFallbackState,
+            canExtract: bool,
+            lootNodes: LootNodeSnapshotDto[],
+            cachedBergenLoot: SupplyBundleDto[],
+            trackAmmo: bool,
+            enablePatrolRunners: bool,
+            escapedRunnerIds: string[]
+        ) =
+        SimulationSnapshotDto(
+            elapsedSeconds,
+            soldiers,
+            patrol,
+            isPatrolRouted,
+            outcome,
+            patrolRetreatExit,
+            hasBergenCache,
+            bergenCachePosition,
+            firstAidKits,
+            extractedSoldierIds,
+            lostSoldierIds,
+            drone,
+            weather,
+            effectiveSightRange,
+            roe,
+            patrolGoal,
+            hasCampfire,
+            campfirePosition,
+            patrolFallbackState,
+            canExtract,
+            lootNodes,
+            cachedBergenLoot,
+            trackAmmo,
+            enablePatrolRunners,
+            escapedRunnerIds,
+            false,
+            false,
+            0.0f)
     new
         (
             elapsedSeconds: float32,
@@ -956,6 +1021,10 @@ type SimulationSnapshotDto
     member _.EscapedRunnerIds =
         if isNull (box escapedRunnerIds) then Array.empty else escapedRunnerIds
 
+    member _.IsQrfEnabled = isQrfEnabled
+    member _.HasQrfTimer = hasQrfTimer
+    member _.QrfRemainingSeconds = qrfRemainingSeconds
+
 type StepResultDto(state: SimulationState, snapshot: SimulationSnapshotDto, events: SimEventDto[]) =
     member _.State = state
     member _.Snapshot = snapshot
@@ -1335,6 +1404,8 @@ module Interop =
           AllowOpenExtraction = false
           TrackAmmo = false
           EnablePatrolRunners = false
+          EnableQrfTimer = false
+          QrfTriggerDurationSeconds = Simulation.DefaultQrfDurationSeconds
           Soldiers = soldiers
           Patrol = patrol }
 
@@ -1489,6 +1560,10 @@ module Interop =
                 MissionOutcomeKind.Retreated,
                 retreated |> List.map ActorId.value |> List.toArray,
                 lost |> List.map ActorId.value |> List.toArray
+            | ScatteredByQrf(scattered, lost) ->
+                MissionOutcomeKind.Scattered,
+                scattered |> List.map ActorId.value |> List.toArray,
+                lost |> List.map ActorId.value |> List.toArray
 
         let hasBergenCache, bergenCachePosition =
             match state.BergenCache with
@@ -1550,6 +1625,11 @@ module Interop =
             |> List.map toSupplyBundleDto
             |> List.toArray
 
+        let hasQrfTimer, qrfRemainingSeconds =
+            match state.QrfRemainingSeconds with
+            | Some remaining -> true, max 0.0f remaining
+            | None -> false, 0.0f
+
         SimulationSnapshotDto(
             state.ElapsedSeconds,
             soldiers,
@@ -1575,7 +1655,10 @@ module Interop =
             cachedLootDtos,
             state.TrackAmmo,
             state.EnablePatrolRunners,
-            state.EscapedRunnerIds |> List.map ActorId.value |> List.toArray)
+            state.EscapedRunnerIds |> List.map ActorId.value |> List.toArray,
+            state.EnableQrfTimer,
+            hasQrfTimer,
+            qrfRemainingSeconds)
 
     let private toCommandList (commands: IReadOnlyList<PlayerCommandDto>) : PlayerCommand list =
         if isNull commands then
@@ -1685,7 +1768,9 @@ module Interop =
               PatrolRetreatExit = Simulation.DefaultPatrolRetreatExit
               AllowOpenExtraction = false
               TrackAmmo = false
-              EnablePatrolRunners = false }
+              EnablePatrolRunners = false
+              EnableQrfTimer = false
+              QrfTriggerDurationSeconds = Simulation.DefaultQrfDurationSeconds }
 
     let CreatePatrolScenario (config: PatrolScenarioConfigDto) : SimulationState =
         let patrolSpawns : PatrolSpawnConfig list =
@@ -1716,7 +1801,9 @@ module Interop =
               PatrolRetreatExit = Simulation.DefaultPatrolRetreatExit
               AllowOpenExtraction = false
               TrackAmmo = false
-              EnablePatrolRunners = false }
+              EnablePatrolRunners = false
+              EnableQrfTimer = false
+              QrfTriggerDurationSeconds = Simulation.DefaultQrfDurationSeconds }
 
     let CreateCombatScenario (config: CombatScenarioConfigDto) : SimulationState =
         let patrolSpawns : PatrolSpawnConfig list =
@@ -1747,7 +1834,9 @@ module Interop =
               PatrolRetreatExit = Simulation.DefaultPatrolRetreatExit
               AllowOpenExtraction = false
               TrackAmmo = false
-              EnablePatrolRunners = false }
+              EnablePatrolRunners = false
+              EnableQrfTimer = false
+              QrfTriggerDurationSeconds = Simulation.DefaultQrfDurationSeconds }
 
     let CreatePatrolAiScenario (config: PatrolAiScenarioConfigDto) : SimulationState =
         Simulation.createScenario
@@ -1767,7 +1856,9 @@ module Interop =
               PatrolRetreatExit = config.PatrolRetreatExit
               AllowOpenExtraction = false
               TrackAmmo = false
-              EnablePatrolRunners = false }
+              EnablePatrolRunners = false
+              EnableQrfTimer = false
+              QrfTriggerDurationSeconds = Simulation.DefaultQrfDurationSeconds }
 
     let CreateSurvivalScenario (config: SurvivalScenarioConfigDto) : SimulationState =
         Simulation.createScenario
@@ -1787,7 +1878,9 @@ module Interop =
               PatrolRetreatExit = config.PatrolRetreatExit
               AllowOpenExtraction = false
               TrackAmmo = false
-              EnablePatrolRunners = false }
+              EnablePatrolRunners = false
+              EnableQrfTimer = false
+              QrfTriggerDurationSeconds = Simulation.DefaultQrfDurationSeconds }
 
     let CreateSlice1Scenario (config: Slice1ScenarioConfigDto) : SimulationState =
         let droneOp =
@@ -1823,7 +1916,9 @@ module Interop =
                   PatrolRetreatExit = config.PatrolRetreatExit
                   AllowOpenExtraction = config.AllowOpenExtraction
                   TrackAmmo = config.TrackAmmo
-                  EnablePatrolRunners = config.EnablePatrolRunners }
+                  EnablePatrolRunners = config.EnablePatrolRunners
+                  EnableQrfTimer = config.EnableQrfTimer
+                  QrfTriggerDurationSeconds = config.QrfTriggerDurationSeconds }
         let soldierCooldown =
             if config.SoldierWeaponCooldownSeconds > 0.0f then
                 config.SoldierWeaponCooldownSeconds
@@ -2055,7 +2150,26 @@ module Interop =
                       TargetPosition = nextState.PatrolRetreatExit
                       Hit = true
                       Damage = 0
-                      RemainingHp = 0 })
+                      RemainingHp = 0 }
+                | QrfTriggered durationSeconds ->
+                    let rounded = int (MathF.Round(durationSeconds))
+                    { Kind = SimEventKind.QrfTriggered
+                      ActorId = ""
+                      TargetId = ""
+                      Position = Vec3.zero
+                      TargetPosition = Vec3.zero
+                      Hit = true
+                      Damage = rounded
+                      RemainingHp = rounded }
+                | SquadScatteredByQrf(scattered, lost) ->
+                    { Kind = SimEventKind.SquadScatteredByQrf
+                      ActorId = String.Join(",", scattered |> List.map ActorId.value)
+                      TargetId = String.Join(",", lost |> List.map ActorId.value)
+                      Position = Vec3.zero
+                      TargetPosition = Vec3.zero
+                      Hit = true
+                      Damage = scattered.Length
+                      RemainingHp = lost.Length })
             |> List.toArray
 
         StepResultDto(nextState, ToSnapshot nextState, eventDtos)
