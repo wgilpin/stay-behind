@@ -99,3 +99,15 @@ module Readiness =
           Hydration = clamp01 readiness.Hydration
           Warmth = clamp01 (max warmthFloor (readiness.Warmth - 0.10f))
           Dryness = clamp01 readiness.Dryness }
+
+    let OvernightRecoveryReadinessThreshold = 0.60f
+
+    let overnightHpRecovery (readiness: ReadinessState) : int =
+        let isFedAndWarm =
+            clamp01 readiness.Food >= OvernightRecoveryReadinessThreshold
+            && clamp01 readiness.Warmth >= OvernightRecoveryReadinessThreshold
+        let isDry = clamp01 readiness.Dryness >= OvernightRecoveryReadinessThreshold
+        match isFedAndWarm, isDry with
+        | true, true -> 30
+        | false, false -> 10
+        | _ -> 20

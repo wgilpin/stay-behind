@@ -126,7 +126,7 @@ Logged from Phase 05 (`test-plan.md` DC-6): run `godot --path src/StayBehind` to
 ## ISS-25 — Recover injured soldiers' HP overnight (+10 cold & wet, +20 cold or wet, +30 fed & dry, capped by RevivedCap).
 
 **Raised:** 2026-11-15
-**Status:** open
-**Lands in:** unplanned
+**Status:** fixed 2026-11-15
+**Lands in:** fixed on main
 
-`Operation.stepHideoutDay` (`src/StayBehind.Core/Operation.fs`) leaves untreated soldiers' `Hp` unchanged overnight instead of granting passive recovery (`+10`/`+20`/`+30` by warmth/dryness/fed state, capped at `RevivedCap`); `tests/StayBehind.Core.Tests/HideoutMedicalRadioTests.fs` currently asserts no change.
+`Operation.stepHideoutDay` (`src/StayBehind.Core/Operation.fs`) leaves untreated soldiers' `Hp` unchanged overnight instead of granting passive recovery (`+10`/`+20`/`+30` by warmth/dryness/fed state, capped at `RevivedCap`); `tests/StayBehind.Core.Tests/HideoutMedicalRadioTests.fs` currently asserts no change. Added `Readiness.overnightHpRecovery` in `src/StayBehind.Core/Readiness.fs` and wired passive overnight HP recovery (capped at `RevivedCap`, without lowering `Hp >= RevivedCap` or stacking onto Med-treated soldiers) into `Operation.stepHideoutDay`; verified by `ISS_25_Untreated_soldiers_recover_HP_overnight_by_warmth_dryness_and_fed_state_capped_by_RevivedCap` and updated `Medical_rest_spends_meds_with_zero_signature_and_heals_25pct_revived_soldier_to_full_over_two_days` in `tests/StayBehind.Core.Tests/HideoutMedicalRadioTests.fs`.

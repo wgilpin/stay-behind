@@ -25,16 +25,18 @@ let ``Medical_rest_spends_meds_with_zero_signature_and_heals_25pct_revived_soldi
                 |> Map.change (ActorId "soldier-3") (Option.map (fun s -> { s with Hp = 70; RevivedCap = 100 }))
                 |> Map.change (ActorId "soldier-4") (Option.map (fun s -> { s with Hp = 0; IsDead = true })) }
 
-    // 1. Untreated day leaves Hp, RevivedCap, MedicalRestDays, and Meds unchanged
+    // 1. Untreated day leaves Meds/Compromise/RevivedCap/MedicalRestDays unchanged and grants passive overnight HP recovery capped at RevivedCap
     let afterUntreated = Operation.stepHideoutDay HideoutDayPlan.Empty op0
     Assert.Equal(3, afterUntreated.Supplies.Meds)
     Assert.Equal(15, afterUntreated.HideoutCompromise)
     Assert.Equal(25, afterUntreated.Roster.[ActorId "soldier-2"].Hp)
     Assert.Equal(25, afterUntreated.Roster.[ActorId "soldier-2"].RevivedCap)
     Assert.Equal(0, afterUntreated.Roster.[ActorId "soldier-2"].MedicalRestDays)
-    Assert.Equal(70, afterUntreated.Roster.[ActorId "soldier-3"].Hp)
+    Assert.Equal(100, afterUntreated.Roster.[ActorId "soldier-3"].Hp)
     Assert.Equal(100, afterUntreated.Roster.[ActorId "soldier-3"].RevivedCap)
     Assert.Equal(0, afterUntreated.Roster.[ActorId "soldier-3"].MedicalRestDays)
+    Assert.True(afterUntreated.Roster.[ActorId "soldier-4"].IsDead)
+    Assert.Equal(0, afterUntreated.Roster.[ActorId "soldier-4"].Hp)
 
     // 2. Day 1 of medical rest: assign full-health soldier-1, revived soldier-2, wounded soldier-3, dead soldier-4
     // Only soldier-2 and soldier-3 are eligible -> spends 2 Meds, +0 compromise
@@ -101,7 +103,7 @@ let ``Medical_rest_spends_meds_with_zero_signature_and_heals_25pct_revived_soldi
                 |> Map.change (ActorId "soldier-2") (Option.map (fun s -> { s with Hp = 10; RevivedCap = 100 }))
                 |> Map.change (ActorId "soldier-3") (Option.map (fun s -> { s with Hp = 50; RevivedCap = 100 })) }
 
-    // Only 1 Med available: treats first listed eligible soldier (soldier-2) and skips soldier-3 cleanly
+    // Only 1 Med available: treats first listed eligible soldier (soldier-2: +40, MedicalRestDays=1) and skips medical treatment for soldier-3 (passive overnight +30, MedicalRestDays=0)
     let heavyDay1 =
         Operation.stepHideoutDay
             { HideoutDayPlan.Empty with TreatSoldierIds = [ ActorId "soldier-2"; ActorId "soldier-3" ] }
@@ -109,7 +111,7 @@ let ``Medical_rest_spends_meds_with_zero_signature_and_heals_25pct_revived_soldi
     Assert.Equal(0, heavyDay1.Supplies.Meds)
     Assert.Equal(50, heavyDay1.Roster.[ActorId "soldier-2"].Hp)
     Assert.Equal(1, heavyDay1.Roster.[ActorId "soldier-2"].MedicalRestDays)
-    Assert.Equal(50, heavyDay1.Roster.[ActorId "soldier-3"].Hp)
+    Assert.Equal(80, heavyDay1.Roster.[ActorId "soldier-3"].Hp)
     Assert.Equal(0, heavyDay1.Roster.[ActorId "soldier-3"].MedicalRestDays)
 
 [<Fact>]
@@ -295,5 +297,91 @@ let ``HideoutScreen_wires_per_soldier_Treat_and_RadioMode_controls`` () =
         Assert.Equal("PATROL: UNCONFIRMED [USE RADIO TRANSMIT]", vmType.GetProperty("SitePressureText").GetValue(vmAfterListen) :?> string)
     finally
         loadCtx.Unload()
+
+[<Fact>]
+let ``ISS_25_Untreated_soldiers_recover_HP_overnight_by_warmth_dryness_and_fed_state_capped_by_RevivedCap`` () =
+    let fresh = Operation.createNew ()
+    let wetColdReadiness : ReadinessState =
+        { Food = 0.40f
+          Hydration = 0.50f
+          Warmth = 0.45f
+          Dryness = 0.30f }
+    let coldDryReadiness : ReadinessState =
+        { Food = 0.40f
+          Hydration = 0.80f
+          Warmth = 0.40f
+          Dryness = 0.90f }
+
+    let baseOp =
+        { fresh with
+            Day = 2
+            Supplies = { fresh.Supplies with Fuel = 3; Rations = 2; Meds = 2 }
+            Roster =
+                fresh.Roster
+                |> Map.change (ActorId "soldier-1") (Option.map (fun s ->
+                    { s with Hp = 40; RevivedCap = 100; Readiness = wetColdReadiness }))
+                |> Map.change (ActorId "soldier-2") (Option.map (fun s ->
+                    { s with Hp = 25; RevivedCap = 25; Readiness = wetColdReadiness }))
+                |> Map.change (ActorId "soldier-3") (Option.map (fun s ->
+                    { s with Hp = 40; RevivedCap = 65; Readiness = coldDryReadiness }))
+                |> Map.change (ActorId "soldier-4") (Option.map (fun s ->
+                    { s with Hp = 0; IsDead = true; Readiness = Readiness.DefaultFullReadiness })) }
+
+    // 1. Cold & wet (Empty plan on wetColdReadiness -> Food=0.25, Warmth=0.30, Dryness=0.30) -> +10 HP;
+    //    Cold & dry (soldier-3: Food=0.25, Warmth=0.25, Dryness=0.90) -> +20 HP;
+    //    RevivedCap=25 (soldier-2) stays at 25; dead soldier-4 stays at 0.
+    let coldDark = Operation.stepHideoutDay HideoutDayPlan.Empty baseOp
+    Assert.Equal(50, coldDark.Roster.[ActorId "soldier-1"].Hp)
+    Assert.Equal(25, coldDark.Roster.[ActorId "soldier-2"].Hp)
+    Assert.Equal(60, coldDark.Roster.[ActorId "soldier-3"].Hp)
+    Assert.Equal(65, coldDark.Roster.[ActorId "soldier-3"].RevivedCap)
+    Assert.Equal(0, coldDark.Roster.[ActorId "soldier-4"].Hp)
+    Assert.True(coldDark.Roster.[ActorId "soldier-4"].IsDead)
+
+    // 2. CookHotMeal only -> soldier-1 is fed & warm (Food=1.0, Warmth=0.80) but still wet (Dryness=0.30) -> +20 HP;
+    //    soldier-3 becomes fed, warm (0.40+0.35=0.75), & dry (0.90) -> +30 HP, capped at RevivedCap=65.
+    let cookOnly = Operation.stepHideoutDay { HideoutDayPlan.Empty with CookHotMeal = true } baseOp
+    Assert.Equal(60, cookOnly.Roster.[ActorId "soldier-1"].Hp)
+    Assert.Equal(25, cookOnly.Roster.[ActorId "soldier-2"].Hp)
+    Assert.Equal(65, cookOnly.Roster.[ActorId "soldier-3"].Hp)
+
+    // 3. DryKit only -> soldier-1 is warm & dry (Warmth=1.0, Dryness=1.0) but unfed (Food=0.25) -> +20 HP.
+    let dryOnly = Operation.stepHideoutDay { HideoutDayPlan.Empty with DryKit = true } baseOp
+    Assert.Equal(60, dryOnly.Roster.[ActorId "soldier-1"].Hp)
+    Assert.Equal(25, dryOnly.Roster.[ActorId "soldier-2"].Hp)
+    Assert.Equal(60, dryOnly.Roster.[ActorId "soldier-3"].Hp)
+
+    // 4. CookHotMeal + DryKit -> fed & dry (Food=1.0, Warmth=1.0, Dryness=1.0) -> +30 HP, capped at RevivedCap.
+    let fedAndDry =
+        Operation.stepHideoutDay
+            { HideoutDayPlan.Empty with CookHotMeal = true; DryKit = true }
+            baseOp
+    Assert.Equal(70, fedAndDry.Roster.[ActorId "soldier-1"].Hp)
+    Assert.Equal(25, fedAndDry.Roster.[ActorId "soldier-2"].Hp)
+    Assert.Equal(65, fedAndDry.Roster.[ActorId "soldier-3"].Hp)
+
+    // 5. Passive recovery never lowers Hp if already >= RevivedCap, resets MedicalRestDays on reaching 100/100,
+    //    and does not stack onto Med-treated soldiers (+40 only).
+    let edgeOp =
+        { fresh with
+            Day = 3
+            Supplies = { fresh.Supplies with Meds = 1 }
+            Roster =
+                fresh.Roster
+                |> Map.change (ActorId "soldier-1") (Option.map (fun s ->
+                    { s with Hp = 80; RevivedCap = 100; MedicalRestDays = 1 }))
+                |> Map.change (ActorId "soldier-2") (Option.map (fun s ->
+                    { s with Hp = 10; RevivedCap = 100; MedicalRestDays = 0 }))
+                |> Map.change (ActorId "soldier-3") (Option.map (fun s ->
+                    { s with Hp = 60; RevivedCap = 50; MedicalRestDays = 0 })) }
+    let afterEdge =
+        Operation.stepHideoutDay
+            { HideoutDayPlan.Empty with TreatSoldierIds = [ ActorId "soldier-2" ] }
+            edgeOp
+    Assert.Equal(100, afterEdge.Roster.[ActorId "soldier-1"].Hp)
+    Assert.Equal(0, afterEdge.Roster.[ActorId "soldier-1"].MedicalRestDays)
+    Assert.Equal(50, afterEdge.Roster.[ActorId "soldier-2"].Hp)
+    Assert.Equal(1, afterEdge.Roster.[ActorId "soldier-2"].MedicalRestDays)
+    Assert.Equal(60, afterEdge.Roster.[ActorId "soldier-3"].Hp)
 
 

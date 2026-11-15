@@ -710,6 +710,11 @@ module Operation =
                                 min 1.0f (Readiness.clamp01 r.Warmth + 0.35f)
                             else
                                 afterOvernight.Warmth
+                        let nextReadiness =
+                            { Food = nextFood
+                              Hydration = nextHydration
+                              Warmth = nextWarmth
+                              Dryness = nextDryness }
                         let nextHp, nextCap, nextRestDays =
                             if Set.contains id treatedSet then
                                 let liftedCap = if s.RevivedCap < 65 then 65 else 100
@@ -718,16 +723,16 @@ module Operation =
                                     if healedHp = 100 && liftedCap = 100 then 0 else s.MedicalRestDays + 1
                                 healedHp, liftedCap, restDays
                             else
-                                s.Hp, s.RevivedCap, s.MedicalRestDays
+                                let passiveRecovery = Readiness.overnightHpRecovery nextReadiness
+                                let recoveredHp = max s.Hp (min s.RevivedCap (s.Hp + passiveRecovery))
+                                let restDays =
+                                    if recoveredHp >= 100 && s.RevivedCap >= 100 then 0 else s.MedicalRestDays
+                                recoveredHp, s.RevivedCap, restDays
                         { s with
                             Hp = nextHp
                             RevivedCap = nextCap
                             MedicalRestDays = nextRestDays
-                            Readiness =
-                                { Food = nextFood
-                                  Hydration = nextHydration
-                                  Warmth = nextWarmth
-                                  Dryness = nextDryness } })
+                            Readiness = nextReadiness })
             let allDead =
                 nextRoster |> Map.forall (fun _ s -> s.IsDead || s.Hp <= 0)
             let nextOutcome =
