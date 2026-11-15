@@ -14,10 +14,10 @@ Found during `epic-01-open-bergen-extraction` review: `src/StayBehind/Scripts/Pr
 ## ISS-11 — Replace raw F# DU comparison in OperationSessionCoordinator.QueueRaid with OperationOutcomeKind.Active.
 
 **Raised:** 2026-11-15
-**Status:** open
-**Lands in:** unplanned
+**Status:** fixed 2026-11-15
+**Lands in:** fixed on main
 
-Found during `epic-02-operation-hideout-screen` review: `src/StayBehind/Scripts/CoreBridge/OperationSession.cs` compares `_operationState.Outcome != OperationOutcome.OperationActive` directly in C# instead of checking `CurrentSnapshot.Outcome != OperationOutcomeKind.Active` through the `Interop.fs` façade (ADR 0001).
+Found during `epic-02-operation-hideout-screen` review: `src/StayBehind/Scripts/CoreBridge/OperationSession.cs` compares `_operationState.Outcome != OperationOutcome.OperationActive` directly in C# instead of checking `CurrentSnapshot.Outcome != OperationOutcomeKind.Active` through the `Interop.fs` façade (ADR 0001). Replaced both `OperationOutcome.OperationActive` comparisons (`IsOperationActive` and `QueueRaid`) in `OperationSession.cs` with `CurrentSnapshot.Outcome` and `OperationOutcomeKind.Active`; verified by `ISS_11_OperationSession_uses_OperationOutcomeKind_and_QueueRaid_rejects_non_active_outcomes` in `tests/StayBehind.Core.Tests/HideoutScreenTests.fs`.
 
 ## ISS-12 — Route HideoutScreen-to-raid scene transitions through OperationSession instead of HideoutScreenController.
 

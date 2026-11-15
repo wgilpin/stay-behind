@@ -174,3 +174,67 @@ let ``StepHideoutColdRest_advances_day_preserving_roster_until_day_limit_defeat_
         Assert.True(canActProp.GetValue(resetVm) :?> bool)
     finally
         loadCtx.Unload()
+
+[<Fact>]
+let ``ISS_11_OperationSession_uses_OperationOutcomeKind_and_QueueRaid_rejects_non_active_outcomes`` () =
+    let repoRoot = findRepoRoot ()
+    let sessionPath = Path.Combine(repoRoot, "src", "StayBehind", "Scripts", "CoreBridge", "OperationSession.cs")
+    let sessionText = File.ReadAllText(sessionPath)
+
+    Assert.DoesNotContain("OperationOutcome.", sessionText)
+    Assert.DoesNotContain(".OperationActive", sessionText)
+    Assert.Contains("OperationOutcomeKind.Active", sessionText)
+
+    let loadCtx, asm = loadStayBehindAssembly "StayBehindIss11OperationSessionTest"
+    try
+        let coordType = asm.GetType("StayBehind.CoreBridge.OperationSessionCoordinator", throwOnError = true)
+        let ctor = coordType.GetConstructor([| typeof<OperationState> |])
+        Assert.NotNull(ctor)
+
+        let queueMethod = coordType.GetMethod("QueueRaid", Type.EmptyTypes)
+        let consumeMethod = coordType.GetMethod("ConsumePendingRaid", Type.EmptyTypes)
+        let restMethod = coordType.GetMethod("RestDayColdAndDark", Type.EmptyTypes)
+        let newOpMethod = coordType.GetMethod("StartNewOperation", Type.EmptyTypes)
+        let isActiveProp = coordType.GetProperty("IsOperationActive", BindingFlags.Public ||| BindingFlags.Instance)
+        let hasPendingProp = coordType.GetProperty("HasPendingRaid", BindingFlags.Public ||| BindingFlags.Instance)
+        let currentSnapProp = coordType.GetProperty("CurrentSnapshot", BindingFlags.Public ||| BindingFlags.Instance)
+
+        let baseOp = Interop.CreateNewOperation()
+
+        // 1. Active operation allows QueueRaid
+        let activeCoord = ctor.Invoke([| box baseOp |])
+        Assert.Equal(OperationOutcomeKind.Active, (currentSnapProp.GetValue(activeCoord) :?> OperationSnapshotDto).Outcome)
+        Assert.True(isActiveProp.GetValue(activeCoord) :?> bool)
+        let queued = queueMethod.Invoke(activeCoord, Array.empty)
+        Assert.NotNull(queued)
+        Assert.True(hasPendingProp.GetValue(activeCoord) :?> bool)
+        Assert.NotNull(consumeMethod.Invoke(activeCoord, Array.empty))
+
+        // Transitioning active -> defeat via RestDayColdAndDark keeps CurrentSnapshot fresh and blocks QueueRaid
+        for _ in 1 .. baseOp.MaxDays do
+            restMethod.Invoke(activeCoord, Array.empty) |> ignore
+        Assert.Equal(OperationOutcomeKind.Defeat, (currentSnapProp.GetValue(activeCoord) :?> OperationSnapshotDto).Outcome)
+        Assert.False(isActiveProp.GetValue(activeCoord) :?> bool)
+        Assert.Null(queueMethod.Invoke(activeCoord, Array.empty))
+        Assert.False(hasPendingProp.GetValue(activeCoord) :?> bool)
+
+        // StartNewOperation restores Active and allows QueueRaid again
+        let resetSnap = newOpMethod.Invoke(activeCoord, Array.empty) :?> OperationSnapshotDto
+        Assert.Equal(OperationOutcomeKind.Active, resetSnap.Outcome)
+        Assert.NotNull(queueMethod.Invoke(activeCoord, Array.empty))
+
+        // 2. Defeat operation refuses QueueRaid
+        let defeatCoord = ctor.Invoke([| box { baseOp with Outcome = OperationOutcome.OperationDefeat } |])
+        Assert.Equal(OperationOutcomeKind.Defeat, (currentSnapProp.GetValue(defeatCoord) :?> OperationSnapshotDto).Outcome)
+        Assert.False(isActiveProp.GetValue(defeatCoord) :?> bool)
+        Assert.Null(queueMethod.Invoke(defeatCoord, Array.empty))
+        Assert.False(hasPendingProp.GetValue(defeatCoord) :?> bool)
+
+        // 3. Victory operation refuses QueueRaid
+        let victoryCoord = ctor.Invoke([| box { baseOp with Outcome = OperationOutcome.OperationVictory } |])
+        Assert.Equal(OperationOutcomeKind.Victory, (currentSnapProp.GetValue(victoryCoord) :?> OperationSnapshotDto).Outcome)
+        Assert.False(isActiveProp.GetValue(victoryCoord) :?> bool)
+        Assert.Null(queueMethod.Invoke(victoryCoord, Array.empty))
+        Assert.False(hasPendingProp.GetValue(victoryCoord) :?> bool)
+    finally
+        loadCtx.Unload()

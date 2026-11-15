@@ -29,7 +29,7 @@ public sealed class OperationSessionCoordinator
 
     public bool HasPendingRaid => _pendingRaidState != null;
 
-    public bool IsOperationActive => _operationState.Outcome == OperationOutcome.OperationActive;
+    public bool IsOperationActive => CurrentSnapshot.Outcome == OperationOutcomeKind.Active;
 
     public int ParishAlert => CurrentSnapshot.ParishAlert;
 
@@ -129,7 +129,7 @@ public sealed class OperationSessionCoordinator
 
     public SimulationState QueueRaid()
     {
-        if (_operationState.Outcome != OperationOutcome.OperationActive)
+        if (CurrentSnapshot.Outcome != OperationOutcomeKind.Active)
         {
             return null;
         }
