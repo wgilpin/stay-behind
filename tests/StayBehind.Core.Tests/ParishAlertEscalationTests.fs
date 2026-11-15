@@ -437,8 +437,8 @@ let ``Multi_raid_runner_escape_alert_scaling_and_qrf_scatter_roundtrip`` () =
         Assert.Equal(35, day2Snap.HideoutCompromise)
         Assert.Equal(7, day2Snap.ExpectedPatrolCount)
         Assert.Equal(105, day2Snap.ExpectedQrfSeconds)
-        Assert.True(day2Snap.DroneBatteries >= 1)
-        Assert.Equal(0, day2Snap.Rations)
+        Assert.True(day2Snap.DroneBatteries >= Logistics.DefaultStartingDroneBatteries + 1)
+        Assert.Equal(Logistics.DefaultStartingRations, day2Snap.Rations)
 
         let day2Vm = buildVmMethod.Invoke(null, [| box day2Snap |])
         Assert.Equal("PARISH ALERT: 35%", vmType.GetProperty("ParishAlertText").GetValue(day2Vm) :?> string)

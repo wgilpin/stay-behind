@@ -278,9 +278,9 @@ let ``Operation_beginRaid_and_resolveRaid_allocate_finite_ammo_and_fold_bergen_v
     Assert.Equal(0, fresh.Supplies.Ammo545)
     Assert.Equal(0, fresh.Supplies.Rifles545)
     Assert.Equal(Combat.DefaultFirstAidKits, fresh.Supplies.Meds)
-    Assert.Equal(0, fresh.Supplies.Rations)
-    Assert.Equal(0, fresh.Supplies.Fuel)
-    Assert.Equal(0, fresh.Supplies.DroneBatteries)
+    Assert.Equal(Logistics.DefaultStartingRations, fresh.Supplies.Rations)
+    Assert.Equal(Logistics.DefaultStartingFuel, fresh.Supplies.Fuel)
+    Assert.Equal(Logistics.DefaultStartingDroneBatteries, fresh.Supplies.DroneBatteries)
     Assert.Equal(0, fresh.Supplies.DemolitionParts)
     Assert.Equal(0, fresh.Supplies.RelayCodes)
 
@@ -300,7 +300,7 @@ let ``Operation_beginRaid_and_resolveRaid_allocate_finite_ammo_and_fold_bergen_v
     let customOp =
         { fresh with
             Supplies =
-                { fresh.Supplies with
+                { Logistics.emptySupplyStock with
                     Ammo556 = 250
                     Ammo545 = 45
                     Rifles545 = 2
@@ -377,7 +377,7 @@ let ``Operation_beginRaid_and_resolveRaid_allocate_finite_ammo_and_fold_bergen_v
     let opForRetreat =
         { fresh with
             Supplies =
-                { fresh.Supplies with
+                { Logistics.emptySupplyStock with
                     Ammo556 = 200
                     Ammo545 = 30
                     Rifles545 = 2

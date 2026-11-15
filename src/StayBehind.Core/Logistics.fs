@@ -12,6 +12,9 @@ module Logistics =
     let PersonalCarryAmmoCap = 90
     let DefaultStartingAmmo556 = 120
     let DefaultStartingFirstAidKits = 2
+    let DefaultStartingRations = 2
+    let DefaultStartingFuel = 2
+    let DefaultStartingDroneBatteries = 1
 
     let emptySupplyStock : SupplyStock =
         { Rations = 0
@@ -26,7 +29,10 @@ module Logistics =
 
     let defaultStartingSupplyStock : SupplyStock =
         { emptySupplyStock with
+            Rations = DefaultStartingRations
+            Fuel = DefaultStartingFuel
             Meds = DefaultStartingFirstAidKits
+            DroneBatteries = DefaultStartingDroneBatteries
             Ammo556 = DefaultStartingAmmo556 }
 
     let matchesCalibre (calibre: RifleCalibre) (kind: SupplyKind) : bool =
