@@ -305,6 +305,11 @@ type ScenarioConfig =
 
 type RaidSiteId =
     | Farmstead
+    | RoadsideRelay
+
+type RaidSiteKind =
+    | Farmstead = 0
+    | RoadsideRelay = 1
 
 type RadioMode =
     | RadioOff = 0

@@ -59,6 +59,7 @@
     <Compile Include="HideoutStoveChargerTests.fs" />
     <Compile Include="HideoutMedicalRadioTests.fs" />
     <Compile Include="HideoutRelocationBugOutTests.fs" />
+    <Compile Include="RoadsideRelayMapTests.fs" />
   </ItemGroup>
 
   <ItemGroup>

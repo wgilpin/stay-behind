@@ -115,6 +115,18 @@ public sealed class OperationSessionCoordinator
         return CurrentSnapshot;
     }
 
+    public OperationSnapshotDto SelectTargetSite(RaidSiteKind site)
+    {
+        _operationState = Interop.SelectTargetSite(_operationState, site);
+        return CurrentSnapshot;
+    }
+
+    public OperationSnapshotDto CycleTargetSite()
+    {
+        _operationState = Interop.CycleTargetSite(_operationState);
+        return CurrentSnapshot;
+    }
+
     public SimulationState QueueRaid()
     {
         if (_operationState.Outcome != OperationOutcome.OperationActive)
@@ -254,6 +266,20 @@ public partial class OperationSession : Node
     public OperationSnapshotDto ToggleSoldierCalibre(int slotIndex)
     {
         var snapshot = _coordinator.ToggleSoldierCalibre(slotIndex);
+        NotifyChanged();
+        return snapshot;
+    }
+
+    public OperationSnapshotDto SelectTargetSite(RaidSiteKind site)
+    {
+        var snapshot = _coordinator.SelectTargetSite(site);
+        NotifyChanged();
+        return snapshot;
+    }
+
+    public OperationSnapshotDto CycleTargetSite()
+    {
+        var snapshot = _coordinator.CycleTargetSite();
         NotifyChanged();
         return snapshot;
     }

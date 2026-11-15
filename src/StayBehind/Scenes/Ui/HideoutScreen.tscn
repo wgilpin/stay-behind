@@ -128,6 +128,13 @@ theme_override_colors/font_color = Color(0.96, 0.88, 0.48, 1)
 theme_override_font_sizes/font_size = 18
 text = "TARGET SITE: Farmstead"
 
+[node name="CycleTargetSiteButton" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/BriefingRow"]
+layout_mode = 2
+focus_mode = 0
+mouse_filter = 0
+theme_override_font_sizes/font_size = 15
+text = "SWITCH SITE"
+
 [node name="FirstAidLabel" type="Label" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/BriefingRow"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.88, 0.92, 0.85, 1)

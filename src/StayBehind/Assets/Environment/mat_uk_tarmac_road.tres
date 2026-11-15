@@ -1,0 +1,38 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[sub_resource type="Gradient" id="Gradient_tarmac"]
+colors = PackedColorArray(0.16, 0.17, 0.18, 1, 0.25, 0.26, 0.27, 1)
+
+[sub_resource type="FastNoiseLite" id="FastNoiseLite_tarmac_alb"]
+seed = 911
+frequency = 0.18
+fractal_octaves = 4
+
+[sub_resource type="NoiseTexture2D" id="NoiseTexture2D_tarmac_alb"]
+width = 256
+height = 256
+noise = SubResource("FastNoiseLite_tarmac_alb")
+color_ramp = SubResource("Gradient_tarmac")
+seamless = true
+
+[sub_resource type="FastNoiseLite" id="FastNoiseLite_tarmac_nrm"]
+seed = 912
+frequency = 0.24
+fractal_octaves = 4
+
+[sub_resource type="NoiseTexture2D" id="NoiseTexture2D_tarmac_nrm"]
+width = 256
+height = 256
+noise = SubResource("FastNoiseLite_tarmac_nrm")
+seamless = true
+as_normal_map = true
+bump_strength = 4.0
+
+[resource]
+albedo_color = Color(0.92, 0.92, 0.93, 1)
+albedo_texture = SubResource("NoiseTexture2D_tarmac_alb")
+roughness = 0.91
+normal_enabled = true
+normal_scale = 0.45
+normal_texture = SubResource("NoiseTexture2D_tarmac_nrm")
+uv1_scale = Vector3(6, 12, 6)

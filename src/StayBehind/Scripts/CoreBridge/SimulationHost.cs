@@ -151,7 +151,27 @@ public partial class SimulationHost : Node
                 System.Array.Empty<SoldierSnapshotDto>(),
                 System.Array.Empty<PatrolMemberSnapshotDto>());
 
+    private RaidSiteKind _fallbackSite = RaidSiteKind.Farmstead;
+
+    public static RaidSiteKind ResolveFallbackSiteForScenePath(string scenePath)
+    {
+        if (!string.IsNullOrEmpty(scenePath)
+            && scenePath.Contains("RoadsideRelay", System.StringComparison.OrdinalIgnoreCase))
+        {
+            return RaidSiteKind.RoadsideRelay;
+        }
+
+        return RaidSiteKind.Farmstead;
+    }
+
     public static RaidBootSelection ResolveBootScenario(OperationSessionCoordinator coordinator)
+    {
+        return ResolveBootScenarioForSite(coordinator, RaidSiteKind.Farmstead);
+    }
+
+    public static RaidBootSelection ResolveBootScenarioForSite(
+        OperationSessionCoordinator coordinator,
+        RaidSiteKind fallbackSite)
     {
         var queuedRaid = coordinator?.ConsumePendingRaid();
         if (queuedRaid != null)
@@ -159,8 +179,12 @@ public partial class SimulationHost : Node
             return new RaidBootSelection(queuedRaid, isCampaignRaid: true);
         }
 
+        var config = fallbackSite == RaidSiteKind.RoadsideRelay
+            ? Interop.DefaultRoadsideRelayConfig()
+            : Interop.DefaultSlice1Config();
+
         return new RaidBootSelection(
-            Interop.CreateSlice1Scenario(Interop.DefaultSlice1Config()),
+            Interop.CreateSlice1Scenario(config),
             isCampaignRaid: false);
     }
 
@@ -179,8 +203,13 @@ public partial class SimulationHost : Node
         _sensorService = GetNode<SpatialSensorService>(SensorServicePath);
         _actorPresenter = GetNode<ActorPresenter>(ActorPresenterPath);
 
+        string scenePath = IsInsideTree()
+            ? (GetTree()?.CurrentScene?.SceneFilePath ?? Owner?.SceneFilePath ?? SceneFilePath)
+            : SceneFilePath;
+        _fallbackSite = ResolveFallbackSiteForScenePath(scenePath);
+
         var session = ResolveOperationSession();
-        var boot = ResolveBootScenario(session?.Coordinator);
+        var boot = ResolveBootScenarioForSite(session?.Coordinator, _fallbackSite);
         _state = boot.State;
         IsCampaignRaid = boot.IsCampaignRaid;
         _campaignRaidResolved = false;
@@ -344,7 +373,9 @@ public partial class SimulationHost : Node
             ? PatrolGoalKind.VillageSweep
             : PatrolGoalKind.Bivouac;
 
-        var config = Interop.CreateSlice1ConfigForGoal(nextGoal);
+        var config = _fallbackSite == RaidSiteKind.RoadsideRelay
+            ? Interop.CreateRoadsideRelayConfigForGoal(nextGoal)
+            : Interop.CreateSlice1ConfigForGoal(nextGoal);
         _pendingCommands.Clear();
         _state = Interop.CreateSlice1Scenario(config);
 

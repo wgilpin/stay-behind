@@ -65,6 +65,31 @@ public partial class HideoutScreenController : Control
 {
     public const string HideoutScenePath = "res://Scenes/Ui/HideoutScreen.tscn";
     public const string FarmsteadScenePath = "res://Scenes/Maps/FarmsteadSlice1.tscn";
+    public const string RoadsideRelayScenePath = "res://Scenes/Maps/RoadsideRelay.tscn";
+
+    public static string ResolveRaidScenePath(RaidSiteKind site)
+    {
+        return site == RaidSiteKind.RoadsideRelay
+            ? RoadsideRelayScenePath
+            : FarmsteadScenePath;
+    }
+
+    public static string ResolveRaidScenePathForSnapshot(OperationSnapshotDto snapshot)
+    {
+        if (snapshot == null)
+        {
+            return FarmsteadScenePath;
+        }
+
+        if (snapshot.TargetSiteKind == RaidSiteKind.RoadsideRelay
+            || (!string.IsNullOrEmpty(snapshot.TargetSiteName)
+                && snapshot.TargetSiteName.Contains("Roadside", StringComparison.OrdinalIgnoreCase)))
+        {
+            return RoadsideRelayScenePath;
+        }
+
+        return FarmsteadScenePath;
+    }
 
     [Export]
     public NodePath DayHeaderLabelPath { get; set; } = new("CenterContainer/HideoutPanel/MarginContainer/MainStack/HeaderRow/DayHeaderLabel");
@@ -74,6 +99,9 @@ public partial class HideoutScreenController : Control
 
     [Export]
     public NodePath TargetSiteLabelPath { get; set; } = new("CenterContainer/HideoutPanel/MarginContainer/MainStack/BriefingRow/TargetSiteLabel");
+
+    [Export]
+    public NodePath CycleTargetSiteButtonPath { get; set; } = new("CenterContainer/HideoutPanel/MarginContainer/MainStack/BriefingRow/CycleTargetSiteButton");
 
     [Export]
     public NodePath FirstAidLabelPath { get; set; } = new("CenterContainer/HideoutPanel/MarginContainer/MainStack/BriefingRow/FirstAidLabel");
@@ -151,6 +179,7 @@ public partial class HideoutScreenController : Control
     private Label _dayHeaderLabel;
     private Label _weatherLabel;
     private Label _targetSiteLabel;
+    private Button _cycleTargetSiteButton;
     private Label _firstAidLabel;
     private Label _parishAlertLabel;
     private Label _hideoutCompromiseLabel;
@@ -457,6 +486,7 @@ public partial class HideoutScreenController : Control
         _dayHeaderLabel = GetNodeOrNull<Label>(DayHeaderLabelPath);
         _weatherLabel = GetNodeOrNull<Label>(WeatherLabelPath);
         _targetSiteLabel = GetNodeOrNull<Label>(TargetSiteLabelPath);
+        _cycleTargetSiteButton = GetNodeOrNull<Button>(CycleTargetSiteButtonPath);
         _firstAidLabel = GetNodeOrNull<Label>(FirstAidLabelPath);
         _parishAlertLabel = GetNodeOrNull<Label>(ParishAlertLabelPath);
         _hideoutCompromiseLabel = GetNodeOrNull<Label>(HideoutCompromiseLabelPath);
@@ -555,6 +585,11 @@ public partial class HideoutScreenController : Control
         if (_launchRaidButton != null)
         {
             _launchRaidButton.Pressed += OnLaunchRaidPressed;
+        }
+
+        if (_cycleTargetSiteButton != null)
+        {
+            _cycleTargetSiteButton.Pressed += OnCycleTargetSitePressed;
         }
 
         if (_newOperationButton != null)
@@ -696,6 +731,32 @@ public partial class HideoutScreenController : Control
         return snapshot;
     }
 
+    public OperationSnapshotDto SelectTargetSite(RaidSiteKind site)
+    {
+        var session = ResolveOperationSession();
+        if (session == null)
+        {
+            return null;
+        }
+
+        var snapshot = session.SelectTargetSite(site);
+        ApplySnapshot(snapshot);
+        return snapshot;
+    }
+
+    public OperationSnapshotDto CycleTargetSite()
+    {
+        var session = ResolveOperationSession();
+        if (session == null)
+        {
+            return null;
+        }
+
+        var snapshot = session.CycleTargetSite();
+        ApplySnapshot(snapshot);
+        return snapshot;
+    }
+
     public void LaunchRaid()
     {
         var session = ResolveOperationSession();
@@ -706,7 +767,7 @@ public partial class HideoutScreenController : Control
 
         if (IsInsideTree())
         {
-            GetTree().ChangeSceneToFile(FarmsteadScenePath);
+            GetTree().ChangeSceneToFile(ResolveRaidScenePathForSnapshot(session.CurrentSnapshot));
         }
     }
 
@@ -773,6 +834,11 @@ public partial class HideoutScreenController : Control
     private void OnLaunchRaidPressed()
     {
         LaunchRaid();
+    }
+
+    private void OnCycleTargetSitePressed()
+    {
+        CycleTargetSite();
     }
 
     private void OnNewOperationPressed()
@@ -1005,6 +1071,11 @@ public partial class HideoutScreenController : Control
         if (_launchRaidButton != null)
         {
             _launchRaidButton.Disabled = !vm.CanRestOrLaunch;
+        }
+
+        if (_cycleTargetSiteButton != null)
+        {
+            _cycleTargetSiteButton.Disabled = !vm.CanRestOrLaunch;
         }
     }
 

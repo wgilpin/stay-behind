@@ -39,7 +39,7 @@ Updated: 2026-11-15
   - [x] epic-02-medical-healing-and-radio — merged 2026-11-15
   - [x] epic-03-relocation-and-bugout — merged 2026-11-15
 - [ ] 05-roadside-relay-finale — in progress
-  - [ ] epic-01-roadside-relay-map — pending
+  - [x] epic-01-roadside-relay-map — merged 2026-11-15
   - [ ] epic-02-site-loot-and-demolition-prep — pending
   - [ ] epic-03-comms-relay-rigging-finale — pending
 
