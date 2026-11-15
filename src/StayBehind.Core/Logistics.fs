@@ -5,6 +5,67 @@ module Logistics =
     let DefaultInteractRadius = 2.2f
     let DefaultContainerSearchSeconds = 2.5f
     let DefaultCorpseSearchSeconds = 2.0f
+    let StandardCombatLoadRounds = 60
+    let PersonalCarryAmmoCap = 90
+    let DefaultStartingAmmo556 = 120
+    let DefaultStartingFirstAidKits = 2
+
+    let emptySupplyStock : SupplyStock =
+        { Rations = 0
+          Fuel = 0
+          Meds = 0
+          DroneBatteries = 0
+          Ammo556 = 0
+          Ammo545 = 0
+          Rifles545 = 0
+          DemolitionParts = 0
+          RelayCodes = 0 }
+
+    let defaultStartingSupplyStock : SupplyStock =
+        { emptySupplyStock with
+            Meds = DefaultStartingFirstAidKits
+            Ammo556 = DefaultStartingAmmo556 }
+
+    let matchesCalibre (calibre: RifleCalibre) (kind: SupplyKind) : bool =
+        match calibre, kind with
+        | RifleCalibre.Nato556, SupplyKind.Ammo556 -> true
+        | RifleCalibre.Ru545, SupplyKind.Ammo545 -> true
+        | _ -> false
+
+    let addBundleToStock (stock: SupplyStock) (bundle: SupplyBundle) : SupplyStock =
+        if bundle.Quantity <= 0 then
+            stock
+        else
+            let qty = bundle.Quantity
+            match bundle.Kind with
+            | SupplyKind.Rations -> { stock with Rations = stock.Rations + qty }
+            | SupplyKind.Fuel -> { stock with Fuel = stock.Fuel + qty }
+            | SupplyKind.Meds -> { stock with Meds = stock.Meds + qty }
+            | SupplyKind.Batteries -> { stock with DroneBatteries = stock.DroneBatteries + qty }
+            | SupplyKind.Ammo556 -> { stock with Ammo556 = stock.Ammo556 + qty }
+            | SupplyKind.Ammo545 -> { stock with Ammo545 = stock.Ammo545 + qty }
+            | SupplyKind.Rifle545 -> { stock with Rifles545 = stock.Rifles545 + qty }
+            | SupplyKind.DemoParts -> { stock with DemolitionParts = stock.DemolitionParts + qty }
+            | SupplyKind.RelayCodes -> { stock with RelayCodes = stock.RelayCodes + qty }
+            | _ -> stock
+
+    let addBundlesToStock (stock: SupplyStock) (bundles: SupplyBundle list) : SupplyStock =
+        bundles |> List.fold addBundleToStock stock
+
+    let sumBundlesToStock (bundles: SupplyBundle list) : SupplyStock =
+        addBundlesToStock emptySupplyStock bundles
+
+    let allocateAmmoEvenly (availableRounds: int) (soldierCount: int) (maxPerSoldier: int) : int list * int =
+        if soldierCount <= 0 || availableRounds <= 0 || maxPerSoldier <= 0 then
+            List.replicate (max 0 soldierCount) 0, 0
+        else
+            let totalToAllocate = min availableRounds (soldierCount * maxPerSoldier)
+            let basePerSoldier = totalToAllocate / soldierCount
+            let remainder = totalToAllocate % soldierCount
+            let allocations =
+                [ for i in 0 .. soldierCount - 1 do
+                      yield basePerSoldier + (if i < remainder then 1 else 0) ]
+            allocations, totalToAllocate
 
     let isLight (kind: SupplyKind) : bool =
         match kind with
@@ -42,21 +103,54 @@ module Logistics =
         else
             { soldier with PocketItem = Some bundle }, true
 
+    let transferLootToSoldierWithAmmo
+        (trackAmmo: bool)
+        (soldier: SoldierState)
+        (contents: SupplyBundle list)
+        : SoldierState * SupplyBundle list * SupplyBundle list * int =
+        let finalSoldier, revCollected, revRemaining, medsDelta =
+            contents
+            |> List.fold
+                (fun (accSoldier: SoldierState, collected, remaining, accMeds) bundle ->
+                    if bundle.Quantity <= 0 then
+                        accSoldier, collected, bundle :: remaining, accMeds
+                    elif trackAmmo && matchesCalibre accSoldier.EquippedCalibre bundle.Kind then
+                        let room = max 0 (PersonalCarryAmmoCap - accSoldier.AmmoRounds)
+                        let directTake = min room bundle.Quantity
+                        let surplus = bundle.Quantity - directTake
+                        let toppedUp = { accSoldier with AmmoRounds = accSoldier.AmmoRounds + directTake }
+                        if surplus > 0 then
+                            let surplusBundle = { Kind = bundle.Kind; Quantity = surplus }
+                            let afterPack, packed = tryAddBundleToSoldier toppedUp surplusBundle
+                            if packed then
+                                afterPack, bundle :: collected, remaining, accMeds
+                            elif directTake > 0 then
+                                toppedUp, { Kind = bundle.Kind; Quantity = directTake } :: collected, surplusBundle :: remaining, accMeds
+                            else
+                                accSoldier, collected, bundle :: remaining, accMeds
+                        else
+                            toppedUp, bundle :: collected, remaining, accMeds
+                    else
+                        let nextSoldier, added = tryAddBundleToSoldier accSoldier bundle
+                        if added then
+                            let nextMeds =
+                                if trackAmmo && bundle.Kind = SupplyKind.Meds then
+                                    accMeds + bundle.Quantity
+                                else
+                                    accMeds
+                            nextSoldier, bundle :: collected, remaining, nextMeds
+                        else
+                            accSoldier, collected, bundle :: remaining, accMeds)
+                (soldier, [], [], 0)
+        finalSoldier, List.rev revCollected, List.rev revRemaining, medsDelta
+
     let transferLootToSoldier
         (soldier: SoldierState)
         (contents: SupplyBundle list)
         : SoldierState * SupplyBundle list * SupplyBundle list =
-        let finalSoldier, revCollected, revRemaining =
-            contents
-            |> List.fold
-                (fun (accSoldier, collected, remaining) bundle ->
-                    let nextSoldier, added = tryAddBundleToSoldier accSoldier bundle
-                    if added then
-                        nextSoldier, bundle :: collected, remaining
-                    else
-                        accSoldier, collected, bundle :: remaining)
-                (soldier, [], [])
-        finalSoldier, List.rev revCollected, List.rev revRemaining
+        let finalSoldier, collected, remaining, _ =
+            transferLootToSoldierWithAmmo false soldier contents
+        finalSoldier, collected, remaining
 
     let cacheSoldiersBergenLoot
         (soldiers: Map<ActorId, SoldierState>)

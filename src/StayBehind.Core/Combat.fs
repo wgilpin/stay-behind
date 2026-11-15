@@ -7,8 +7,14 @@ module Combat =
     let DefaultWeaponCooldownSeconds = 0.75f
     let DefaultWeaponDamage = 25
     let DefaultRevivedHpCap = 25
-    let DefaultFirstAidKits = 2
+    let DefaultFirstAidKits = Logistics.DefaultStartingFirstAidKits
     let CoverAlignmentThreshold = 0.35f
+
+    let canSoldierFire (trackAmmo: bool) (ammoRounds: int) : bool =
+        not trackAmmo || ammoRounds > 0
+
+    let consumeShotAmmo (trackAmmo: bool) (ammoRounds: int) : int =
+        if trackAmmo then max 0 (ammoRounds - 1) else ammoRounds
     let ProneRangedCoverMinDistance = 4.0f
     let KneelingOpenGroundHitMultiplier = 0.75f
 

@@ -27,13 +27,14 @@ module Operation =
                   Hp = 100
                   RevivedCap = 100
                   IsDead = false
+                  EquippedCalibre = RifleCalibre.Nato556
                   Readiness = Readiness.DefaultFullReadiness
                   PocketItem = None })
             |> Map.ofList
 
         { Day = 1
           MaxDays = DefaultMaxDays
-          FirstAidKits = Combat.DefaultFirstAidKits
+          Supplies = Logistics.defaultStartingSupplyStock
           Weather = forecastWeather seed 1
           TargetSite = Farmstead
           Roster = roster
@@ -58,6 +59,36 @@ module Operation =
             else
                 None
 
+        let carriedInPocket =
+            livingSlots
+            |> List.choose (fun (_, ps) -> ps.PocketItem)
+            |> Logistics.sumBundlesToStock
+
+        let natoIds =
+            livingSlots
+            |> List.choose (fun (_, ps) -> if ps.EquippedCalibre = RifleCalibre.Nato556 then Some ps.Id else None)
+        let ruIds =
+            livingSlots
+            |> List.choose (fun (_, ps) -> if ps.EquippedCalibre = RifleCalibre.Ru545 then Some ps.Id else None)
+
+        let freeAmmo556 = max 0 (op.Supplies.Ammo556 - carriedInPocket.Ammo556)
+        let freeAmmo545 = max 0 (op.Supplies.Ammo545 - carriedInPocket.Ammo545)
+
+        let natoAllocs, allocated556 =
+            Logistics.allocateAmmoEvenly freeAmmo556 natoIds.Length Logistics.StandardCombatLoadRounds
+        let ruAllocs, allocated545 =
+            Logistics.allocateAmmoEvenly freeAmmo545 ruIds.Length Logistics.StandardCombatLoadRounds
+
+        let ammoBySoldier =
+            (List.zip natoIds natoAllocs) @ (List.zip ruIds ruAllocs)
+            |> Map.ofList
+
+        let allocatedMeds = max 0 op.Supplies.Meds
+        let startingCalibres =
+            livingSlots
+            |> List.map (fun (_, ps) -> ps.Id, ps.EquippedCalibre)
+            |> Map.ofList
+
         let raidSeed = op.Seed + uint32 (max 1 op.Day)
         let baseState =
             Simulation.createScenario
@@ -70,12 +101,13 @@ module Operation =
                   Seed = raidSeed
                   StartCarryingBergens = true
                   SeedRaidLoot = true
-                  FirstAidKits = max 0 op.FirstAidKits
+                  FirstAidKits = allocatedMeds
                   DroneOperatorId = droneOp
                   Spawns = spawns
                   PatrolSpawns = Simulation.FarmsteadBivouacPatrolSpawns
                   PatrolRetreatExit = Simulation.DefaultPatrolRetreatExit
-                  AllowOpenExtraction = true }
+                  AllowOpenExtraction = true
+                  TrackAmmo = true }
 
         let persistentSoldiers =
             livingSlots
@@ -89,9 +121,12 @@ module Operation =
                 | Some ps ->
                     let cap = Math.Clamp(ps.RevivedCap, 1, 100)
                     let hp = Math.Clamp(ps.Hp, 1, cap)
+                    let ammo = Map.tryFind id ammoBySoldier |> Option.defaultValue 0
                     { soldier with
                         Hp = hp
                         RevivedCap = cap
+                        EquippedCalibre = ps.EquippedCalibre
+                        AmmoRounds = ammo
                         Readiness = ps.Readiness
                         Stamina = Readiness.maxStamina ps.Readiness
                         PocketItem = ps.PocketItem }
@@ -114,6 +149,13 @@ module Operation =
             PatrolGoal = PatrolGoalKind.Bivouac
             CampfirePosition = Some campfirePos
             WaypointDwellSeconds = Simulation.DefaultWaypointDwellSeconds
+            TrackAmmo = true
+            AllocatedAmmo556 = allocated556
+            AllocatedAmmo545 = allocated545
+            AllocatedMeds = allocatedMeds
+            LootedMedsIntoKits = 0
+            CarriedInPocketSupplies = carriedInPocket
+            StartingCalibres = startingCalibres
             Soldiers = hydratedSoldiers
             Patrol = tunedPatrol }
 
@@ -123,7 +165,91 @@ module Operation =
             IsDead = true
             PocketItem = None }
 
-    let private resolveRosterWithSurvivors (op: OperationState) (raid: SimulationState) (survivors: ActorId list) (lost: ActorId list) : OperationState =
+    let private countLostRu545Rifles (op: OperationState) (raid: SimulationState) (lost: ActorId list) : int =
+        lost
+        |> List.distinct
+        |> List.sumBy (fun id ->
+            if Map.containsKey id raid.Soldiers then
+                let calibreOpt =
+                    Map.tryFind id raid.StartingCalibres
+                    |> Option.orElseWith (fun () -> Map.tryFind id op.Roster |> Option.map (fun ps -> ps.EquippedCalibre))
+                match calibreOpt with
+                | Some RifleCalibre.Ru545 -> 1
+                | _ -> 0
+            else
+                0)
+
+    let private foldSuppliesAfterRaid
+        (op: OperationState)
+        (raid: SimulationState)
+        (survivors: ActorId list)
+        (lost: ActorId list)
+        (isVictory: bool)
+        : SupplyStock =
+        let unallocatedAmmo556 = max 0 (op.Supplies.Ammo556 - raid.AllocatedAmmo556 - raid.CarriedInPocketSupplies.Ammo556)
+        let unallocatedAmmo545 = max 0 (op.Supplies.Ammo545 - raid.AllocatedAmmo545 - raid.CarriedInPocketSupplies.Ammo545)
+        let unallocatedMeds = max 0 (op.Supplies.Meds - raid.AllocatedMeds)
+        let baseBatteries = max 0 (op.Supplies.DroneBatteries - raid.CarriedInPocketSupplies.DroneBatteries)
+        let baseRelayCodes = max 0 (op.Supplies.RelayCodes - raid.CarriedInPocketSupplies.RelayCodes)
+
+        let survivorSoldiers =
+            survivors
+            |> List.distinct
+            |> List.choose (fun id ->
+                match Map.tryFind id raid.Soldiers with
+                | Some s when s.Hp > 0 -> Some s
+                | _ -> None)
+
+        let survivorAmmo556, survivorAmmo545 =
+            survivorSoldiers
+            |> List.fold
+                (fun (a556, a545) s ->
+                    let rounds = max 0 s.AmmoRounds
+                    match s.EquippedCalibre with
+                    | RifleCalibre.Nato556 -> a556 + rounds, a545
+                    | RifleCalibre.Ru545 -> a556, a545 + rounds
+                    | _ -> a556, a545)
+                (0, 0)
+
+        let recoveredBundles =
+            if isVictory then
+                let carriedAndPockets =
+                    survivorSoldiers
+                    |> List.collect (fun s -> s.CarriedBergenLoot @ Option.toList s.PocketItem)
+                raid.CachedBergenLoot @ carriedAndPockets
+            else
+                survivorSoldiers
+                |> List.collect (fun s -> Option.toList s.PocketItem)
+
+        let recoveredStock = Logistics.sumBundlesToStock recoveredBundles
+        let lostRu545 = countLostRu545Rifles op raid lost
+        let revivesUsed = max 0 (raid.AllocatedMeds + raid.LootedMedsIntoKits - raid.FirstAidKits)
+
+        let finalMeds =
+            if isVictory then
+                let netLootMeds = max 0 (recoveredStock.Meds - raid.CarriedInPocketSupplies.Meds)
+                max 0 (unallocatedMeds + raid.AllocatedMeds + netLootMeds - revivesUsed)
+            else
+                let excessRevives = max 0 (revivesUsed - raid.AllocatedMeds)
+                max 0 (unallocatedMeds + recoveredStock.Meds - excessRevives)
+
+        { Rations = op.Supplies.Rations + recoveredStock.Rations
+          Fuel = op.Supplies.Fuel + recoveredStock.Fuel
+          Meds = finalMeds
+          DroneBatteries = baseBatteries + recoveredStock.DroneBatteries
+          Ammo556 = unallocatedAmmo556 + recoveredStock.Ammo556 + survivorAmmo556
+          Ammo545 = unallocatedAmmo545 + recoveredStock.Ammo545 + survivorAmmo545
+          Rifles545 = max 0 (op.Supplies.Rifles545 + recoveredStock.Rifles545 - lostRu545)
+          DemolitionParts = op.Supplies.DemolitionParts + recoveredStock.DemolitionParts
+          RelayCodes = baseRelayCodes + recoveredStock.RelayCodes }
+
+    let private resolveRosterWithSurvivors
+        (op: OperationState)
+        (raid: SimulationState)
+        (survivors: ActorId list)
+        (lost: ActorId list)
+        (isVictory: bool)
+        : OperationState =
         let nextDay = op.Day + 1
         let survivorSet = Set.ofList survivors
         let lostSet = Set.ofList lost
@@ -141,6 +267,7 @@ module Operation =
                             Hp = hp
                             RevivedCap = cap
                             IsDead = false
+                            EquippedCalibre = rs.EquippedCalibre
                             Readiness = rs.Readiness
                             PocketItem = rs.PocketItem }
                     | _ -> markSoldierDead persistent
@@ -157,7 +284,7 @@ module Operation =
                 OperationOutcome.OperationActive
         { op with
             Day = nextDay
-            FirstAidKits = max 0 raid.FirstAidKits
+            Supplies = foldSuppliesAfterRaid op raid survivors lost isVictory
             Weather = forecastWeather op.Seed nextDay
             Roster = nextRoster
             Outcome = nextOutcome }
@@ -170,6 +297,7 @@ module Operation =
             | InProgress -> op
             | Defeat ->
                 let nextDay = op.Day + 1
+                let lostIds = raid.Soldiers |> Map.toList |> List.map fst
                 let nextRoster =
                     op.Roster
                     |> Map.map (fun id persistent ->
@@ -181,14 +309,14 @@ module Operation =
                             | None -> persistent)
                 { op with
                     Day = nextDay
-                    FirstAidKits = max 0 raid.FirstAidKits
+                    Supplies = foldSuppliesAfterRaid op raid [] lostIds false
                     Weather = forecastWeather op.Seed nextDay
                     Roster = nextRoster
                     Outcome = OperationOutcome.OperationDefeat }
             | Victory(extracted, lost) ->
-                resolveRosterWithSurvivors op raid extracted lost
+                resolveRosterWithSurvivors op raid extracted lost true
             | RetreatedMapEdge(retreated, lost) ->
-                resolveRosterWithSurvivors op raid retreated lost
+                resolveRosterWithSurvivors op raid retreated lost false
 
     let stepHideoutColdRest (op: OperationState) : OperationState =
         if op.Outcome <> OperationOutcome.OperationActive then

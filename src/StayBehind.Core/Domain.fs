@@ -21,6 +21,22 @@ type SupplyWeightClass =
     | Light = 0
     | Heavy = 1
 
+type RifleCalibre =
+    | Nato556 = 0
+    | Ru545 = 1
+
+[<Struct>]
+type SupplyStock =
+    { Rations: int
+      Fuel: int
+      Meds: int
+      DroneBatteries: int
+      Ammo556: int
+      Ammo545: int
+      Rifles545: int
+      DemolitionParts: int
+      RelayCodes: int }
+
 [<Struct>]
 type SupplyBundle =
     { Kind: SupplyKind
@@ -88,6 +104,8 @@ type SoldierState =
       PocketItem: SupplyBundle option
       CarriedBergenLoot: SupplyBundle list
       ActiveInteraction: SoldierInteraction option
+      EquippedCalibre: RifleCalibre
+      AmmoRounds: int
       Readiness: ReadinessState
       Stamina: float32
       IsSprinting: bool
@@ -191,6 +209,13 @@ type SimulationState =
       CachedBergenLoot: SupplyBundle list
       LootNodes: Map<NodeId, LootNode>
       FirstAidKits: int
+      TrackAmmo: bool
+      AllocatedAmmo556: int
+      AllocatedAmmo545: int
+      AllocatedMeds: int
+      LootedMedsIntoKits: int
+      CarriedInPocketSupplies: SupplyStock
+      StartingCalibres: Map<ActorId, RifleCalibre>
       Outcome: MissionOutcome }
 
 type PlayerCommand =
@@ -260,7 +285,8 @@ type ScenarioConfig =
       Spawns: SoldierSpawnConfig list
       PatrolSpawns: PatrolSpawnConfig list
       PatrolRetreatExit: Vec3
-      AllowOpenExtraction: bool }
+      AllowOpenExtraction: bool
+      TrackAmmo: bool }
 
 type RaidSiteId =
     | Farmstead
@@ -270,6 +296,7 @@ type PersistentSoldier =
       Hp: int
       RevivedCap: int
       IsDead: bool
+      EquippedCalibre: RifleCalibre
       Readiness: ReadinessState
       PocketItem: SupplyBundle option }
 
@@ -281,9 +308,10 @@ type OperationOutcome =
 type OperationState =
     { Day: int
       MaxDays: int
-      FirstAidKits: int
+      Supplies: SupplyStock
       Weather: WeatherCondition
       TargetSite: RaidSiteId
       Roster: Map<ActorId, PersistentSoldier>
       Seed: uint32
       Outcome: OperationOutcome }
+    member this.FirstAidKits = this.Supplies.Meds

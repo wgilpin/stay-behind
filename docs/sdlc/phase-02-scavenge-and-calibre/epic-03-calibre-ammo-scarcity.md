@@ -43,3 +43,43 @@ After this epic, `OperationState` tracks a persistent `SupplyStock` (`Rations`, 
 
 - Keep `DefaultSlice1Config` and all legacy `Interop.Create*Scenario` helpers defaulting to `TrackAmmo = false` so existing 120-tick firefight tests in `CoverCombatTests` and `Slice1ScenarioTests` behave identically.
 - Unify `OperationState.FirstAidKits` with `OperationState.Supplies.Meds` (keeping the existing `FirstAidKits` property on `OperationSnapshotDto` mapped to `Supplies.Meds` so Phase 01 `HideoutScreenTests` and `RaidRoundtripTests` keep passing).
+
+## Build note — 2026-11-15
+
+**Tasks done:**
+- Added `RifleCalibre` (`Nato556` | `Ru545`), `[<Struct>] SupplyStock`, `SoldierState.EquippedCalibre`/`AmmoRounds`, `ScenarioConfig.TrackAmmo`, `PersistentSoldier.EquippedCalibre`, and `OperationState.Supplies` (unifying `OperationState.FirstAidKits` as `this.Supplies.Meds`) in `Domain.fs`.
+- Added `SupplyStock` helpers (`StandardCombatLoadRounds = 60`, `PersonalCarryAmmoCap = 90`, `DefaultStartingAmmo556 = 120`, `DefaultStartingFirstAidKits = 2`, `matchesCalibre`, `allocateAmmoEvenly`, `addBundleToStock`, `transferLootToSoldierWithAmmo`) in `Logistics.fs`.
+- Added `canSoldierFire` and `consumeShotAmmo` in `Combat.fs` and integrated ammo gating, per-shot deduction, and `TrackAmmo`-aware `resolveLootInteractions` (calibre top-up, surplus/mismatch packing, `Meds` incrementing `FirstAidKits`) in `Simulation.fs`.
+- Updated `Operation.createNewWithSeed`, `Operation.beginRaid` (even ammo allocation up to 60 rounds/soldier by calibre, `TrackAmmo = true`), and `Operation.resolveRaid` (`Victory` vs `RetreatedMapEdge` supply fold and KIA `Ru545` rifle loss) in `Operation.fs`.
+- Extended `Interop.fs` (`Slice1ScenarioConfigDto`, `SoldierSnapshotDto`, `SimulationSnapshotDto`, `PersistentSoldierSnapshotDto`, `OperationSnapshotDto`, `ToSnapshot`, `ToOperationSnapshot`) while preserving legacy constructors and keeping `DefaultSlice1Config` and all legacy `Interop.Create*Scenario` helpers at `TrackAmmo = false`.
+- Wired calibre, round count, and `DRY` HUD readouts (`SelectedAmmoLabel`, `FormatCalibreLabel`, `FormatAmmoReadout`, `FormatSelectedAmmoText`) in `TacticalHud.tscn` / `TacticalHud.cs` (with `mouse_filter = 2` on all non-button controls) and added `GetSoldierAmmoRounds` / `GetSoldierEquippedCalibre` in `SimulationHost.cs`.
+
+**Tests added:**
+- `CalibreScarcityTests.Campaign_raid_tracks_556_and_545_rounds_blocks_fire_when_dry_and_tops_up_matching_calibre_from_field_ammo`
+- `CalibreScarcityTests.Operation_beginRaid_and_resolveRaid_allocate_finite_ammo_and_fold_bergen_vs_retreat_loot_into_SupplyStock`
+- `CalibreScarcityTests.Legacy_Slice1_constructors_default_to_TrackAmmo_false_preserving_sustained_firefights`
+
+**Suite result:**
+- `StayBehind.csproj` build: 0 Warning(s), 0 Error(s).
+- `StayBehind.Core.Tests.fsproj` full suite: `Passed! - Failed: 0, Passed: 138, Skipped: 0, Total: 138, Duration: 149 ms`.
+
+**Deviations from plan:**
+- Replaced `OperationState.FirstAidKits` stored record field with `Supplies: SupplyStock` plus read-only `member this.FirstAidKits = this.Supplies.Meds`, updating two Phase 01 test record-with expressions in `tests/StayBehind.Core.Tests/OperationLoopTests.fs` and `tests/StayBehind.Core.Tests/RaidRoundtripTests.fs` to `{ ... with Supplies = { ... with Meds = ... } }`.
+- Added internal `SimulationState` tracking fields (`AllocatedAmmo556`, `AllocatedAmmo545`, `AllocatedMeds`, `LootedMedsIntoKits`, `CarriedInPocketSupplies`, `StartingCalibres`) to avoid double-counting persistent pocket items and field-looted `Meds` across `beginRaid`/`resolveRaid`, plus backward-compatible secondary constructors on `SimulationSnapshotDto` and `OperationSnapshotDto`.
+
+## Review — 2026-11-15
+
+**Verdict:** pass with follow-ups
+
+| Criterion | Met | Proved by | Reason |
+|---|---|---|---|
+| AC-1 | yes | `CalibreScarcityTests.Campaign_raid_tracks_556_and_545_rounds_blocks_fire_when_dry_and_tops_up_matching_calibre_from_field_ammo`, `CalibreScarcityTests.Legacy_Slice1_constructors_default_to_TrackAmmo_false_preserving_sustained_firefights` | — |
+| AC-2 | yes | `CalibreScarcityTests.Campaign_raid_tracks_556_and_545_rounds_blocks_fire_when_dry_and_tops_up_matching_calibre_from_field_ammo` | — |
+| AC-3 | yes | `CalibreScarcityTests.Operation_beginRaid_and_resolveRaid_allocate_finite_ammo_and_fold_bergen_vs_retreat_loot_into_SupplyStock` | — |
+| AC-4 | yes | `CalibreScarcityTests.Operation_beginRaid_and_resolveRaid_allocate_finite_ammo_and_fold_bergen_vs_retreat_loot_into_SupplyStock` | — |
+
+**Drift:**
+- `docs/sdlc/architecture.md` (line 78: `SoldierState` specifies `LoadedRounds` / `SpareMags`) — `src/StayBehind.Core/Domain.fs` (lines 107–108: single `AmmoRounds: int` per AC-1) — doc out of date.
+
+**Findings:**
+None — correctness and security checks clean across F# domain/combat/logistics/operation/interop and C#/`.tscn` presentation (`SelectedAmmoLabel` `mouse_filter = 2`).

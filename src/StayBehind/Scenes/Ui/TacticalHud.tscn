@@ -186,7 +186,7 @@ text = "FREE"
 anchors_preset = 1
 anchor_left = 1.0
 anchor_right = 1.0
-offset_left = -370.0
+offset_left = -460.0
 offset_top = 20.0
 offset_right = -20.0
 offset_bottom = 190.0
@@ -436,7 +436,7 @@ anchors_preset = 2
 anchor_top = 1.0
 anchor_bottom = 1.0
 offset_left = 20.0
-offset_top = -340.0
+offset_top = -370.0
 offset_right = 340.0
 offset_bottom = -20.0
 grow_vertical = 0
@@ -512,6 +512,13 @@ mouse_filter = 2
 theme_override_colors/font_color = Color(0.88, 0.92, 0.85, 1)
 theme_override_font_sizes/font_size = 16
 text = "BERGEN: CARRIED"
+
+[node name="SelectedAmmoLabel" type="Label" parent="BottomLeft/SelectedSoldierCard/MarginContainer/CardStack"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.88, 0.92, 0.85, 1)
+theme_override_font_sizes/font_size = 16
+text = "AMMO: 5.56 x 60"
 
 [node name="SelectedFirstAidLabel" type="Label" parent="BottomLeft/SelectedSoldierCard/MarginContainer/CardStack"]
 layout_mode = 2

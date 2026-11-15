@@ -117,6 +117,9 @@ public partial class TacticalHud : CanvasLayer
     public NodePath SelectedBergenLabelPath { get; set; } = new("BottomLeft/SelectedSoldierCard/MarginContainer/CardStack/SelectedBergenLabel");
 
     [Export]
+    public NodePath SelectedAmmoLabelPath { get; set; } = new("BottomLeft/SelectedSoldierCard/MarginContainer/CardStack/SelectedAmmoLabel");
+
+    [Export]
     public NodePath SelectedFirstAidLabelPath { get; set; } = new("BottomLeft/SelectedSoldierCard/MarginContainer/CardStack/SelectedFirstAidLabel");
 
     [Export]
@@ -169,6 +172,7 @@ public partial class TacticalHud : CanvasLayer
     private ProgressBar _selectedStaminaBar;
     private Label _selectedAccuracyLabel;
     private Label _selectedBergenLabel;
+    private Label _selectedAmmoLabel;
     private Label _selectedFirstAidLabel;
     private Label _selectedPocketLabel;
     private Label _selectedBergenLootLabel;
@@ -235,6 +239,7 @@ public partial class TacticalHud : CanvasLayer
     public string SelectedStaminaText => _selectedStaminaLabel != null ? _selectedStaminaLabel.Text : "";
     public string SelectedAccuracyText => _selectedAccuracyLabel != null ? _selectedAccuracyLabel.Text : "";
     public string SelectedBergenText => _selectedBergenLabel != null ? _selectedBergenLabel.Text : "";
+    public string SelectedAmmoText => _selectedAmmoLabel != null ? _selectedAmmoLabel.Text : "";
     public string SelectedFirstAidText => _selectedFirstAidLabel != null ? _selectedFirstAidLabel.Text : "";
     public string StashLootText => _stashLootLabel != null ? _stashLootLabel.Text : "";
     public string SelectedPocketText => _selectedPocketLabel != null ? _selectedPocketLabel.Text : "";
@@ -293,6 +298,7 @@ public partial class TacticalHud : CanvasLayer
         _selectedStaminaBar = GetNodeOrNull<ProgressBar>(SelectedStaminaBarPath);
         _selectedAccuracyLabel = GetNodeOrNull<Label>(SelectedAccuracyLabelPath);
         _selectedBergenLabel = GetNodeOrNull<Label>(SelectedBergenLabelPath);
+        _selectedAmmoLabel = GetNodeOrNull<Label>(SelectedAmmoLabelPath);
         _selectedFirstAidLabel = GetNodeOrNull<Label>(SelectedFirstAidLabelPath);
         _selectedPocketLabel = GetNodeOrNull<Label>(SelectedPocketLabelPath);
         _selectedBergenLootLabel = GetNodeOrNull<Label>(SelectedBergenLootLabelPath);
@@ -759,7 +765,7 @@ public partial class TacticalHud : CanvasLayer
                 if (s.InCover) flags += " [COV]";
                 if (s.CarryingBergen) flags += " [B]";
 
-                row.Text = $"{marker} {s.Id}{droneTag} | HP {s.Hp}/{s.RevivedCap} | {orderTag}{flags}";
+                row.Text = $"{marker} {s.Id}{droneTag} | {FormatAmmoReadout(s)} | HP {s.Hp}/{s.RevivedCap} | {orderTag}{flags}";
                 row.AddThemeColorOverride(
                     "font_color",
                     isSelected ? new Color(0.98f, 0.92f, 0.46f) : new Color(0.88f, 0.92f, 0.85f));
@@ -927,6 +933,11 @@ public partial class TacticalHud : CanvasLayer
             _selectedBergenLabel.Text = snapshot.HasBergenCache ? "BERGEN: CACHED" : "BERGEN: CARRIED";
         }
 
+        if (_selectedAmmoLabel != null)
+        {
+            _selectedAmmoLabel.Text = FormatSelectedAmmoText(soldier);
+        }
+
         if (_selectedFirstAidLabel != null)
         {
             _selectedFirstAidLabel.Text = $"FIRST AID: {snapshot.FirstAidKits}";
@@ -963,6 +974,29 @@ public partial class TacticalHud : CanvasLayer
                 _selectedSearchBar.Value = 0.0;
             }
         }
+    }
+
+    public static string FormatCalibreLabel(RifleCalibre calibre)
+    {
+        return calibre switch
+        {
+            RifleCalibre.Ru545 => "5.45",
+            _ => "5.56"
+        };
+    }
+
+    public static string FormatAmmoReadout(SoldierSnapshotDto soldier)
+    {
+        string cal = FormatCalibreLabel(soldier.EquippedCalibre);
+        string rounds = soldier.AmmoRounds <= 0 ? "DRY" : soldier.AmmoRounds.ToString();
+        return $"{cal}:{rounds}";
+    }
+
+    public static string FormatSelectedAmmoText(SoldierSnapshotDto soldier)
+    {
+        string cal = FormatCalibreLabel(soldier.EquippedCalibre);
+        string rounds = soldier.AmmoRounds <= 0 ? "DRY" : soldier.AmmoRounds.ToString();
+        return $"AMMO: {cal} x {rounds}";
     }
 
     public static string FormatSupplyKindLabel(SupplyKind kind)

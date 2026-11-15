@@ -444,6 +444,34 @@ public partial class SimulationHost : Node
         return -1;
     }
 
+    public int GetSoldierAmmoRounds(string actorId)
+    {
+        var snapshot = CurrentSnapshot;
+        for (int i = 0; i < snapshot.Soldiers.Length; i++)
+        {
+            if (snapshot.Soldiers[i].Id == actorId)
+            {
+                return snapshot.Soldiers[i].AmmoRounds;
+            }
+        }
+
+        return -1;
+    }
+
+    public StayBehind.Core.RifleCalibre GetSoldierEquippedCalibre(string actorId)
+    {
+        var snapshot = CurrentSnapshot;
+        for (int i = 0; i < snapshot.Soldiers.Length; i++)
+        {
+            if (snapshot.Soldiers[i].Id == actorId)
+            {
+                return snapshot.Soldiers[i].EquippedCalibre;
+            }
+        }
+
+        return StayBehind.Core.RifleCalibre.Nato556;
+    }
+
     public float GetSoldierHpRatio(string actorId)
     {
         var snapshot = CurrentSnapshot;
