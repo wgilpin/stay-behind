@@ -78,10 +78,10 @@ Logged from `epic-03-parish-alert-escalation`: run `godot --path src/StayBehind`
 ## ISS-19 — Update docs/sdlc/architecture.md for Phase 05 site loot intel and comms relay state fields.
 
 **Raised:** 2026-11-15
-**Status:** open
-**Lands in:** unplanned
+**Status:** fixed 2026-11-15
+**Lands in:** fixed on main
 
-Found during `epic-02-site-loot-and-demolition-prep` and `epic-03-comms-relay-rigging-finale` reviews: `docs/sdlc/architecture.md` line 75 still lists forecasted `Weather` and patrol strength inside `SiteIntelState` rather than `OperationState` (`Weather` global, patrol strength derived from `ParishAlert` + `TargetSite`), and `## Data` omits Phase 05 fields (`StagedDemolitionParts`, `StagedRelayCodes`, `IsRelayRigged`, `LootNodeKind.CommsRelay`, `RiggingRelay`).
+Found during `epic-02-site-loot-and-demolition-prep` and `epic-03-comms-relay-rigging-finale` reviews: `docs/sdlc/architecture.md` line 75 still lists forecasted `Weather` and patrol strength inside `SiteIntelState` rather than `OperationState` (`Weather` global, patrol strength derived from `ParishAlert` + `TargetSite`), and `## Data` omits Phase 05 fields (`StagedDemolitionParts`, `StagedRelayCodes`, `IsRelayRigged`, `LootNodeKind.CommsRelay`, `RiggingRelay`). Updated `docs/sdlc/architecture.md` (`## Data`) to match `OperationState`, `SiteIntelState`, `LootNodeKind`, `SimulationState`, and relay victory rules in `Domain.fs` / `Operation.fs` / `Simulation.fs`.
 
 ## ISS-20 — Run manual Godot desktop walkthrough (DC-6) for RoadsideRelay pharmacy, comms relay rigging, and operation victory.
 
