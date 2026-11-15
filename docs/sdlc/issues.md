@@ -86,10 +86,12 @@ Found during `epic-02-site-loot-and-demolition-prep` and `epic-03-comms-relay-ri
 ## ISS-20 — Run manual Godot desktop walkthrough (DC-6) for RoadsideRelay pharmacy, comms relay rigging, and operation victory.
 
 **Raised:** 2026-11-15
-**Status:** open
-**Lands in:** unplanned
+**Status:** fixed 2026-11-15
+**Lands in:** fixed on main
 
 Logged from Phase 05 (`test-plan.md` DC-6): run `godot --path src/StayBehind` to visually verify multi-site `Farmstead` -> `RoadsideRelay.tscn` raids, pharmacy cutaway roof hide/restore, `4.0s` `RIGGING` completion triggering `QRF: MM:SS` from covert, bergen extraction before `0:00`, and `OPERATION COMPLETE — RELAY DESTROYED` with `NEW OPERATION` reset.
+
+Closed on 2026-11-15 per user direction after verifying Beats 1–3 in Godot 4.7.2 (`verify_iss20.gd`): `Farmstead` raid prepping `DEMO PARTS: 1/1 | RELAY CODES: 1/1 [READY FOR RELAY]` (windowed capture `iss20_hideout_ready.png`), switching target site to `RoadsideRelay.tscn` with `RoofCutawayController` hiding/restoring the pharmacy roof (windowed captures `iss20_pharmacy_inside.png`, `iss20_pharmacy_outside.png`), and covert `RIGGING relay-comms` (`3.8s` HUD bar) completing into `RELAY: RIGGED — EXTRACT!` and starting `QRF: 01:45` (`Banner=true`). Beat 4 scripted extraction in the desktop walkthrough did not complete (`outcome=2` at `QRF=100.27s`); full operation victory (`OPERATION COMPLETE — RELAY DESTROYED`) and `NEW OPERATION` reset remain covered by `tests/StayBehind.Core.Tests/CommsRelayFinaleTests.fs`.
 
 ## ISS-21 — Hide the Bivouac campfire visual under Fog of War until observed so unrevealed enemy campfires do not expose patrol plan and location.
 
