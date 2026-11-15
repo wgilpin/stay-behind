@@ -1,4 +1,4 @@
-[gd_scene load_steps=7 format=3 uid="uid://c8hideoutscreen01"]
+[gd_scene load_steps=16 format=3 uid="uid://c8hideoutscreen01"]
 
 [ext_resource type="Script" path="res://Scripts/Presentation/HideoutScreenController.cs" id="1_hideout"]
 
@@ -61,6 +61,98 @@ corner_radius_top_left = 6
 corner_radius_top_right = 6
 corner_radius_bottom_right = 6
 corner_radius_bottom_left = 6
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_checkbox_normal"]
+content_margin_left = 8.0
+content_margin_top = 5.0
+content_margin_right = 8.0
+content_margin_bottom = 5.0
+bg_color = Color(0.14, 0.19, 0.17, 0.96)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.48, 0.58, 0.5, 0.92)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_checkbox_hover"]
+content_margin_left = 8.0
+content_margin_top = 5.0
+content_margin_right = 8.0
+content_margin_bottom = 5.0
+bg_color = Color(0.2, 0.27, 0.24, 0.98)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.7, 0.84, 0.68, 0.98)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_checkbox_pressed"]
+content_margin_left = 8.0
+content_margin_top = 5.0
+content_margin_right = 8.0
+content_margin_bottom = 5.0
+bg_color = Color(0.16, 0.28, 0.2, 0.98)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.52, 0.9, 0.58, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_checkbox_hover_pressed"]
+content_margin_left = 8.0
+content_margin_top = 5.0
+content_margin_right = 8.0
+content_margin_bottom = 5.0
+bg_color = Color(0.21, 0.34, 0.25, 0.98)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.68, 0.96, 0.72, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_checkbox_disabled"]
+content_margin_left = 8.0
+content_margin_top = 5.0
+content_margin_right = 8.0
+content_margin_bottom = 5.0
+bg_color = Color(0.11, 0.14, 0.14, 0.92)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.36, 0.45, 0.4, 0.85)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[sub_resource type="DPITexture" id="DPITexture_checkbox_unchecked"]
+_source = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\"><rect width=\"13\" height=\"13\" x=\"1.5\" y=\"1.5\" fill=\"#101815\" stroke=\"#dce8d8\" stroke-width=\"1.5\" rx=\"2.333\"/></svg>"
+
+[sub_resource type="DPITexture" id="DPITexture_checkbox_unchecked_disabled"]
+_source = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\"><rect width=\"13\" height=\"13\" x=\"1.5\" y=\"1.5\" fill=\"#0f1513\" fill-opacity=\"0.9\" stroke=\"#94aa98\" stroke-width=\"1.5\" rx=\"2.333\"/></svg>"
+
+[sub_resource type="DPITexture" id="DPITexture_checkbox_checked"]
+_source = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\"><rect width=\"14\" height=\"14\" x=\"1\" y=\"1\" fill=\"#84e894\" rx=\"2.333\"/><path fill=\"#0e1a12\" d=\"m11.5 3.75-5.6 5.6-1.7-1.7-1.5 1.5 3.2 3.2 7.1-7.1z\"/></svg>"
+
+[sub_resource type="DPITexture" id="DPITexture_checkbox_checked_disabled"]
+_source = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\"><rect width=\"14\" height=\"14\" x=\"1\" y=\"1\" fill=\"#66b072\" rx=\"2.333\"/><path fill=\"#0e1a12\" d=\"m11.5 3.75-5.6 5.6-1.7-1.7-1.5 1.5 3.2 3.2 7.1-7.1z\"/></svg>"
 
 [node name="HideoutScreen" type="Control"]
 layout_mode = 3
@@ -482,7 +574,31 @@ layout_mode = 2
 size_flags_horizontal = 3
 mouse_filter = 0
 disabled = true
+theme_override_colors/font_color = Color(0.88, 0.92, 0.85, 1)
+theme_override_colors/font_focus_color = Color(0.94, 0.97, 0.9, 1)
+theme_override_colors/font_pressed_color = Color(0.62, 0.96, 0.64, 1)
+theme_override_colors/font_hover_color = Color(0.96, 0.98, 0.92, 1)
+theme_override_colors/font_hover_pressed_color = Color(0.74, 0.98, 0.76, 1)
+theme_override_colors/font_disabled_color = Color(0.68, 0.76, 0.7, 0.92)
+theme_override_colors/icon_normal_color = Color(0.92, 0.96, 0.9, 1)
+theme_override_colors/icon_focus_color = Color(0.96, 0.98, 0.92, 1)
+theme_override_colors/icon_pressed_color = Color(0.78, 1, 0.82, 1)
+theme_override_colors/icon_hover_color = Color(1, 1, 0.96, 1)
+theme_override_colors/icon_hover_pressed_color = Color(0.85, 1, 0.88, 1)
+theme_override_colors/icon_disabled_color = Color(0.78, 0.86, 0.8, 0.9)
+theme_override_colors/checkbox_checked_color = Color(0.86, 1, 0.88, 1)
+theme_override_colors/checkbox_unchecked_color = Color(0.92, 0.96, 0.9, 1)
+theme_override_constants/h_separation = 8
 theme_override_font_sizes/font_size = 14
+theme_override_icons/checked = SubResource("DPITexture_checkbox_checked")
+theme_override_icons/checked_disabled = SubResource("DPITexture_checkbox_checked_disabled")
+theme_override_icons/unchecked = SubResource("DPITexture_checkbox_unchecked")
+theme_override_icons/unchecked_disabled = SubResource("DPITexture_checkbox_unchecked_disabled")
+theme_override_styles/normal = SubResource("StyleBoxFlat_checkbox_normal")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_checkbox_pressed")
+theme_override_styles/disabled = SubResource("StyleBoxFlat_checkbox_disabled")
+theme_override_styles/hover = SubResource("StyleBoxFlat_checkbox_hover")
+theme_override_styles/hover_pressed = SubResource("StyleBoxFlat_checkbox_hover_pressed")
 text = "STOVE: HOT RATIONS (1F+1R, +15%)"
 
 [node name="DryKitToggle" type="CheckBox" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/DayPlanPanel/MarginContainer/DayPlanStack/TaskToggleRow"]
@@ -490,7 +606,31 @@ layout_mode = 2
 size_flags_horizontal = 3
 mouse_filter = 0
 disabled = true
+theme_override_colors/font_color = Color(0.88, 0.92, 0.85, 1)
+theme_override_colors/font_focus_color = Color(0.94, 0.97, 0.9, 1)
+theme_override_colors/font_pressed_color = Color(0.62, 0.96, 0.64, 1)
+theme_override_colors/font_hover_color = Color(0.96, 0.98, 0.92, 1)
+theme_override_colors/font_hover_pressed_color = Color(0.74, 0.98, 0.76, 1)
+theme_override_colors/font_disabled_color = Color(0.68, 0.76, 0.7, 0.92)
+theme_override_colors/icon_normal_color = Color(0.92, 0.96, 0.9, 1)
+theme_override_colors/icon_focus_color = Color(0.96, 0.98, 0.92, 1)
+theme_override_colors/icon_pressed_color = Color(0.78, 1, 0.82, 1)
+theme_override_colors/icon_hover_color = Color(1, 1, 0.96, 1)
+theme_override_colors/icon_hover_pressed_color = Color(0.85, 1, 0.88, 1)
+theme_override_colors/icon_disabled_color = Color(0.78, 0.86, 0.8, 0.9)
+theme_override_colors/checkbox_checked_color = Color(0.86, 1, 0.88, 1)
+theme_override_colors/checkbox_unchecked_color = Color(0.92, 0.96, 0.9, 1)
+theme_override_constants/h_separation = 8
 theme_override_font_sizes/font_size = 14
+theme_override_icons/checked = SubResource("DPITexture_checkbox_checked")
+theme_override_icons/checked_disabled = SubResource("DPITexture_checkbox_checked_disabled")
+theme_override_icons/unchecked = SubResource("DPITexture_checkbox_unchecked")
+theme_override_icons/unchecked_disabled = SubResource("DPITexture_checkbox_unchecked_disabled")
+theme_override_styles/normal = SubResource("StyleBoxFlat_checkbox_normal")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_checkbox_pressed")
+theme_override_styles/disabled = SubResource("StyleBoxFlat_checkbox_disabled")
+theme_override_styles/hover = SubResource("StyleBoxFlat_checkbox_hover")
+theme_override_styles/hover_pressed = SubResource("StyleBoxFlat_checkbox_hover_pressed")
 text = "STOVE: DRY KIT (1F, +12%)"
 
 [node name="ChargeDroneToggle" type="CheckBox" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/DayPlanPanel/MarginContainer/DayPlanStack/TaskToggleRow"]
@@ -498,7 +638,31 @@ layout_mode = 2
 size_flags_horizontal = 3
 mouse_filter = 0
 disabled = true
+theme_override_colors/font_color = Color(0.88, 0.92, 0.85, 1)
+theme_override_colors/font_focus_color = Color(0.94, 0.97, 0.9, 1)
+theme_override_colors/font_pressed_color = Color(0.62, 0.96, 0.64, 1)
+theme_override_colors/font_hover_color = Color(0.96, 0.98, 0.92, 1)
+theme_override_colors/font_hover_pressed_color = Color(0.74, 0.98, 0.76, 1)
+theme_override_colors/font_disabled_color = Color(0.68, 0.76, 0.7, 0.92)
+theme_override_colors/icon_normal_color = Color(0.92, 0.96, 0.9, 1)
+theme_override_colors/icon_focus_color = Color(0.96, 0.98, 0.92, 1)
+theme_override_colors/icon_pressed_color = Color(0.78, 1, 0.82, 1)
+theme_override_colors/icon_hover_color = Color(1, 1, 0.96, 1)
+theme_override_colors/icon_hover_pressed_color = Color(0.85, 1, 0.88, 1)
+theme_override_colors/icon_disabled_color = Color(0.78, 0.86, 0.8, 0.9)
+theme_override_colors/checkbox_checked_color = Color(0.86, 1, 0.88, 1)
+theme_override_colors/checkbox_unchecked_color = Color(0.92, 0.96, 0.9, 1)
+theme_override_constants/h_separation = 8
 theme_override_font_sizes/font_size = 14
+theme_override_icons/checked = SubResource("DPITexture_checkbox_checked")
+theme_override_icons/checked_disabled = SubResource("DPITexture_checkbox_checked_disabled")
+theme_override_icons/unchecked = SubResource("DPITexture_checkbox_unchecked")
+theme_override_icons/unchecked_disabled = SubResource("DPITexture_checkbox_unchecked_disabled")
+theme_override_styles/normal = SubResource("StyleBoxFlat_checkbox_normal")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_checkbox_pressed")
+theme_override_styles/disabled = SubResource("StyleBoxFlat_checkbox_disabled")
+theme_override_styles/hover = SubResource("StyleBoxFlat_checkbox_hover")
+theme_override_styles/hover_pressed = SubResource("StyleBoxFlat_checkbox_hover_pressed")
 text = "CHARGER: DRONE (1F, +18%)"
 
 [node name="RadioRow" type="HBoxContainer" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/DayPlanPanel/MarginContainer/DayPlanStack"]

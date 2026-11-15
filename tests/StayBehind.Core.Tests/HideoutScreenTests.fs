@@ -330,3 +330,91 @@ let ``ISS_12_OperationSession_owns_scene_transitions_and_HideoutScreenController
         Assert.False(hasPendingProp.GetValue(defeatCoord) :?> bool)
     finally
         loadCtx.Unload()
+
+[<Fact>]
+let ``ISS_24_HideoutScreen_CheckBox_toggles_configure_dark_mode_styles_colors_and_icons`` () =
+    let repoRoot = findRepoRoot ()
+    let tscnPath = Path.Combine(repoRoot, "src", "StayBehind", "Scenes", "Ui", "HideoutScreen.tscn")
+    let tscnText = File.ReadAllText(tscnPath).Replace("\r\n", "\n")
+
+    let parseColor (text: string) (key: string) =
+        let rx = Regex($@"(?m)^{Regex.Escape(key)}\s*=\s*Color\(\s*([0-9.]+)\s*,\s*([0-9.]+)\s*,\s*([0-9.]+)\s*,\s*([0-9.]+)\s*\)")
+        let m = rx.Match(text)
+        Assert.True(m.Success, $"Expected Color property '{key}' in block")
+        let inv = System.Globalization.CultureInfo.InvariantCulture
+        let r = Double.Parse(m.Groups.[1].Value, inv)
+        let g = Double.Parse(m.Groups.[2].Value, inv)
+        let b = Double.Parse(m.Groups.[3].Value, inv)
+        let a = Double.Parse(m.Groups.[4].Value, inv)
+        r, g, b, a
+
+    let luminance (r, g, b, _) = 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+    let styleSubResources =
+        Regex("""(?ms)^\[sub_resource type="StyleBoxFlat" id="([^"]+)"\]\n(.*?)(?=\n\[|\z)""").Matches(tscnText)
+        |> Seq.cast<Match>
+        |> Seq.map (fun m -> m.Groups.[1].Value, m.Groups.[2].Value)
+        |> dict
+
+    let iconSubResources =
+        Regex("""(?ms)^\[sub_resource type="DPITexture" id="([^"]+)"\]\n(.*?)(?=\n\[|\z)""").Matches(tscnText)
+        |> Seq.cast<Match>
+        |> Seq.map (fun m -> m.Groups.[1].Value, m.Groups.[2].Value)
+        |> dict
+
+    let dayPlanMatch = Regex("""(?ms)^\[node name="DayPlanPanel" type="PanelContainer"[^\n]*\n(.*?)(?=\n\[|\z)""").Match(tscnText)
+    Assert.True(dayPlanMatch.Success, "Expected DayPlanPanel in HideoutScreen.tscn")
+    let dayPlanStyleMatch = Regex("""theme_override_styles/panel = SubResource\("([^"]+)"\)""").Match(dayPlanMatch.Value)
+    Assert.True(dayPlanStyleMatch.Success, "Expected DayPlanPanel panel style override")
+    let dayPlanStyleId = dayPlanStyleMatch.Groups.[1].Value
+    Assert.True(styleSubResources.ContainsKey(dayPlanStyleId), $"Missing StyleBoxFlat sub_resource '{dayPlanStyleId}'")
+    let dayPlanBg = parseColor styleSubResources.[dayPlanStyleId] "bg_color"
+    let dayPlanLum = luminance dayPlanBg
+
+    let requiredStyles = [ "normal"; "hover"; "pressed"; "hover_pressed"; "disabled" ]
+    let requiredColors =
+        [ "font_color"
+          "font_hover_color"
+          "font_pressed_color"
+          "font_hover_pressed_color"
+          "font_disabled_color"
+          "checkbox_checked_color"
+          "checkbox_unchecked_color"
+          "icon_normal_color"
+          "icon_disabled_color" ]
+    let requiredIcons = [ "checked"; "checked_disabled"; "unchecked"; "unchecked_disabled" ]
+
+    for toggleName in [ "CookHotMealToggle"; "DryKitToggle"; "ChargeDroneToggle" ] do
+        let nodeRx = Regex($"""(?ms)^\[node name="{toggleName}" type="CheckBox"[^\n]*\n(.*?)(?=\n\[|\z)""")
+        let nodeMatch = nodeRx.Match(tscnText)
+        Assert.True(nodeMatch.Success, $"Expected {toggleName} CheckBox in HideoutScreen.tscn")
+        let body = nodeMatch.Groups.[1].Value
+        Assert.Contains("mouse_filter = 0", body)
+
+        for styleName in requiredStyles do
+            let styleRef = Regex($@"theme_override_styles/{styleName}\s*=\s*SubResource\(""([^""]+)""\)").Match(body)
+            Assert.True(styleRef.Success, $"{toggleName} must define theme_override_styles/{styleName}")
+            let styleId = styleRef.Groups.[1].Value
+            Assert.True(styleSubResources.ContainsKey(styleId), $"{toggleName} references missing StyleBoxFlat '{styleId}'")
+            let styleBody = styleSubResources.[styleId]
+            let bg = parseColor styleBody "bg_color"
+            let _, _, _, bgAlpha = bg
+            Assert.True(bgAlpha >= 0.85, $"{toggleName} style '{styleName}' must have non-transparent bg_color")
+            Assert.True(luminance bg > dayPlanLum, $"{toggleName} style '{styleName}' bg_color must contrast above DayPlanPanel")
+            let border = parseColor styleBody "border_color"
+            Assert.True(luminance border >= 0.25, $"{toggleName} style '{styleName}' must have a visible border_color")
+
+        for colorName in requiredColors do
+            let colorVal = parseColor body $"theme_override_colors/{colorName}"
+            let _, _, _, alpha = colorVal
+            Assert.True(alpha >= 0.85, $"{toggleName} {colorName} alpha must be >= 0.85")
+            Assert.True(luminance colorVal >= 0.45, $"{toggleName} {colorName} must be high-contrast against dark background")
+
+        for iconName in requiredIcons do
+            let iconRef = Regex($@"theme_override_icons/{iconName}\s*=\s*SubResource\(""([^""]+)""\)").Match(body)
+            Assert.True(iconRef.Success, $"{toggleName} must define theme_override_icons/{iconName}")
+            let iconId = iconRef.Groups.[1].Value
+            Assert.True(iconSubResources.ContainsKey(iconId), $"{toggleName} references missing DPITexture '{iconId}'")
+            let iconBody = iconSubResources.[iconId]
+            Assert.Contains("_source = ", iconBody)
+            Assert.DoesNotContain("#1a1a1a", iconBody)

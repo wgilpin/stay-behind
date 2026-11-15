@@ -118,10 +118,10 @@ Logged from Phase 05 (`test-plan.md` DC-6): run `godot --path src/StayBehind` to
 ## ISS-24 — Make HideoutScreen CheckBox toggles visible against the dark DayPlanPanel background.
 
 **Raised:** 2026-11-15
-**Status:** open
-**Lands in:** unplanned
+**Status:** fixed 2026-11-15
+**Lands in:** fixed on main
 
-`CookHotMealToggle`, `DryKitToggle`, and `ChargeDroneToggle` in `src/StayBehind/Scenes/Ui/HideoutScreen.tscn` lack dark-mode `theme_override_styles` and `theme_override_colors`, so their default transparent background and dark unchecked icon blend into `DayPlanPanel`.
+`CookHotMealToggle`, `DryKitToggle`, and `ChargeDroneToggle` in `src/StayBehind/Scenes/Ui/HideoutScreen.tscn` lack dark-mode `theme_override_styles` and `theme_override_colors`, so their default transparent background and dark unchecked icon blend into `DayPlanPanel`. Added dark-mode `StyleBoxFlat` overrides, high-contrast `theme_override_colors`, and custom light-stroke `DPITexture` checkbox icons (`checked`/`unchecked`/disabled) to all three toggles in `src/StayBehind/Scenes/Ui/HideoutScreen.tscn`; verified via headless Godot 4.7.2 SceneTree luminance/override inspection and `ISS_24_HideoutScreen_CheckBox_toggles_configure_dark_mode_styles_colors_and_icons` in `tests/StayBehind.Core.Tests/HideoutScreenTests.fs`.
 
 ## ISS-25 — Recover injured soldiers' HP overnight (+10 cold & wet, +20 cold or wet, +30 fed & dry, capped by RevivedCap).
 
