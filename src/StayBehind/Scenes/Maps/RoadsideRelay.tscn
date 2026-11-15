@@ -1,4 +1,4 @@
-[gd_scene load_steps=26 format=3]
+[gd_scene load_steps=27 format=3]
 
 [ext_resource type="Script" path="res://Scripts/CoreBridge/SimulationHost.cs" id="1_simhost"]
 [ext_resource type="Script" path="res://Scripts/Sensors/SpatialSensorService.cs" id="2_sensors"]
@@ -26,6 +26,7 @@
 [ext_resource type="Script" path="res://Scripts/Presentation/ThreatAudioPresenter.cs" id="24_threat_audio"]
 [ext_resource type="Script" path="res://Scripts/Presentation/AmbienceAndUiAudioPresenter.cs" id="25_ambience_audio"]
 [ext_resource type="Script" path="res://Scripts/Presentation/LootInteractablePresenter.cs" id="26_loot_presenter"]
+[ext_resource type="Script" path="res://Scripts/Presentation/BuildingOcclusionController.cs" id="27_building_occ"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_uk"]
 sky_top_color = Color(0.46, 0.52, 0.58, 1)
@@ -362,6 +363,9 @@ script = ExtResource("2_sensors")
 [node name="FogOfWarRenderer" type="Node" parent="."]
 script = ExtResource("9_fog")
 FogMaterial = ExtResource("21_fog_mat")
+
+[node name="BuildingOcclusionController" type="Node" parent="."]
+script = ExtResource("27_building_occ")
 
 [node name="ActorPresenter" type="Node3D" parent="."]
 script = ExtResource("3_presenter")

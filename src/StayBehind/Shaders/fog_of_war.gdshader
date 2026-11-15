@@ -7,6 +7,7 @@ uniform vec2 map_size = vec2(60.0, 60.0);
 uniform vec4 shroud_color : source_color = vec4(0.025, 0.038, 0.055, 1.0);
 uniform float unexplored_darkness : hint_range(0.0, 1.0) = 0.80;
 uniform float explored_darkness : hint_range(0.0, 1.0) = 0.44;
+instance uniform float occlusion_opacity : hint_range(0.0, 1.0) = 1.0;
 
 varying vec2 v_world_xz;
 
@@ -24,5 +25,5 @@ void fragment() {
 	float darkness = mix(unseen_darkness, 0.0, live_visible);
 
 	ALBEDO = shroud_color.rgb;
-	ALPHA = clamp(darkness * shroud_color.a, 0.0, 1.0);
+	ALPHA = clamp(darkness * shroud_color.a * occlusion_opacity, 0.0, 1.0);
 }

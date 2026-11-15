@@ -134,10 +134,10 @@ Logged from Phase 05 (`test-plan.md` DC-6): run `godot --path src/StayBehind` to
 ## ISS-26 — Render buildings semi-transparently when a visible (LOS) soldier, spotted enemy, or object is occluded behind them.
 
 **Raised:** 2026-11-15
-**Status:** open
-**Lands in:** unplanned
+**Status:** fixed 2026-11-15
+**Lands in:** fixed on main
 
-`CommandController.cs` (`ISS-22`) lets clicks fall through `ObstacleCollisionLayer`, while `RoofCutawayController.cs` only hides `RoofVisual` when a living squadmate enters `InteriorCutawayArea`. Building visuals (`FarmShed`, `BarnOutbuilding`, `RoadsidePharmacy`) lack camera-ray occlusion transparency alongside `FogOfWarRenderer.MaterialOverlay` so occluded in-LOS units and objects remain hidden.
+`CommandController.cs` (`ISS-22`) lets clicks fall through `ObstacleCollisionLayer`, while `RoofCutawayController.cs` only hides `RoofVisual` when a living squadmate enters `InteriorCutawayArea`. Building visuals (`FarmShed`, `BarnOutbuilding`, `RoadsidePharmacy`) lack camera-ray occlusion transparency alongside `FogOfWarRenderer.MaterialOverlay` so occluded in-LOS units and objects remain hidden. Added `BuildingOcclusionController.cs` (wired in `FarmsteadSlice1.tscn` and `RoadsideRelay.tscn`) and `occlusion_opacity` instance shader uniform in `fog_of_war.gdshader` to fade occluding buildings while preserving `MaterialOverlay` and `RoofCutawayController`; verified in rendered Godot 4.7.2 on both maps and by 3 tests in `tests/StayBehind.Core.Tests/BuildingOcclusionTests.fs`.
 
 ## ISS-27 — Reduce Rain weather ambience loop volume to half amplitude (-14.5 dB).
 

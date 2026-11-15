@@ -62,6 +62,7 @@
     <Compile Include="RoadsideRelayMapTests.fs" />
     <Compile Include="SiteLootDemolitionPrepTests.fs" />
     <Compile Include="CommsRelayFinaleTests.fs" />
+    <Compile Include="BuildingOcclusionTests.fs" />
   </ItemGroup>
 
   <ItemGroup>
