@@ -180,3 +180,11 @@ Closed on 2026-11-15 per user direction after verifying Beats 1–3 in Godot 4.7
 **Lands in:** epic-04-player-weather-clearing
 
 `WeatherAtmosphereController.cs` only tracks the camera XZ position (`SyncCameraPositionXZ`) and sets uniform `WorldEnvironment` `FogDensity` (`0.0065` Rain, `0.0135` Fog, `0.0040` Snow), while `RainParticles`, `FogParticles`, and `SnowParticles` in `FarmsteadSlice1.tscn` and `RoadsideRelay.tscn` use uniform `StandardMaterial3D` materials with no player-position attenuation. Routed as `epic-04-player-weather-clearing` under `phase-05-roadside-relay-finale`.
+
+## ISS-32 — Keep the floor of a transparent cutaway building opaque with its floor material when walls and roof fade.
+
+**Raised:** 2026-11-15
+**Status:** open
+**Lands in:** unplanned
+
+`BuildingOcclusionController.ApplyBuildingTransparency` (`src/StayBehind/Scripts/Presentation/BuildingOcclusionController.cs`) sets `mesh.Transparency = 0.74f` and `occlusion_opacity = 0.10f` across every `MeshInstance3D` under `BarnOutbuilding` and `RoadsidePharmacy`, and both `uk_cutaway_outbuilding_shell.glb` (`OutbuildingShellMesh`, `mat_uk_farm_stone`) and `uk_pharmacy_shell.glb` (`PharmacyShell`, `mat_uk_concrete_pad`) merge floor and wall geometry into one `MeshInstance3D`. When a cutaway building becomes semi-transparent, its floor fades out too and lets underlying terrain show through instead of keeping its solid floor material visible.
