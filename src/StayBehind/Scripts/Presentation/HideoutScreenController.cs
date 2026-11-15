@@ -14,6 +14,11 @@ public sealed class HideoutViewModel
     public string FirstAidText { get; init; } = "FIRST AID: 2";
     public string TargetSiteText { get; init; } = "TARGET SITE: Farmstead";
     public string WeatherText { get; init; } = "WEATHER: CLEAR";
+    public string ParishAlertText { get; init; } = "PARISH ALERT: 0%";
+    public string HideoutCompromiseText { get; init; } = "HIDEOUT COMPROMISE: 0%";
+    public string PatrolForecastText { get; init; } = "PATROL: 6";
+    public string QrfForecastText { get; init; } = "QRF: ~120s";
+    public string SitePressureText { get; init; } = "PATROL: 6 | QRF: ~120s";
     public string StockpileSummaryText { get; init; } = "RATIONS: 0 | FUEL: 0 | MEDS: 2 | BATTERIES: 0\n5.56MM: 120 | 5.45MM: 0 | 5.45 RIFLES: 0/0";
     public string RationsText { get; init; } = "RATIONS: 0";
     public string FuelText { get; init; } = "FUEL: 0";
@@ -47,6 +52,15 @@ public partial class HideoutScreenController : Control
     public NodePath FirstAidLabelPath { get; set; } = new("CenterContainer/HideoutPanel/MarginContainer/MainStack/BriefingRow/FirstAidLabel");
 
     [Export]
+    public NodePath ParishAlertLabelPath { get; set; } = new("CenterContainer/HideoutPanel/MarginContainer/MainStack/ThreatPanel/MarginContainer/ThreatStack/ThreatRow/ParishAlertLabel");
+
+    [Export]
+    public NodePath HideoutCompromiseLabelPath { get; set; } = new("CenterContainer/HideoutPanel/MarginContainer/MainStack/ThreatPanel/MarginContainer/ThreatStack/ThreatRow/HideoutCompromiseLabel");
+
+    [Export]
+    public NodePath SitePressureLabelPath { get; set; } = new("CenterContainer/HideoutPanel/MarginContainer/MainStack/ThreatPanel/MarginContainer/ThreatStack/SitePressureLabel");
+
+    [Export]
     public NodePath StockpileSummaryLabelPath { get; set; } = new("CenterContainer/HideoutPanel/MarginContainer/MainStack/StockpilePanel/MarginContainer/StockpileStack/StockpileSummaryLabel");
 
     [Export]
@@ -69,6 +83,9 @@ public partial class HideoutScreenController : Control
     private Label _weatherLabel;
     private Label _targetSiteLabel;
     private Label _firstAidLabel;
+    private Label _parishAlertLabel;
+    private Label _hideoutCompromiseLabel;
+    private Label _sitePressureLabel;
     private Label _stockpileSummaryLabel;
     private readonly Label[] _rosterRows = new Label[4];
     private readonly Button[] _calibreButtons = new Button[4];
@@ -147,6 +164,31 @@ public partial class HideoutScreenController : Control
         };
     }
 
+    public static string FormatParishAlertText(int parishAlert)
+    {
+        return $"PARISH ALERT: {Math.Clamp(parishAlert, 0, 100)}%";
+    }
+
+    public static string FormatHideoutCompromiseText(int hideoutCompromise)
+    {
+        return $"HIDEOUT COMPROMISE: {Math.Clamp(hideoutCompromise, 0, 100)}%";
+    }
+
+    public static string FormatPatrolForecastText(int expectedPatrolCount)
+    {
+        return $"PATROL: {Math.Max(0, expectedPatrolCount)}";
+    }
+
+    public static string FormatQrfForecastText(int expectedQrfSeconds)
+    {
+        return $"QRF: ~{Math.Max(0, expectedQrfSeconds)}s";
+    }
+
+    public static string FormatSitePressureText(int expectedPatrolCount, int expectedQrfSeconds)
+    {
+        return $"{FormatPatrolForecastText(expectedPatrolCount)} | {FormatQrfForecastText(expectedQrfSeconds)}";
+    }
+
     public static HideoutViewModel BuildViewModel(OperationSnapshotDto snapshot)
     {
         if (snapshot == null)
@@ -177,6 +219,11 @@ public partial class HideoutScreenController : Control
             FirstAidText = FormatFirstAidText(snapshot.FirstAidKits),
             TargetSiteText = FormatTargetSiteText(snapshot.TargetSiteName),
             WeatherText = FormatWeatherText(snapshot.Weather),
+            ParishAlertText = FormatParishAlertText(snapshot.ParishAlert),
+            HideoutCompromiseText = FormatHideoutCompromiseText(snapshot.HideoutCompromise),
+            PatrolForecastText = FormatPatrolForecastText(snapshot.ExpectedPatrolCount),
+            QrfForecastText = FormatQrfForecastText(snapshot.ExpectedQrfSeconds),
+            SitePressureText = FormatSitePressureText(snapshot.ExpectedPatrolCount, snapshot.ExpectedQrfSeconds),
             StockpileSummaryText = FormatStockpileSummaryText(snapshot),
             RationsText = $"RATIONS: {Math.Max(0, snapshot.Rations)}",
             FuelText = $"FUEL: {Math.Max(0, snapshot.Fuel)}",
@@ -196,6 +243,9 @@ public partial class HideoutScreenController : Control
         _weatherLabel = GetNodeOrNull<Label>(WeatherLabelPath);
         _targetSiteLabel = GetNodeOrNull<Label>(TargetSiteLabelPath);
         _firstAidLabel = GetNodeOrNull<Label>(FirstAidLabelPath);
+        _parishAlertLabel = GetNodeOrNull<Label>(ParishAlertLabelPath);
+        _hideoutCompromiseLabel = GetNodeOrNull<Label>(HideoutCompromiseLabelPath);
+        _sitePressureLabel = GetNodeOrNull<Label>(SitePressureLabelPath);
         _stockpileSummaryLabel = GetNodeOrNull<Label>(StockpileSummaryLabelPath);
 
         var rosterList = GetNodeOrNull<Node>(RosterListPath);
@@ -370,6 +420,25 @@ public partial class HideoutScreenController : Control
             _firstAidLabel.Text = vm.FirstAidText;
         }
 
+        if (_parishAlertLabel != null)
+        {
+            _parishAlertLabel.Text = vm.ParishAlertText;
+            int alert = snapshot?.ParishAlert ?? 0;
+            _parishAlertLabel.AddThemeColorOverride("font_color", ThreatToneColor(alert, 25, 60));
+        }
+
+        if (_hideoutCompromiseLabel != null)
+        {
+            _hideoutCompromiseLabel.Text = vm.HideoutCompromiseText;
+            int compromise = snapshot?.HideoutCompromise ?? 0;
+            _hideoutCompromiseLabel.AddThemeColorOverride("font_color", ThreatToneColor(compromise, 30, 65));
+        }
+
+        if (_sitePressureLabel != null)
+        {
+            _sitePressureLabel.Text = vm.SitePressureText;
+        }
+
         if (_stockpileSummaryLabel != null)
         {
             _stockpileSummaryLabel.Text = vm.StockpileSummaryText;
@@ -425,5 +494,20 @@ public partial class HideoutScreenController : Control
         {
             _launchRaidButton.Disabled = !vm.CanRestOrLaunch;
         }
+    }
+
+    private static Color ThreatToneColor(int value, int elevatedThreshold, int highThreshold)
+    {
+        if (value >= highThreshold)
+        {
+            return new Color(0.96f, 0.36f, 0.34f);
+        }
+
+        if (value >= elevatedThreshold)
+        {
+            return new Color(0.96f, 0.78f, 0.36f);
+        }
+
+        return new Color(0.88f, 0.92f, 0.85f);
     }
 }

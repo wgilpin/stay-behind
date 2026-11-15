@@ -30,10 +30,10 @@ Updated: 2026-11-15
   - [x] epic-02-map-edge-retreat — merged 2026-11-15
   - [x] epic-03-calibre-ammo-scarcity — merged 2026-11-15
   - [x] epic-04-hideout-armoury-stockpile — merged 2026-11-15
-- [ ] 03-runners-and-qrf — in progress
+- [x] 03-runners-and-qrf — done
   - [x] epic-01-patrol-runners — merged 2026-11-15
   - [x] epic-02-qrf-countdown-scatter — merged 2026-11-15
-  - [ ] epic-03-parish-alert-escalation — pending
+  - [x] epic-03-parish-alert-escalation — merged 2026-11-15
 - [ ] 04-covert-hideout-signature — in progress
   - [ ] epic-01-stove-charger-signature — pending
   - [ ] epic-02-medical-healing-and-radio — pending
