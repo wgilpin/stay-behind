@@ -62,10 +62,10 @@ Logged from `epic-01-timed-scavenging-bergens` and `epic-03-calibre-ammo-scarcit
 ## ISS-17 — Run manual Godot desktop walkthrough (DC-7) for multi-raid scavenge, retreat, and 5.45mm armoury swap.
 
 **Raised:** 2026-11-15
-**Status:** open
-**Lands in:** unplanned
+**Status:** fixed 2026-11-15
+**Lands in:** fixed on main
 
-Logged from `epic-04-hideout-armoury-stockpile`: run `godot --path src/StayBehind` to visually verify `HideoutScreen` stockpile readout, multi-raid scavenge/retreat carryover, and 5.45mm rifle assignment in Godot 4.7.2.
+Logged from `epic-04-hideout-armoury-stockpile`: run `godot --path src/StayBehind` to visually verify `HideoutScreen` stockpile readout, multi-raid scavenge/retreat carryover, and 5.45mm rifle assignment in Godot 4.7.2. Executed rendered Metal Forward+ Godot 4.7.2 walkthrough (`1280x720`) covering `DAY 1 / 7` stockpile -> Raid 1 timed container search, `ISS-15` emptied-collider fallthrough, downed corpse `5.45mm` rifle/ammo loot, `B` + `E` extraction -> `DAY 2 / 7` stockpile delta & `5.45MM` armoury swap -> Raid 2 `5.45 x 15` spawn, Fighting-Order pocket vs. heavy reject, `R` southern map-edge retreat, and `DAY 3 / 7` pocket-only carryover; visually inspected all 5 rendered PNG screenshots.
 
 ## ISS-18 — Run manual Godot desktop walkthrough (DC-6) for runners, Parish Alert scaling, and QRF 0:00 scatter.
 
@@ -146,3 +146,27 @@ Logged from Phase 05 (`test-plan.md` DC-6): run `godot --path src/StayBehind` to
 **Lands in:** unplanned
 
 `AmbienceAndUiAudioPresenter.cs` (`src/StayBehind/Scripts/Presentation/AmbienceAndUiAudioPresenter.cs`) applies a single `WeatherAmbienceVolumeDb = -8.5f` in `_Ready` and `StartWeatherPlayback` across all weather cues, making `amb_weather_rain.wav` too loud. Halve the rain cue volume (~`-6.0 dB` quieter, `-14.5 dB`) while keeping `amb_weather_fog` and `amb_weather_snow` at `-8.5 dB`.
+
+## ISS-28 — Make rifle shot tracers much finer and animate them progressively from muzzle to target.
+
+**Raised:** 2026-11-15
+**Status:** open
+**Lands in:** unplanned
+
+`ActorPresenter.SpawnShotTracer` (`src/StayBehind/Scripts/Presentation/ActorPresenter.cs`) creates a static full-span `BoxMesh { Size = new Vector3(0.06f, 0.06f, length) }` at `(from + to) * 0.5f` for `TracerDurationSeconds` (`0.18f`), making rifle shots look like thick laser beams. Replace the full-length bar with a much thinner streak that advances progressively along the muzzle-to-target trajectory during `_Process`.
+
+## ISS-29 — Replace the red corpse cylinder marker on downed patrol bodies with a red-coloured center on the body.
+
+**Raised:** 2026-11-15
+**Status:** open
+**Lands in:** unplanned
+
+`LootInteractablePresenter.BuildLootNodeVisual` (`src/StayBehind/Scripts/Presentation/LootInteractablePresenter.cs`) spawns a red `CylinderMesh` (`_corpseMaterial`) on top of `LootNodeKind.Corpse` markers instead of letting the downed patrol rig remain clear. Remove the corpse `CylinderMesh` marker (keeping the `InteractBody` collider/label) and colour the center/torso of the downed patrol body red in `ActorPresenter.cs`.
+
+## ISS-30 — Match each loot container's 3D prop and plausible contents to its label instead of yellow cylinders.
+
+**Raised:** 2026-11-15
+**Status:** open
+**Lands in:** unplanned
+
+`LootInteractablePresenter.BuildLootNodeVisual` (`src/StayBehind/Scripts/Presentation/LootInteractablePresenter.cs`) renders all `LootNodeKind.Container` nodes as yellow `CylinderMesh` markers (`_containerMaterial`). Replace them with label-appropriate realistic props (e.g. jerrycan for `Shed Jerrycan`, olive-green ammo/supply box, wooden crate, pharmacy cabinet, van/relay cabinet) while keeping `InteractBody`/`Label3D`, and ensure contents fit the container (`Logistics.seedFarmsteadContainers` in `src/StayBehind.Core/Logistics.fs` currently puts `Batteries` inside `Shed Jerrycan`, which should only hold fuel or water).
