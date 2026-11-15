@@ -34,3 +34,35 @@ Found during `epic-02-operation-hideout-screen` review: `src/StayBehind/Scripts/
 **Lands in:** unplanned
 
 Logged from `epic-03-raid-roundtrip-flow`: run `godot --path src/StayBehind` to visually verify `HideoutScreen` -> `LAUNCH RAID` -> `B` + `E` open extraction -> `RETURN TO HIDEOUT` -> `DAY 2 / 7` and wounded/`KIA` carryover in Godot 4.7.2.
+
+## ISS-14 — Preserve uncarried overflow bundles in CachedBergenLoot when retrieving a bergen cache with fewer soldiers in range.
+
+**Raised:** 2026-11-15
+**Status:** open
+**Lands in:** unplanned
+
+Logged from `epic-01-timed-scavenging-bergens`: `Logistics.retrieveOrDepositAtCache` (`src/StayBehind.Core/Logistics.fs` lines 115–131) clears `CachedBergenLoot` even when fewer soldiers are in range than cached loot slots require; preserve uncarried overflow bundles in `CachedBergenLoot` (or retain `CachedAt`).
+
+## ISS-15 — Allow right-click ground move fallthrough on emptied loot colliders before visual despawn.
+
+**Raised:** 2026-11-15
+**Status:** open
+**Lands in:** unplanned
+
+Logged from `epic-01-timed-scavenging-bergens`: `CommandController.cs` (lines 686–696) returns `false` when right-clicking an already-emptied `loot_node_id` collider before visual despawn instead of falling through to a normal ground move order.
+
+## ISS-16 — Update architecture doc for Phase 02 scavenging, bergen cache, and SoldierState ammo fields.
+
+**Raised:** 2026-11-15
+**Status:** open
+**Lands in:** unplanned
+
+Logged from `epic-01-timed-scavenging-bergens` and `epic-03-calibre-ammo-scarcity`: update `docs/sdlc/architecture.md` (lines 77–78) to reflect `SimulationState.CachedBergenLoot`, `Searching(nodeId, remainingSeconds, totalSeconds)`, and single `SoldierState.AmmoRounds: int` (replacing `LoadedRounds` / `SpareMags`).
+
+## ISS-17 — Run manual Godot desktop walkthrough (DC-7) for multi-raid scavenge, retreat, and 5.45mm armoury swap.
+
+**Raised:** 2026-11-15
+**Status:** open
+**Lands in:** unplanned
+
+Logged from `epic-04-hideout-armoury-stockpile`: run `godot --path src/StayBehind` to visually verify `HideoutScreen` stockpile readout, multi-raid scavenge/retreat carryover, and 5.45mm rifle assignment in Godot 4.7.2.

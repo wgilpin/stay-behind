@@ -9,9 +9,19 @@ public sealed class HideoutViewModel
 {
     public string DayHeaderText { get; init; } = "DAY 1 / 7";
     public string[] RosterRows { get; init; } = Array.Empty<string>();
+    public string[] CalibreButtonTexts { get; init; } = Array.Empty<string>();
+    public bool[] CalibreButtonEnabled { get; init; } = Array.Empty<bool>();
     public string FirstAidText { get; init; } = "FIRST AID: 2";
     public string TargetSiteText { get; init; } = "TARGET SITE: Farmstead";
     public string WeatherText { get; init; } = "WEATHER: CLEAR";
+    public string StockpileSummaryText { get; init; } = "RATIONS: 0 | FUEL: 0 | MEDS: 2 | BATTERIES: 0\n5.56MM: 120 | 5.45MM: 0 | 5.45 RIFLES: 0/0";
+    public string RationsText { get; init; } = "RATIONS: 0";
+    public string FuelText { get; init; } = "FUEL: 0";
+    public string MedsText { get; init; } = "MEDS: 2";
+    public string BatteriesText { get; init; } = "BATTERIES: 0";
+    public string Ammo556Text { get; init; } = "5.56MM: 120";
+    public string Ammo545Text { get; init; } = "5.45MM: 0";
+    public string Rifles545Text { get; init; } = "5.45 RIFLES: 0/0";
     public bool IsDefeatBannerVisible { get; init; }
     public bool CanRestOrLaunch { get; init; } = true;
 }
@@ -37,6 +47,9 @@ public partial class HideoutScreenController : Control
     public NodePath FirstAidLabelPath { get; set; } = new("CenterContainer/HideoutPanel/MarginContainer/MainStack/BriefingRow/FirstAidLabel");
 
     [Export]
+    public NodePath StockpileSummaryLabelPath { get; set; } = new("CenterContainer/HideoutPanel/MarginContainer/MainStack/StockpilePanel/MarginContainer/StockpileStack/StockpileSummaryLabel");
+
+    [Export]
     public NodePath RosterListPath { get; set; } = new("CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList");
 
     [Export]
@@ -56,7 +69,9 @@ public partial class HideoutScreenController : Control
     private Label _weatherLabel;
     private Label _targetSiteLabel;
     private Label _firstAidLabel;
+    private Label _stockpileSummaryLabel;
     private readonly Label[] _rosterRows = new Label[4];
+    private readonly Button[] _calibreButtons = new Button[4];
     private Button _restDayButton;
     private Button _launchRaidButton;
     private Control _operationFailedBanner;
@@ -77,6 +92,37 @@ public partial class HideoutScreenController : Control
         }
 
         return $"{soldier.Id} | HP {soldier.Hp}/{soldier.RevivedCap}";
+    }
+
+    public static string FormatCalibreButtonText(RifleCalibre calibre)
+    {
+        return calibre == RifleCalibre.Ru545 ? "5.45MM" : "5.56MM";
+    }
+
+    public static bool CanToggleSoldierCalibre(OperationSnapshotDto snapshot, PersistentSoldierSnapshotDto soldier)
+    {
+        if (snapshot == null || snapshot.Outcome != OperationOutcomeKind.Active)
+        {
+            return false;
+        }
+
+        if (soldier.IsDead || soldier.Hp <= 0)
+        {
+            return false;
+        }
+
+        return soldier.EquippedCalibre == RifleCalibre.Ru545 || snapshot.AvailableRifles545 > 0;
+    }
+
+    public static string FormatStockpileSummaryText(OperationSnapshotDto snapshot)
+    {
+        if (snapshot == null)
+        {
+            return "RATIONS: 0 | FUEL: 0 | MEDS: 0 | BATTERIES: 0\n5.56MM: 0 | 5.45MM: 0 | 5.45 RIFLES: 0/0";
+        }
+
+        return $"RATIONS: {Math.Max(0, snapshot.Rations)} | FUEL: {Math.Max(0, snapshot.Fuel)} | MEDS: {Math.Max(0, snapshot.Meds)} | BATTERIES: {Math.Max(0, snapshot.DroneBatteries)}\n"
+            + $"5.56MM: {Math.Max(0, snapshot.Ammo556)} | 5.45MM: {Math.Max(0, snapshot.Ammo545)} | 5.45 RIFLES: {Math.Max(0, snapshot.AvailableRifles545)}/{Math.Max(0, snapshot.Rifles545)}";
     }
 
     public static string FormatFirstAidText(int firstAidKits)
@@ -109,9 +155,14 @@ public partial class HideoutScreenController : Control
         }
 
         var rows = new string[snapshot.Roster.Length];
+        var btnTexts = new string[snapshot.Roster.Length];
+        var btnEnabled = new bool[snapshot.Roster.Length];
         for (int i = 0; i < snapshot.Roster.Length; i++)
         {
-            rows[i] = FormatRosterRowText(snapshot.Roster[i]);
+            var soldier = snapshot.Roster[i];
+            rows[i] = FormatRosterRowText(soldier);
+            btnTexts[i] = FormatCalibreButtonText(soldier.EquippedCalibre);
+            btnEnabled[i] = CanToggleSoldierCalibre(snapshot, soldier);
         }
 
         bool isDefeat = snapshot.Outcome == OperationOutcomeKind.Defeat;
@@ -121,9 +172,19 @@ public partial class HideoutScreenController : Control
         {
             DayHeaderText = FormatDayHeaderText(snapshot.Day, snapshot.MaxDays),
             RosterRows = rows,
+            CalibreButtonTexts = btnTexts,
+            CalibreButtonEnabled = btnEnabled,
             FirstAidText = FormatFirstAidText(snapshot.FirstAidKits),
             TargetSiteText = FormatTargetSiteText(snapshot.TargetSiteName),
             WeatherText = FormatWeatherText(snapshot.Weather),
+            StockpileSummaryText = FormatStockpileSummaryText(snapshot),
+            RationsText = $"RATIONS: {Math.Max(0, snapshot.Rations)}",
+            FuelText = $"FUEL: {Math.Max(0, snapshot.Fuel)}",
+            MedsText = $"MEDS: {Math.Max(0, snapshot.Meds)}",
+            BatteriesText = $"BATTERIES: {Math.Max(0, snapshot.DroneBatteries)}",
+            Ammo556Text = $"5.56MM: {Math.Max(0, snapshot.Ammo556)}",
+            Ammo545Text = $"5.45MM: {Math.Max(0, snapshot.Ammo545)}",
+            Rifles545Text = $"5.45 RIFLES: {Math.Max(0, snapshot.AvailableRifles545)}/{Math.Max(0, snapshot.Rifles545)}",
             IsDefeatBannerVisible = isDefeat,
             CanRestOrLaunch = isActive
         };
@@ -135,11 +196,19 @@ public partial class HideoutScreenController : Control
         _weatherLabel = GetNodeOrNull<Label>(WeatherLabelPath);
         _targetSiteLabel = GetNodeOrNull<Label>(TargetSiteLabelPath);
         _firstAidLabel = GetNodeOrNull<Label>(FirstAidLabelPath);
+        _stockpileSummaryLabel = GetNodeOrNull<Label>(StockpileSummaryLabelPath);
 
         var rosterList = GetNodeOrNull<Node>(RosterListPath);
         for (int i = 0; i < _rosterRows.Length; i++)
         {
-            _rosterRows[i] = rosterList?.GetNodeOrNull<Label>($"RosterRow{i}");
+            _rosterRows[i] = rosterList?.GetNodeOrNull<Label>($"RosterSlot{i}/RosterRow{i}")
+                ?? rosterList?.GetNodeOrNull<Label>($"RosterRow{i}");
+            _calibreButtons[i] = rosterList?.GetNodeOrNull<Button>($"RosterSlot{i}/CalibreButton{i}");
+            if (_calibreButtons[i] != null)
+            {
+                int slotIndex = i;
+                _calibreButtons[i].Pressed += () => ToggleSoldierCalibre(slotIndex);
+            }
         }
 
         _restDayButton = GetNodeOrNull<Button>(RestDayButtonPath);
@@ -204,6 +273,19 @@ public partial class HideoutScreenController : Control
         }
 
         var snapshot = session.StartNewOperation();
+        ApplySnapshot(snapshot);
+        return snapshot;
+    }
+
+    public OperationSnapshotDto ToggleSoldierCalibre(int slotIndex)
+    {
+        var session = ResolveOperationSession();
+        if (session == null)
+        {
+            return null;
+        }
+
+        var snapshot = session.ToggleSoldierCalibre(slotIndex);
         ApplySnapshot(snapshot);
         return snapshot;
     }
@@ -288,26 +370,44 @@ public partial class HideoutScreenController : Control
             _firstAidLabel.Text = vm.FirstAidText;
         }
 
+        if (_stockpileSummaryLabel != null)
+        {
+            _stockpileSummaryLabel.Text = vm.StockpileSummaryText;
+        }
+
         for (int i = 0; i < _rosterRows.Length; i++)
         {
             var row = _rosterRows[i];
-            if (row == null)
+            if (row != null)
             {
-                continue;
+                if (i < vm.RosterRows.Length)
+                {
+                    row.Text = vm.RosterRows[i];
+                    bool isDead = snapshot != null && i < snapshot.Roster.Length && (snapshot.Roster[i].IsDead || snapshot.Roster[i].Hp <= 0);
+                    row.AddThemeColorOverride(
+                        "font_color",
+                        isDead ? new Color(0.86f, 0.42f, 0.40f) : new Color(0.88f, 0.92f, 0.85f));
+                    row.Visible = true;
+                }
+                else
+                {
+                    row.Visible = false;
+                }
             }
 
-            if (i < vm.RosterRows.Length)
+            var btn = _calibreButtons[i];
+            if (btn != null)
             {
-                row.Text = vm.RosterRows[i];
-                bool isDead = snapshot != null && i < snapshot.Roster.Length && (snapshot.Roster[i].IsDead || snapshot.Roster[i].Hp <= 0);
-                row.AddThemeColorOverride(
-                    "font_color",
-                    isDead ? new Color(0.86f, 0.42f, 0.40f) : new Color(0.88f, 0.92f, 0.85f));
-                row.Visible = true;
-            }
-            else
-            {
-                row.Visible = false;
+                if (i < vm.CalibreButtonTexts.Length)
+                {
+                    btn.Text = vm.CalibreButtonTexts[i];
+                    btn.Disabled = i >= vm.CalibreButtonEnabled.Length || !vm.CalibreButtonEnabled[i];
+                    btn.Visible = true;
+                }
+                else
+                {
+                    btn.Visible = false;
+                }
             }
         }
 

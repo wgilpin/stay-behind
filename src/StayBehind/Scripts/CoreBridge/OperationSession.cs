@@ -43,6 +43,27 @@ public sealed class OperationSessionCoordinator
         return CurrentSnapshot;
     }
 
+    public OperationSnapshotDto ToggleSoldierCalibre(string actorId)
+    {
+        if (!string.IsNullOrWhiteSpace(actorId))
+        {
+            _operationState = Interop.ToggleSoldierCalibre(actorId, _operationState);
+        }
+
+        return CurrentSnapshot;
+    }
+
+    public OperationSnapshotDto ToggleSoldierCalibre(int slotIndex)
+    {
+        var roster = CurrentSnapshot.Roster;
+        if (slotIndex >= 0 && slotIndex < roster.Length)
+        {
+            _operationState = Interop.ToggleSoldierCalibre(roster[slotIndex].Id, _operationState);
+        }
+
+        return CurrentSnapshot;
+    }
+
     public SimulationState QueueRaid()
     {
         if (_operationState.Outcome != OperationOutcome.OperationActive)
@@ -118,6 +139,20 @@ public partial class OperationSession : Node
     public OperationSnapshotDto StartNewOperation()
     {
         var snapshot = _coordinator.StartNewOperation();
+        NotifyChanged();
+        return snapshot;
+    }
+
+    public OperationSnapshotDto ToggleSoldierCalibre(string actorId)
+    {
+        var snapshot = _coordinator.ToggleSoldierCalibre(actorId);
+        NotifyChanged();
+        return snapshot;
+    }
+
+    public OperationSnapshotDto ToggleSoldierCalibre(int slotIndex)
+    {
+        var snapshot = _coordinator.ToggleSoldierCalibre(slotIndex);
         NotifyChanged();
         return snapshot;
     }

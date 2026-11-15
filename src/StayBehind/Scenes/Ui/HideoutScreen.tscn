@@ -123,6 +123,39 @@ theme_override_font_sizes/font_size = 18
 text = "FIRST AID: 2"
 horizontal_alignment = 2
 
+[node name="StockpilePanel" type="PanelContainer" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_roster_panel")
+
+[node name="MarginContainer" type="MarginContainer" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/StockpilePanel"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 8
+
+[node name="StockpileStack" type="VBoxContainer" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/StockpilePanel/MarginContainer"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="StockpileHeaderLabel" type="Label" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/StockpilePanel/MarginContainer/StockpileStack"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.78, 0.86, 0.76, 1)
+theme_override_font_sizes/font_size = 14
+text = "ARMOURY & STOCKPILE"
+
+[node name="StockpileSummaryLabel" type="Label" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/StockpilePanel/MarginContainer/StockpileStack"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.88, 0.92, 0.85, 1)
+theme_override_font_sizes/font_size = 15
+text = "RATIONS: 0 | FUEL: 0 | MEDS: 2 | BATTERIES: 0
+5.56MM: 120 | 5.45MM: 0 | 5.45 RIFLES: 0/0"
+
 [node name="RosterPanel" type="PanelContainer" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack"]
 layout_mode = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_roster_panel")
@@ -144,29 +177,89 @@ theme_override_colors/font_color = Color(0.78, 0.86, 0.76, 1)
 theme_override_font_sizes/font_size = 15
 text = "SQUAD ROSTER"
 
-[node name="RosterRow0" type="Label" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList"]
+[node name="RosterSlot0" type="HBoxContainer" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList"]
 layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 12
+
+[node name="RosterRow0" type="Label" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot0"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
 theme_override_colors/font_color = Color(0.88, 0.92, 0.85, 1)
 theme_override_font_sizes/font_size = 17
 text = "soldier-1 | HP 100/100"
 
-[node name="RosterRow1" type="Label" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList"]
+[node name="CalibreButton0" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot0"]
+custom_minimum_size = Vector2(96, 28)
 layout_mode = 2
+mouse_filter = 0
+disabled = true
+theme_override_font_sizes/font_size = 15
+text = "5.56MM"
+
+[node name="RosterSlot1" type="HBoxContainer" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 12
+
+[node name="RosterRow1" type="Label" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot1"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
 theme_override_colors/font_color = Color(0.88, 0.92, 0.85, 1)
 theme_override_font_sizes/font_size = 17
 text = "soldier-2 | HP 100/100"
 
-[node name="RosterRow2" type="Label" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList"]
+[node name="CalibreButton1" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot1"]
+custom_minimum_size = Vector2(96, 28)
 layout_mode = 2
+mouse_filter = 0
+disabled = true
+theme_override_font_sizes/font_size = 15
+text = "5.56MM"
+
+[node name="RosterSlot2" type="HBoxContainer" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 12
+
+[node name="RosterRow2" type="Label" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot2"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
 theme_override_colors/font_color = Color(0.88, 0.92, 0.85, 1)
 theme_override_font_sizes/font_size = 17
 text = "soldier-3 | HP 100/100"
 
-[node name="RosterRow3" type="Label" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList"]
+[node name="CalibreButton2" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot2"]
+custom_minimum_size = Vector2(96, 28)
 layout_mode = 2
+mouse_filter = 0
+disabled = true
+theme_override_font_sizes/font_size = 15
+text = "5.56MM"
+
+[node name="RosterSlot3" type="HBoxContainer" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 12
+
+[node name="RosterRow3" type="Label" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot3"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
 theme_override_colors/font_color = Color(0.88, 0.92, 0.85, 1)
 theme_override_font_sizes/font_size = 17
 text = "soldier-4 | HP 100/100"
+
+[node name="CalibreButton3" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot3"]
+custom_minimum_size = Vector2(96, 28)
+layout_mode = 2
+mouse_filter = 0
+disabled = true
+theme_override_font_sizes/font_size = 15
+text = "5.56MM"
 
 [node name="ActionBar" type="HBoxContainer" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack"]
 layout_mode = 2
