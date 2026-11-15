@@ -73,7 +73,7 @@ script = ExtResource("1_hud")
 offset_left = 20.0
 offset_top = 20.0
 offset_right = 380.0
-offset_bottom = 356.0
+offset_bottom = 384.0
 mouse_filter = 2
 
 [node name="SquadStatusPanel" type="PanelContainer" parent="TopLeft"]
@@ -149,6 +149,14 @@ mouse_filter = 2
 theme_override_colors/font_color = Color(0.58, 0.88, 0.68, 1)
 theme_override_font_sizes/font_size = 16
 text = "QRF: COVERT"
+
+[node name="RelayObjectiveLabel" type="Label" parent="TopLeft/SquadStatusPanel/MarginContainer/StatusStack"]
+visible = false
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.95, 0.78, 0.34, 1)
+theme_override_font_sizes/font_size = 15
+text = "RELAY: NEED DEMO + CODES"
 
 [node name="RoeStatusLabel" type="Label" parent="TopLeft/SquadStatusPanel/MarginContainer/StatusStack"]
 layout_mode = 2

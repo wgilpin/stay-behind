@@ -1,4 +1,4 @@
-[gd_scene load_steps=6 format=3 uid="uid://c8hideoutscreen01"]
+[gd_scene load_steps=7 format=3 uid="uid://c8hideoutscreen01"]
 
 [ext_resource type="Script" path="res://Scripts/Presentation/HideoutScreenController.cs" id="1_hideout"]
 
@@ -45,6 +45,18 @@ border_width_top = 2
 border_width_right = 2
 border_width_bottom = 2
 border_color = Color(0.92, 0.3, 0.28, 0.95)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_victory_banner"]
+bg_color = Color(0.06, 0.16, 0.09, 0.95)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.32, 0.9, 0.48, 0.95)
 corner_radius_top_left = 6
 corner_radius_top_right = 6
 corner_radius_bottom_right = 6
@@ -620,6 +632,41 @@ text = "OPERATION FAILED"
 horizontal_alignment = 1
 
 [node name="NewOperationButton" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/OperationFailedBanner/MarginContainer/BannerStack"]
+custom_minimum_size = Vector2(200, 38)
+layout_mode = 2
+size_flags_horizontal = 4
+mouse_filter = 0
+theme_override_font_sizes/font_size = 16
+text = "NEW OPERATION"
+
+[node name="OperationVictoryBanner" type="PanelContainer" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack"]
+visible = false
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_victory_banner")
+
+[node name="MarginContainer" type="MarginContainer" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/OperationVictoryBanner"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 16
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 16
+theme_override_constants/margin_bottom = 12
+
+[node name="BannerStack" type="VBoxContainer" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/OperationVictoryBanner/MarginContainer"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="OperationVictoryLabel" type="Label" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/OperationVictoryBanner/MarginContainer/BannerStack"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.45, 0.96, 0.58, 1)
+theme_override_font_sizes/font_size = 22
+text = "OPERATION COMPLETE — RELAY DESTROYED"
+horizontal_alignment = 1
+
+[node name="VictoryNewOperationButton" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/OperationVictoryBanner/MarginContainer/BannerStack"]
 custom_minimum_size = Vector2(200, 38)
 layout_mode = 2
 size_flags_horizontal = 4

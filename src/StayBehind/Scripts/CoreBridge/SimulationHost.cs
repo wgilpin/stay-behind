@@ -36,6 +36,9 @@ public partial class SimulationHost : Node
     public delegate void SquadScatteredByQrfEventHandler(int scatteredCount, int lostCount);
 
     [Signal]
+    public delegate void RelayRiggedEventHandler(string actorId, string nodeId);
+
+    [Signal]
     public delegate void SnapshotChangedEventHandler();
 
     public event System.Action<SimulationSnapshotDto, SimEventDto[]> StepEventsDispatched;
@@ -120,6 +123,12 @@ public partial class SimulationHost : Node
     public bool HasQrfTimer => _state != null && CurrentSnapshot.HasQrfTimer;
 
     public float QrfRemainingSeconds => _state != null ? CurrentSnapshot.QrfRemainingSeconds : 0.0f;
+
+    public bool HasCommsRelay => _state != null && CurrentSnapshot.HasCommsRelay;
+
+    public bool IsRelayRigged => _state != null && CurrentSnapshot.IsRelayRigged;
+
+    public bool CanRigRelay => _state != null && CurrentSnapshot.CanRigRelay;
 
     public float EffectiveSightRange => _state != null ? CurrentSnapshot.EffectiveSightRange : Simulation.DefaultMaxSightRange;
 
@@ -332,6 +341,10 @@ public partial class SimulationHost : Node
                     SignalName.SquadScatteredByQrf,
                     result.Snapshot.ExtractedSoldierIds.Length,
                     result.Snapshot.LostSoldierIds.Length);
+            }
+            else if (result.Events[i].Kind == SimEventKind.RelayRigged)
+            {
+                EmitSignal(SignalName.RelayRigged, result.Events[i].ActorId, result.Events[i].TargetId);
             }
         }
     }

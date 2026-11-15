@@ -90,6 +90,9 @@ public partial class TacticalHud : CanvasLayer
     public NodePath QrfStatusLabelPath { get; set; } = new("TopLeft/SquadStatusPanel/MarginContainer/StatusStack/QrfStatusLabel");
 
     [Export]
+    public NodePath RelayObjectiveLabelPath { get; set; } = new("TopLeft/SquadStatusPanel/MarginContainer/StatusStack/RelayObjectiveLabel");
+
+    [Export]
     public NodePath RoeStatusLabelPath { get; set; } = new("TopLeft/SquadStatusPanel/MarginContainer/StatusStack/RoeStatusLabel");
 
     [Export]
@@ -175,6 +178,7 @@ public partial class TacticalHud : CanvasLayer
     private Label _weatherStatusLabel;
     private Label _patrolStatusLabel;
     private Label _qrfStatusLabel;
+    private Label _relayObjectiveLabel;
     private Label _roeStatusLabel;
     private Button _roeHoldButton;
     private Button _roeTightButton;
@@ -225,6 +229,7 @@ public partial class TacticalHud : CanvasLayer
     public string WeatherStatusText => _weatherStatusLabel != null ? _weatherStatusLabel.Text : "";
     public string PatrolStatusText => _patrolStatusLabel != null ? _patrolStatusLabel.Text : "";
     public string QrfStatusText => _qrfStatusLabel != null ? _qrfStatusLabel.Text : "";
+    public string RelayObjectiveText => _relayObjectiveLabel != null ? _relayObjectiveLabel.Text : "";
     public string RoeStatusText => _roeStatusLabel != null ? _roeStatusLabel.Text : "";
     public SquadRoe ActiveHighlightedRoe => _activeHighlightedRoe;
     public string ControlLegendText => _controlLegendLabel != null ? _controlLegendLabel.Text : "";
@@ -305,6 +310,7 @@ public partial class TacticalHud : CanvasLayer
         _weatherStatusLabel = GetNodeOrNull<Label>(WeatherStatusLabelPath);
         _patrolStatusLabel = GetNodeOrNull<Label>(PatrolStatusLabelPath);
         _qrfStatusLabel = GetNodeOrNull<Label>(QrfStatusLabelPath);
+        _relayObjectiveLabel = GetNodeOrNull<Label>(RelayObjectiveLabelPath);
         _roeStatusLabel = GetNodeOrNull<Label>(RoeStatusLabelPath);
         _roeHoldButton = GetNodeOrNull<Button>(RoeHoldButtonPath);
         _roeTightButton = GetNodeOrNull<Button>(RoeTightButtonPath);
@@ -372,6 +378,7 @@ public partial class TacticalHud : CanvasLayer
             UpdateWeatherStatus(StayBehind.Core.WeatherCondition.Clear, StayBehind.Core.Simulation.DefaultMaxSightRange);
             UpdatePatrolStatus(null);
             UpdateQrfStatus(null);
+            UpdateRelayObjectiveStatus(null);
             UpdateRoeStatus(SquadRoe.WeaponsTight);
             UpdateSquadRoster(null);
             UpdateSelectedSoldierCard(null);
@@ -594,6 +601,7 @@ public partial class TacticalHud : CanvasLayer
         UpdateWeatherStatus(snapshot.Weather, snapshot.EffectiveSightRange);
         UpdatePatrolStatus(snapshot);
         UpdateQrfStatus(snapshot);
+        UpdateRelayObjectiveStatus(snapshot);
         UpdateRoeStatus(snapshot.Roe);
         UpdateSquadRoster(snapshot);
         UpdateSelectedSoldierCard(snapshot);
@@ -818,6 +826,45 @@ public partial class TacticalHud : CanvasLayer
         }
     }
 
+    public static string FormatRelayObjectiveText(StayBehind.Core.SimulationSnapshotDto snapshot)
+    {
+        if (snapshot == null || !snapshot.HasCommsRelay)
+        {
+            return "";
+        }
+
+        if (snapshot.IsRelayRigged)
+        {
+            return "RELAY: RIGGED — EXTRACT!";
+        }
+
+        if (snapshot.CanRigRelay)
+        {
+            return "RELAY: RIG CHARGES";
+        }
+
+        return "RELAY: NEED DEMO + CODES";
+    }
+
+    private void UpdateRelayObjectiveStatus(StayBehind.Core.SimulationSnapshotDto snapshot)
+    {
+        if (_relayObjectiveLabel == null)
+        {
+            return;
+        }
+
+        bool show = snapshot != null && snapshot.HasCommsRelay;
+        _relayObjectiveLabel.Visible = show;
+        if (show)
+        {
+            _relayObjectiveLabel.Text = FormatRelayObjectiveText(snapshot);
+            Color color = snapshot.IsRelayRigged
+                ? new Color(0.55f, 0.96f, 0.62f)
+                : (snapshot.CanRigRelay ? new Color(0.98f, 0.78f, 0.34f) : new Color(0.92f, 0.48f, 0.45f));
+            _relayObjectiveLabel.AddThemeColorOverride("font_color", color);
+        }
+    }
+
     private void UpdateSquadRoster(StayBehind.Core.SimulationSnapshotDto snapshot)
     {
         if (snapshot == null)
@@ -867,7 +914,7 @@ public partial class TacticalHud : CanvasLayer
                     StayBehind.Core.OrderKind.ReviveAlly => "REV",
                     StayBehind.Core.OrderKind.Extract => "EXT",
                     StayBehind.Core.OrderKind.RetreatMapEdge => "RET",
-                    StayBehind.Core.OrderKind.Interact => s.IsSearching ? "SRCH" : "LOOT",
+                    StayBehind.Core.OrderKind.Interact => s.IsRigging ? "RIG" : (s.IsSearching ? "SRCH" : "LOOT"),
                     _ => "HOLD"
                 };
                 string flags = "";
@@ -1076,7 +1123,7 @@ public partial class TacticalHud : CanvasLayer
 
         if (_selectedSearchLabel != null && _selectedSearchBar != null)
         {
-            bool searching = soldier.IsSearching && soldier.InteractionDurationSeconds > 0.0f;
+            bool searching = (soldier.IsSearching || soldier.IsRigging) && soldier.InteractionDurationSeconds > 0.0f;
             _selectedSearchLabel.Visible = searching;
             _selectedSearchBar.Visible = searching;
             if (searching)
@@ -1179,6 +1226,11 @@ public partial class TacticalHud : CanvasLayer
 
     public static string FormatSearchProgressText(SoldierSnapshotDto soldier)
     {
+        if (soldier.IsRigging)
+        {
+            return $"RIGGING {soldier.ActiveInteractionNodeId}: {soldier.InteractionRemainingSeconds:F1}s";
+        }
+
         if (!soldier.IsSearching)
         {
             return "";

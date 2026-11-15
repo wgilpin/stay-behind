@@ -713,7 +713,7 @@ public partial class CommandController : Node
             if (collider.HasMeta("loot_node_id"))
             {
                 string lootNodeId = collider.GetMeta("loot_node_id").AsString();
-                if (!string.IsNullOrEmpty(lootNodeId) && HasNonEmptyLootNode(lootNodeId))
+                if (!string.IsNullOrEmpty(lootNodeId) && CanInteractWithLootNode(_simulationHost.CurrentSnapshot, lootNodeId))
                 {
                     _simulationHost.EnqueueCommand(PlayerCommandDto.Interact(_selectedSoldierId, lootNodeId));
                     return true;
@@ -924,14 +924,14 @@ public partial class CommandController : Node
         return collider.GetParent()?.Name.ToString();
     }
 
-    private bool HasNonEmptyLootNode(string lootNodeId)
+    public static bool CanInteractWithLootNode(SimulationSnapshotDto snapshot, string lootNodeId)
     {
-        if (_simulationHost == null || string.IsNullOrEmpty(lootNodeId))
+        if (snapshot == null || string.IsNullOrEmpty(lootNodeId))
         {
             return false;
         }
 
-        var nodes = _simulationHost.CurrentSnapshot?.LootNodes;
+        var nodes = snapshot.LootNodes;
         if (nodes == null)
         {
             return false;
@@ -939,9 +939,14 @@ public partial class CommandController : Node
 
         for (int i = 0; i < nodes.Length; i++)
         {
-            if (nodes[i].Id == lootNodeId && nodes[i].Contents != null && nodes[i].Contents.Length > 0)
+            if (nodes[i].Id == lootNodeId)
             {
-                return true;
+                if (nodes[i].Kind == LootNodeKind.CommsRelay)
+                {
+                    return snapshot.CanRigRelay;
+                }
+
+                return nodes[i].Contents != null && nodes[i].Contents.Length > 0;
             }
         }
 
