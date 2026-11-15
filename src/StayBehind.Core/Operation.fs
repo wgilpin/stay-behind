@@ -275,8 +275,16 @@ module Operation =
             Drone = seededDrone
             Soldiers = hydratedSoldiers
             Patrol = tunedPatrol
-            LootNodes = containersForSite op op.TargetSite
-            RaidSite = op.TargetSite }
+            LootNodes =
+                let siteContainers = containersForSite op op.TargetSite
+                match op.TargetSite with
+                | RoadsideRelay ->
+                    Map.add Logistics.CommsRelayNodeId (Logistics.createCommsRelayNode ()) siteContainers
+                | Farmstead -> siteContainers
+            RaidSite = op.TargetSite
+            StagedDemolitionParts = max 0 op.Supplies.DemolitionParts
+            StagedRelayCodes = max 0 (op.Supplies.RelayCodes - carriedInPocket.RelayCodes)
+            IsRelayRigged = false }
 
     let private markSoldierDead (soldier: PersistentSoldier) : PersistentSoldier =
         { soldier with
@@ -403,14 +411,34 @@ module Operation =
                     | _ -> persistent)
         let allDead =
             nextRoster |> Map.forall (fun _ s -> s.IsDead || s.Hp <= 0)
+        let hasLivingSurvivor =
+            survivors
+            |> List.exists (fun id ->
+                match Map.tryFind id nextRoster with
+                | Some s -> not s.IsDead && s.Hp > 0
+                | None -> false)
+        let wonOperation =
+            isVictory && raid.IsRelayRigged && not allDead && hasLivingSurvivor
         let nextOutcome =
-            if allDead || nextDay > op.MaxDays then
+            if allDead then
+                OperationOutcome.OperationDefeat
+            elif wonOperation then
+                OperationOutcome.OperationVictory
+            elif nextDay > op.MaxDays then
                 OperationOutcome.OperationDefeat
             else
                 OperationOutcome.OperationActive
+        let foldedSupplies = foldSuppliesAfterRaid op raid survivors lost isVictory
+        let finalSupplies =
+            if wonOperation then
+                { foldedSupplies with
+                    DemolitionParts = max 0 (foldedSupplies.DemolitionParts - 1)
+                    RelayCodes = max 0 (foldedSupplies.RelayCodes - 1) }
+            else
+                foldedSupplies
         { op with
-            Day = nextDay
-            Supplies = foldSuppliesAfterRaid op raid survivors lost isVictory
+            Day = if wonOperation then op.Day else nextDay
+            Supplies = finalSupplies
             Weather = forecastWeather op.Seed nextDay
             HasRadioWeatherIntel = false
             HasRadioPatrolIntel = false

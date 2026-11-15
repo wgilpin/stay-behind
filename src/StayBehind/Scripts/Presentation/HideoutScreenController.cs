@@ -63,6 +63,7 @@ public sealed class HideoutViewModel
     public bool IsBugOutBannerVisible { get; init; }
     public string BugOutBannerText { get; init; } = "MIDNIGHT BUG-OUT — STORES LOST";
     public bool IsDefeatBannerVisible { get; init; }
+    public bool IsVictoryBannerVisible { get; init; }
     public bool CanRestOrLaunch { get; init; } = true;
 }
 
@@ -186,6 +187,12 @@ public partial class HideoutScreenController : Control
     [Export]
     public NodePath NewOperationButtonPath { get; set; } = new("CenterContainer/HideoutPanel/MarginContainer/MainStack/OperationFailedBanner/MarginContainer/BannerStack/NewOperationButton");
 
+    [Export]
+    public NodePath OperationVictoryBannerPath { get; set; } = new("CenterContainer/HideoutPanel/MarginContainer/MainStack/OperationVictoryBanner");
+
+    [Export]
+    public NodePath VictoryNewOperationButtonPath { get; set; } = new("CenterContainer/HideoutPanel/MarginContainer/MainStack/OperationVictoryBanner/MarginContainer/BannerStack/VictoryNewOperationButton");
+
     private OperationSession _operationSession;
     private HideoutDayPlan _dayPlan = HideoutDayPlan.Empty;
     private bool _suppressToggleEvents;
@@ -222,6 +229,8 @@ public partial class HideoutScreenController : Control
     private Label _bugOutBannerLabel;
     private Control _operationFailedBanner;
     private Button _newOperationButton;
+    private Control _operationVictoryBanner;
+    private Button _victoryNewOperationButton;
 
     public HideoutDayPlan CurrentDayPlan => _dayPlan;
 
@@ -501,6 +510,7 @@ public partial class HideoutScreenController : Control
         }
 
         bool isDefeat = snapshot.Outcome == OperationOutcomeKind.Defeat;
+        bool isVictory = snapshot.Outcome == OperationOutcomeKind.Victory;
         bool isActive = snapshot.Outcome == OperationOutcomeKind.Active;
         int carryCap = Math.Max(0, snapshot.RelocationCarryCap);
         int bulkUnits = Math.Max(0, snapshot.CurrentBulkSupplyUnits);
@@ -565,6 +575,7 @@ public partial class HideoutScreenController : Control
             IsBugOutBannerVisible = showBugOutBanner,
             BugOutBannerText = "MIDNIGHT BUG-OUT — STORES LOST",
             IsDefeatBannerVisible = isDefeat,
+            IsVictoryBannerVisible = isVictory,
             CanRestOrLaunch = isActive
         };
     }
@@ -626,6 +637,8 @@ public partial class HideoutScreenController : Control
         _bugOutBannerLabel = GetNodeOrNull<Label>(BugOutBannerLabelPath);
         _operationFailedBanner = GetNodeOrNull<Control>(OperationFailedBannerPath);
         _newOperationButton = GetNodeOrNull<Button>(NewOperationButtonPath);
+        _operationVictoryBanner = GetNodeOrNull<Control>(OperationVictoryBannerPath);
+        _victoryNewOperationButton = GetNodeOrNull<Button>(VictoryNewOperationButtonPath);
 
         if (_cookHotMealToggle != null)
         {
@@ -685,6 +698,11 @@ public partial class HideoutScreenController : Control
         if (_newOperationButton != null)
         {
             _newOperationButton.Pressed += OnNewOperationPressed;
+        }
+
+        if (_victoryNewOperationButton != null)
+        {
+            _victoryNewOperationButton.Pressed += OnNewOperationPressed;
         }
 
         _operationSession = ResolveOperationSession();
@@ -1154,6 +1172,11 @@ public partial class HideoutScreenController : Control
         if (_operationFailedBanner != null)
         {
             _operationFailedBanner.Visible = vm.IsDefeatBannerVisible;
+        }
+
+        if (_operationVictoryBanner != null)
+        {
+            _operationVictoryBanner.Visible = vm.IsVictoryBannerVisible;
         }
 
         if (_restDayButton != null)

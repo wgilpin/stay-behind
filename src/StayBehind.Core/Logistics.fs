@@ -5,6 +5,9 @@ module Logistics =
     let DefaultInteractRadius = 2.2f
     let DefaultContainerSearchSeconds = 2.5f
     let DefaultCorpseSearchSeconds = 2.0f
+    let DefaultCommsRelayRigSeconds = 4.0f
+    let CommsRelayNodeId = NodeId "relay-comms"
+    let CommsRelayPosition = Vec3.create 8.5f 0.0f -14.0f
     let StandardCombatLoadRounds = 60
     let PersonalCarryAmmoCap = 90
     let DefaultStartingAmmo556 = 120
@@ -323,6 +326,14 @@ module Logistics =
             [ { Kind = SupplyKind.Ammo545; Quantity = 15 }
               { Kind = SupplyKind.Rifle545; Quantity = 1 } ]
           SearchDurationSeconds = DefaultCorpseSearchSeconds }
+
+    let createCommsRelayNode () : LootNode =
+        { Id = CommsRelayNodeId
+          Kind = LootNodeKind.CommsRelay
+          Position = CommsRelayPosition
+          Label = "Comms Relay"
+          Contents = []
+          SearchDurationSeconds = DefaultCommsRelayRigSeconds }
 
     let hideoutRelocationCarryLimit (livingSoldierCount: int) : int =
         BergenSlotCapacity * max 0 livingSoldierCount

@@ -45,6 +45,7 @@ type SupplyBundle =
 type LootNodeKind =
     | Container = 0
     | Corpse = 1
+    | CommsRelay = 2
 
 type LootNode =
     { Id: NodeId
@@ -56,6 +57,7 @@ type LootNode =
 
 type SoldierInteraction =
     | Searching of nodeId: NodeId * remainingSeconds: float32 * totalSeconds: float32
+    | RiggingRelay of nodeId: NodeId * remainingSeconds: float32 * totalSeconds: float32
 
 type ActiveOrder =
     | Hold
@@ -234,6 +236,9 @@ type SimulationState =
       CarriedInPocketSupplies: SupplyStock
       StartingCalibres: Map<ActorId, RifleCalibre>
       RaidSite: RaidSiteId
+      StagedDemolitionParts: int
+      StagedRelayCodes: int
+      IsRelayRigged: bool
       Outcome: MissionOutcome }
 
 type PlayerCommand =
@@ -281,6 +286,7 @@ type SimEvent =
     | RunnerEscaped of actorId: ActorId * position: Vec3
     | QrfTriggered of durationSeconds: float32
     | SquadScatteredByQrf of scattered: ActorId list * lost: ActorId list
+    | RelayRigged of actorId: ActorId * nodeId: NodeId
 
 type SoldierSpawnConfig =
     { Id: ActorId

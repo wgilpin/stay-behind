@@ -20,8 +20,38 @@ public partial class LootInteractablePresenter : Node3D
     private readonly Dictionary<string, Node3D> _lootNodes = new();
     private StandardMaterial3D _containerMaterial;
     private StandardMaterial3D _corpseMaterial;
+    private StandardMaterial3D _relayLockedMaterial;
+    private StandardMaterial3D _relayReadyMaterial;
+    private StandardMaterial3D _relayRiggedMaterial;
 
     public int ActiveNodeCount => _lootNodes.Count;
+
+    public static bool ShouldDisplayLootNode(LootNodeSnapshotDto nodeDto)
+    {
+        return nodeDto.Kind == LootNodeKind.CommsRelay
+               || (nodeDto.Contents != null && nodeDto.Contents.Length > 0);
+    }
+
+    public static string FormatLootNodeLabelText(LootNodeSnapshotDto nodeDto, SimulationSnapshotDto snapshot)
+    {
+        if (nodeDto.Kind == LootNodeKind.CommsRelay)
+        {
+            if (snapshot != null && snapshot.IsRelayRigged)
+            {
+                return "[RIGGED — EXTRACT!]";
+            }
+
+            if (snapshot != null && snapshot.CanRigRelay)
+            {
+                return "[RIG CHARGES]";
+            }
+
+            return "[LOCKED: NEED DEMO+CODES]";
+        }
+
+        int count = nodeDto.Contents != null ? nodeDto.Contents.Length : 0;
+        return $"{nodeDto.Label} [{count}]";
+    }
 
     public override void _Ready()
     {
@@ -67,7 +97,7 @@ public partial class LootInteractablePresenter : Node3D
         for (int i = 0; i < nodes.Length; i++)
         {
             var nodeDto = nodes[i];
-            if (nodeDto.Contents == null || nodeDto.Contents.Length == 0)
+            if (!ShouldDisplayLootNode(nodeDto))
             {
                 continue;
             }
@@ -86,9 +116,23 @@ public partial class LootInteractablePresenter : Node3D
                 SampleGroundY(nodeDto.Position.X, nodeDto.Position.Z, nodeDto.Position.Y),
                 nodeDto.Position.Z);
 
+            if (nodeDto.Kind == LootNodeKind.CommsRelay
+                && visualRoot.GetNodeOrNull<MeshInstance3D>("MarkerMesh") is MeshInstance3D relayMesh)
+            {
+                relayMesh.MaterialOverride = snapshot.IsRelayRigged
+                    ? _relayRiggedMaterial
+                    : (snapshot.CanRigRelay ? _relayReadyMaterial : _relayLockedMaterial);
+            }
+
             if (visualRoot.GetNodeOrNull<Label3D>("Label3D") is Label3D label)
             {
-                label.Text = $"{nodeDto.Label} [{nodeDto.Contents.Length}]";
+                label.Text = FormatLootNodeLabelText(nodeDto, snapshot);
+                if (nodeDto.Kind == LootNodeKind.CommsRelay)
+                {
+                    label.Modulate = snapshot.IsRelayRigged
+                        ? new Color(0.55f, 0.96f, 0.62f)
+                        : (snapshot.CanRigRelay ? new Color(0.98f, 0.78f, 0.30f) : new Color(0.92f, 0.45f, 0.42f));
+                }
             }
         }
 
@@ -124,6 +168,21 @@ public partial class LootInteractablePresenter : Node3D
             AlbedoColor = new Color(0.58f, 0.24f, 0.22f),
             Roughness = 0.85f
         };
+        _relayLockedMaterial ??= new StandardMaterial3D
+        {
+            AlbedoColor = new Color(0.75f, 0.26f, 0.24f),
+            Roughness = 0.60f
+        };
+        _relayReadyMaterial ??= new StandardMaterial3D
+        {
+            AlbedoColor = new Color(0.92f, 0.65f, 0.18f),
+            Roughness = 0.45f
+        };
+        _relayRiggedMaterial ??= new StandardMaterial3D
+        {
+            AlbedoColor = new Color(0.28f, 0.86f, 0.45f),
+            Roughness = 0.45f
+        };
     }
 
     private Node3D BuildLootNodeVisual(LootNodeSnapshotDto dto)
@@ -139,14 +198,15 @@ public partial class LootInteractablePresenter : Node3D
         body.SetMeta("loot_node_id", dto.Id);
         root.AddChild(body);
 
+        bool isRelay = dto.Kind == LootNodeKind.CommsRelay;
         var collider = new CollisionShape3D
         {
             Name = "InteractShape",
-            Position = new Vector3(0.0f, 0.45f, 0.0f),
+            Position = new Vector3(0.0f, isRelay ? 0.60f : 0.45f, 0.0f),
             Shape = new CylinderShape3D
             {
-                Radius = 0.55f,
-                Height = 0.90f
+                Radius = isRelay ? 0.70f : 0.55f,
+                Height = isRelay ? 1.20f : 0.90f
             }
         };
         body.AddChild(collider);
@@ -154,28 +214,30 @@ public partial class LootInteractablePresenter : Node3D
         var mesh = new MeshInstance3D
         {
             Name = "MarkerMesh",
-            Position = new Vector3(0.0f, dto.Kind == LootNodeKind.Corpse ? 0.16f : 0.28f, 0.0f),
+            Position = new Vector3(0.0f, dto.Kind == LootNodeKind.Corpse ? 0.16f : (isRelay ? 0.55f : 0.28f), 0.0f),
             Mesh = new CylinderMesh
             {
-                TopRadius = dto.Kind == LootNodeKind.Corpse ? 0.40f : 0.32f,
-                BottomRadius = dto.Kind == LootNodeKind.Corpse ? 0.44f : 0.38f,
-                Height = dto.Kind == LootNodeKind.Corpse ? 0.28f : 0.56f,
+                TopRadius = dto.Kind == LootNodeKind.Corpse ? 0.40f : (isRelay ? 0.38f : 0.32f),
+                BottomRadius = dto.Kind == LootNodeKind.Corpse ? 0.44f : (isRelay ? 0.46f : 0.38f),
+                Height = dto.Kind == LootNodeKind.Corpse ? 0.28f : (isRelay ? 1.10f : 0.56f),
                 RadialSegments = 12
             },
-            MaterialOverride = dto.Kind == LootNodeKind.Corpse ? _corpseMaterial : _containerMaterial
+            MaterialOverride = dto.Kind == LootNodeKind.Corpse
+                ? _corpseMaterial
+                : (isRelay ? _relayLockedMaterial : _containerMaterial)
         };
         root.AddChild(mesh);
 
         var label = new Label3D
         {
             Name = "Label3D",
-            Position = new Vector3(0.0f, 1.05f, 0.0f),
+            Position = new Vector3(0.0f, isRelay ? 1.45f : 1.05f, 0.0f),
             Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
             FontSize = 14,
             Modulate = dto.Kind == LootNodeKind.Corpse
                 ? new Color(0.95f, 0.65f, 0.55f)
                 : new Color(0.95f, 0.90f, 0.55f),
-            Text = $"{dto.Label} [{dto.Contents.Length}]"
+            Text = FormatLootNodeLabelText(dto, null)
         };
         root.AddChild(label);
 

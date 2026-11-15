@@ -406,6 +406,9 @@ module Simulation =
           CarriedInPocketSupplies = Logistics.emptySupplyStock
           StartingCalibres = Map.empty
           RaidSite = Farmstead
+          StagedDemolitionParts = 0
+          StagedRelayCodes = 0
+          IsRelayRigged = false
           Outcome = InProgress }
 
     let tunePatrolForGoal
@@ -526,6 +529,56 @@ module Simulation =
             ActiveOrder = nextOrder
             ActiveInteraction = None }
 
+    let private countSupplyAvailable
+        (kind: SupplyKind)
+        (soldiers: Map<ActorId, SoldierState>)
+        (cachedLoot: SupplyBundle list)
+        (stagedCount: int)
+        : int =
+        let fromCache =
+            cachedLoot
+            |> List.sumBy (fun b -> if b.Kind = kind then max 0 b.Quantity else 0)
+        let fromLivingSoldiers =
+            soldiers
+            |> Map.toSeq
+            |> Seq.sumBy (fun (_, s) ->
+                if s.Hp <= 0 then
+                    0
+                else
+                    let fromBergen =
+                        s.CarriedBergenLoot
+                        |> List.sumBy (fun b -> if b.Kind = kind then max 0 b.Quantity else 0)
+                    let fromPocket =
+                        match s.PocketItem with
+                        | Some item when item.Kind = kind -> max 0 item.Quantity
+                        | _ -> 0
+                    fromBergen + fromPocket)
+        max 0 stagedCount + fromCache + fromLivingSoldiers
+
+    let private canRigRelayFrom
+        (lootNodes: Map<NodeId, LootNode>)
+        (soldiers: Map<ActorId, SoldierState>)
+        (cachedLoot: SupplyBundle list)
+        (stagedDemoParts: int)
+        (stagedRelayCodes: int)
+        (isRelayRigged: bool)
+        : bool =
+        let hasRelayNode =
+            lootNodes |> Map.exists (fun _ node -> node.Kind = LootNodeKind.CommsRelay)
+        hasRelayNode
+        && not isRelayRigged
+        && countSupplyAvailable SupplyKind.DemoParts soldiers cachedLoot stagedDemoParts >= 1
+        && countSupplyAvailable SupplyKind.RelayCodes soldiers cachedLoot stagedRelayCodes >= 1
+
+    let canRigRelay (state: SimulationState) : bool =
+        canRigRelayFrom
+            state.LootNodes
+            state.Soldiers
+            state.CachedBergenLoot
+            state.StagedDemolitionParts
+            state.StagedRelayCodes
+            state.IsRelayRigged
+
     let private applyCommand
         (arrivalRadius: float32)
         (patrol: Map<ActorId, PatrolMemberState>)
@@ -533,6 +586,9 @@ module Simulation =
         (allowExtractGate: bool)
         (allowMapEdgeRetreat: bool)
         (lootNodes: Map<NodeId, LootNode>)
+        (stagedDemoParts: int)
+        (stagedRelayCodes: int)
+        (isRelayRigged: bool)
         ((soldiers, droneOpt, bergenCache, cachedLoot, weather, roe, revEvents):
             Map<ActorId, SoldierState> * DroneState option * BergenCacheState * SupplyBundle list * WeatherCondition * SquadRoe * SimEvent list)
         (command: PlayerCommand)
@@ -694,6 +750,36 @@ module Simulation =
                                 ActiveInteraction = keepInteraction }
                             soldiers
                     nextSoldiers, hoverLockIfPilotedBy actorId droneOpt, bergenCache, cachedLoot, weather, roe, revEvents
+            | Some soldier, Some node when node.Kind = LootNodeKind.CommsRelay ->
+                if soldier.Hp <= 0 then
+                    let nextSoldiers =
+                        Map.add
+                            actorId
+                            { soldier with
+                                ActiveOrder = Hold
+                                Stance = SoldierStance.Standing
+                                IsSprinting = false
+                                Cover = None
+                                ActiveInteraction = None }
+                            soldiers
+                    nextSoldiers, hoverLockIfPilotedBy actorId droneOpt, bergenCache, cachedLoot, weather, roe, revEvents
+                elif canRigRelayFrom lootNodes soldiers cachedLoot stagedDemoParts stagedRelayCodes isRelayRigged then
+                    let keepInteraction =
+                        match soldier.ActiveInteraction with
+                        | Some(RiggingRelay(activeId, _, _)) when activeId = nodeId -> soldier.ActiveInteraction
+                        | _ -> None
+                    let nextSoldiers =
+                        Map.add
+                            actorId
+                            { soldier with
+                                ActiveOrder = Interact nodeId
+                                Stance = preservedMoveStance soldier
+                                Cover = None
+                                ActiveInteraction = keepInteraction }
+                            soldiers
+                    nextSoldiers, hoverLockIfPilotedBy actorId droneOpt, bergenCache, cachedLoot, weather, roe, revEvents
+                else
+                    soldiers, droneOpt, bergenCache, cachedLoot, weather, roe, revEvents
             | _ -> soldiers, droneOpt, bergenCache, cachedLoot, weather, roe, revEvents
         | OrderReviveAlly(actorId, allyId) ->
             if firstAidKits <= 0 || actorId = allyId then
@@ -1175,7 +1261,9 @@ module Simulation =
                     None
             | Interact nodeId ->
                 match Map.tryFind nodeId state.LootNodes with
-                | Some node when not (List.isEmpty node.Contents) ->
+                | Some node when
+                    not (List.isEmpty node.Contents)
+                    || (node.Kind = LootNodeKind.CommsRelay && canRigRelay state) ->
                     let dist = Vec3.distance soldier.Position node.Position
                     if dist <= Logistics.DefaultInteractRadius then
                         { soldier with
@@ -1277,15 +1365,19 @@ module Simulation =
     let private resolveLootInteractions
         (dt: float32)
         (trackAmmo: bool)
+        (cachedLoot: SupplyBundle list)
+        (stagedDemoParts: int)
+        (stagedRelayCodes: int)
+        (initialIsRelayRigged: bool)
         (soldiers: Map<ActorId, SoldierState>)
         (lootNodes: Map<NodeId, LootNode>)
         (initialKits: int)
         (initialLootedMeds: int)
         (initialRevEvents: SimEvent list)
-        : Map<ActorId, SoldierState> * Map<NodeId, LootNode> * int * int * SimEvent list =
+        : Map<ActorId, SoldierState> * Map<NodeId, LootNode> * int * int * bool * SimEvent list =
         soldiers
         |> Map.fold
-            (fun (accSoldiers, accNodes, accKits, accLootedMeds, accEvents) soldierId _ ->
+            (fun (accSoldiers, accNodes, accKits, accLootedMeds, accIsRelayRigged, accEvents) soldierId _ ->
                 match Map.tryFind soldierId accSoldiers with
                 | Some soldier when soldier.Hp > 0 ->
                     match soldier.ActiveOrder with
@@ -1309,28 +1401,54 @@ module Simulation =
                                             IsSprinting = false }
                                     let updatedNodes = Map.add nodeId { node with Contents = remaining } accNodes
                                     let nextEvents = LootCollected(soldierId, nodeId, collected.Length) :: accEvents
-                                    Map.add soldierId completedSoldier accSoldiers, updatedNodes, accKits + medsDelta, accLootedMeds + medsDelta, nextEvents
+                                    Map.add soldierId completedSoldier accSoldiers, updatedNodes, accKits + medsDelta, accLootedMeds + medsDelta, accIsRelayRigged, nextEvents
                                 else
                                     let searchingSoldier =
                                         { soldier with
                                             ActiveInteraction = Some(Searching(nodeId, nextRemaining, total))
                                             IsSprinting = false }
-                                    Map.add soldierId searchingSoldier accSoldiers, accNodes, accKits, accLootedMeds, accEvents
+                                    Map.add soldierId searchingSoldier accSoldiers, accNodes, accKits, accLootedMeds, accIsRelayRigged, accEvents
                             else
-                                Map.add soldierId { soldier with ActiveInteraction = None } accSoldiers, accNodes, accKits, accLootedMeds, accEvents
+                                Map.add soldierId { soldier with ActiveInteraction = None } accSoldiers, accNodes, accKits, accLootedMeds, accIsRelayRigged, accEvents
+                        | Some node when
+                            node.Kind = LootNodeKind.CommsRelay
+                            && canRigRelayFrom accNodes accSoldiers cachedLoot stagedDemoParts stagedRelayCodes accIsRelayRigged ->
+                            if Vec3.distance soldier.Position node.Position <= Logistics.DefaultInteractRadius then
+                                let total = max 0.01f node.SearchDurationSeconds
+                                let currentRemaining =
+                                    match soldier.ActiveInteraction with
+                                    | Some(RiggingRelay(activeId, rem, _)) when activeId = nodeId -> rem
+                                    | _ -> total
+                                let nextRemaining = max 0.0f (currentRemaining - dt)
+                                if nextRemaining <= 0.0f then
+                                    let completedSoldier =
+                                        { soldier with
+                                            ActiveOrder = Hold
+                                            ActiveInteraction = None
+                                            IsSprinting = false }
+                                    let nextEvents = RelayRigged(soldierId, nodeId) :: accEvents
+                                    Map.add soldierId completedSoldier accSoldiers, accNodes, accKits, accLootedMeds, true, nextEvents
+                                else
+                                    let riggingSoldier =
+                                        { soldier with
+                                            ActiveInteraction = Some(RiggingRelay(nodeId, nextRemaining, total))
+                                            IsSprinting = false }
+                                    Map.add soldierId riggingSoldier accSoldiers, accNodes, accKits, accLootedMeds, accIsRelayRigged, accEvents
+                            else
+                                Map.add soldierId { soldier with ActiveInteraction = None } accSoldiers, accNodes, accKits, accLootedMeds, accIsRelayRigged, accEvents
                         | _ ->
                             let cleared =
                                 { soldier with
                                     ActiveOrder = Hold
                                     ActiveInteraction = None }
-                            Map.add soldierId cleared accSoldiers, accNodes, accKits, accLootedMeds, accEvents
+                            Map.add soldierId cleared accSoldiers, accNodes, accKits, accLootedMeds, accIsRelayRigged, accEvents
                     | _ ->
                         if soldier.ActiveInteraction.IsSome then
-                            Map.add soldierId { soldier with ActiveInteraction = None } accSoldiers, accNodes, accKits, accLootedMeds, accEvents
+                            Map.add soldierId { soldier with ActiveInteraction = None } accSoldiers, accNodes, accKits, accLootedMeds, accIsRelayRigged, accEvents
                         else
-                            accSoldiers, accNodes, accKits, accLootedMeds, accEvents
-                | _ -> accSoldiers, accNodes, accKits, accLootedMeds, accEvents)
-            (soldiers, lootNodes, initialKits, initialLootedMeds, initialRevEvents)
+                            accSoldiers, accNodes, accKits, accLootedMeds, accIsRelayRigged, accEvents
+                | _ -> accSoldiers, accNodes, accKits, accLootedMeds, accIsRelayRigged, accEvents)
+            (soldiers, lootNodes, initialKits, initialLootedMeds, initialIsRelayRigged, initialRevEvents)
 
     let private isPatrolMemberSpotted
         (maxSightRange: float32)
@@ -2204,7 +2322,16 @@ module Simulation =
         let rawSoldiersWithCommands, droneAfterCommands, bergenCacheAfterCommands, cachedLootAfterCommands, weatherAfterCommands, roeAfterCommands, revCommandEvents =
             input.Commands
             |> List.fold
-                (applyCommand state.ArrivalRadius state.Patrol state.FirstAidKits (state.AllowOpenExtraction || state.IsPatrolRouted) state.AllowOpenExtraction state.LootNodes)
+                (applyCommand
+                    state.ArrivalRadius
+                    state.Patrol
+                    state.FirstAidKits
+                    (state.AllowOpenExtraction || state.IsPatrolRouted)
+                    state.AllowOpenExtraction
+                    state.LootNodes
+                    state.StagedDemolitionParts
+                    state.StagedRelayCodes
+                    state.IsRelayRigged)
                 (state.Soldiers, state.Drone, state.BergenCache, state.CachedBergenLoot, state.Weather, state.Roe, [])
 
         let soldiersWithCommands =
@@ -2249,10 +2376,14 @@ module Simulation =
             let revivedSoldiers, kitsAfterRevival, revEventsAfterRevival =
                 resolveRevivals rawMovedSoldiers state.FirstAidKits revMoveEvents
 
-            let lootSteppedSoldiers, lootNodesAfterInteractions, kitsAfterLoot, lootedMedsAfterLoot, revEventsAfterLoot =
+            let lootSteppedSoldiers, lootNodesAfterInteractions, kitsAfterLoot, lootedMedsAfterLoot, isRelayRiggedAfterLoot, revEventsAfterLoot =
                 resolveLootInteractions
                     input.DeltaSeconds
                     stateAfterCommands.TrackAmmo
+                    stateAfterCommands.CachedBergenLoot
+                    stateAfterCommands.StagedDemolitionParts
+                    stateAfterCommands.StagedRelayCodes
+                    stateAfterCommands.IsRelayRigged
                     revivedSoldiers
                     state.LootNodes
                     kitsAfterRevival
@@ -2748,7 +2879,9 @@ module Simulation =
                                 m.Hp > 0
                                 && m.Posture <> EscapedOffMap
                                 && (m.Awareness >= 1.0f || m.Posture = Engaging))
-                        if shotFiredThisStep || patrolConfirmedThisStep then
+                        let relayRiggedThisStep =
+                            isRelayRiggedAfterLoot && not state.IsRelayRigged
+                        if shotFiredThisStep || patrolConfirmedThisStep || relayRiggedThisStep then
                             let duration =
                                 if stateAfterCommands.QrfTriggerDurationSeconds <= 0.0f then
                                     DefaultQrfDurationSeconds
@@ -2799,6 +2932,7 @@ module Simulation =
                 LootNodes = lootNodesAfterShots
                 FirstAidKits = kitsAfterLoot
                 LootedMedsIntoKits = lootedMedsAfterLoot
+                IsRelayRigged = isRelayRiggedAfterLoot
                 Outcome = finalOutcome },
             List.rev revAllEventsWithQrf
 

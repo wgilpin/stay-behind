@@ -270,7 +270,7 @@ void fragment() {
                                 soldier.OrderKind == OrderKind.Extract ||
                                 soldier.OrderKind == OrderKind.RetreatMapEdge ||
                                 soldier.OrderKind == OrderKind.AttackTarget ||
-                                (soldier.OrderKind == OrderKind.Interact && !soldier.IsSearching);
+                                (soldier.OrderKind == OrderKind.Interact && !soldier.IsSearching && !soldier.IsRigging);
             bool isMoving = UpdateLocomotionAndYaw(
                 node,
                 soldier.Id,
@@ -285,7 +285,7 @@ void fragment() {
             Vector3? threatDir = ResolveNearestSpottedPatrolPos(snapshot, targetPos);
 
             string pilotSuffix = soldier.OrderKind == OrderKind.PilotDrone ? " [PILOT]" : "";
-            string searchSuffix = soldier.IsSearching ? " [SEARCH]" : "";
+            string searchSuffix = soldier.IsRigging ? " [RIG]" : (soldier.IsSearching ? " [SEARCH]" : "");
             string stanceSuffix = soldier.Stance switch
             {
                 SoldierStance.Prone => " [PRONE]",

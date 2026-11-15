@@ -171,6 +171,7 @@ type SoldierSnapshotDto =
       ReviveTargetId: string
       InteractTargetId: string
       IsSearching: bool
+      IsRigging: bool
       ActiveInteractionNodeId: string
       InteractionRemainingSeconds: float32
       InteractionDurationSeconds: float32
@@ -423,6 +424,7 @@ type SimEventKind =
     | RunnerEscaped = 12
     | QrfTriggered = 13
     | SquadScatteredByQrf = 14
+    | RelayRigged = 15
 
 [<Struct>]
 type SimEventDto =
@@ -464,8 +466,74 @@ type SimulationSnapshotDto
         escapedRunnerIds: string[],
         isQrfEnabled: bool,
         hasQrfTimer: bool,
-        qrfRemainingSeconds: float32
+        qrfRemainingSeconds: float32,
+        hasCommsRelay: bool,
+        isRelayRigged: bool,
+        canRigRelay: bool
     ) =
+    new
+        (
+            elapsedSeconds: float32,
+            soldiers: SoldierSnapshotDto[],
+            patrol: PatrolMemberSnapshotDto[],
+            isPatrolRouted: bool,
+            outcome: MissionOutcomeKind,
+            patrolRetreatExit: Vec3,
+            hasBergenCache: bool,
+            bergenCachePosition: Vec3,
+            firstAidKits: int,
+            extractedSoldierIds: string[],
+            lostSoldierIds: string[],
+            drone: DroneSnapshotDto,
+            weather: WeatherCondition,
+            effectiveSightRange: float32,
+            roe: SquadRoe,
+            patrolGoal: PatrolGoalKind,
+            hasCampfire: bool,
+            campfirePosition: Vec3,
+            patrolFallbackState: PatrolFallbackState,
+            canExtract: bool,
+            lootNodes: LootNodeSnapshotDto[],
+            cachedBergenLoot: SupplyBundleDto[],
+            trackAmmo: bool,
+            enablePatrolRunners: bool,
+            escapedRunnerIds: string[],
+            isQrfEnabled: bool,
+            hasQrfTimer: bool,
+            qrfRemainingSeconds: float32
+        ) =
+        SimulationSnapshotDto(
+            elapsedSeconds,
+            soldiers,
+            patrol,
+            isPatrolRouted,
+            outcome,
+            patrolRetreatExit,
+            hasBergenCache,
+            bergenCachePosition,
+            firstAidKits,
+            extractedSoldierIds,
+            lostSoldierIds,
+            drone,
+            weather,
+            effectiveSightRange,
+            roe,
+            patrolGoal,
+            hasCampfire,
+            campfirePosition,
+            patrolFallbackState,
+            canExtract,
+            lootNodes,
+            cachedBergenLoot,
+            trackAmmo,
+            enablePatrolRunners,
+            escapedRunnerIds,
+            isQrfEnabled,
+            hasQrfTimer,
+            qrfRemainingSeconds,
+            false,
+            false,
+            false)
     new
         (
             elapsedSeconds: float32,
@@ -1024,6 +1092,9 @@ type SimulationSnapshotDto
     member _.IsQrfEnabled = isQrfEnabled
     member _.HasQrfTimer = hasQrfTimer
     member _.QrfRemainingSeconds = qrfRemainingSeconds
+    member _.HasCommsRelay = hasCommsRelay
+    member _.IsRelayRigged = isRelayRigged
+    member _.CanRigRelay = canRigRelay
 
 type StepResultDto(state: SimulationState, snapshot: SimulationSnapshotDto, events: SimEventDto[]) =
     member _.State = state
@@ -1764,10 +1835,11 @@ module Interop =
                     | Interact nodeId -> OrderKind.Interact, Vec3.zero, "", "", NodeId.value nodeId
                     | RetreatMapEdge -> OrderKind.RetreatMapEdge, Vec3.zero, "", "", ""
 
-                let isSearching, activeNodeId, remainingSec, durationSec =
+                let isSearching, isRigging, activeNodeId, remainingSec, durationSec =
                     match soldier.ActiveInteraction with
-                    | Some(Searching(nodeId, rem, total)) -> true, NodeId.value nodeId, rem, total
-                    | None -> false, "", 0.0f, 0.0f
+                    | Some(Searching(nodeId, rem, total)) -> true, false, NodeId.value nodeId, rem, total
+                    | Some(RiggingRelay(nodeId, rem, total)) -> false, true, NodeId.value nodeId, rem, total
+                    | None -> false, false, "", 0.0f, 0.0f
 
                 let hasPocketItem, pocketItemDto =
                     match soldier.PocketItem with
@@ -1805,6 +1877,7 @@ module Interop =
                   ReviveTargetId = reviveTargetId
                   InteractTargetId = interactTargetId
                   IsSearching = isSearching
+                  IsRigging = isRigging
                   ActiveInteractionNodeId = activeNodeId
                   InteractionRemainingSeconds = remainingSec
                   InteractionDurationSeconds = durationSec
@@ -1954,6 +2027,11 @@ module Interop =
             | Some remaining -> true, max 0.0f remaining
             | None -> false, 0.0f
 
+        let hasCommsRelay =
+            state.LootNodes |> Map.exists (fun _ node -> node.Kind = LootNodeKind.CommsRelay)
+
+        let canRigRelay = Simulation.canRigRelay state
+
         SimulationSnapshotDto(
             state.ElapsedSeconds,
             soldiers,
@@ -1982,7 +2060,10 @@ module Interop =
             state.EscapedRunnerIds |> List.map ActorId.value |> List.toArray,
             state.EnableQrfTimer,
             hasQrfTimer,
-            qrfRemainingSeconds)
+            qrfRemainingSeconds,
+            hasCommsRelay,
+            state.IsRelayRigged,
+            canRigRelay)
 
     let private toCommandList (commands: IReadOnlyList<PlayerCommandDto>) : PlayerCommand list =
         if isNull commands then
@@ -2493,7 +2574,20 @@ module Interop =
                       TargetPosition = Vec3.zero
                       Hit = true
                       Damage = scattered.Length
-                      RemainingHp = lost.Length })
+                      RemainingHp = lost.Length }
+                | RelayRigged(actorId, nodeId) ->
+                    let pos =
+                        match Map.tryFind nodeId nextState.LootNodes with
+                        | Some node -> node.Position
+                        | None -> Vec3.zero
+                    { Kind = SimEventKind.RelayRigged
+                      ActorId = ActorId.value actorId
+                      TargetId = NodeId.value nodeId
+                      Position = pos
+                      TargetPosition = pos
+                      Hit = true
+                      Damage = 0
+                      RemainingHp = 0 })
             |> List.toArray
 
         StepResultDto(nextState, ToSnapshot nextState, eventDtos)
