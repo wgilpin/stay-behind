@@ -15,6 +15,7 @@
   <ItemGroup>
     <Compile Include="InteropSeamTests.fs" />
     <Compile Include="MovementTracerTests.fs" />
+    <Compile Include="ShotTracerTests.fs" />
     <Compile Include="CameraRigMathTests.fs" />
     <Compile Include="SquadOrderTests.fs" />
     <Compile Include="PauseQueueTests.fs" />

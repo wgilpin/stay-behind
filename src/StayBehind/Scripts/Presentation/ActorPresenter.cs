@@ -46,10 +46,29 @@ public partial class ActorPresenter : Node3D
     private string _selectedSoldierId;
     private float _lastPresentedElapsedSeconds = -1.0f;
 
+    public readonly struct TracerSegment
+    {
+        public Vector3 Start { get; }
+        public Vector3 End { get; }
+        public Vector3 Center { get; }
+        public float Length { get; }
+
+        public TracerSegment(Vector3 start, Vector3 end, Vector3 center, float length)
+        {
+            Start = start;
+            End = end;
+            Center = center;
+            Length = length;
+        }
+    }
+
     private sealed class ActiveTracer
     {
         public MeshInstance3D Mesh;
-        public float RemainingSeconds;
+        public Vector3 From;
+        public Vector3 To;
+        public float ElapsedSeconds;
+        public float DurationSeconds;
     }
 
     public string SelectedSoldierId => _selectedSoldierId;
@@ -65,7 +84,11 @@ public partial class ActorPresenter : Node3D
 
     private static readonly Color PatrolColor = new(0.68f, 0.22f, 0.20f);
     private static readonly Color DownedColor = new(0.28f, 0.25f, 0.25f);
-    private const float TracerDurationSeconds = 0.18f;
+    public const float TracerDurationSeconds = 0.18f;
+    public const float MinTracerDurationSeconds = 0.06f;
+    public const float TracerSpeedMetersPerSecond = 110.0f;
+    public const float TracerRadius = 0.009f;
+    public const float TracerMaxStreakLength = 1.6f;
     private const float ShotFireWindowSeconds = 0.35f;
     private const float MoveStateHoldSeconds = 0.15f;
     private const float MinMoveSpeedScale = 0.25f;
@@ -121,12 +144,19 @@ void fragment() {
         for (int i = _activeTracers.Count - 1; i >= 0; i--)
         {
             var tracer = _activeTracers[i];
-            tracer.RemainingSeconds -= dt;
-            if (tracer.RemainingSeconds <= 0.0f)
+            tracer.ElapsedSeconds += dt;
+            if (tracer.ElapsedSeconds >= tracer.DurationSeconds)
             {
                 tracer.Mesh.QueueFree();
                 _activeTracers.RemoveAt(i);
+                continue;
             }
+
+            float progress = tracer.DurationSeconds > 0.0f
+                ? Mathf.Clamp(tracer.ElapsedSeconds / tracer.DurationSeconds, 0.0f, 1.0f)
+                : 1.0f;
+            var segment = ComputeTracerSegment(tracer.From, tracer.To, progress, TracerMaxStreakLength);
+            tracer.Mesh.GlobalPosition = segment.Center;
         }
 
         if (_shotFireTimers.Count > 0)
@@ -1272,6 +1302,38 @@ void fragment() {
         _soldierHealthBarMaterials[id] = barMat;
     }
 
+    public static TracerSegment ComputeTracerSegment(Vector3 from, Vector3 to, float progress, float maxStreakLength)
+    {
+        Vector3 delta = to - from;
+        float totalLength = delta.Length();
+        if (totalLength <= 1e-5f)
+        {
+            return new TracerSegment(from, from, from, 0.0f);
+        }
+
+        Vector3 dir = delta / totalLength;
+        float streakLength = Mathf.Min(totalLength, Mathf.Max(0.0f, maxStreakLength));
+        float clampedProgress = Mathf.Clamp(progress, 0.0f, 1.0f);
+        float travelSpan = totalLength - streakLength;
+        float startDist = clampedProgress * travelSpan;
+        float endDist = startDist + streakLength;
+
+        Vector3 start = from + dir * startDist;
+        Vector3 end = from + dir * endDist;
+        Vector3 center = (start + end) * 0.5f;
+        return new TracerSegment(start, end, center, streakLength);
+    }
+
+    public static float ComputeTracerDuration(float distance)
+    {
+        if (distance <= 0.0f)
+        {
+            return MinTracerDurationSeconds;
+        }
+
+        return Mathf.Clamp(distance / TracerSpeedMetersPerSecond, MinTracerDurationSeconds, TracerDurationSeconds);
+    }
+
     private void SpawnShotTracer(string shooterId, string targetId, Vec3 shooterPos, Vec3 targetPos, bool hit)
     {
         Node3D shooterNode = GetSoldierNode(shooterId) ?? GetPatrolNode(shooterId);
@@ -1286,29 +1348,45 @@ void fragment() {
             return;
         }
 
+        var initialSegment = ComputeTracerSegment(from, to, 0.0f, TracerMaxStreakLength);
+        float duration = ComputeTracerDuration(length);
+        var dir = delta / length;
+        var refUp = Mathf.Abs(dir.Dot(Vector3.Up)) > 0.99f ? Vector3.Forward : Vector3.Up;
+        var xAxis = dir.Cross(refUp).Normalized();
+        var zAxis = xAxis.Cross(dir).Normalized();
+        var orientation = new Basis(xAxis, dir, zAxis);
+
         var tracerMesh = new MeshInstance3D
         {
             Name = $"Tracer_{Time.GetTicksMsec()}_{_activeTracers.Count}",
-            Mesh = new BoxMesh { Size = new Vector3(0.06f, 0.06f, length) },
+            Mesh = new CylinderMesh
+            {
+                TopRadius = TracerRadius * 0.55f,
+                BottomRadius = TracerRadius,
+                Height = initialSegment.Length,
+                RadialSegments = 6,
+                Rings = 1
+            },
             MaterialOverride = new StandardMaterial3D
             {
                 ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
                 AlbedoColor = hit ? new Color(1.0f, 0.9f, 0.25f) : new Color(0.95f, 0.52f, 0.22f)
-            }
+            },
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off
         };
         tracerMesh.SetMeta("shooter_id", shooterId);
         tracerMesh.SetMeta("target_id", targetId);
 
         AddChild(tracerMesh);
-        tracerMesh.GlobalPosition = (from + to) * 0.5f;
-        var dir = delta / length;
-        var up = Mathf.Abs(dir.Dot(Vector3.Up)) > 0.99f ? Vector3.Forward : Vector3.Up;
-        tracerMesh.LookAt(to, up);
+        tracerMesh.GlobalTransform = new Transform3D(orientation, initialSegment.Center);
 
         _activeTracers.Add(new ActiveTracer
         {
             Mesh = tracerMesh,
-            RemainingSeconds = TracerDurationSeconds
+            From = from,
+            To = to,
+            ElapsedSeconds = 0.0f,
+            DurationSeconds = duration
         });
     }
 

@@ -150,10 +150,10 @@ Logged from Phase 05 (`test-plan.md` DC-6): run `godot --path src/StayBehind` to
 ## ISS-28 — Make rifle shot tracers much finer and animate them progressively from muzzle to target.
 
 **Raised:** 2026-11-15
-**Status:** open
-**Lands in:** unplanned
+**Status:** fixed 2026-11-15
+**Lands in:** fixed on main
 
-`ActorPresenter.SpawnShotTracer` (`src/StayBehind/Scripts/Presentation/ActorPresenter.cs`) creates a static full-span `BoxMesh { Size = new Vector3(0.06f, 0.06f, length) }` at `(from + to) * 0.5f` for `TracerDurationSeconds` (`0.18f`), making rifle shots look like thick laser beams. Replace the full-length bar with a much thinner streak that advances progressively along the muzzle-to-target trajectory during `_Process`.
+`ActorPresenter.SpawnShotTracer` (`src/StayBehind/Scripts/Presentation/ActorPresenter.cs`) creates a static full-span `BoxMesh { Size = new Vector3(0.06f, 0.06f, length) }` at `(from + to) * 0.5f` for `TracerDurationSeconds` (`0.18f`), making rifle shots look like thick laser beams. Replace the full-length bar with a much thinner streak that advances progressively along the muzzle-to-target trajectory during `_Process`. Replaced `BoxMesh` with a tapered fine `CylinderMesh` (`TracerRadius = 0.009f`, `TracerMaxStreakLength = 1.6f`) animated muzzle-to-target in `_Process` via `ComputeTracerSegment` and `ComputeTracerDuration`; verified by 2 tests in `tests/StayBehind.Core.Tests/ShotTracerTests.fs`.
 
 ## ISS-29 — Replace the red corpse cylinder marker on downed patrol bodies with a red-coloured center on the body.
 
