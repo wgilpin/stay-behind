@@ -184,7 +184,7 @@ Closed on 2026-11-15 per user direction after verifying Beats 1–3 in Godot 4.7
 ## ISS-32 — Keep the floor of a transparent cutaway building opaque with its floor material when walls and roof fade.
 
 **Raised:** 2026-11-15
-**Status:** open
-**Lands in:** unplanned
+**Status:** fixed 2026-11-15
+**Lands in:** fixed on main
 
-`BuildingOcclusionController.ApplyBuildingTransparency` (`src/StayBehind/Scripts/Presentation/BuildingOcclusionController.cs`) sets `mesh.Transparency = 0.74f` and `occlusion_opacity = 0.10f` across every `MeshInstance3D` under `BarnOutbuilding` and `RoadsidePharmacy`, and both `uk_cutaway_outbuilding_shell.glb` (`OutbuildingShellMesh`, `mat_uk_farm_stone`) and `uk_pharmacy_shell.glb` (`PharmacyShell`, `mat_uk_concrete_pad`) merge floor and wall geometry into one `MeshInstance3D`. When a cutaway building becomes semi-transparent, its floor fades out too and lets underlying terrain show through instead of keeping its solid floor material visible.
+`BuildingOcclusionController.ApplyBuildingTransparency` (`src/StayBehind/Scripts/Presentation/BuildingOcclusionController.cs`) sets `mesh.Transparency = 0.74f` and `occlusion_opacity = 0.10f` across every `MeshInstance3D` under `BarnOutbuilding` and `RoadsidePharmacy`, and both `uk_cutaway_outbuilding_shell.glb` (`OutbuildingShellMesh`, `mat_uk_farm_stone`) and `uk_pharmacy_shell.glb` (`PharmacyShell`, `mat_uk_concrete_pad`) merge floor and wall geometry into one `MeshInstance3D`. Added `PartitionFloorAndWallTriangles` and `SplitOpaqueFloorMeshes` in `src/StayBehind/Scripts/Presentation/BuildingOcclusionController.FloorSplit.cs` (wired from `BuildingOcclusionController.TryBuildTrackedBuilding`) to split floor faces (`Y <= 0.05m`) into a sibling `*_OpaqueFloor` `MeshInstance3D` preserving original surface materials (`mat_uk_farm_stone`, `mat_uk_concrete_pad`) and `FogOfWarRenderer.MaterialOverlay` with `Transparency = 0.0f` and `occlusion_opacity = 1.0f`; verified by `ISS_32_BuildingOcclusionController_keeps_cutaway_building_floors_opaque_with_original_floor_material` in `tests/StayBehind.Core.Tests/BuildingOcclusionTests.fs` and headless Godot 4.7.2 checks on both maps.

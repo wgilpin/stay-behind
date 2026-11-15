@@ -234,3 +234,107 @@ let ``ISS_26_camera_ray_occlusion_detects_targets_behind_buildings_and_respects_
             "Soldier tucked behind SouthEastWall must fade shell even when roof is cutaway")
     finally
         loadCtx.Unload()
+
+let private readGlbPrimitives (glbPath: string) =
+    use fs = File.OpenRead(glbPath)
+    use br = new BinaryReader(fs)
+    let _magic = br.ReadUInt32()
+    let _ver = br.ReadUInt32()
+    let _len = br.ReadUInt32()
+    let jsonLen = br.ReadInt32()
+    let _jsonType = br.ReadUInt32()
+    let jsonBytes = br.ReadBytes(jsonLen)
+    let _binLen = br.ReadInt32()
+    let _binType = br.ReadUInt32()
+    let binData = br.ReadBytes(int (fs.Length - fs.Position))
+
+    use doc = System.Text.Json.JsonDocument.Parse(jsonBytes)
+    let root = doc.RootElement
+    let materials =
+        [| for m in root.GetProperty("materials").EnumerateArray() -> m.GetProperty("name").GetString() |]
+    let accessors = [| for a in root.GetProperty("accessors").EnumerateArray() -> a |]
+    let bufferViews = [| for bv in root.GetProperty("bufferViews").EnumerateArray() -> bv |]
+
+    let readVertexYs (accIdx: int) =
+        let acc = accessors.[accIdx]
+        let bv = bufferViews.[acc.GetProperty("bufferView").GetInt32()]
+        let bvOffset = let mutable v = Unchecked.defaultof<_> in if bv.TryGetProperty("byteOffset", &v) then v.GetInt32() else 0
+        let accOffset = let mutable v = Unchecked.defaultof<_> in if acc.TryGetProperty("byteOffset", &v) then v.GetInt32() else 0
+        let stride = let mutable v = Unchecked.defaultof<_> in if bv.TryGetProperty("byteStride", &v) then v.GetInt32() else 12
+        let count = acc.GetProperty("count").GetInt32()
+        let start = bvOffset + accOffset
+        [| for i in 0 .. count - 1 -> BitConverter.ToSingle(binData, start + i * stride + 4) |]
+
+    let readIndices (accIdx: int) =
+        let acc = accessors.[accIdx]
+        let bv = bufferViews.[acc.GetProperty("bufferView").GetInt32()]
+        let bvOffset = let mutable v = Unchecked.defaultof<_> in if bv.TryGetProperty("byteOffset", &v) then v.GetInt32() else 0
+        let accOffset = let mutable v = Unchecked.defaultof<_> in if acc.TryGetProperty("byteOffset", &v) then v.GetInt32() else 0
+        let count = acc.GetProperty("count").GetInt32()
+        let compType = acc.GetProperty("componentType").GetInt32()
+        let start = bvOffset + accOffset
+        [| for i in 0 .. count - 1 ->
+            match compType with
+            | 5121 -> int binData.[start + i]
+            | 5123 -> int (BitConverter.ToUInt16(binData, start + i * 2))
+            | 5125 -> BitConverter.ToInt32(binData, start + i * 4)
+            | other -> failwith $"Unsupported componentType {other}" |]
+
+    [ for prim in root.GetProperty("meshes").[0].GetProperty("primitives").EnumerateArray() ->
+        let matName = materials.[prim.GetProperty("material").GetInt32()]
+        let ys = readVertexYs (prim.GetProperty("attributes").GetProperty("POSITION").GetInt32())
+        let idxs = readIndices (prim.GetProperty("indices").GetInt32())
+        matName, ys, idxs ]
+
+[<Fact>]
+let ``ISS_32_BuildingOcclusionController_keeps_cutaway_building_floors_opaque_with_original_floor_material`` () =
+    let repoRoot = findRepoRoot ()
+    let gameDir = Path.Combine(repoRoot, "src", "StayBehind")
+    let binDir = Path.Combine(gameDir, ".godot", "mono", "temp", "bin", "Debug")
+    let loadCtx, asm = loadStayBehindAssembly binDir
+
+    try
+        let ctrlType = asm.GetType("StayBehind.Presentation.BuildingOcclusionController", throwOnError = true)
+        let partitionMethod =
+            ctrlType.GetMethod(
+                "PartitionFloorAndWallTriangles",
+                BindingFlags.Public ||| BindingFlags.Static)
+        Assert.True(
+            not (isNull partitionMethod),
+            "Expected BuildingOcclusionController.PartitionFloorAndWallTriangles so cutaway floors stay opaque")
+
+        let maxFloorYField = ctrlType.GetField("FloorTriangleMaxY", BindingFlags.Public ||| BindingFlags.Static)
+        Assert.NotNull(maxFloorYField)
+        let maxFloorY = maxFloorYField.GetValue(null) :?> float32
+
+        let invokePartition (ys: float32[]) (idxs: int[]) =
+            let args: obj[] = [| box ys; box idxs; box maxFloorY; null; null |]
+            partitionMethod.Invoke(null, args) |> ignore
+            (args.[3] :?> int[]), (args.[4] :?> int[])
+
+        let barnGlb = Path.Combine(gameDir, "Assets", "Environment", "uk_cutaway_outbuilding_shell.glb")
+        let barnPrims = readGlbPrimitives barnGlb
+        let barnStoneFloor, barnStoneWalls =
+            barnPrims
+            |> List.find (fun (mat, _, _) -> mat = "mat_uk_farm_stone")
+            |> fun (_, ys, idxs) -> invokePartition ys idxs
+        Assert.True(barnStoneFloor.Length >= 72, $"Expected BarnOutbuilding stone floor + threshold (>= 24 tris), got {barnStoneFloor.Length / 3} tris")
+        Assert.True(barnStoneWalls.Length > 0, "Expected BarnOutbuilding stone walls to remain occludable")
+
+        let pharmacyGlb = Path.Combine(gameDir, "Assets", "Environment", "uk_pharmacy_shell.glb")
+        let pharmacyPrims = readGlbPrimitives pharmacyGlb
+        let pharmPadFloor, pharmPadWalls =
+            pharmacyPrims
+            |> List.find (fun (mat, _, _) -> mat = "mat_uk_concrete_pad")
+            |> fun (_, ys, idxs) -> invokePartition ys idxs
+        Assert.Equal(72, pharmPadFloor.Length)
+        Assert.Empty(pharmPadWalls)
+
+        let pharmRenderFloor, pharmRenderWalls =
+            pharmacyPrims
+            |> List.find (fun (mat, _, _) -> mat = "mat_uk_pharmacy_render")
+            |> fun (_, ys, idxs) -> invokePartition ys idxs
+        Assert.True(pharmRenderWalls.Length > 0, "Expected RoadsidePharmacy render walls to remain occludable")
+        Assert.True(pharmRenderFloor.Length < pharmRenderWalls.Length, "Expected RoadsidePharmacy walls not to be treated as floor")
+    finally
+        loadCtx.Unload()

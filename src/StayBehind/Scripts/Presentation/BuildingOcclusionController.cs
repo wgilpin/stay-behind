@@ -464,6 +464,8 @@ public partial class BuildingOcclusionController : Node
                 CollectDescendants(roofRoot, roofMeshes);
             }
 
+            SplitOpaqueFloorMeshes(allMeshes, roofMeshes);
+
             var wallColliders = new List<CollisionShape3D>();
             CollectObstacleCollisionShapes(candidate, wallColliders);
 
