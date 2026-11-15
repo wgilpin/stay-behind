@@ -31,14 +31,17 @@ Updated: 2026-11-15
   - [x] epic-03-calibre-ammo-scarcity — merged 2026-11-15
   - [x] epic-04-hideout-armoury-stockpile — merged 2026-11-15
 - [ ] 03-runners-and-qrf — in progress
-  - [ ] epic-01-patrol-runners — pending
+  - [x] epic-01-patrol-runners — merged 2026-11-15
   - [ ] epic-02-qrf-countdown-scatter — pending
   - [ ] epic-03-parish-alert-escalation — pending
 - [ ] 04-covert-hideout-signature — in progress
   - [ ] epic-01-stove-charger-signature — pending
   - [ ] epic-02-medical-healing-and-radio — pending
   - [ ] epic-03-relocation-and-bugout — pending
-- [ ] 05-roadside-relay-finale — pending
+- [ ] 05-roadside-relay-finale — in progress
+  - [ ] epic-01-roadside-relay-map — pending
+  - [ ] epic-02-site-loot-and-demolition-prep — pending
+  - [ ] epic-03-comms-relay-rigging-finale — pending
 
 ## Notes for a fresh session
 

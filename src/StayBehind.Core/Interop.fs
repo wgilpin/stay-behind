@@ -96,6 +96,7 @@ type Slice1ScenarioConfigDto =
       CampfirePosition: Vec3
       WaypointDwellSeconds: float32
       AllowOpenExtraction: bool
+      EnablePatrolRunners: bool
       TrackAmmo: bool
       Soldiers: SoldierSpawnDto[]
       Patrol: PatrolAiSpawnDto[] }
@@ -105,6 +106,8 @@ type PatrolPostureKind =
     | Engaging = 1
     | Routing = 2
     | FallingBack = 3
+    | RunningOffMap = 4
+    | EscapedOffMap = 5
 
 type MissionOutcomeKind =
     | InProgress = 0
@@ -414,6 +417,7 @@ type SimEventKind =
     | LootCollected = 9
     | BergensRetrieved = 10
     | SquadRetreatedMapEdge = 11
+    | RunnerEscaped = 12
 
 [<Struct>]
 type SimEventDto =
@@ -450,8 +454,63 @@ type SimulationSnapshotDto
         canExtract: bool,
         lootNodes: LootNodeSnapshotDto[],
         cachedBergenLoot: SupplyBundleDto[],
-        trackAmmo: bool
+        trackAmmo: bool,
+        enablePatrolRunners: bool,
+        escapedRunnerIds: string[]
     ) =
+    new
+        (
+            elapsedSeconds: float32,
+            soldiers: SoldierSnapshotDto[],
+            patrol: PatrolMemberSnapshotDto[],
+            isPatrolRouted: bool,
+            outcome: MissionOutcomeKind,
+            patrolRetreatExit: Vec3,
+            hasBergenCache: bool,
+            bergenCachePosition: Vec3,
+            firstAidKits: int,
+            extractedSoldierIds: string[],
+            lostSoldierIds: string[],
+            drone: DroneSnapshotDto,
+            weather: WeatherCondition,
+            effectiveSightRange: float32,
+            roe: SquadRoe,
+            patrolGoal: PatrolGoalKind,
+            hasCampfire: bool,
+            campfirePosition: Vec3,
+            patrolFallbackState: PatrolFallbackState,
+            canExtract: bool,
+            lootNodes: LootNodeSnapshotDto[],
+            cachedBergenLoot: SupplyBundleDto[],
+            trackAmmo: bool
+        ) =
+        SimulationSnapshotDto(
+            elapsedSeconds,
+            soldiers,
+            patrol,
+            isPatrolRouted,
+            outcome,
+            patrolRetreatExit,
+            hasBergenCache,
+            bergenCachePosition,
+            firstAidKits,
+            extractedSoldierIds,
+            lostSoldierIds,
+            drone,
+            weather,
+            effectiveSightRange,
+            roe,
+            patrolGoal,
+            hasCampfire,
+            campfirePosition,
+            patrolFallbackState,
+            canExtract,
+            lootNodes,
+            cachedBergenLoot,
+            trackAmmo,
+            false,
+            Array.empty)
+
     new
         (
             elapsedSeconds: float32,
@@ -892,6 +951,10 @@ type SimulationSnapshotDto
     member _.LootNodes = if isNull (box lootNodes) then Array.empty else lootNodes
     member _.CachedBergenLoot = if isNull (box cachedBergenLoot) then Array.empty else cachedBergenLoot
     member _.TrackAmmo = trackAmmo
+    member _.EnablePatrolRunners = enablePatrolRunners
+
+    member _.EscapedRunnerIds =
+        if isNull (box escapedRunnerIds) then Array.empty else escapedRunnerIds
 
 type StepResultDto(state: SimulationState, snapshot: SimulationSnapshotDto, events: SimEventDto[]) =
     member _.State = state
@@ -1271,6 +1334,7 @@ module Interop =
           WaypointDwellSeconds = dwellSeconds
           AllowOpenExtraction = false
           TrackAmmo = false
+          EnablePatrolRunners = false
           Soldiers = soldiers
           Patrol = patrol }
 
@@ -1369,6 +1433,8 @@ module Interop =
                     | Engaging -> PatrolPostureKind.Engaging
                     | Routing -> PatrolPostureKind.Routing
                     | FallingBack -> PatrolPostureKind.FallingBack
+                    | RunningOffMap -> PatrolPostureKind.RunningOffMap
+                    | EscapedOffMap -> PatrolPostureKind.EscapedOffMap
 
                 let hasWaypoint, currentWaypoint =
                     match memberState.Waypoints with
@@ -1507,7 +1573,9 @@ module Interop =
             canExtract,
             lootNodeDtos,
             cachedLootDtos,
-            state.TrackAmmo)
+            state.TrackAmmo,
+            state.EnablePatrolRunners,
+            state.EscapedRunnerIds |> List.map ActorId.value |> List.toArray)
 
     let private toCommandList (commands: IReadOnlyList<PlayerCommandDto>) : PlayerCommand list =
         if isNull commands then
@@ -1616,7 +1684,8 @@ module Interop =
               PatrolSpawns = []
               PatrolRetreatExit = Simulation.DefaultPatrolRetreatExit
               AllowOpenExtraction = false
-              TrackAmmo = false }
+              TrackAmmo = false
+              EnablePatrolRunners = false }
 
     let CreatePatrolScenario (config: PatrolScenarioConfigDto) : SimulationState =
         let patrolSpawns : PatrolSpawnConfig list =
@@ -1646,7 +1715,8 @@ module Interop =
               PatrolSpawns = patrolSpawns
               PatrolRetreatExit = Simulation.DefaultPatrolRetreatExit
               AllowOpenExtraction = false
-              TrackAmmo = false }
+              TrackAmmo = false
+              EnablePatrolRunners = false }
 
     let CreateCombatScenario (config: CombatScenarioConfigDto) : SimulationState =
         let patrolSpawns : PatrolSpawnConfig list =
@@ -1676,7 +1746,8 @@ module Interop =
               PatrolSpawns = patrolSpawns
               PatrolRetreatExit = Simulation.DefaultPatrolRetreatExit
               AllowOpenExtraction = false
-              TrackAmmo = false }
+              TrackAmmo = false
+              EnablePatrolRunners = false }
 
     let CreatePatrolAiScenario (config: PatrolAiScenarioConfigDto) : SimulationState =
         Simulation.createScenario
@@ -1695,7 +1766,8 @@ module Interop =
               PatrolSpawns = toPatrolAiSpawns config.Patrol
               PatrolRetreatExit = config.PatrolRetreatExit
               AllowOpenExtraction = false
-              TrackAmmo = false }
+              TrackAmmo = false
+              EnablePatrolRunners = false }
 
     let CreateSurvivalScenario (config: SurvivalScenarioConfigDto) : SimulationState =
         Simulation.createScenario
@@ -1714,7 +1786,8 @@ module Interop =
               PatrolSpawns = toPatrolAiSpawns config.Patrol
               PatrolRetreatExit = config.PatrolRetreatExit
               AllowOpenExtraction = false
-              TrackAmmo = false }
+              TrackAmmo = false
+              EnablePatrolRunners = false }
 
     let CreateSlice1Scenario (config: Slice1ScenarioConfigDto) : SimulationState =
         let droneOp =
@@ -1749,7 +1822,8 @@ module Interop =
                   PatrolSpawns = toPatrolAiSpawns config.Patrol
                   PatrolRetreatExit = config.PatrolRetreatExit
                   AllowOpenExtraction = config.AllowOpenExtraction
-                  TrackAmmo = config.TrackAmmo }
+                  TrackAmmo = config.TrackAmmo
+                  EnablePatrolRunners = config.EnablePatrolRunners }
         let soldierCooldown =
             if config.SoldierWeaponCooldownSeconds > 0.0f then
                 config.SoldierWeaponCooldownSeconds
@@ -1972,7 +2046,16 @@ module Interop =
                       TargetPosition = Vec3.zero
                       Hit = true
                       Damage = retreated.Length
-                      RemainingHp = lost.Length })
+                      RemainingHp = lost.Length }
+                | RunnerEscaped(actorId, pos) ->
+                    { Kind = SimEventKind.RunnerEscaped
+                      ActorId = ActorId.value actorId
+                      TargetId = String.Empty
+                      Position = pos
+                      TargetPosition = nextState.PatrolRetreatExit
+                      Hit = true
+                      Damage = 0
+                      RemainingHp = 0 })
             |> List.toArray
 
         StepResultDto(nextState, ToSnapshot nextState, eventDtos)

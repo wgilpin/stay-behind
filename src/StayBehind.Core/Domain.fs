@@ -129,6 +129,8 @@ type PatrolPosture =
     | Engaging
     | Routing
     | FallingBack
+    | RunningOffMap
+    | EscapedOffMap
 
 type PatrolMemberState =
     { Id: ActorId
@@ -199,6 +201,8 @@ type SimulationState =
       PatrolRetreatExit: Vec3
       IsPatrolRouted: bool
       AllowOpenExtraction: bool
+      EnablePatrolRunners: bool
+      EscapedRunnerIds: ActorId list
       PatrolFallbackState: PatrolFallbackState
       FallbackElapsedSeconds: float32
       PatrolGoal: PatrolGoalKind
@@ -260,6 +264,7 @@ type SimEvent =
     | AllyRevived of rescuerId: ActorId * allyId: ActorId * restoredHp: int
     | SquadExtracted of extracted: ActorId list * lost: ActorId list
     | SquadRetreatedMapEdge of retreated: ActorId list * lost: ActorId list
+    | RunnerEscaped of actorId: ActorId * position: Vec3
 
 type SoldierSpawnConfig =
     { Id: ActorId
@@ -286,7 +291,8 @@ type ScenarioConfig =
       PatrolSpawns: PatrolSpawnConfig list
       PatrolRetreatExit: Vec3
       AllowOpenExtraction: bool
-      TrackAmmo: bool }
+      TrackAmmo: bool
+      EnablePatrolRunners: bool }
 
 type RaidSiteId =
     | Farmstead

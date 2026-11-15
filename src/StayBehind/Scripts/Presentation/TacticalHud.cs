@@ -661,6 +661,7 @@ public partial class TacticalHud : CanvasLayer
         int spotted = 0;
         int downed = 0;
         bool anyFallingBack = false;
+        bool anyRunnerFleeing = false;
         for (int i = 0; i < total; i++)
         {
             var p = snapshot.Patrol[i];
@@ -668,7 +669,7 @@ public partial class TacticalHud : CanvasLayer
             {
                 downed++;
             }
-            else
+            else if (p.Posture != StayBehind.Core.PatrolPostureKind.EscapedOffMap)
             {
                 if (p.IsSpotted)
                 {
@@ -679,21 +680,33 @@ public partial class TacticalHud : CanvasLayer
                 {
                     anyFallingBack = true;
                 }
+                else if (p.Posture == StayBehind.Core.PatrolPostureKind.RunningOffMap)
+                {
+                    anyRunnerFleeing = true;
+                }
             }
         }
+
+        int escapedCount = snapshot.EscapedRunnerIds != null ? snapshot.EscapedRunnerIds.Length : 0;
+        string escapedSuffix = escapedCount > 0 ? $" [ESCAPED: {escapedCount}]" : "";
 
         string goalTag = FormatPatrolGoalTag(snapshot.PatrolGoal);
         if (snapshot.IsPatrolRouted)
         {
-            return $"PATROL [{goalTag}]: {spotted} SPOTTED | {downed}/{total} DOWN [CLEARED]";
+            return $"PATROL [{goalTag}]: {spotted} SPOTTED | {downed}/{total} DOWN [CLEARED]{escapedSuffix}";
+        }
+
+        if (anyRunnerFleeing)
+        {
+            return $"PATROL [{goalTag}]: {spotted} SPOTTED | {downed}/{total} DOWN [RUNNER FLEEING]{escapedSuffix}";
         }
 
         if (snapshot.PatrolFallbackState == StayBehind.Core.PatrolFallbackState.FallingBack || anyFallingBack)
         {
-            return $"PATROL [{goalTag}]: {spotted} SPOTTED | {downed}/{total} DOWN [FALLBACK]";
+            return $"PATROL [{goalTag}]: {spotted} SPOTTED | {downed}/{total} DOWN [FALLBACK]{escapedSuffix}";
         }
 
-        return $"PATROL [{goalTag}]: {spotted} SPOTTED | {downed}/{total} DOWN";
+        return $"PATROL [{goalTag}]: {spotted} SPOTTED | {downed}/{total} DOWN{escapedSuffix}";
     }
 
     private void UpdatePatrolStatus(StayBehind.Core.SimulationSnapshotDto snapshot)

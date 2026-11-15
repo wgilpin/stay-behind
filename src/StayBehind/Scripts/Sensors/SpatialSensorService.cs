@@ -279,7 +279,7 @@ public partial class SpatialSensorService : Node
 
         foreach (var patrol in snapshot.Patrol)
         {
-            if (patrol.Hp <= 0)
+            if (patrol.Hp <= 0 || patrol.Posture == PatrolPostureKind.EscapedOffMap)
             {
                 continue;
             }
@@ -302,7 +302,15 @@ public partial class SpatialSensorService : Node
         float effectiveWeaponRange,
         out Vec3 toPos)
     {
-        if (snapshot.IsPatrolRouted || patrol.Posture == PatrolPostureKind.Routing)
+        if (patrol.Hp <= 0 || patrol.Posture == PatrolPostureKind.EscapedOffMap)
+        {
+            toPos = default;
+            return false;
+        }
+
+        if (snapshot.IsPatrolRouted ||
+            patrol.Posture == PatrolPostureKind.Routing ||
+            patrol.Posture == PatrolPostureKind.RunningOffMap)
         {
             toPos = snapshot.PatrolRetreatExit;
             return true;
@@ -417,7 +425,9 @@ public partial class SpatialSensorService : Node
             var patrol = snapshot.Patrol[i];
             if (patrol.Hp <= 0
                 || patrol.Posture == PatrolPostureKind.Routing
-                || patrol.Posture == PatrolPostureKind.FallingBack)
+                || patrol.Posture == PatrolPostureKind.FallingBack
+                || patrol.Posture == PatrolPostureKind.RunningOffMap
+                || patrol.Posture == PatrolPostureKind.EscapedOffMap)
             {
                 continue;
             }
@@ -880,7 +890,7 @@ public partial class SpatialSensorService : Node
             for (int i = 0; i < snapshot.Patrol.Length; i++)
             {
                 var patrol = snapshot.Patrol[i];
-                if (patrol.Id == patrolId && patrol.Hp > 0)
+                if (patrol.Id == patrolId && patrol.Hp > 0 && patrol.Posture != PatrolPostureKind.EscapedOffMap)
                 {
                     position = patrol.Position;
                     return true;
@@ -949,6 +959,12 @@ public partial class SpatialSensorService : Node
             for (int j = 0; j < snapshot.Patrol.Length; j++)
             {
                 var patrol = snapshot.Patrol[j];
+                if (patrol.Posture == PatrolPostureKind.EscapedOffMap)
+                {
+                    _patrolPursuitExpiries.Remove((patrol.Id, soldier.Id));
+                    continue;
+                }
+
                 var patrolPos = SnapToTerrain(spaceState, patrol.Position);
                 var toEye = patrolPos + new Vector3(0.0f, EyeHeight, 0.0f);
                 float distance = soldierPos.DistanceTo(patrolPos);
@@ -1016,6 +1032,11 @@ public partial class SpatialSensorService : Node
             for (int j = 0; j < snapshot.Patrol.Length; j++)
             {
                 var patrol = snapshot.Patrol[j];
+                if (patrol.Posture == PatrolPostureKind.EscapedOffMap)
+                {
+                    continue;
+                }
+
                 var patrolPos = SnapToTerrain(spaceState, patrol.Position);
                 var toEye = patrolPos + new Vector3(0.0f, EyeHeight, 0.0f);
                 float distance = droneGroundPos.DistanceTo(new Vector3(patrolPos.X, 0.0f, patrolPos.Z));
@@ -1107,7 +1128,9 @@ public partial class SpatialSensorService : Node
         for (int i = 0; i < snapshot.Patrol.Length; i++)
         {
             var patrol = snapshot.Patrol[i];
-            if (patrol.Hp > 0 && TrySampleActorCover(spaceState, patrol.Id, patrol.Position, out var entry))
+            if (patrol.Hp > 0 &&
+                patrol.Posture != PatrolPostureKind.EscapedOffMap &&
+                TrySampleActorCover(spaceState, patrol.Id, patrol.Position, out var entry))
             {
                 entries.Add(entry);
             }

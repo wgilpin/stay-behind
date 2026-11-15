@@ -317,6 +317,24 @@ void fragment() {
         for (int i = 0; i < snapshot.Patrol.Length; i++)
         {
             var patrol = snapshot.Patrol[i];
+            if (patrol.Posture == PatrolPostureKind.EscapedOffMap)
+            {
+                _shotFireTimers.Remove(patrol.Id);
+                if (_patrolNodes.TryGetValue(patrol.Id, out var escapedNode))
+                {
+                    escapedNode.Visible = false;
+                    if (escapedNode.GetNodeOrNull<CollisionShape3D>("SelectionBody/CollisionShape3D") is CollisionShape3D escapedShape)
+                    {
+                        escapedShape.Disabled = true;
+                    }
+                    if (escapedNode.GetNodeOrNull<CollisionShape3D>("PresenceArea/PresenceShape") is CollisionShape3D escapedPresence)
+                    {
+                        escapedPresence.Disabled = true;
+                    }
+                }
+                continue;
+            }
+
             float initialYaw = Mathf.Atan2(patrol.Facing.X, patrol.Facing.Z);
             if (!_patrolNodes.TryGetValue(patrol.Id, out var node))
             {
@@ -348,7 +366,8 @@ void fragment() {
             float patrolHpRatio = patrol.Hp > 0 ? Mathf.Clamp(patrol.Hp / 100.0f, MinMoveSpeedScale, MaxMoveSpeedScale) : 1.0f;
             bool patrolSprinting =
                 patrol.Posture == PatrolPostureKind.Routing
-                || patrol.Posture == PatrolPostureKind.FallingBack;
+                || patrol.Posture == PatrolPostureKind.FallingBack
+                || patrol.Posture == PatrolPostureKind.RunningOffMap;
             bool isShocked = patrol.Hp > 0 && patrol.ShockRemainingSeconds > 0.0f;
             bool patrolFiredThisTick = !isShocked && firedThisTick.Contains(patrol.Id);
             bool patrolActivelyEngaging =
@@ -394,7 +413,16 @@ void fragment() {
                 var patrol = snapshot.Patrol[i];
                 if (_patrolNodes.TryGetValue(patrol.Id, out var node))
                 {
-                    node.Visible = patrol.IsSpotted;
+                    bool isEscaped = patrol.Posture == PatrolPostureKind.EscapedOffMap;
+                    node.Visible = !isEscaped && patrol.IsSpotted;
+                    if (node.GetNodeOrNull<CollisionShape3D>("SelectionBody/CollisionShape3D") is CollisionShape3D shape)
+                    {
+                        shape.Disabled = isEscaped || !patrol.IsSpotted || patrol.Hp <= 0;
+                    }
+                    if (node.GetNodeOrNull<CollisionShape3D>("PresenceArea/PresenceShape") is CollisionShape3D presenceShape)
+                    {
+                        presenceShape.Disabled = isEscaped || patrol.Hp <= 0;
+                    }
                 }
             }
         }
@@ -438,7 +466,7 @@ void fragment() {
         for (int i = 0; i < snapshot.Patrol.Length; i++)
         {
             var patrol = snapshot.Patrol[i];
-            if (patrol.Hp <= 0 || !patrol.IsSpotted)
+            if (patrol.Hp <= 0 || patrol.Posture == PatrolPostureKind.EscapedOffMap || !patrol.IsSpotted)
             {
                 continue;
             }
@@ -461,6 +489,11 @@ void fragment() {
         if (patrol.Posture == PatrolPostureKind.Routing)
         {
             return " [ROUTING]";
+        }
+
+        if (patrol.Posture == PatrolPostureKind.RunningOffMap)
+        {
+            return " [RUNNER!]";
         }
 
         if (patrol.Posture == PatrolPostureKind.FallingBack)
@@ -1303,7 +1336,7 @@ void fragment() {
                     var patrol = snapshot.Patrol[i];
                     if (patrol.Id == patrolId)
                     {
-                        isVisibleTarget = patrol.Hp > 0 && patrol.IsSpotted;
+                        isVisibleTarget = patrol.Hp > 0 && patrol.Posture != PatrolPostureKind.EscapedOffMap && patrol.IsSpotted;
                         break;
                     }
                 }
