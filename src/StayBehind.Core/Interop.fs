@@ -732,6 +732,40 @@ type StepResultDto(state: SimulationState, snapshot: SimulationSnapshotDto, even
     member _.Snapshot = snapshot
     member _.Events = events
 
+type OperationOutcomeKind =
+    | Active = 0
+    | Victory = 1
+    | Defeat = 2
+
+[<Struct>]
+type PersistentSoldierSnapshotDto =
+    { Id: string
+      Hp: int
+      RevivedCap: int
+      IsDead: bool
+      Food: float32
+      Hydration: float32
+      Warmth: float32
+      Dryness: float32 }
+
+type OperationSnapshotDto
+    (
+        day: int,
+        maxDays: int,
+        firstAidKits: int,
+        weather: WeatherCondition,
+        targetSiteName: string,
+        outcome: OperationOutcomeKind,
+        roster: PersistentSoldierSnapshotDto[]
+    ) =
+    member _.Day = day
+    member _.MaxDays = maxDays
+    member _.FirstAidKits = firstAidKits
+    member _.Weather = weather
+    member _.TargetSiteName = targetSiteName
+    member _.Outcome = outcome
+    member _.Roster = if isNull (box roster) then Array.empty else roster
+
 [<Struct>]
 type CameraRigConfigDto =
     { YawDegrees: float32
@@ -882,10 +916,11 @@ module Interop =
 
     let CreateSlice1ConfigForGoal (goal: PatrolGoalKind) : Slice1ScenarioConfigDto =
         let soldiers : SoldierSpawnDto[] =
-            [| { Id = "soldier-1"; Position = Vec3.create -4.8f 0.0f 19.5f }
-               { Id = "soldier-2"; Position = Vec3.create -1.6f 0.0f 20.0f }
-               { Id = "soldier-3"; Position = Vec3.create 1.6f 0.0f 20.0f }
-               { Id = "soldier-4"; Position = Vec3.create 4.8f 0.0f 19.5f } |]
+            Simulation.FarmsteadSoldierSlots
+            |> List.map (fun (slot: SoldierSpawnConfig) ->
+                { SoldierSpawnDto.Id = ActorId.value slot.Id
+                  Position = slot.SpawnPosition })
+            |> List.toArray
         let campfirePos = Simulation.DefaultCampfirePosition
         let patrol, patrolGoal, hasCampfire, dwellSeconds =
             match goal with
@@ -976,36 +1011,12 @@ module Interop =
                 false,
                 Simulation.DefaultWaypointDwellSeconds
             | _ ->
-                let warmer1 = Vec3.create -2.0f 0.0f -18.0f
-                let warmer2 = Vec3.create 2.0f 0.0f -18.0f
-                let warmer3 = Vec3.create 0.0f 0.0f -21.2f
-                [| { Id = "patrol-1"
-                     Position = warmer1
-                     Waypoints = [| warmer1; warmer1; warmer1 |] }
-                   { Id = "patrol-2"
-                     Position = warmer2
-                     Waypoints = [| warmer2; warmer2; warmer2 |] }
-                   { Id = "patrol-3"
-                     Position = warmer3
-                     Waypoints = [| warmer3; warmer3; warmer3 |] }
-                   { Id = "patrol-4"
-                     Position = Vec3.create -8.5f 0.0f -17.5f
-                     Waypoints =
-                        [| Vec3.create -11.5f 0.0f -20.5f
-                           Vec3.create -4.5f 0.0f -21.5f
-                           Vec3.create -8.5f 0.0f -17.5f |] }
-                   { Id = "patrol-5"
-                     Position = Vec3.create 2.5f 0.0f -23.0f
-                     Waypoints =
-                        [| Vec3.create 9.0f 0.0f -23.0f
-                           Vec3.create 5.5f 0.0f -20.0f
-                           Vec3.create 2.5f 0.0f -23.0f |] }
-                   { Id = "patrol-6"
-                     Position = Vec3.create 14.0f 0.0f -20.5f
-                     Waypoints =
-                        [| Vec3.create 16.5f 0.0f -17.0f
-                           Vec3.create 16.5f 0.0f -22.5f
-                           Vec3.create 14.0f 0.0f -20.5f |] } |],
+                Simulation.FarmsteadBivouacPatrolSpawns
+                |> List.map (fun p ->
+                    { Id = ActorId.value p.Id
+                      Position = p.SpawnPosition
+                      Waypoints = List.toArray p.Waypoints })
+                |> List.toArray,
                 PatrolGoalKind.Bivouac,
                 true,
                 Simulation.DefaultWaypointDwellSeconds
@@ -1452,33 +1463,13 @@ module Interop =
         let campfirePosition =
             if config.HasCampfire then Some config.CampfirePosition else None
         let dwellSeconds = max 0.0f config.WaypointDwellSeconds
-        let patrolHp = max 1 config.PatrolHp
         let tunedPatrol =
-            state.Patrol
-            |> Map.map (fun actorId memberState ->
-                let idStr = ActorId.value actorId
-                let isStationedWarmer =
-                    patrolGoal = PatrolGoalKind.Bivouac
-                    && config.HasCampfire
-                    && (idStr = "patrol-1" || idStr = "patrol-2" || idStr = "patrol-3")
-                    && Vec3.distance (Vec3.flattenXZ memberState.Position) (Vec3.flattenXZ config.CampfirePosition) <= 8.0f
-                    && (memberState.Waypoints
-                        |> List.forall (fun wp ->
-                            Vec3.distance (Vec3.flattenXZ wp) (Vec3.flattenXZ memberState.Position) <= max 0.35f state.ArrivalRadius))
-                if isStationedWarmer then
-                    let restStance =
-                        if idStr = "patrol-3" then SoldierStance.Standing else SoldierStance.Kneeling
-                    let facing =
-                        Simulation.directionXZ memberState.Position config.CampfirePosition memberState.Facing
-                    { memberState with
-                        Hp = patrolHp
-                        IsCampfireWarmer = true
-                        RestStance = restStance
-                        Stance = restStance
-                        Facing = facing
-                        MoveTarget = None }
-                else
-                    { memberState with Hp = patrolHp })
+            Simulation.tunePatrolForGoal
+                state.ArrivalRadius
+                patrolGoal
+                campfirePosition
+                config.PatrolHp
+                state.Patrol
         { state with
             Weather = weather
             Roe = roe
@@ -1653,3 +1644,50 @@ module Interop =
             |> List.toArray
 
         StepResultDto(nextState, ToSnapshot nextState, eventDtos)
+
+    let CreateNewOperation () : OperationState =
+        Operation.createNew ()
+
+    let BeginRaid (op: OperationState) : SimulationState =
+        Operation.beginRaid op
+
+    let ResolveRaid (op: OperationState) (raid: SimulationState) : OperationState =
+        Operation.resolveRaid op raid
+
+    let StepHideoutColdRest (op: OperationState) : OperationState =
+        Operation.stepHideoutColdRest op
+
+    let ToOperationSnapshot (op: OperationState) : OperationSnapshotDto =
+        let outcome =
+            match op.Outcome with
+            | OperationOutcome.OperationActive -> OperationOutcomeKind.Active
+            | OperationOutcome.OperationVictory -> OperationOutcomeKind.Victory
+            | OperationOutcome.OperationDefeat -> OperationOutcomeKind.Defeat
+
+        let targetSiteName =
+            match op.TargetSite with
+            | Farmstead -> "Farmstead"
+
+        let roster =
+            Simulation.FarmsteadSoldierSlots
+            |> List.choose (fun slot ->
+                Map.tryFind slot.Id op.Roster
+                |> Option.map (fun s ->
+                    { Id = ActorId.value s.Id
+                      Hp = s.Hp
+                      RevivedCap = s.RevivedCap
+                      IsDead = s.IsDead
+                      Food = s.Readiness.Food
+                      Hydration = s.Readiness.Hydration
+                      Warmth = s.Readiness.Warmth
+                      Dryness = s.Readiness.Dryness }))
+            |> List.toArray
+
+        OperationSnapshotDto(
+            op.Day,
+            op.MaxDays,
+            op.FirstAidKits,
+            op.Weather,
+            targetSiteName,
+            outcome,
+            roster)

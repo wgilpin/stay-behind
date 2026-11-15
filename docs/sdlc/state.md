@@ -22,8 +22,8 @@ Updated: 2026-11-15
 ## Phases
 
 - [ ] 01-hideout-raid-tracer — in progress
-  - [x] epic-01-open-bergen-extraction — reviewed 2026-11-15
-  - [ ] epic-02-operation-hideout-screen — pending
+  - [x] epic-01-open-bergen-extraction — merged 2026-11-15
+  - [x] epic-02-operation-hideout-screen — reviewed 2026-11-15
   - [ ] epic-03-raid-roundtrip-flow — pending
 - [ ] 02-scavenge-and-calibre — pending
 - [ ] 03-runners-and-qrf — pending

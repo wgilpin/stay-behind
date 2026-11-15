@@ -9,6 +9,44 @@ module Simulation =
     let DefaultWaypointDwellSeconds = 2.5f
     let DefaultPatrolFacing = Vec3.create 0.0f 0.0f 1.0f
 
+    let FarmsteadSoldierSlots : SoldierSpawnConfig list =
+        [ { Id = ActorId "soldier-1"; SpawnPosition = Vec3.create -4.8f 0.0f 19.5f }
+          { Id = ActorId "soldier-2"; SpawnPosition = Vec3.create -1.6f 0.0f 20.0f }
+          { Id = ActorId "soldier-3"; SpawnPosition = Vec3.create 1.6f 0.0f 20.0f }
+          { Id = ActorId "soldier-4"; SpawnPosition = Vec3.create 4.8f 0.0f 19.5f } ]
+
+    let FarmsteadBivouacPatrolSpawns : PatrolSpawnConfig list =
+        let warmer1 = Vec3.create -2.0f 0.0f -18.0f
+        let warmer2 = Vec3.create 2.0f 0.0f -18.0f
+        let warmer3 = Vec3.create 0.0f 0.0f -21.2f
+        [ { Id = ActorId "patrol-1"
+            SpawnPosition = warmer1
+            Waypoints = [ warmer1; warmer1; warmer1 ] }
+          { Id = ActorId "patrol-2"
+            SpawnPosition = warmer2
+            Waypoints = [ warmer2; warmer2; warmer2 ] }
+          { Id = ActorId "patrol-3"
+            SpawnPosition = warmer3
+            Waypoints = [ warmer3; warmer3; warmer3 ] }
+          { Id = ActorId "patrol-4"
+            SpawnPosition = Vec3.create -8.5f 0.0f -17.5f
+            Waypoints =
+              [ Vec3.create -11.5f 0.0f -20.5f
+                Vec3.create -4.5f 0.0f -21.5f
+                Vec3.create -8.5f 0.0f -17.5f ] }
+          { Id = ActorId "patrol-5"
+            SpawnPosition = Vec3.create 2.5f 0.0f -23.0f
+            Waypoints =
+              [ Vec3.create 9.0f 0.0f -23.0f
+                Vec3.create 5.5f 0.0f -20.0f
+                Vec3.create 2.5f 0.0f -23.0f ] }
+          { Id = ActorId "patrol-6"
+            SpawnPosition = Vec3.create 14.0f 0.0f -20.5f
+            Waypoints =
+              [ Vec3.create 16.5f 0.0f -17.0f
+                Vec3.create 16.5f 0.0f -22.5f
+                Vec3.create 14.0f 0.0f -20.5f ] } ]
+
     let directionXZ (fromPos: Vec3) (toPos: Vec3) (fallback: Vec3) : Vec3 =
         let delta = Vec3.flattenXZ (Vec3.sub toPos fromPos)
         if Vec3.lengthSq delta > 1e-6f then
@@ -175,6 +213,41 @@ module Simulation =
           BergenCache = Uncached
           FirstAidKits = max 0 config.FirstAidKits
           Outcome = InProgress }
+
+    let tunePatrolForGoal
+        (arrivalRadius: float32)
+        (patrolGoal: PatrolGoalKind)
+        (campfirePositionOpt: Vec3 option)
+        (patrolHp: int)
+        (patrol: Map<ActorId, PatrolMemberState>)
+        : Map<ActorId, PatrolMemberState> =
+        let safeHp = max 1 patrolHp
+        patrol
+        |> Map.map (fun actorId memberState ->
+            let idStr = ActorId.value actorId
+            let isStationedWarmer =
+                match patrolGoal, campfirePositionOpt with
+                | PatrolGoalKind.Bivouac, Some campfirePos ->
+                    (idStr = "patrol-1" || idStr = "patrol-2" || idStr = "patrol-3")
+                    && Vec3.distance (Vec3.flattenXZ memberState.Position) (Vec3.flattenXZ campfirePos) <= 8.0f
+                    && (memberState.Waypoints
+                        |> List.forall (fun wp ->
+                            Vec3.distance (Vec3.flattenXZ wp) (Vec3.flattenXZ memberState.Position) <= max 0.35f arrivalRadius))
+                | _ -> false
+            if isStationedWarmer then
+                let restStance =
+                    if idStr = "patrol-3" then SoldierStance.Standing else SoldierStance.Kneeling
+                let facing =
+                    directionXZ memberState.Position campfirePositionOpt.Value memberState.Facing
+                { memberState with
+                    Hp = safeHp
+                    IsCampfireWarmer = true
+                    RestStance = restStance
+                    Stance = restStance
+                    Facing = facing
+                    MoveTarget = None }
+            else
+                { memberState with Hp = safeHp })
 
     let private isLivingPatrolTarget (patrol: Map<ActorId, PatrolMemberState>) (targetId: ActorId) : bool =
         match Map.tryFind targetId patrol with

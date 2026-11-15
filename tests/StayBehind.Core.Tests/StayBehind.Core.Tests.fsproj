@@ -46,6 +46,8 @@
     <Compile Include="OffScreenThreatAudioTests.fs" />
     <Compile Include="AmbienceAndUiSfxTests.fs" />
     <Compile Include="OpenExtractionTests.fs" />
+    <Compile Include="OperationLoopTests.fs" />
+    <Compile Include="HideoutScreenTests.fs" />
   </ItemGroup>
 
   <ItemGroup>
