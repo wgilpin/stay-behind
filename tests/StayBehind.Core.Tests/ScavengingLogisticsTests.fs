@@ -683,3 +683,92 @@ let ``Extracting_or_scattering_with_overflow_bundles_at_CachedAt_recovers_on_Vic
     Assert.All(scatterStep.Snapshot.Soldiers, fun s ->
         Assert.False(s.CarryingBergen)
         Assert.Empty(s.CarriedBergenLoot))
+
+[<Fact>]
+let ``ISS_15_Right_click_on_emptied_or_missing_loot_collider_falls_through_to_ground_move`` () =
+    let repoRoot = findRepoRoot ()
+    let gameDir = Path.Combine(repoRoot, "src", "StayBehind")
+    let binDir = Path.Combine(gameDir, ".godot", "mono", "temp", "bin", "Debug")
+    let stayBehindDll = Path.Combine(binDir, "StayBehind.dll")
+    Assert.True(File.Exists(stayBehindDll), $"Expected compiled StayBehind.dll at {stayBehindDll}")
+
+    let activeRaid = Interop.BeginRaid(Interop.CreateNewOperation())
+    let activeSnap = Interop.ToSnapshot activeRaid
+    let emptiedRaid = { activeRaid with LootNodes = Map.add (NodeId "loot-shed") { activeRaid.LootNodes.[NodeId "loot-shed"] with Contents = [] } activeRaid.LootNodes }
+    let emptiedSnap = Interop.ToSnapshot emptiedRaid
+    let groundTarget = Vec3.create -3.2f 0.0f -6.4f
+
+    let loadCtx = AssemblyLoadContext("StayBehindIss15RightClickTest", isCollectible = true)
+    loadCtx.add_Resolving(fun ctx name ->
+        if String.Equals(name.Name, "StayBehind.Core", StringComparison.Ordinal) then null
+        else
+            let candidate = Path.Combine(binDir, name.Name + ".dll")
+            if File.Exists(candidate) then ctx.LoadFromAssemblyPath(candidate) else null)
+
+    try
+        let asm = loadCtx.LoadFromAssemblyPath(stayBehindDll)
+        let cmdType = asm.GetType("StayBehind.PlayerInput.CommandController", throwOnError = true)
+        let candidateType = cmdType.GetNestedType("RightClickHitCandidate", BindingFlags.Public)
+        let outcomeType = cmdType.GetNestedType("RightClickStepOutcome", BindingFlags.Public)
+        let resolveHit = cmdType.GetMethod("ResolveRightClickHit", BindingFlags.Public ||| BindingFlags.Static)
+        let tryResolve = cmdType.GetMethod("TryResolveRightClickCommand", BindingFlags.Public ||| BindingFlags.Static)
+        Assert.NotNull(candidateType)
+        Assert.NotNull(outcomeType)
+        Assert.NotNull(resolveHit)
+        Assert.NotNull(tryResolve)
+
+        let makeCandidate (layer: uint32) (hasBergen: bool) (hasLoot: bool) (lootId: string) (actorId: string) (pt: Vec3) =
+            Activator.CreateInstance(candidateType, [| box layer; box hasBergen; box hasLoot; box lootId; box actorId; box pt |])
+
+        let mkArr (items: obj[]) =
+            let arr = Array.CreateInstance(candidateType, items.Length)
+            for i in 0 .. items.Length - 1 do arr.SetValue(items.[i], i)
+            arr
+
+        let shedHit = makeCandidate 32u false true "loot-shed" null (Vec3.create -3.0f 0.0f -6.6f)
+        let missingHit = makeCandidate 32u false true "loot-missing" null (Vec3.create -3.0f 0.0f -6.6f)
+        let terrainHit = makeCandidate 1u false false null null groundTarget
+        let obstacleHit = makeCandidate 4u false false null null groundTarget
+        let bergenHit = makeCandidate 32u true false null null groundTarget
+
+        let invokeStep (snap: SimulationSnapshotDto) (cand: obj) =
+            let args : obj[] = [| box snap; box "soldier-1"; cand; null |]
+            let res = Convert.ToInt32(resolveHit.Invoke(null, args))
+            res, args.[3] :?> PlayerCommandDto
+
+        let invokeSeq (snap: SimulationSnapshotDto) (cands: obj[]) =
+            let args : obj[] = [| box snap; box "soldier-1"; box (mkArr cands); null |]
+            let ok = tryResolve.Invoke(null, args) :?> bool
+            ok, args.[3] :?> PlayerCommandDto
+
+        // Active loot node issues Interact
+        let activeOutcome, activeCmd = invokeStep activeSnap shedHit
+        Assert.Equal(1, activeOutcome)
+        Assert.Equal(PlayerCommandKind.Interact, activeCmd.Kind)
+        Assert.Equal("loot-shed", activeCmd.TargetId)
+        let okActive, seqActiveCmd = invokeSeq activeSnap [| shedHit; terrainHit |]
+        Assert.True(okActive)
+        Assert.Equal(PlayerCommandKind.Interact, seqActiveCmd.Kind)
+
+        // Emptied or removed loot collider returns FallThrough (2) and resolves to ground MoveSoldier
+        let emptiedOutcome, _ = invokeStep emptiedSnap shedHit
+        Assert.Equal(2, emptiedOutcome)
+        let okEmptied, seqEmptiedCmd = invokeSeq emptiedSnap [| shedHit; terrainHit |]
+        Assert.True(okEmptied)
+        Assert.Equal(PlayerCommandKind.MoveSoldier, seqEmptiedCmd.Kind)
+        Assert.Equal(groundTarget, seqEmptiedCmd.Destination)
+
+        let missingOutcome, _ = invokeStep emptiedSnap missingHit
+        Assert.Equal(2, missingOutcome)
+        let okMissing, seqMissingCmd = invokeSeq emptiedSnap [| missingHit; terrainHit |]
+        Assert.True(okMissing)
+        Assert.Equal(PlayerCommandKind.MoveSoldier, seqMissingCmd.Kind)
+        Assert.Equal(groundTarget, seqMissingCmd.Destination)
+
+        // Emptied loot collider over obstacle rejects, and non-extractable bergen cache rejects without fallthrough
+        let okObs, _ = invokeSeq emptiedSnap [| shedHit; obstacleHit |]
+        Assert.False(okObs)
+        let okBergen, _ = invokeSeq activeSnap [| bergenHit; terrainHit |]
+        Assert.False(okBergen)
+    finally
+        loadCtx.Unload()

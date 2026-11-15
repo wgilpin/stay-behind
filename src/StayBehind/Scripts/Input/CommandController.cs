@@ -646,6 +646,39 @@ public partial class CommandController : Node
         return false;
     }
 
+    public enum RightClickStepOutcome
+    {
+        Reject = 0,
+        IssueCommand = 1,
+        FallThrough = 2
+    }
+
+    public readonly struct RightClickHitCandidate
+    {
+        public RightClickHitCandidate(
+            uint collisionLayer,
+            bool hasBergenCache,
+            bool hasLootNodeId,
+            string lootNodeId,
+            string actorId,
+            Vec3 groundPoint)
+        {
+            CollisionLayer = collisionLayer;
+            HasBergenCache = hasBergenCache;
+            HasLootNodeId = hasLootNodeId;
+            LootNodeId = lootNodeId;
+            ActorId = actorId;
+            GroundPoint = groundPoint;
+        }
+
+        public uint CollisionLayer { get; }
+        public bool HasBergenCache { get; }
+        public bool HasLootNodeId { get; }
+        public string LootNodeId { get; }
+        public string ActorId { get; }
+        public Vec3 GroundPoint { get; }
+    }
+
     public bool HandleRightClickAt(Vector2 screenPosition)
     {
         if (string.IsNullOrEmpty(_selectedSoldierId) ||
@@ -661,9 +694,9 @@ public partial class CommandController : Node
             return false;
         }
 
+        var snapshot = _simulationHost.CurrentSnapshot;
         if (_isDroneControlMode)
         {
-            var snapshot = _simulationHost.CurrentSnapshot;
             if (!snapshot.HasDrone ||
                 snapshot.Drone.OperatorId != _selectedSoldierId ||
                 snapshot.Drone.Battery <= 0.0f)
@@ -688,90 +721,85 @@ public partial class CommandController : Node
             return true;
         }
 
-        var hit = RaycastFromScreen(
-            screenPosition,
-            TerrainCollisionLayer | SoldierCollisionLayer | ObstacleCollisionLayer | PatrolCollisionLayer | InteractablesCollisionLayer,
-            allowCutawayBuildingInteriorEntry: true);
+        const uint rightClickMask =
+            TerrainCollisionLayer |
+            SoldierCollisionLayer |
+            ObstacleCollisionLayer |
+            PatrolCollisionLayer |
+            InteractablesCollisionLayer;
 
-        if (hit.Count == 0 ||
-            !hit.TryGetValue("collider", out var colliderVariant) ||
-            colliderVariant.AsGodotObject() is not CollisionObject3D collider)
+        var exclude = new Godot.Collections.Array<Rid>();
+        for (int pass = 0; pass < 6; pass++)
         {
-            return false;
-        }
+            var hit = RaycastFromScreen(
+                screenPosition,
+                rightClickMask,
+                allowCutawayBuildingInteriorEntry: true,
+                additionalExclude: exclude);
 
-        if ((collider.CollisionLayer & InteractablesCollisionLayer) != 0)
-        {
-            if (collider.HasMeta("bergen_cache") &&
-                collider.GetMeta("bergen_cache").AsBool() &&
-                _simulationHost.CanExtract)
-            {
-                _simulationHost.EnqueueCommand(PlayerCommandDto.Extract(_selectedSoldierId));
-                return true;
-            }
-
-            if (collider.HasMeta("loot_node_id"))
-            {
-                string lootNodeId = collider.GetMeta("loot_node_id").AsString();
-                if (!string.IsNullOrEmpty(lootNodeId) && CanInteractWithLootNode(_simulationHost.CurrentSnapshot, lootNodeId))
-                {
-                    _simulationHost.EnqueueCommand(PlayerCommandDto.Interact(_selectedSoldierId, lootNodeId));
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
-        if ((collider.CollisionLayer & SoldierCollisionLayer) != 0)
-        {
-            string targetAllyId = ExtractActorId(collider);
-            if (!string.IsNullOrEmpty(targetAllyId) &&
-                targetAllyId != _selectedSoldierId &&
-                IsSoldierDowned(targetAllyId) &&
-                _simulationHost.FirstAidKits > 0)
-            {
-                _simulationHost.EnqueueCommand(
-                    PlayerCommandDto.Revive(_selectedSoldierId, targetAllyId));
-                return true;
-            }
-
-            return false;
-        }
-
-        if ((collider.CollisionLayer & PatrolCollisionLayer) != 0)
-        {
-            string targetId = ExtractActorId(collider);
-            if (!IsSpottedLivingPatrol(targetId))
+            if (hit.Count == 0 ||
+                !hit.TryGetValue("collider", out var colliderVariant) ||
+                colliderVariant.AsGodotObject() is not CollisionObject3D collider)
             {
                 return false;
             }
 
-            _simulationHost.EnqueueCommand(
-                PlayerCommandDto.Attack(_selectedSoldierId, targetId));
-            return true;
-        }
+            if ((collider.CollisionLayer & InteractablesCollisionLayer) != 0 &&
+                collider.HasMeta("bergen_cache") &&
+                collider.GetMeta("bergen_cache").AsBool())
+            {
+                if (_simulationHost.CanExtract)
+                {
+                    _simulationHost.EnqueueCommand(PlayerCommandDto.Extract(_selectedSoldierId));
+                    return true;
+                }
 
-        if ((collider.CollisionLayer & TerrainCollisionLayer) == 0)
-        {
+                return false;
+            }
+
+            var hitPos = hit["position"].AsVector3();
+            var destination = (collider.CollisionLayer & TerrainCollisionLayer) != 0
+                ? ProjectOntoNavMesh(hitPos)
+                : hitPos;
+
+            bool hasLootNodeId = collider.HasMeta("loot_node_id");
+            string lootNodeId = hasLootNodeId ? collider.GetMeta("loot_node_id").AsString() : null;
+            string actorId = (collider.CollisionLayer & (SoldierCollisionLayer | PatrolCollisionLayer)) != 0
+                ? ExtractActorId(collider)
+                : null;
+
+            var candidate = new RightClickHitCandidate(
+                collider.CollisionLayer,
+                hasBergenCache: false,
+                hasLootNodeId: hasLootNodeId,
+                lootNodeId: lootNodeId,
+                actorId: actorId,
+                groundPoint: new Vec3(destination.X, 0.0f, destination.Z));
+
+            var outcome = ResolveRightClickHit(snapshot, _selectedSoldierId, candidate, out var command);
+            if (outcome == RightClickStepOutcome.IssueCommand)
+            {
+                _simulationHost.EnqueueCommand(command);
+                return true;
+            }
+
+            if (outcome == RightClickStepOutcome.FallThrough)
+            {
+                exclude.Add(collider.GetRid());
+                continue;
+            }
+
             return false;
         }
 
-        var hitPos = hit["position"].AsVector3();
-        var destination = ProjectOntoNavMesh(hitPos);
-
-        _simulationHost.EnqueueCommand(
-            PlayerCommandDto.Move(
-                _selectedSoldierId,
-                new Vec3(destination.X, 0.0f, destination.Z)));
-
-        return true;
+        return false;
     }
 
     private Godot.Collections.Dictionary RaycastFromScreen(
         Vector2 screenPosition,
         uint collisionMask,
-        bool allowCutawayBuildingInteriorEntry = false)
+        bool allowCutawayBuildingInteriorEntry = false,
+        Godot.Collections.Array<Rid> additionalExclude = null)
     {
         var camera = GetViewport()?.GetCamera3D();
         if (camera == null)
@@ -787,7 +815,9 @@ public partial class CommandController : Node
 
         var rayOrigin = camera.ProjectRayOrigin(screenPosition);
         var rayEnd = rayOrigin + camera.ProjectRayNormal(screenPosition) * RayLength;
-        var exclude = new Godot.Collections.Array<Rid>();
+        var exclude = additionalExclude != null
+            ? new Godot.Collections.Array<Rid>(additionalExclude)
+            : new Godot.Collections.Array<Rid>();
 
         for (int attempt = 0; attempt < 4; attempt++)
         {
@@ -875,14 +905,13 @@ public partial class CommandController : Node
         return false;
     }
 
-    private bool IsSoldierDowned(string actorId)
+    private static bool IsSoldierDowned(SimulationSnapshotDto snapshot, string actorId)
     {
-        if (_simulationHost == null || string.IsNullOrEmpty(actorId))
+        if (snapshot == null || string.IsNullOrEmpty(actorId) || snapshot.Soldiers == null)
         {
             return false;
         }
 
-        var snapshot = _simulationHost.CurrentSnapshot;
         for (int i = 0; i < snapshot.Soldiers.Length; i++)
         {
             if (snapshot.Soldiers[i].Id == actorId)
@@ -894,14 +923,13 @@ public partial class CommandController : Node
         return false;
     }
 
-    private bool IsSpottedLivingPatrol(string patrolId)
+    private static bool IsSpottedLivingPatrol(SimulationSnapshotDto snapshot, string patrolId)
     {
-        if (_simulationHost == null || string.IsNullOrEmpty(patrolId))
+        if (snapshot == null || string.IsNullOrEmpty(patrolId) || snapshot.Patrol == null)
         {
             return false;
         }
 
-        var snapshot = _simulationHost.CurrentSnapshot;
         for (int i = 0; i < snapshot.Patrol.Length; i++)
         {
             var patrol = snapshot.Patrol[i];
@@ -922,6 +950,112 @@ public partial class CommandController : Node
         }
 
         return collider.GetParent()?.Name.ToString();
+    }
+
+    public static RightClickStepOutcome ResolveRightClickHit(
+        SimulationSnapshotDto snapshot,
+        string selectedSoldierId,
+        RightClickHitCandidate hit,
+        out PlayerCommandDto command)
+    {
+        command = default;
+        if (snapshot == null || string.IsNullOrEmpty(selectedSoldierId))
+        {
+            return RightClickStepOutcome.Reject;
+        }
+
+        if ((hit.CollisionLayer & InteractablesCollisionLayer) != 0)
+        {
+            if (hit.HasBergenCache)
+            {
+                if (snapshot.CanExtract)
+                {
+                    command = PlayerCommandDto.Extract(selectedSoldierId);
+                    return RightClickStepOutcome.IssueCommand;
+                }
+
+                return RightClickStepOutcome.Reject;
+            }
+
+            if (hit.HasLootNodeId)
+            {
+                if (!string.IsNullOrEmpty(hit.LootNodeId) &&
+                    CanInteractWithLootNode(snapshot, hit.LootNodeId))
+                {
+                    command = PlayerCommandDto.Interact(selectedSoldierId, hit.LootNodeId);
+                    return RightClickStepOutcome.IssueCommand;
+                }
+
+                return RightClickStepOutcome.FallThrough;
+            }
+
+            return RightClickStepOutcome.Reject;
+        }
+
+        if ((hit.CollisionLayer & SoldierCollisionLayer) != 0)
+        {
+            if (!string.IsNullOrEmpty(hit.ActorId) &&
+                hit.ActorId != selectedSoldierId &&
+                IsSoldierDowned(snapshot, hit.ActorId) &&
+                snapshot.FirstAidKits > 0)
+            {
+                command = PlayerCommandDto.Revive(selectedSoldierId, hit.ActorId);
+                return RightClickStepOutcome.IssueCommand;
+            }
+
+            return RightClickStepOutcome.Reject;
+        }
+
+        if ((hit.CollisionLayer & PatrolCollisionLayer) != 0)
+        {
+            if (!string.IsNullOrEmpty(hit.ActorId) &&
+                IsSpottedLivingPatrol(snapshot, hit.ActorId))
+            {
+                command = PlayerCommandDto.Attack(selectedSoldierId, hit.ActorId);
+                return RightClickStepOutcome.IssueCommand;
+            }
+
+            return RightClickStepOutcome.Reject;
+        }
+
+        if ((hit.CollisionLayer & TerrainCollisionLayer) == 0)
+        {
+            return RightClickStepOutcome.Reject;
+        }
+
+        command = PlayerCommandDto.Move(
+            selectedSoldierId,
+            new Vec3(hit.GroundPoint.X, 0.0f, hit.GroundPoint.Z));
+        return RightClickStepOutcome.IssueCommand;
+    }
+
+    public static bool TryResolveRightClickCommand(
+        SimulationSnapshotDto snapshot,
+        string selectedSoldierId,
+        RightClickHitCandidate[] hitsAlongRay,
+        out PlayerCommandDto command)
+    {
+        command = default;
+        if (hitsAlongRay == null || string.IsNullOrEmpty(selectedSoldierId))
+        {
+            return false;
+        }
+
+        for (int i = 0; i < hitsAlongRay.Length; i++)
+        {
+            var outcome = ResolveRightClickHit(snapshot, selectedSoldierId, hitsAlongRay[i], out command);
+            if (outcome == RightClickStepOutcome.IssueCommand)
+            {
+                return true;
+            }
+
+            if (outcome == RightClickStepOutcome.Reject)
+            {
+                return false;
+            }
+        }
+
+        return false;
     }
 
     public static bool CanInteractWithLootNode(SimulationSnapshotDto snapshot, string lootNodeId)

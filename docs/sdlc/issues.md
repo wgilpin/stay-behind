@@ -46,10 +46,10 @@ Logged from `epic-01-timed-scavenging-bergens`: `Logistics.retrieveOrDepositAtCa
 ## ISS-15 — Allow right-click ground move fallthrough on emptied loot colliders before visual despawn.
 
 **Raised:** 2026-11-15
-**Status:** open
-**Lands in:** unplanned
+**Status:** fixed 2026-11-15
+**Lands in:** fixed on main
 
-Logged from `epic-01-timed-scavenging-bergens`: `CommandController.cs` (lines 686–696) returns `false` when right-clicking an already-emptied `loot_node_id` collider before visual despawn instead of falling through to a normal ground move order.
+Logged from `epic-01-timed-scavenging-bergens`: `CommandController.cs` (lines 686–696) returns `false` when right-clicking an already-emptied `loot_node_id` collider before visual despawn instead of falling through to a normal ground move order. Extracted `ResolveRightClickHit` / `TryResolveRightClickCommand` and updated `HandleRightClickAt` in `src/StayBehind/Scripts/Input/CommandController.cs` to exclude non-interactable `loot_node_id` colliders and fall through to underlying terrain move orders; verified by `ISS_15_Right_click_on_emptied_or_missing_loot_collider_falls_through_to_ground_move` in `tests/StayBehind.Core.Tests/ScavengingLogisticsTests.fs`.
 
 ## ISS-16 — Update architecture doc for Phase 02 scavenging, bergen cache, and SoldierState ammo fields.
 
