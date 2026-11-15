@@ -38,3 +38,62 @@ Voluntary hideout relocation within carry limits and `100%`-compromise forced mi
 ## Notes
 
 - Keep `OperationSnapshotDto.Weather`, `ExpectedPatrolCount`, and `ExpectedQrfSeconds` populated on the underlying DTO (gating detailed patrol-intel display via `HasRadioPatrolIntel` / `HasRadioWeatherIntel` on `HideoutViewModel`) so earlier Phase 01 and Phase 03 snapshot tests remain 100% compatible.
+
+---
+
+## Build note — 2026-11-15
+
+**Result:** green
+
+### Tasks done
+
+- Added `MedicalRestDays: int` to `PersistentSoldier`, `RadioMode` (`RadioOff = 0 | RadioListen = 1 | RadioTransmit = 2`), `HasRadioWeatherIntel: bool` / `HasRadioPatrolIntel: bool` to `OperationState` (starting `true` on Day 1), and `TreatSoldierIds: ActorId list` / `RadioMode: RadioMode` to `HideoutDayPlan` in `src/StayBehind.Core/Domain.fs`.
+- Implemented 1–2 day `Meds`-driven medical rest (`+0` compromise, `< 65 -> 65 -> 100` `RevivedCap`, `+40` HP healing, `MedicalRestDays` tracking/reset on full recovery) and `RadioOff` / `RadioListen` (`+0` compromise, weather intel) / `RadioTransmit` (`+20` compromise, weather + patrol intel) transitions across `stepHideoutDay` and `resolveRaid` in `src/StayBehind.Core/Operation.fs`.
+- Extended `Interop.fs`, `OperationSession.cs`, `HideoutScreen.tscn`, and `HideoutScreenController.cs` with `TreatSoldierButton0..3` toggles, `RadioOffButton` / `RadioListenButton` / `RadioTransmitButton` controls, live `Meds` and `+20%` RF preview updates in `SignaturePreviewLabel`, and conditional `WeatherLabel` / `SitePressureLabel` intel formatting while preserving all existing constructor/method overloads and node names.
+
+### Tests added
+
+- `tests/StayBehind.Core.Tests/HideoutMedicalRadioTests.fs`:
+  - `Medical_rest_spends_meds_with_zero_signature_and_heals_25pct_revived_soldier_to_full_over_two_days`
+  - `RadioListen_previews_next_day_weather_for_free_while_RadioTransmit_adds_RF_compromise_for_full_patrol_intel`
+  - `HideoutScreen_wires_per_soldier_Treat_and_RadioMode_controls`
+
+### Suite result
+
+`/usr/local/share/dotnet/dotnet build StayBehind.sln` — `Build succeeded. 0 Warning(s) 0 Error(s)`
+`/usr/local/share/dotnet/dotnet test tests/StayBehind.Core.Tests` — `Passed!  - Failed:     0, Passed:   159, Skipped:     0, Total:   159, Duration: 149 ms - StayBehind.Core.Tests.dll (net10.0)`
+
+### Deviations from the plan
+
+- Updated 3 bare `HideoutDayPlan` record literals in `tests/StayBehind.Core.Tests/HideoutStoveChargerTests.fs` (lines 155, 224, 329) to `{ HideoutDayPlan.Empty with ... }` because F# requires all record fields when extending `HideoutDayPlan` with `TreatSoldierIds` and `RadioMode`; all test assertions remain unchanged.
+- Kept `HideoutViewModel.PatrolForecastText` and `QrfForecastText` formatted from `OperationSnapshotDto.ExpectedPatrolCount` / `ExpectedQrfSeconds` while gating `SitePressureText` (`SitePressureLabel`) and `WeatherText` (`WeatherLabel`) via `HasRadioPatrolIntel` / `HasRadioWeatherIntel`, preserving `ParishAlertEscalationTests` Day 2 compatibility untouched.
+
+### Follow-ups
+
+- Epic 03 (`epic-03-relocation-and-bugout`): voluntary `RelocateHideout` within carry capacity and `100%`-compromise forced midnight bug-out resolution across `StepHideoutDay` and `ResolveRaid`.
+
+---
+
+## Review — 2026-11-15
+
+**Verdict:** pass
+
+### Acceptance criteria
+
+| AC | Met | Proved by |
+|---|---|---|
+| AC-1 | yes | `HideoutMedicalRadioTests.Medical_rest_spends_meds_with_zero_signature_and_heals_25pct_revived_soldier_to_full_over_two_days` |
+| AC-2 | yes | `HideoutMedicalRadioTests.RadioListen_previews_next_day_weather_for_free_while_RadioTransmit_adds_RF_compromise_for_full_patrol_intel` |
+| AC-3 | yes | `HideoutMedicalRadioTests.HideoutScreen_wires_per_soldier_Treat_and_RadioMode_controls` |
+
+### Drift
+
+None.
+
+### Findings
+
+None.
+
+### Follow-ups
+
+- None.

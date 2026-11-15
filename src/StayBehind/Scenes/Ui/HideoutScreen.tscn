@@ -167,7 +167,7 @@ layout_mode = 2
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.78, 0.86, 0.76, 1)
 theme_override_font_sizes/font_size = 15
-text = "PATROL: 6 | QRF: ~120s"
+text = "PATROL: 6 (BIVOUAC, 60 HP) | QRF: ~120s"
 
 [node name="StockpilePanel" type="PanelContainer" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack"]
 layout_mode = 2
@@ -258,6 +258,15 @@ disabled = true
 theme_override_font_sizes/font_size = 15
 text = "5.56MM"
 
+[node name="TreatSoldierButton0" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot0"]
+custom_minimum_size = Vector2(78, 28)
+layout_mode = 2
+mouse_filter = 0
+disabled = true
+toggle_mode = true
+theme_override_font_sizes/font_size = 14
+text = "TREAT"
+
 [node name="RosterSlot1" type="HBoxContainer" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList"]
 layout_mode = 2
 mouse_filter = 2
@@ -285,6 +294,15 @@ mouse_filter = 0
 disabled = true
 theme_override_font_sizes/font_size = 15
 text = "5.56MM"
+
+[node name="TreatSoldierButton1" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot1"]
+custom_minimum_size = Vector2(78, 28)
+layout_mode = 2
+mouse_filter = 0
+disabled = true
+toggle_mode = true
+theme_override_font_sizes/font_size = 14
+text = "TREAT"
 
 [node name="RosterSlot2" type="HBoxContainer" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList"]
 layout_mode = 2
@@ -314,6 +332,15 @@ disabled = true
 theme_override_font_sizes/font_size = 15
 text = "5.56MM"
 
+[node name="TreatSoldierButton2" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot2"]
+custom_minimum_size = Vector2(78, 28)
+layout_mode = 2
+mouse_filter = 0
+disabled = true
+toggle_mode = true
+theme_override_font_sizes/font_size = 14
+text = "TREAT"
+
 [node name="RosterSlot3" type="HBoxContainer" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList"]
 layout_mode = 2
 mouse_filter = 2
@@ -341,6 +368,15 @@ mouse_filter = 0
 disabled = true
 theme_override_font_sizes/font_size = 15
 text = "5.56MM"
+
+[node name="TreatSoldierButton3" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot3"]
+custom_minimum_size = Vector2(78, 28)
+layout_mode = 2
+mouse_filter = 0
+disabled = true
+toggle_mode = true
+theme_override_font_sizes/font_size = 14
+text = "TREAT"
 
 [node name="DayPlanPanel" type="PanelContainer" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack"]
 layout_mode = 2
@@ -396,12 +432,49 @@ disabled = true
 theme_override_font_sizes/font_size = 14
 text = "CHARGER: DRONE (1F, +18%)"
 
+[node name="RadioRow" type="HBoxContainer" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/DayPlanPanel/MarginContainer/DayPlanStack"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 12
+
+[node name="RadioModeLabel" type="Label" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/DayPlanPanel/MarginContainer/DayPlanStack/RadioRow"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.78, 0.86, 0.76, 1)
+theme_override_font_sizes/font_size = 14
+text = "RADIO RECON:"
+
+[node name="RadioOffButton" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/DayPlanPanel/MarginContainer/DayPlanStack/RadioRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 0
+toggle_mode = true
+button_pressed = true
+theme_override_font_sizes/font_size = 14
+text = "OFF (+0%)"
+
+[node name="RadioListenButton" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/DayPlanPanel/MarginContainer/DayPlanStack/RadioRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 0
+toggle_mode = true
+theme_override_font_sizes/font_size = 14
+text = "LISTEN (+0%)"
+
+[node name="RadioTransmitButton" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/DayPlanPanel/MarginContainer/DayPlanStack/RadioRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 0
+toggle_mode = true
+theme_override_font_sizes/font_size = 14
+text = "TRANSMIT (+20%)"
+
 [node name="SignaturePreviewLabel" type="Label" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/DayPlanPanel/MarginContainer/DayPlanStack"]
 layout_mode = 2
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.88, 0.92, 0.85, 1)
 theme_override_font_sizes/font_size = 14
-text = "PLAN COST: 0 FUEL, 0 RATIONS | SIG: +0% (TOTAL 0%)"
+text = "PLAN COST: 0 FUEL, 0 RATIONS, 0 MEDS | SIG: +0% (TOTAL 0%)"
 
 [node name="ActionBar" type="HBoxContainer" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack"]
 layout_mode = 2

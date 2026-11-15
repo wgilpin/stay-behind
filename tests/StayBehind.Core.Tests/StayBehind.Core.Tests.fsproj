@@ -57,6 +57,7 @@
     <Compile Include="QrfScatterTests.fs" />
     <Compile Include="ParishAlertEscalationTests.fs" />
     <Compile Include="HideoutStoveChargerTests.fs" />
+    <Compile Include="HideoutMedicalRadioTests.fs" />
   </ItemGroup>
 
   <ItemGroup>

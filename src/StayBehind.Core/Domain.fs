@@ -306,6 +306,11 @@ type ScenarioConfig =
 type RaidSiteId =
     | Farmstead
 
+type RadioMode =
+    | RadioOff = 0
+    | RadioListen = 1
+    | RadioTransmit = 2
+
 type PersistentSoldier =
     { Id: ActorId
       Hp: int
@@ -313,7 +318,8 @@ type PersistentSoldier =
       IsDead: bool
       EquippedCalibre: RifleCalibre
       Readiness: ReadinessState
-      PocketItem: SupplyBundle option }
+      PocketItem: SupplyBundle option
+      MedicalRestDays: int }
 
 type OperationOutcome =
     | OperationActive
@@ -331,14 +337,20 @@ type OperationState =
       TargetSite: RaidSiteId
       Roster: Map<ActorId, PersistentSoldier>
       Seed: uint32
+      HasRadioWeatherIntel: bool
+      HasRadioPatrolIntel: bool
       Outcome: OperationOutcome }
     member this.FirstAidKits = this.Supplies.Meds
 
 type HideoutDayPlan =
     { CookHotMeal: bool
       DryKit: bool
-      ChargeDrone: bool }
+      ChargeDrone: bool
+      TreatSoldierIds: ActorId list
+      RadioMode: RadioMode }
     static member Empty : HideoutDayPlan =
         { CookHotMeal = false
           DryKit = false
-          ChargeDrone = false }
+          ChargeDrone = false
+          TreatSoldierIds = []
+          RadioMode = RadioMode.RadioOff }

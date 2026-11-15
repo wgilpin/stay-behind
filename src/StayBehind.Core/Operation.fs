@@ -29,7 +29,8 @@ module Operation =
                   IsDead = false
                   EquippedCalibre = RifleCalibre.Nato556
                   Readiness = Readiness.DefaultFullReadiness
-                  PocketItem = None })
+                  PocketItem = None
+                  MedicalRestDays = 0 })
             |> Map.ofList
 
         { Day = 1
@@ -42,6 +43,8 @@ module Operation =
           TargetSite = Farmstead
           Roster = roster
           Seed = seed
+          HasRadioWeatherIntel = true
+          HasRadioPatrolIntel = true
           Outcome = OperationOutcome.OperationActive }
 
     let createNew () : OperationState =
@@ -97,6 +100,12 @@ module Operation =
 
     let expectedQrfSeconds (op: OperationState) : int =
         int (MathF.Round((raidProfileForAlert op.ParishAlert).QrfDurationSeconds))
+
+    let expectedPatrolGoal (op: OperationState) : PatrolGoalKind =
+        (raidProfileForAlert op.ParishAlert).PatrolGoal
+
+    let expectedPatrolHp (op: OperationState) : int =
+        (raidProfileForAlert op.ParishAlert).PatrolHp
 
     let beginRaid (op: OperationState) : SimulationState =
         let profile = raidProfileForAlert op.ParishAlert
@@ -233,7 +242,8 @@ module Operation =
         { soldier with
             Hp = 0
             IsDead = true
-            PocketItem = None }
+            PocketItem = None
+            MedicalRestDays = 0 }
 
     let private countLostRu545Rifles (op: OperationState) (raid: SimulationState) (lost: ActorId list) : int =
         lost
@@ -334,13 +344,18 @@ module Operation =
                     | Some rs when rs.Hp > 0 ->
                         let cap = Math.Clamp(rs.RevivedCap, 1, 100)
                         let hp = Math.Clamp(rs.Hp, 1, cap)
+                        let nextRestDays =
+                            if hp = 100 && cap = 100 then 0
+                            elif cap < persistent.RevivedCap then 0
+                            else persistent.MedicalRestDays
                         { persistent with
                             Hp = hp
                             RevivedCap = cap
                             IsDead = false
                             EquippedCalibre = rs.EquippedCalibre
                             Readiness = Readiness.applyWeatherExposure raid.Weather rs.Readiness
-                            PocketItem = rs.PocketItem }
+                            PocketItem = rs.PocketItem
+                            MedicalRestDays = nextRestDays }
                     | _ -> markSoldierDead persistent
                 else
                     match Map.tryFind id raid.Soldiers with
@@ -357,6 +372,8 @@ module Operation =
             Day = nextDay
             Supplies = foldSuppliesAfterRaid op raid survivors lost isVictory
             Weather = forecastWeather op.Seed nextDay
+            HasRadioWeatherIntel = false
+            HasRadioPatrolIntel = false
             Roster = nextRoster
             Outcome = nextOutcome }
 
@@ -414,6 +431,8 @@ module Operation =
                     DroneCharge = 0.0f
                     Supplies = foldSuppliesAfterRaid op raid [] lostIds false
                     Weather = forecastWeather op.Seed nextDay
+                    HasRadioWeatherIntel = false
+                    HasRadioPatrolIntel = false
                     Roster = nextRoster
                     Outcome = OperationOutcome.OperationDefeat }
             | Victory(extracted, lost) ->
@@ -443,11 +462,39 @@ module Operation =
         { ExecutedCookHotMeal: bool
           ExecutedDryKit: bool
           ExecutedChargeDrone: bool
+          ExecutedTreatSoldierIds: ActorId list
           FuelCost: int
           RationsCost: int
+          MedsCost: int
           CompromiseDelta: int }
 
-    let evaluatePlanSupplies (fuel: int) (rations: int) (plan: HideoutDayPlan) : HideoutPlanEvaluation =
+    let private evaluateMedicalAssignments
+        (meds: int)
+        (rosterEligibility: Map<ActorId, bool>)
+        (treatSoldierIds: ActorId list)
+        : ActorId list * int =
+        let mutable remainingMeds = max 0 meds
+        let mutable medsCost = 0
+        let executed =
+            treatSoldierIds
+            |> List.distinct
+            |> List.filter (fun id ->
+                let eligible = Map.tryFind id rosterEligibility |> Option.defaultValue false
+                if eligible && remainingMeds >= 1 then
+                    remainingMeds <- remainingMeds - 1
+                    medsCost <- medsCost + 1
+                    true
+                else
+                    false)
+        executed, medsCost
+
+    let evaluatePlanWithEligibility
+        (fuel: int)
+        (rations: int)
+        (meds: int)
+        (rosterEligibility: Map<ActorId, bool>)
+        (plan: HideoutDayPlan)
+        : HideoutPlanEvaluation =
         let mutable remainingFuel = max 0 fuel
         let mutable remainingRations = max 0 rations
         let mutable fuelCost = 0
@@ -483,26 +530,44 @@ module Operation =
             else
                 false
 
+        let treatedIds, medsCost = evaluateMedicalAssignments meds rosterEligibility plan.TreatSoldierIds
+        let radioCompromise =
+            match plan.RadioMode with
+            | RadioMode.RadioTransmit -> 20
+            | _ -> 0
+        compromiseDelta <- compromiseDelta + radioCompromise
+
         { ExecutedCookHotMeal = didCook
           ExecutedDryKit = didDry
           ExecutedChargeDrone = didCharge
+          ExecutedTreatSoldierIds = treatedIds
           FuelCost = fuelCost
           RationsCost = rationsCost
+          MedsCost = medsCost
           CompromiseDelta = compromiseDelta }
 
+    let evaluatePlanSupplies (fuel: int) (rations: int) (plan: HideoutDayPlan) : HideoutPlanEvaluation =
+        evaluatePlanWithEligibility fuel rations 0 Map.empty plan
+
+    let isSoldierEligibleForMedicalRest (s: PersistentSoldier) : bool =
+        not s.IsDead && s.Hp > 0 && (s.Hp < 100 || s.RevivedCap < 100)
+
     let evaluateHideoutPlan (plan: HideoutDayPlan) (op: OperationState) : HideoutPlanEvaluation =
-        evaluatePlanSupplies op.Supplies.Fuel op.Supplies.Rations plan
+        let eligibility = op.Roster |> Map.map (fun _ s -> isSoldierEligibleForMedicalRest s)
+        evaluatePlanWithEligibility op.Supplies.Fuel op.Supplies.Rations op.Supplies.Meds eligibility plan
 
     let stepHideoutDay (plan: HideoutDayPlan) (op: OperationState) : OperationState =
         if op.Outcome <> OperationOutcome.OperationActive then
             op
         else
             let eval = evaluateHideoutPlan plan op
+            let treatedSet = Set.ofList eval.ExecutedTreatSoldierIds
             let nextDay = op.Day + 1
             let nextSupplies =
                 { op.Supplies with
                     Fuel = max 0 (op.Supplies.Fuel - eval.FuelCost)
-                    Rations = max 0 (op.Supplies.Rations - eval.RationsCost) }
+                    Rations = max 0 (op.Supplies.Rations - eval.RationsCost)
+                    Meds = max 0 (op.Supplies.Meds - eval.MedsCost) }
             let nextDroneCharge =
                 if eval.ExecutedChargeDrone then
                     1.0f
@@ -510,7 +575,7 @@ module Operation =
                     Math.Clamp(op.DroneCharge, 0.0f, 1.0f)
             let nextRoster =
                 op.Roster
-                |> Map.map (fun _ s ->
+                |> Map.map (fun id s ->
                     if s.IsDead || s.Hp <= 0 then
                         s
                     else
@@ -526,7 +591,19 @@ module Operation =
                                 min 1.0f (Readiness.clamp01 r.Warmth + 0.35f)
                             else
                                 afterOvernight.Warmth
+                        let nextHp, nextCap, nextRestDays =
+                            if Set.contains id treatedSet then
+                                let liftedCap = if s.RevivedCap < 65 then 65 else 100
+                                let healedHp = min liftedCap (s.Hp + 40)
+                                let restDays =
+                                    if healedHp = 100 && liftedCap = 100 then 0 else s.MedicalRestDays + 1
+                                healedHp, liftedCap, restDays
+                            else
+                                s.Hp, s.RevivedCap, s.MedicalRestDays
                         { s with
+                            Hp = nextHp
+                            RevivedCap = nextCap
+                            MedicalRestDays = nextRestDays
                             Readiness =
                                 { Food = nextFood
                                   Hydration = nextHydration
@@ -539,6 +616,11 @@ module Operation =
                     OperationOutcome.OperationDefeat
                 else
                     OperationOutcome.OperationActive
+            let nextHasWeatherIntel, nextHasPatrolIntel =
+                match plan.RadioMode with
+                | RadioMode.RadioListen -> true, false
+                | RadioMode.RadioTransmit -> true, true
+                | _ -> false, false
             { op with
                 Day = nextDay
                 HideoutCompromise = Math.Clamp(op.HideoutCompromise + eval.CompromiseDelta, 0, 100)
@@ -546,6 +628,8 @@ module Operation =
                 DroneCharge = nextDroneCharge
                 Supplies = nextSupplies
                 Weather = forecastWeather op.Seed nextDay
+                HasRadioWeatherIntel = nextHasWeatherIntel
+                HasRadioPatrolIntel = nextHasPatrolIntel
                 Roster = nextRoster
                 Outcome = nextOutcome }
 
