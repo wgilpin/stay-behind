@@ -95,6 +95,7 @@ type Slice1ScenarioConfigDto =
       HasCampfire: bool
       CampfirePosition: Vec3
       WaypointDwellSeconds: float32
+      AllowOpenExtraction: bool
       Soldiers: SoldierSpawnDto[]
       Patrol: PatrolAiSpawnDto[] }
 
@@ -382,8 +383,53 @@ type SimulationSnapshotDto
         patrolGoal: PatrolGoalKind,
         hasCampfire: bool,
         campfirePosition: Vec3,
-        patrolFallbackState: PatrolFallbackState
+        patrolFallbackState: PatrolFallbackState,
+        canExtract: bool
     ) =
+    new
+        (
+            elapsedSeconds: float32,
+            soldiers: SoldierSnapshotDto[],
+            patrol: PatrolMemberSnapshotDto[],
+            isPatrolRouted: bool,
+            outcome: MissionOutcomeKind,
+            patrolRetreatExit: Vec3,
+            hasBergenCache: bool,
+            bergenCachePosition: Vec3,
+            firstAidKits: int,
+            extractedSoldierIds: string[],
+            lostSoldierIds: string[],
+            drone: DroneSnapshotDto,
+            weather: WeatherCondition,
+            effectiveSightRange: float32,
+            roe: SquadRoe,
+            patrolGoal: PatrolGoalKind,
+            hasCampfire: bool,
+            campfirePosition: Vec3,
+            patrolFallbackState: PatrolFallbackState
+        ) =
+        SimulationSnapshotDto(
+            elapsedSeconds,
+            soldiers,
+            patrol,
+            isPatrolRouted,
+            outcome,
+            patrolRetreatExit,
+            hasBergenCache,
+            bergenCachePosition,
+            firstAidKits,
+            extractedSoldierIds,
+            lostSoldierIds,
+            drone,
+            weather,
+            effectiveSightRange,
+            roe,
+            patrolGoal,
+            hasCampfire,
+            campfirePosition,
+            patrolFallbackState,
+            hasBergenCache && isPatrolRouted && outcome = MissionOutcomeKind.InProgress)
+
     new
         (
             elapsedSeconds: float32,
@@ -679,6 +725,7 @@ type SimulationSnapshotDto
     member _.HasCampfire = hasCampfire
     member _.CampfirePosition = campfirePosition
     member _.PatrolFallbackState = patrolFallbackState
+    member _.CanExtract = canExtract
 
 type StepResultDto(state: SimulationState, snapshot: SimulationSnapshotDto, events: SimEventDto[]) =
     member _.State = state
@@ -983,6 +1030,7 @@ module Interop =
           HasCampfire = hasCampfire
           CampfirePosition = if hasCampfire then campfirePos else Vec3.zero
           WaypointDwellSeconds = dwellSeconds
+          AllowOpenExtraction = false
           Soldiers = soldiers
           Patrol = patrol }
 
@@ -1138,6 +1186,10 @@ module Interop =
 
         let hasCampfire = state.CampfirePosition.IsSome
         let campfirePos = state.CampfirePosition |> Option.defaultValue Vec3.zero
+        let canExtract =
+            hasBergenCache
+            && (state.AllowOpenExtraction || state.IsPatrolRouted)
+            && outcomeKind = MissionOutcomeKind.InProgress
 
         SimulationSnapshotDto(
             state.ElapsedSeconds,
@@ -1158,7 +1210,8 @@ module Interop =
             state.PatrolGoal,
             hasCampfire,
             campfirePos,
-            state.PatrolFallbackState)
+            state.PatrolFallbackState,
+            canExtract)
 
     let private toCommandList (commands: IReadOnlyList<PlayerCommandDto>) : PlayerCommand list =
         if isNull commands then
@@ -1256,7 +1309,8 @@ module Interop =
               DroneOperatorId = None
               Spawns = toSoldierSpawns config.Spawns
               PatrolSpawns = []
-              PatrolRetreatExit = Simulation.DefaultPatrolRetreatExit }
+              PatrolRetreatExit = Simulation.DefaultPatrolRetreatExit
+              AllowOpenExtraction = false }
 
     let CreatePatrolScenario (config: PatrolScenarioConfigDto) : SimulationState =
         let patrolSpawns : PatrolSpawnConfig list =
@@ -1283,7 +1337,8 @@ module Interop =
               DroneOperatorId = None
               Spawns = toSoldierSpawns config.Soldiers
               PatrolSpawns = patrolSpawns
-              PatrolRetreatExit = Simulation.DefaultPatrolRetreatExit }
+              PatrolRetreatExit = Simulation.DefaultPatrolRetreatExit
+              AllowOpenExtraction = false }
 
     let CreateCombatScenario (config: CombatScenarioConfigDto) : SimulationState =
         let patrolSpawns : PatrolSpawnConfig list =
@@ -1310,7 +1365,8 @@ module Interop =
               DroneOperatorId = None
               Spawns = toSoldierSpawns config.Soldiers
               PatrolSpawns = patrolSpawns
-              PatrolRetreatExit = Simulation.DefaultPatrolRetreatExit }
+              PatrolRetreatExit = Simulation.DefaultPatrolRetreatExit
+              AllowOpenExtraction = false }
 
     let CreatePatrolAiScenario (config: PatrolAiScenarioConfigDto) : SimulationState =
         Simulation.createScenario
@@ -1326,7 +1382,8 @@ module Interop =
               DroneOperatorId = None
               Spawns = toSoldierSpawns config.Soldiers
               PatrolSpawns = toPatrolAiSpawns config.Patrol
-              PatrolRetreatExit = config.PatrolRetreatExit }
+              PatrolRetreatExit = config.PatrolRetreatExit
+              AllowOpenExtraction = false }
 
     let CreateSurvivalScenario (config: SurvivalScenarioConfigDto) : SimulationState =
         Simulation.createScenario
@@ -1342,7 +1399,8 @@ module Interop =
               DroneOperatorId = Some (ActorId "soldier-1")
               Spawns = toSoldierSpawns config.Soldiers
               PatrolSpawns = toPatrolAiSpawns config.Patrol
-              PatrolRetreatExit = config.PatrolRetreatExit }
+              PatrolRetreatExit = config.PatrolRetreatExit
+              AllowOpenExtraction = false }
 
     let CreateSlice1Scenario (config: Slice1ScenarioConfigDto) : SimulationState =
         let droneOp =
@@ -1374,7 +1432,8 @@ module Interop =
                   DroneOperatorId = droneOp
                   Spawns = toSoldierSpawns config.Soldiers
                   PatrolSpawns = toPatrolAiSpawns config.Patrol
-                  PatrolRetreatExit = config.PatrolRetreatExit }
+                  PatrolRetreatExit = config.PatrolRetreatExit
+                  AllowOpenExtraction = config.AllowOpenExtraction }
         let soldierCooldown =
             if config.SoldierWeaponCooldownSeconds > 0.0f then
                 config.SoldierWeaponCooldownSeconds

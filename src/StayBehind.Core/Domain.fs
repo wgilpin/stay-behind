@@ -139,6 +139,7 @@ type SimulationState =
       InitialPatrolCount: int
       PatrolRetreatExit: Vec3
       IsPatrolRouted: bool
+      AllowOpenExtraction: bool
       PatrolFallbackState: PatrolFallbackState
       FallbackElapsedSeconds: float32
       PatrolGoal: PatrolGoalKind
@@ -207,4 +208,5 @@ type ScenarioConfig =
       DroneOperatorId: ActorId option
       Spawns: SoldierSpawnConfig list
       PatrolSpawns: PatrolSpawnConfig list
-      PatrolRetreatExit: Vec3 }
+      PatrolRetreatExit: Vec3
+      AllowOpenExtraction: bool }

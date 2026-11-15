@@ -57,6 +57,10 @@ public partial class SimulationHost : Node
 
     public bool HasBergenCache => _state != null && CurrentSnapshot.HasBergenCache;
 
+    public bool AllowOpenExtraction => _state != null && _state.AllowOpenExtraction;
+
+    public bool CanExtract => _state != null && CurrentSnapshot.CanExtract;
+
     public int FirstAidKits => _state != null ? CurrentSnapshot.FirstAidKits : 0;
 
     public int ExtractedCount => _state != null ? CurrentSnapshot.ExtractedSoldierIds.Length : 0;
