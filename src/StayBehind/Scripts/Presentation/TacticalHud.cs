@@ -521,6 +521,16 @@ public partial class TacticalHud : CanvasLayer
         UpdateReturnToHideoutButtons(IsCampaignReturnToHideoutAllowed(), MissionOutcomeKind.Scattered);
     }
 
+    private OperationSession ResolveOperationSession()
+    {
+        if (IsInsideTree())
+        {
+            return GetNodeOrNull<OperationSession>("/root/OperationSession") ?? OperationSession.Instance;
+        }
+
+        return OperationSession.Instance;
+    }
+
     private bool IsCampaignReturnToHideoutAllowed()
     {
         if (_simulationHost == null || !_simulationHost.IsCampaignRaid)
@@ -528,7 +538,7 @@ public partial class TacticalHud : CanvasLayer
             return false;
         }
 
-        var session = OperationSession.Instance;
+        var session = ResolveOperationSession();
         return session == null || session.IsOperationActive;
     }
 
@@ -544,12 +554,8 @@ public partial class TacticalHud : CanvasLayer
             return false;
         }
 
-        if (IsInsideTree())
-        {
-            GetTree().ChangeSceneToFile(HideoutScreenController.HideoutScenePath);
-        }
-
-        return true;
+        var session = ResolveOperationSession();
+        return session != null && session.ReturnToHideout();
     }
 
     private void OnReturnToHideoutPressed() => ReturnToHideout();

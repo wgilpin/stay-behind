@@ -433,15 +433,7 @@ public partial class HideoutScreenController : Control
     public void LaunchRaid()
     {
         var session = ResolveOperationSession();
-        if (session == null || session.QueueRaid() == null)
-        {
-            return;
-        }
-
-        if (IsInsideTree())
-        {
-            GetTree().ChangeSceneToFile(ResolveRaidScenePathForSnapshot(session.CurrentSnapshot));
-        }
+        session?.LaunchRaid();
     }
 
     private OperationSession ResolveOperationSession()

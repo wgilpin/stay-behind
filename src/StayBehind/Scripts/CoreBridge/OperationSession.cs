@@ -10,6 +10,10 @@ namespace StayBehind.CoreBridge;
 /// </summary>
 public sealed class OperationSessionCoordinator
 {
+    public const string HideoutScenePath = "res://Scenes/Ui/HideoutScreen.tscn";
+    public const string FarmsteadScenePath = "res://Scenes/Maps/FarmsteadSlice1.tscn";
+    public const string RoadsideRelayScenePath = "res://Scenes/Maps/RoadsideRelay.tscn";
+
     private OperationState _operationState;
     private SimulationState _pendingRaidState;
 
@@ -138,6 +142,45 @@ public sealed class OperationSessionCoordinator
         return _pendingRaidState;
     }
 
+    public static string ResolveRaidScenePath(RaidSiteKind site)
+    {
+        return site == RaidSiteKind.RoadsideRelay
+            ? RoadsideRelayScenePath
+            : FarmsteadScenePath;
+    }
+
+    public static string ResolveRaidScenePathForSnapshot(OperationSnapshotDto snapshot)
+    {
+        if (snapshot == null)
+        {
+            return FarmsteadScenePath;
+        }
+
+        if (snapshot.TargetSiteKind == RaidSiteKind.RoadsideRelay
+            || (!string.IsNullOrEmpty(snapshot.TargetSiteName)
+                && snapshot.TargetSiteName.Contains("Roadside", System.StringComparison.OrdinalIgnoreCase)))
+        {
+            return RoadsideRelayScenePath;
+        }
+
+        return FarmsteadScenePath;
+    }
+
+    public string ResolveTargetRaidScenePath()
+    {
+        return ResolveRaidScenePathForSnapshot(CurrentSnapshot);
+    }
+
+    public string TryQueueRaidScenePath()
+    {
+        if (QueueRaid() == null)
+        {
+            return null;
+        }
+
+        return ResolveTargetRaidScenePath();
+    }
+
     public SimulationState ConsumePendingRaid()
     {
         var queued = _pendingRaidState;
@@ -162,6 +205,10 @@ public sealed class OperationSessionCoordinator
 /// </summary>
 public partial class OperationSession : Node
 {
+    public const string HideoutScenePath = OperationSessionCoordinator.HideoutScenePath;
+    public const string FarmsteadScenePath = OperationSessionCoordinator.FarmsteadScenePath;
+    public const string RoadsideRelayScenePath = OperationSessionCoordinator.RoadsideRelayScenePath;
+
     [Signal]
     public delegate void OperationChangedEventHandler();
 
@@ -284,9 +331,42 @@ public partial class OperationSession : Node
         return snapshot;
     }
 
+    public static string ResolveRaidScenePath(RaidSiteKind site)
+    {
+        return OperationSessionCoordinator.ResolveRaidScenePath(site);
+    }
+
+    public static string ResolveRaidScenePathForSnapshot(OperationSnapshotDto snapshot)
+    {
+        return OperationSessionCoordinator.ResolveRaidScenePathForSnapshot(snapshot);
+    }
+
+    public string ResolveTargetRaidScenePath()
+    {
+        return _coordinator.ResolveTargetRaidScenePath();
+    }
+
     public SimulationState QueueRaid()
     {
         return _coordinator.QueueRaid();
+    }
+
+    public bool LaunchRaid()
+    {
+        string raidScenePath = _coordinator.TryQueueRaidScenePath();
+        if (string.IsNullOrEmpty(raidScenePath))
+        {
+            return false;
+        }
+
+        TransitionToScene(raidScenePath);
+        return true;
+    }
+
+    public bool ReturnToHideout()
+    {
+        TransitionToScene(HideoutScenePath);
+        return true;
     }
 
     public SimulationState ConsumePendingRaid()
@@ -299,6 +379,14 @@ public partial class OperationSession : Node
         var snapshot = _coordinator.ResolveRaid(finishedRaid);
         NotifyChanged();
         return snapshot;
+    }
+
+    private void TransitionToScene(string scenePath)
+    {
+        if (IsInsideTree() && !string.IsNullOrEmpty(scenePath))
+        {
+            GetTree()?.ChangeSceneToFile(scenePath);
+        }
     }
 
     private void NotifyChanged()

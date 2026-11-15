@@ -8,32 +8,11 @@ namespace StayBehind.Presentation;
 
 public partial class HideoutScreenController
 {
-    public const string HideoutScenePath = "res://Scenes/Ui/HideoutScreen.tscn";
-    public const string FarmsteadScenePath = "res://Scenes/Maps/FarmsteadSlice1.tscn";
-    public const string RoadsideRelayScenePath = "res://Scenes/Maps/RoadsideRelay.tscn";
+    public const string HideoutScenePath = OperationSession.HideoutScenePath;
 
     public static string ResolveRaidScenePath(RaidSiteKind site)
     {
-        return site == RaidSiteKind.RoadsideRelay
-            ? RoadsideRelayScenePath
-            : FarmsteadScenePath;
-    }
-
-    public static string ResolveRaidScenePathForSnapshot(OperationSnapshotDto snapshot)
-    {
-        if (snapshot == null)
-        {
-            return FarmsteadScenePath;
-        }
-
-        if (snapshot.TargetSiteKind == RaidSiteKind.RoadsideRelay
-            || (!string.IsNullOrEmpty(snapshot.TargetSiteName)
-                && snapshot.TargetSiteName.Contains("Roadside", StringComparison.OrdinalIgnoreCase)))
-        {
-            return RoadsideRelayScenePath;
-        }
-
-        return FarmsteadScenePath;
+        return OperationSession.ResolveRaidScenePath(site);
     }
 
     public static string FormatDayHeaderText(int day, int maxDays)

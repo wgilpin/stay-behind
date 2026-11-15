@@ -22,10 +22,10 @@ Found during `epic-02-operation-hideout-screen` review: `src/StayBehind/Scripts/
 ## ISS-12 — Route HideoutScreen-to-raid scene transitions through OperationSession instead of HideoutScreenController.
 
 **Raised:** 2026-11-15
-**Status:** open
-**Lands in:** unplanned
+**Status:** fixed 2026-11-15
+**Lands in:** fixed on main
 
-Found during `epic-02-operation-hideout-screen` review: `src/StayBehind/Scripts/Presentation/HideoutScreenController.cs` hardcodes `FarmsteadScenePath` and calls `GetTree().ChangeSceneToFile` directly rather than delegating scene switching to `OperationSession` as sketched in `docs/sdlc/architecture.md`.
+Found during `epic-02-operation-hideout-screen` review: `src/StayBehind/Scripts/Presentation/HideoutScreenController.cs` hardcodes `FarmsteadScenePath` and calls `GetTree().ChangeSceneToFile` directly rather than delegating scene switching to `OperationSession` as sketched in `docs/sdlc/architecture.md`. Moved canonical scene path resolution and `ChangeSceneToFile` transitions (`LaunchRaid`, `ReturnToHideout`, `TryQueueRaidScenePath`, `ResolveRaidScenePath`) into `OperationSession` / `OperationSessionCoordinator`, and delegated from `HideoutScreenController` and `TacticalHud`; verified by `ISS_12_OperationSession_owns_scene_transitions_and_HideoutScreenController_delegates_LaunchRaid` in `tests/StayBehind.Core.Tests/HideoutScreenTests.fs`.
 
 ## ISS-13 — Run manual Godot desktop walkthrough (DC-6) for HideoutScreen to FarmsteadSlice1 roundtrip.
 

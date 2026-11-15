@@ -103,7 +103,12 @@ let ``OperationSession_roundtrip_folds_open_extraction_and_wipe_outcomes_into_ne
 
     let hudCsText = File.ReadAllText(Path.Combine(gameDir, "Scripts", "Presentation", "TacticalHud.cs"))
     Assert.Contains("CompleteCampaignRaid", hudCsText)
-    Assert.Contains("HideoutScenePath", hudCsText)
+    Assert.Contains("ReturnToHideout", hudCsText)
+    Assert.DoesNotContain("ChangeSceneToFile", hudCsText)
+
+    let sessionCsText = File.ReadAllText(Path.Combine(gameDir, "Scripts", "CoreBridge", "OperationSession.cs"))
+    Assert.Contains("HideoutScenePath", sessionCsText)
+    Assert.Contains("ReturnToHideout", sessionCsText)
 
     let loadCtx, asm = loadStayBehindAssembly "StayBehindRaidRoundtripTest"
     try
