@@ -45,6 +45,7 @@ module Operation =
           Seed = seed
           HasRadioWeatherIntel = true
           HasRadioPatrolIntel = true
+          WasForcedBugOut = false
           Outcome = OperationOutcome.OperationActive }
 
     let createNew () : OperationState =
@@ -405,6 +406,41 @@ module Operation =
         let nextCompromise = Math.Clamp(op.HideoutCompromise + baseCompromiseDelta + scatterCompromiseBonus, 0, 100)
         nextAlert, nextCompromise
 
+    let countRosterCalibreTotals (roster: Map<ActorId, PersistentSoldier>) : int * int * int =
+        roster
+        |> Map.fold
+            (fun (total, nato, ru) _ ps ->
+                if not ps.IsDead && ps.Hp > 0 then
+                    match ps.EquippedCalibre with
+                    | RifleCalibre.Ru545 -> total + 1, nato, ru + 1
+                    | _ -> total + 1, nato + 1, ru
+                else
+                    total, nato, ru)
+            (0, 0, 0)
+
+    let private resolveForcedBugOutIfNeeded (op: OperationState) : OperationState =
+        if op.Outcome <> OperationOutcome.OperationActive || op.HideoutCompromise < 100 then
+            { op with WasForcedBugOut = false }
+        else
+            let bugOutRoster =
+                op.Roster
+                |> Map.map (fun _ s ->
+                    if s.IsDead || s.Hp <= 0 then
+                        s
+                    else
+                        { s with
+                            Readiness = Readiness.ColdExhaustedBugOutReadiness
+                            PocketItem = None })
+            let livingCount, natoCount, ruCount = countRosterCalibreTotals bugOutRoster
+            let bugOutSupplies =
+                Logistics.trimStockForForcedBugOutWithCounts livingCount natoCount ruCount op.Supplies
+            { op with
+                HideoutCompromise = 15
+                DroneCharge = 0.0f
+                WasForcedBugOut = true
+                Supplies = bugOutSupplies
+                Roster = bugOutRoster }
+
     let resolveRaid (op: OperationState) (raid: SimulationState) : OperationState =
         if op.Outcome <> OperationOutcome.OperationActive then
             op
@@ -429,6 +465,7 @@ module Operation =
                     HideoutCompromise = nextCompromise
                     ParishAlert = nextAlert
                     DroneCharge = 0.0f
+                    WasForcedBugOut = false
                     Supplies = foldSuppliesAfterRaid op raid [] lostIds false
                     Weather = forecastWeather op.Seed nextDay
                     HasRadioWeatherIntel = false
@@ -445,18 +482,21 @@ module Operation =
                     HideoutCompromise = nextCompromise
                     ParishAlert = nextAlert
                     DroneCharge = nextDroneCharge }
+                |> resolveForcedBugOutIfNeeded
             | RetreatedMapEdge(retreated, lost) ->
                 let nextAlert, nextCompromise = computeAlertAndCompromise op raid
                 { resolveRosterWithSurvivors op raid retreated lost false with
                     HideoutCompromise = nextCompromise
                     ParishAlert = nextAlert
                     DroneCharge = 0.0f }
+                |> resolveForcedBugOutIfNeeded
             | ScatteredByQrf(scattered, lost) ->
                 let nextAlert, nextCompromise = computeAlertAndCompromise op raid
                 { resolveRosterWithSurvivors op raid scattered lost false with
                     HideoutCompromise = nextCompromise
                     ParishAlert = nextAlert
                     DroneCharge = 0.0f }
+                |> resolveForcedBugOutIfNeeded
 
     type HideoutPlanEvaluation =
         { ExecutedCookHotMeal: bool
@@ -632,9 +672,52 @@ module Operation =
                 HasRadioPatrolIntel = nextHasPatrolIntel
                 Roster = nextRoster
                 Outcome = nextOutcome }
+            |> resolveForcedBugOutIfNeeded
 
     let stepHideoutColdRest (op: OperationState) : OperationState =
         stepHideoutDay HideoutDayPlan.Empty op
+
+    let relocationCarryLimit (op: OperationState) : int =
+        let livingCount, _, _ = countRosterCalibreTotals op.Roster
+        Logistics.hideoutRelocationCarryLimit livingCount
+
+    let currentBulkSupplyUnits (op: OperationState) : int =
+        let _, natoCount, ruCount = countRosterCalibreTotals op.Roster
+        Logistics.countBulkSupplyUnitsForCounts natoCount ruCount op.Supplies
+
+    let relocateHideout (op: OperationState) : OperationState =
+        if op.Outcome <> OperationOutcome.OperationActive then
+            op
+        else
+            let nextDay = op.Day + 1
+            let nextRoster =
+                op.Roster
+                |> Map.map (fun _ s ->
+                    if s.IsDead || s.Hp <= 0 then
+                        s
+                    else
+                        { s with
+                            Readiness = Readiness.applyRelocationMarchFatigue s.Readiness
+                            PocketItem = None })
+            let livingCount, natoCount, ruCount = countRosterCalibreTotals nextRoster
+            let nextOutcome =
+                if livingCount <= 0 || nextDay > op.MaxDays then
+                    OperationOutcome.OperationDefeat
+                else
+                    OperationOutcome.OperationActive
+            let trimmedSupplies =
+                Logistics.trimStockForRelocationWithCounts livingCount natoCount ruCount op.Supplies
+            { op with
+                Day = nextDay
+                HideoutCompromise = 0
+                ParishAlert = Math.Clamp(op.ParishAlert - 5, 0, 100)
+                WasForcedBugOut = false
+                Supplies = trimmedSupplies
+                Weather = forecastWeather op.Seed nextDay
+                HasRadioWeatherIntel = false
+                HasRadioPatrolIntel = false
+                Roster = nextRoster
+                Outcome = nextOutcome }
 
     let availableRifles545 (op: OperationState) : int =
         let assigned =

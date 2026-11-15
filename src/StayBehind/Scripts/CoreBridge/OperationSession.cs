@@ -41,6 +41,8 @@ public sealed class OperationSessionCoordinator
 
     public float DroneCharge => CurrentSnapshot.DroneCharge;
 
+    public bool WasForcedBugOut => CurrentSnapshot.WasForcedBugOut;
+
     public OperationSnapshotDto RestDayColdAndDark()
     {
         _operationState = Interop.StepHideoutColdRest(_operationState);
@@ -77,6 +79,12 @@ public sealed class OperationSessionCoordinator
     public HideoutDayPlanPreviewDto PreviewHideoutDayPlan(HideoutDayPlan plan)
     {
         return Interop.PreviewHideoutDayPlan(plan, _operationState);
+    }
+
+    public OperationSnapshotDto RelocateHideout()
+    {
+        _operationState = Interop.RelocateHideout(_operationState);
+        return CurrentSnapshot;
     }
 
     public OperationSnapshotDto StartNewOperation()
@@ -169,6 +177,8 @@ public partial class OperationSession : Node
 
     public float DroneCharge => _coordinator.DroneCharge;
 
+    public bool WasForcedBugOut => _coordinator.WasForcedBugOut;
+
     public override void _EnterTree()
     {
         Instance = this;
@@ -218,6 +228,13 @@ public partial class OperationSession : Node
     public HideoutDayPlanPreviewDto PreviewHideoutDayPlan(HideoutDayPlan plan)
     {
         return _coordinator.PreviewHideoutDayPlan(plan);
+    }
+
+    public OperationSnapshotDto RelocateHideout()
+    {
+        var snapshot = _coordinator.RelocateHideout();
+        NotifyChanged();
+        return snapshot;
     }
 
     public OperationSnapshotDto StartNewOperation()

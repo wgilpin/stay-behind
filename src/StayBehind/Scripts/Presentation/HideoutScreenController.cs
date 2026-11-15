@@ -48,6 +48,12 @@ public sealed class HideoutViewModel
     public string Ammo556Text { get; init; } = "5.56MM: 120";
     public string Ammo545Text { get; init; } = "5.45MM: 0";
     public string Rifles545Text { get; init; } = "5.45 RIFLES: 0/0";
+    public string RelocationCarryText { get; init; } = "CARRY: 0 / 16";
+    public bool IsRelocationOverflow { get; init; }
+    public bool CanRelocate { get; init; } = true;
+    public bool WillTriggerBugOut { get; init; }
+    public bool IsBugOutBannerVisible { get; init; }
+    public string BugOutBannerText { get; init; } = "MIDNIGHT BUG-OUT — STORES LOST";
     public bool IsDefeatBannerVisible { get; init; }
     public bool CanRestOrLaunch { get; init; } = true;
 }
@@ -88,6 +94,9 @@ public partial class HideoutScreenController : Control
     public NodePath DroneChargeLabelPath { get; set; } = new("CenterContainer/HideoutPanel/MarginContainer/MainStack/StockpilePanel/MarginContainer/StockpileStack/DroneChargeLabel");
 
     [Export]
+    public NodePath RelocationStatusLabelPath { get; set; } = new("CenterContainer/HideoutPanel/MarginContainer/MainStack/StockpilePanel/MarginContainer/StockpileStack/RelocationStatusLabel");
+
+    [Export]
     public NodePath RosterListPath { get; set; } = new("CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList");
 
     [Export]
@@ -118,7 +127,16 @@ public partial class HideoutScreenController : Control
     public NodePath CommitDayButtonPath { get; set; } = new("CenterContainer/HideoutPanel/MarginContainer/MainStack/ActionBar/CommitDayButton");
 
     [Export]
+    public NodePath RelocateHideoutButtonPath { get; set; } = new("CenterContainer/HideoutPanel/MarginContainer/MainStack/ActionBar/RelocateHideoutButton");
+
+    [Export]
     public NodePath LaunchRaidButtonPath { get; set; } = new("CenterContainer/HideoutPanel/MarginContainer/MainStack/ActionBar/LaunchRaidButton");
+
+    [Export]
+    public NodePath BugOutBannerPath { get; set; } = new("CenterContainer/HideoutPanel/MarginContainer/MainStack/BugOutBanner");
+
+    [Export]
+    public NodePath BugOutBannerLabelPath { get; set; } = new("CenterContainer/HideoutPanel/MarginContainer/MainStack/BugOutBanner/MarginContainer/BugOutBannerLabel");
 
     [Export]
     public NodePath OperationFailedBannerPath { get; set; } = new("CenterContainer/HideoutPanel/MarginContainer/MainStack/OperationFailedBanner");
@@ -139,6 +157,7 @@ public partial class HideoutScreenController : Control
     private Label _sitePressureLabel;
     private Label _stockpileSummaryLabel;
     private Label _droneChargeLabel;
+    private Label _relocationStatusLabel;
     private readonly Label[] _rosterRows = new Label[4];
     private readonly Label[] _readinessLabels = new Label[4];
     private readonly Button[] _calibreButtons = new Button[4];
@@ -152,7 +171,10 @@ public partial class HideoutScreenController : Control
     private Label _signaturePreviewLabel;
     private Button _restDayButton;
     private Button _commitDayButton;
+    private Button _relocateHideoutButton;
     private Button _launchRaidButton;
+    private Control _bugOutBanner;
+    private Label _bugOutBannerLabel;
     private Control _operationFailedBanner;
     private Button _newOperationButton;
 
@@ -312,10 +334,24 @@ public partial class HideoutScreenController : Control
         return $"STAM {stam} | ACC {acc}%";
     }
 
+    public static string FormatRelocationCarryText(int currentBulkUnits, int carryCap)
+    {
+        int safeCurrent = Math.Max(0, currentBulkUnits);
+        int safeCap = Math.Max(0, carryCap);
+        if (safeCurrent > safeCap)
+        {
+            return $"CARRY: {safeCurrent} / {safeCap} (OVERFLOW: +{safeCurrent - safeCap} LEFT BEHIND)";
+        }
+
+        return $"CARRY: {safeCurrent} / {safeCap}";
+    }
+
     public static string FormatSignaturePreviewText(OperationSnapshotDto snapshot, HideoutDayPlanPreviewDto preview)
     {
         int totalCompromise = snapshot != null ? preview.ProjectedCompromise : 0;
-        return $"PLAN COST: {preview.FuelCost} FUEL, {preview.RationsCost} RATIONS, {preview.MedsCost} MEDS | SIG: +{preview.CompromiseDelta}% (TOTAL {totalCompromise}%)";
+        bool willBugOut = snapshot != null && snapshot.Outcome == OperationOutcomeKind.Active && preview.ProjectedCompromise >= 100;
+        string warning = willBugOut ? " - BUG-OUT!" : string.Empty;
+        return $"PLAN COST: {preview.FuelCost} FUEL, {preview.RationsCost} RATIONS, {preview.MedsCost} MEDS | SIG: +{preview.CompromiseDelta}% (TOTAL {totalCompromise}%{warning})";
     }
 
     public static HideoutViewModel BuildViewModel(OperationSnapshotDto snapshot)
@@ -356,6 +392,11 @@ public partial class HideoutScreenController : Control
 
         bool isDefeat = snapshot.Outcome == OperationOutcomeKind.Defeat;
         bool isActive = snapshot.Outcome == OperationOutcomeKind.Active;
+        int carryCap = Math.Max(0, snapshot.RelocationCarryCap);
+        int bulkUnits = Math.Max(0, snapshot.CurrentBulkSupplyUnits);
+        bool isOverflow = bulkUnits > carryCap;
+        bool willBugOut = isActive && preview.ProjectedCompromise >= 100;
+        bool showBugOutBanner = snapshot.WasForcedBugOut;
 
         return new HideoutViewModel
         {
@@ -400,6 +441,12 @@ public partial class HideoutScreenController : Control
             Ammo556Text = $"5.56MM: {Math.Max(0, snapshot.Ammo556)}",
             Ammo545Text = $"5.45MM: {Math.Max(0, snapshot.Ammo545)}",
             Rifles545Text = $"5.45 RIFLES: {Math.Max(0, snapshot.AvailableRifles545)}/{Math.Max(0, snapshot.Rifles545)}",
+            RelocationCarryText = FormatRelocationCarryText(bulkUnits, carryCap),
+            IsRelocationOverflow = isOverflow,
+            CanRelocate = isActive,
+            WillTriggerBugOut = willBugOut,
+            IsBugOutBannerVisible = showBugOutBanner,
+            BugOutBannerText = "MIDNIGHT BUG-OUT — STORES LOST",
             IsDefeatBannerVisible = isDefeat,
             CanRestOrLaunch = isActive
         };
@@ -416,6 +463,7 @@ public partial class HideoutScreenController : Control
         _sitePressureLabel = GetNodeOrNull<Label>(SitePressureLabelPath);
         _stockpileSummaryLabel = GetNodeOrNull<Label>(StockpileSummaryLabelPath);
         _droneChargeLabel = GetNodeOrNull<Label>(DroneChargeLabelPath);
+        _relocationStatusLabel = GetNodeOrNull<Label>(RelocationStatusLabelPath);
 
         var rosterList = GetNodeOrNull<Node>(RosterListPath);
         for (int i = 0; i < _rosterRows.Length; i++)
@@ -452,7 +500,10 @@ public partial class HideoutScreenController : Control
         _signaturePreviewLabel = GetNodeOrNull<Label>(SignaturePreviewLabelPath);
         _restDayButton = GetNodeOrNull<Button>(RestDayButtonPath);
         _commitDayButton = GetNodeOrNull<Button>(CommitDayButtonPath);
+        _relocateHideoutButton = GetNodeOrNull<Button>(RelocateHideoutButtonPath);
         _launchRaidButton = GetNodeOrNull<Button>(LaunchRaidButtonPath);
+        _bugOutBanner = GetNodeOrNull<Control>(BugOutBannerPath);
+        _bugOutBannerLabel = GetNodeOrNull<Label>(BugOutBannerLabelPath);
         _operationFailedBanner = GetNodeOrNull<Control>(OperationFailedBannerPath);
         _newOperationButton = GetNodeOrNull<Button>(NewOperationButtonPath);
 
@@ -494,6 +545,11 @@ public partial class HideoutScreenController : Control
         if (_commitDayButton != null)
         {
             _commitDayButton.Pressed += OnCommitDayPressed;
+        }
+
+        if (_relocateHideoutButton != null)
+        {
+            _relocateHideoutButton.Pressed += OnRelocateHideoutPressed;
         }
 
         if (_launchRaidButton != null)
@@ -599,6 +655,20 @@ public partial class HideoutScreenController : Control
         return snapshot;
     }
 
+    public OperationSnapshotDto RelocateHideout()
+    {
+        var session = ResolveOperationSession();
+        if (session == null)
+        {
+            return null;
+        }
+
+        _dayPlan = HideoutDayPlan.Empty;
+        var snapshot = session.RelocateHideout();
+        ApplySnapshot(snapshot);
+        return snapshot;
+    }
+
     public OperationSnapshotDto StartNewOperation()
     {
         var session = ResolveOperationSession();
@@ -695,6 +765,11 @@ public partial class HideoutScreenController : Control
         ExecuteDayPlan();
     }
 
+    private void OnRelocateHideoutPressed()
+    {
+        RelocateHideout();
+    }
+
     private void OnLaunchRaidPressed()
     {
         LaunchRaid();
@@ -763,9 +838,20 @@ public partial class HideoutScreenController : Control
             _droneChargeLabel.Text = vm.DroneChargeText;
         }
 
+        if (_relocationStatusLabel != null)
+        {
+            _relocationStatusLabel.Text = vm.RelocationCarryText;
+            _relocationStatusLabel.AddThemeColorOverride(
+                "font_color",
+                vm.IsRelocationOverflow ? new Color(0.96f, 0.78f, 0.36f) : new Color(0.78f, 0.86f, 0.76f));
+        }
+
         if (_signaturePreviewLabel != null)
         {
             _signaturePreviewLabel.Text = vm.SignaturePreviewText;
+            _signaturePreviewLabel.AddThemeColorOverride(
+                "font_color",
+                vm.WillTriggerBugOut ? new Color(0.96f, 0.36f, 0.34f) : new Color(0.88f, 0.92f, 0.85f));
         }
 
         _suppressToggleEvents = true;
@@ -886,6 +972,16 @@ public partial class HideoutScreenController : Control
             }
         }
 
+        if (_bugOutBanner != null)
+        {
+            _bugOutBanner.Visible = vm.IsBugOutBannerVisible;
+        }
+
+        if (_bugOutBannerLabel != null)
+        {
+            _bugOutBannerLabel.Text = vm.BugOutBannerText;
+        }
+
         if (_operationFailedBanner != null)
         {
             _operationFailedBanner.Visible = vm.IsDefeatBannerVisible;
@@ -899,6 +995,11 @@ public partial class HideoutScreenController : Control
         if (_commitDayButton != null)
         {
             _commitDayButton.Disabled = !vm.CanCommitDayPlan;
+        }
+
+        if (_relocateHideoutButton != null)
+        {
+            _relocateHideoutButton.Disabled = !vm.CanRelocate;
         }
 
         if (_launchRaidButton != null)

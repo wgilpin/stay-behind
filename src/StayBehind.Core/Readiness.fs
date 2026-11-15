@@ -9,6 +9,12 @@ module Readiness =
           Warmth = 1.0f
           Dryness = 1.0f }
 
+    let ColdExhaustedBugOutReadiness : ReadinessState =
+        { Food = 0.25f
+          Hydration = 0.35f
+          Warmth = 0.20f
+          Dryness = 0.25f }
+
     let MaxStaminaCeiling = 100.0f
     let FoodDecayPerSecond = 0.002f
     let HydrationDecayPerSecond = 0.003f
@@ -84,4 +90,12 @@ module Readiness =
         { Food = clamp01 (max foodFloor (readiness.Food - 0.20f))
           Hydration = clamp01 readiness.Hydration
           Warmth = clamp01 (max warmthFloor (readiness.Warmth - 0.15f))
+          Dryness = clamp01 readiness.Dryness }
+
+    let applyRelocationMarchFatigue (readiness: ReadinessState) : ReadinessState =
+        let foodFloor = min (clamp01 readiness.Food) 0.25f
+        let warmthFloor = min (clamp01 readiness.Warmth) 0.25f
+        { Food = clamp01 (max foodFloor (readiness.Food - 0.15f))
+          Hydration = clamp01 readiness.Hydration
+          Warmth = clamp01 (max warmthFloor (readiness.Warmth - 0.10f))
           Dryness = clamp01 readiness.Dryness }

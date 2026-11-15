@@ -1093,8 +1093,68 @@ type OperationSnapshotDto
         hasRadioWeatherIntel: bool,
         hasRadioPatrolIntel: bool,
         expectedPatrolGoal: PatrolGoalKind,
-        expectedPatrolHp: int
+        expectedPatrolHp: int,
+        relocationCarryCap: int,
+        currentBulkSupplyUnits: int,
+        wasForcedBugOut: bool
     ) =
+    new
+        (
+            day: int,
+            maxDays: int,
+            firstAidKits: int,
+            weather: WeatherCondition,
+            targetSiteName: string,
+            outcome: OperationOutcomeKind,
+            roster: PersistentSoldierSnapshotDto[],
+            supplies: SupplyStock,
+            availableRifles545: int,
+            parishAlert: int,
+            hideoutCompromise: int,
+            expectedPatrolCount: int,
+            expectedQrfSeconds: int,
+            droneCharge: float32,
+            hasRadioWeatherIntel: bool,
+            hasRadioPatrolIntel: bool,
+            expectedPatrolGoal: PatrolGoalKind,
+            expectedPatrolHp: int
+        ) =
+        let livingCount, natoCount, ruCount =
+            if isNull (box roster) then
+                0, 0, 0
+            else
+                roster
+                |> Array.fold
+                    (fun (total, nato, ru) s ->
+                        if not s.IsDead && s.Hp > 0 then
+                            match s.EquippedCalibre with
+                            | RifleCalibre.Ru545 -> total + 1, nato, ru + 1
+                            | _ -> total + 1, nato + 1, ru
+                        else
+                            total, nato, ru)
+                    (0, 0, 0)
+        OperationSnapshotDto(
+            day,
+            maxDays,
+            firstAidKits,
+            weather,
+            targetSiteName,
+            outcome,
+            roster,
+            supplies,
+            availableRifles545,
+            parishAlert,
+            hideoutCompromise,
+            expectedPatrolCount,
+            expectedQrfSeconds,
+            droneCharge,
+            hasRadioWeatherIntel,
+            hasRadioPatrolIntel,
+            expectedPatrolGoal,
+            expectedPatrolHp,
+            Logistics.hideoutRelocationCarryLimit livingCount,
+            Logistics.countBulkSupplyUnitsForCounts natoCount ruCount supplies,
+            false)
     new
         (
             day: int,
@@ -1272,6 +1332,9 @@ type OperationSnapshotDto
     member _.HasRadioPatrolIntel = hasRadioPatrolIntel
     member _.ExpectedPatrolGoal = expectedPatrolGoal
     member _.ExpectedPatrolHp = max 0 expectedPatrolHp
+    member _.RelocationCarryCap = max 0 relocationCarryCap
+    member _.CurrentBulkSupplyUnits = max 0 currentBulkSupplyUnits
+    member _.WasForcedBugOut = wasForcedBugOut
 
 [<Struct>]
 type CameraRigConfigDto =
@@ -2355,6 +2418,9 @@ module Interop =
     let StepHideoutDay (plan: HideoutDayPlan) (op: OperationState) : OperationState =
         Operation.stepHideoutDay plan op
 
+    let RelocateHideout (op: OperationState) : OperationState =
+        Operation.relocateHideout op
+
     let private previewPlanValues
         (fuel: int)
         (rations: int)
@@ -2497,4 +2563,7 @@ module Interop =
             op.HasRadioWeatherIntel,
             op.HasRadioPatrolIntel,
             Operation.expectedPatrolGoal op,
-            Operation.expectedPatrolHp op)
+            Operation.expectedPatrolHp op,
+            Operation.relocationCarryLimit op,
+            Operation.currentBulkSupplyUnits op,
+            op.WasForcedBugOut)
