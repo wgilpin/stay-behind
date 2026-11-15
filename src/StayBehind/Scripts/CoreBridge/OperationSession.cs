@@ -9,8 +9,18 @@ namespace StayBehind.CoreBridge;
 /// </summary>
 public sealed class OperationSessionCoordinator
 {
-    private OperationState _operationState = Interop.CreateNewOperation();
+    private OperationState _operationState;
     private SimulationState _pendingRaidState;
+
+    public OperationSessionCoordinator()
+        : this(null)
+    {
+    }
+
+    public OperationSessionCoordinator(OperationState initialOperation)
+    {
+        _operationState = initialOperation ?? Interop.CreateNewOperation();
+    }
 
     public OperationState CurrentOperation => _operationState;
 
@@ -72,6 +82,8 @@ public partial class OperationSession : Node
     public static OperationSession Instance { get; private set; }
 
     private readonly OperationSessionCoordinator _coordinator = new();
+
+    public OperationSessionCoordinator Coordinator => _coordinator;
 
     public OperationState CurrentOperation => _coordinator.CurrentOperation;
 

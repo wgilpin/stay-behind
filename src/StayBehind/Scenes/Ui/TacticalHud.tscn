@@ -312,7 +312,12 @@ theme_override_constants/margin_top = 8
 theme_override_constants/margin_right = 24
 theme_override_constants/margin_bottom = 8
 
-[node name="SquadWipedLabel" type="Label" parent="TopCenter/BannerStack/SquadWipedBanner/MarginContainer"]
+[node name="BannerContent" type="VBoxContainer" parent="TopCenter/BannerStack/SquadWipedBanner/MarginContainer"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="SquadWipedLabel" type="Label" parent="TopCenter/BannerStack/SquadWipedBanner/MarginContainer/BannerContent"]
 layout_mode = 2
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.98, 0.38, 0.35, 1)
@@ -320,6 +325,14 @@ theme_override_font_sizes/font_size = 28
 text = "SQUAD WIPED"
 horizontal_alignment = 1
 vertical_alignment = 1
+
+[node name="DefeatReturnToHideoutButton" type="Button" parent="TopCenter/BannerStack/SquadWipedBanner/MarginContainer/BannerContent"]
+visible = false
+layout_mode = 2
+focus_mode = 0
+mouse_filter = 0
+theme_override_font_sizes/font_size = 16
+text = "RETURN TO HIDEOUT"
 
 [node name="MissionCompleteBanner" type="PanelContainer" parent="TopCenter/BannerStack"]
 visible = false
@@ -357,6 +370,14 @@ theme_override_font_sizes/font_size = 18
 text = "EXTRACTED: 0 | LOST: 0"
 horizontal_alignment = 1
 vertical_alignment = 1
+
+[node name="ReturnToHideoutButton" type="Button" parent="TopCenter/BannerStack/MissionCompleteBanner/MarginContainer/BannerContent"]
+visible = false
+layout_mode = 2
+focus_mode = 0
+mouse_filter = 0
+theme_override_font_sizes/font_size = 16
+text = "RETURN TO HIDEOUT"
 
 [node name="BottomLeft" type="MarginContainer" parent="."]
 anchors_preset = 2

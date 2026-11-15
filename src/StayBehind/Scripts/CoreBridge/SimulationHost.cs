@@ -44,8 +44,23 @@ public partial class SimulationHost : Node
     private SpatialSensorService _sensorService;
     private ActorPresenter _actorPresenter;
     private bool _isPaused;
+    private bool _campaignRaidResolved;
+
+    public readonly struct RaidBootSelection
+    {
+        public RaidBootSelection(SimulationState state, bool isCampaignRaid)
+        {
+            State = state;
+            IsCampaignRaid = isCampaignRaid;
+        }
+
+        public SimulationState State { get; }
+        public bool IsCampaignRaid { get; }
+    }
 
     public bool IsPaused => _isPaused;
+
+    public bool IsCampaignRaid { get; private set; }
 
     public int PendingCommandCount => _pendingCommands.Count;
 
@@ -121,14 +136,79 @@ public partial class SimulationHost : Node
                 System.Array.Empty<SoldierSnapshotDto>(),
                 System.Array.Empty<PatrolMemberSnapshotDto>());
 
+    public static RaidBootSelection ResolveBootScenario(OperationSessionCoordinator coordinator)
+    {
+        var queuedRaid = coordinator?.ConsumePendingRaid();
+        if (queuedRaid != null)
+        {
+            return new RaidBootSelection(queuedRaid, isCampaignRaid: true);
+        }
+
+        return new RaidBootSelection(
+            Interop.CreateSlice1Scenario(Interop.DefaultSlice1Config()),
+            isCampaignRaid: false);
+    }
+
+    private OperationSession ResolveOperationSession()
+    {
+        if (IsInsideTree())
+        {
+            return GetNodeOrNull<OperationSession>("/root/OperationSession") ?? OperationSession.Instance;
+        }
+
+        return OperationSession.Instance;
+    }
+
     public override void _Ready()
     {
         _sensorService = GetNode<SpatialSensorService>(SensorServicePath);
         _actorPresenter = GetNode<ActorPresenter>(ActorPresenterPath);
 
-        _state = Interop.CreateSlice1Scenario(Interop.DefaultSlice1Config());
+        var session = ResolveOperationSession();
+        var boot = ResolveBootScenario(session?.Coordinator);
+        _state = boot.State;
+        IsCampaignRaid = boot.IsCampaignRaid;
+        _campaignRaidResolved = false;
+
         _actorPresenter.Present(Interop.ToSnapshot(_state), System.Array.Empty<SimEventDto>());
         EmitSignal(SignalName.SnapshotChanged);
+    }
+
+    public static bool TryCompleteCampaignRaid(
+        OperationSessionCoordinator coordinator,
+        SimulationState raidState,
+        bool isCampaignRaid)
+    {
+        if (coordinator == null || !isCampaignRaid || raidState == null)
+        {
+            return false;
+        }
+
+        if (Interop.ToSnapshot(raidState).Outcome == MissionOutcomeKind.InProgress)
+        {
+            return false;
+        }
+
+        coordinator.ResolveRaid(raidState);
+        return true;
+    }
+
+    public bool CompleteCampaignRaid()
+    {
+        var session = ResolveOperationSession();
+        if (_campaignRaidResolved || session == null || !IsCampaignRaid || _state == null)
+        {
+            return false;
+        }
+
+        if (MissionOutcome == (int)MissionOutcomeKind.InProgress)
+        {
+            return false;
+        }
+
+        _campaignRaidResolved = true;
+        session.ResolveRaid(_state);
+        return true;
     }
 
     public override void _UnhandledInput(InputEvent @event)
@@ -222,6 +302,11 @@ public partial class SimulationHost : Node
 
     public PatrolGoalKind CyclePatrolGoal()
     {
+        if (IsCampaignRaid)
+        {
+            return CurrentPatrolGoal;
+        }
+
         var nextGoal = CurrentPatrolGoal == PatrolGoalKind.Bivouac
             ? PatrolGoalKind.VillageSweep
             : PatrolGoalKind.Bivouac;
