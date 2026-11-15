@@ -257,7 +257,7 @@ module Logistics =
                 Label = "Yard Supply Box"
                 Contents =
                   [ { Kind = SupplyKind.Rations; Quantity = qty r2 1 }
-                    { Kind = SupplyKind.Batteries; Quantity = qty r3 1 } ]
+                    { Kind = SupplyKind.RelayCodes; Quantity = 1 } ]
                 SearchDurationSeconds = DefaultContainerSearchSeconds }
               { Id = NodeId "loot-east-yard"
                 Kind = LootNodeKind.Container
@@ -265,7 +265,51 @@ module Logistics =
                 Label = "Trough Cache"
                 Contents =
                   [ { Kind = SupplyKind.Fuel; Quantity = qty r3 1 }
-                    { Kind = SupplyKind.Meds; Quantity = qty r0 1 } ]
+                    { Kind = SupplyKind.DemoParts; Quantity = 1 } ]
+                SearchDurationSeconds = DefaultContainerSearchSeconds } ]
+
+        nodes |> List.map (fun n -> n.Id, n) |> Map.ofList
+
+    let seedRoadsideRelayContainers (seed: uint32) : Map<NodeId, LootNode> =
+        let rng0 = DeterministicRng.create seed
+        let r0, rng1 = DeterministicRng.nextUInt32 rng0
+        let r1, rng2 = DeterministicRng.nextUInt32 rng1
+        let r2, rng3 = DeterministicRng.nextUInt32 rng2
+        let r3, _ = DeterministicRng.nextUInt32 rng3
+
+        let qty (roll: uint32) baseAmt = baseAmt + int (roll % 2u)
+
+        let nodes =
+            [ { Id = NodeId "loot-pharmacy-dispensary"
+                Kind = LootNodeKind.Container
+                Position = Vec3.create -9.2f 0.0f 5.2f
+                Label = "Pharmacy Dispensary"
+                Contents =
+                  [ { Kind = SupplyKind.Meds; Quantity = qty r0 1 }
+                    { Kind = SupplyKind.Batteries; Quantity = qty r1 1 } ]
+                SearchDurationSeconds = DefaultContainerSearchSeconds }
+              { Id = NodeId "loot-pharmacy-backroom"
+                Kind = LootNodeKind.Container
+                Position = Vec3.create -12.2f 0.0f 0.5f
+                Label = "Pharmacy Backroom"
+                Contents =
+                  [ { Kind = SupplyKind.Meds; Quantity = qty r1 1 }
+                    { Kind = SupplyKind.Batteries; Quantity = qty r2 1 } ]
+                SearchDurationSeconds = DefaultContainerSearchSeconds }
+              { Id = NodeId "loot-roadside-van"
+                Kind = LootNodeKind.Container
+                Position = Vec3.create 8.5f 0.0f 6.5f
+                Label = "Roadside Van"
+                Contents =
+                  [ { Kind = SupplyKind.Batteries; Quantity = qty r2 1 } ]
+                SearchDurationSeconds = DefaultContainerSearchSeconds }
+              { Id = NodeId "loot-relay-cabinet"
+                Kind = LootNodeKind.Container
+                Position = Vec3.create 13.2f 0.0f -11.2f
+                Label = "Relay Cabinet"
+                Contents =
+                  [ { Kind = SupplyKind.Batteries; Quantity = qty r3 1 }
+                    { Kind = SupplyKind.DemoParts; Quantity = 1 } ]
                 SearchDurationSeconds = DefaultContainerSearchSeconds } ]
 
         nodes |> List.map (fun n -> n.Id, n) |> Map.ofList

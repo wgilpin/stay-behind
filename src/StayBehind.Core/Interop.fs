@@ -1097,8 +1097,59 @@ type OperationSnapshotDto
         relocationCarryCap: int,
         currentBulkSupplyUnits: int,
         wasForcedBugOut: bool,
-        targetSite: RaidSiteKind
+        targetSite: RaidSiteKind,
+        targetSiteContainers: LootNodeSnapshotDto[]
     ) =
+    new
+        (
+            day: int,
+            maxDays: int,
+            firstAidKits: int,
+            weather: WeatherCondition,
+            targetSiteName: string,
+            outcome: OperationOutcomeKind,
+            roster: PersistentSoldierSnapshotDto[],
+            supplies: SupplyStock,
+            availableRifles545: int,
+            parishAlert: int,
+            hideoutCompromise: int,
+            expectedPatrolCount: int,
+            expectedQrfSeconds: int,
+            droneCharge: float32,
+            hasRadioWeatherIntel: bool,
+            hasRadioPatrolIntel: bool,
+            expectedPatrolGoal: PatrolGoalKind,
+            expectedPatrolHp: int,
+            relocationCarryCap: int,
+            currentBulkSupplyUnits: int,
+            wasForcedBugOut: bool,
+            targetSite: RaidSiteKind
+        ) =
+        OperationSnapshotDto(
+            day,
+            maxDays,
+            firstAidKits,
+            weather,
+            targetSiteName,
+            outcome,
+            roster,
+            supplies,
+            availableRifles545,
+            parishAlert,
+            hideoutCompromise,
+            expectedPatrolCount,
+            expectedQrfSeconds,
+            droneCharge,
+            hasRadioWeatherIntel,
+            hasRadioPatrolIntel,
+            expectedPatrolGoal,
+            expectedPatrolHp,
+            relocationCarryCap,
+            currentBulkSupplyUnits,
+            wasForcedBugOut,
+            targetSite,
+            Array.empty)
+
     new
         (
             day: int,
@@ -1392,6 +1443,20 @@ type OperationSnapshotDto
     member _.RelocationCarryCap = max 0 relocationCarryCap
     member _.CurrentBulkSupplyUnits = max 0 currentBulkSupplyUnits
     member _.WasForcedBugOut = wasForcedBugOut
+    member _.DemolitionParts = max 0 supplies.DemolitionParts
+    member _.RelayCodes = max 0 supplies.RelayCodes
+    member _.IsDemolitionReady = supplies.DemolitionParts >= 1 && supplies.RelayCodes >= 1
+    member _.TargetSiteContainers =
+        if isNull (box targetSiteContainers) then Array.empty else targetSiteContainers
+    member _.TargetSiteRemainingContainerCount =
+        if isNull (box targetSiteContainers) then
+            0
+        else
+            targetSiteContainers
+            |> Array.sumBy (fun c ->
+                if not (isNull (box c.Contents)) && c.Contents.Length > 0 then 1 else 0)
+    member _.TargetSiteTotalContainerCount =
+        if isNull (box targetSiteContainers) then 0 else targetSiteContainers.Length
 
 [<Struct>]
 type CameraRigConfigDto =
@@ -1674,6 +1739,14 @@ module Interop =
           WeightClass = Logistics.classifyWeight bundle.Kind
           Quantity = bundle.Quantity }
 
+    let private toLootNodeSnapshotDto (node: LootNode) : LootNodeSnapshotDto =
+        { Id = NodeId.value node.Id
+          Kind = node.Kind
+          Position = node.Position
+          Label = node.Label
+          Contents = node.Contents |> List.map toSupplyBundleDto |> List.toArray
+          SearchDurationSeconds = node.SearchDurationSeconds }
+
     let ToSnapshot (state: SimulationState) : SimulationSnapshotDto =
         let soldiers =
             state.Soldiers
@@ -1868,13 +1941,7 @@ module Interop =
         let lootNodeDtos =
             state.LootNodes
             |> Map.toSeq
-            |> Seq.map (fun (_, node) ->
-                { Id = NodeId.value node.Id
-                  Kind = node.Kind
-                  Position = node.Position
-                  Label = node.Label
-                  Contents = node.Contents |> List.map toSupplyBundleDto |> List.toArray
-                  SearchDurationSeconds = node.SearchDurationSeconds })
+            |> Seq.map (snd >> toLootNodeSnapshotDto)
             |> Seq.toArray
 
         let cachedLootDtos =
@@ -2654,6 +2721,15 @@ module Interop =
                       MedicalRestDays = s.MedicalRestDays }))
             |> List.toArray
 
+        let targetSiteContainers =
+            match Map.tryFind op.TargetSite op.Sites with
+            | Some siteIntel ->
+                siteIntel.Containers
+                |> Map.toSeq
+                |> Seq.map (snd >> toLootNodeSnapshotDto)
+                |> Seq.toArray
+            | None -> Array.empty
+
         OperationSnapshotDto(
             op.Day,
             op.MaxDays,
@@ -2676,4 +2752,5 @@ module Interop =
             Operation.relocationCarryLimit op,
             Operation.currentBulkSupplyUnits op,
             op.WasForcedBugOut,
-            targetSiteKind)
+            targetSiteKind,
+            targetSiteContainers)

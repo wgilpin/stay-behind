@@ -183,6 +183,14 @@ type MissionOutcome =
     | RetreatedMapEdge of retreated: ActorId list * lost: ActorId list
     | ScatteredByQrf of scattered: ActorId list * lost: ActorId list
 
+type RaidSiteId =
+    | Farmstead
+    | RoadsideRelay
+
+type RaidSiteKind =
+    | Farmstead = 0
+    | RoadsideRelay = 1
+
 type SimulationState =
     { ElapsedSeconds: float32
       BaseMoveSpeed: float32
@@ -225,6 +233,7 @@ type SimulationState =
       LootedMedsIntoKits: int
       CarriedInPocketSupplies: SupplyStock
       StartingCalibres: Map<ActorId, RifleCalibre>
+      RaidSite: RaidSiteId
       Outcome: MissionOutcome }
 
 type PlayerCommand =
@@ -303,14 +312,6 @@ type ScenarioConfig =
       EnableQrfTimer: bool
       QrfTriggerDurationSeconds: float32 }
 
-type RaidSiteId =
-    | Farmstead
-    | RoadsideRelay
-
-type RaidSiteKind =
-    | Farmstead = 0
-    | RoadsideRelay = 1
-
 type RadioMode =
     | RadioOff = 0
     | RadioListen = 1
@@ -331,6 +332,10 @@ type OperationOutcome =
     | OperationVictory
     | OperationDefeat
 
+type SiteIntelState =
+    { Site: RaidSiteId
+      Containers: Map<NodeId, LootNode> }
+
 type OperationState =
     { Day: int
       MaxDays: int
@@ -340,6 +345,7 @@ type OperationState =
       Supplies: SupplyStock
       Weather: WeatherCondition
       TargetSite: RaidSiteId
+      Sites: Map<RaidSiteId, SiteIntelState>
       Roster: Map<ActorId, PersistentSoldier>
       Seed: uint32
       HasRadioWeatherIntel: bool

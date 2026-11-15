@@ -405,6 +405,7 @@ module Simulation =
           LootedMedsIntoKits = 0
           CarriedInPocketSupplies = Logistics.emptySupplyStock
           StartingCalibres = Map.empty
+          RaidSite = Farmstead
           Outcome = InProgress }
 
     let tunePatrolForGoal
