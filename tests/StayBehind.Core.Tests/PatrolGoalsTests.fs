@@ -439,3 +439,44 @@ let ``Campfire_presentation_goal_cycle_hotkey_and_HUD_wiring_preserve_ADR_0001_b
         typeof<SimulationState>.Assembly.GetReferencedAssemblies()
         |> Array.map (fun a -> a.Name)
     Assert.DoesNotContain(referencedNames, fun n -> not (isNull n) && n.Contains("GodotSharp", StringComparison.OrdinalIgnoreCase))
+
+[<Fact>]
+let ``ISS_21_Bivouac_campfire_is_hidden_when_covered_by_FogOfWar`` () =
+    let repoRoot = findRepoRoot ()
+    let gameDir = Path.Combine(repoRoot, "src", "StayBehind")
+    let presenterText = File.ReadAllText(Path.Combine(gameDir, "Scripts", "Presentation", "ActorPresenter.cs"))
+
+    Assert.Contains("ShouldCampfireBeVisible", presenterText)
+    Assert.Contains("IsVisibleAt", presenterText)
+    Assert.DoesNotContain("_campfireNode.Visible = true;", presenterText)
+
+    let binDir = Path.Combine(gameDir, ".godot", "mono", "temp", "bin", "Debug")
+    let stayBehindDll = Path.Combine(binDir, "StayBehind.dll")
+    Assert.True(File.Exists(stayBehindDll), $"Expected compiled StayBehind.dll at {stayBehindDll}")
+
+    let loadCtx = AssemblyLoadContext("StayBehindCampfireFowTest", isCollectible = true)
+    loadCtx.add_Resolving(fun ctx name ->
+        if String.Equals(name.Name, "StayBehind.Core", StringComparison.Ordinal) then
+            null
+        else
+            let candidate = Path.Combine(binDir, name.Name + ".dll")
+            if File.Exists(candidate) then ctx.LoadFromAssemblyPath(candidate) else null)
+
+    try
+        let asm = loadCtx.LoadFromAssemblyPath(stayBehindDll)
+        let presenterType = asm.GetType("StayBehind.Presentation.ActorPresenter", throwOnError = true)
+        let shouldShowMethod =
+            presenterType.GetMethod(
+                "ShouldCampfireBeVisible",
+                BindingFlags.Public ||| BindingFlags.Static,
+                null,
+                [| typeof<bool>; typeof<bool> |],
+                null)
+        Assert.NotNull(shouldShowMethod)
+
+        Assert.False(shouldShowMethod.Invoke(null, [| box true; box false |]) :?> bool)
+        Assert.True(shouldShowMethod.Invoke(null, [| box true; box true |]) :?> bool)
+        Assert.False(shouldShowMethod.Invoke(null, [| box false; box true |]) :?> bool)
+        Assert.False(shouldShowMethod.Invoke(null, [| box false; box false |]) :?> bool)
+    finally
+        loadCtx.Unload()

@@ -90,3 +90,43 @@ Found during `epic-02-site-loot-and-demolition-prep` and `epic-03-comms-relay-ri
 **Lands in:** unplanned
 
 Logged from Phase 05 (`test-plan.md` DC-6): run `godot --path src/StayBehind` to visually verify multi-site `Farmstead` -> `RoadsideRelay.tscn` raids, pharmacy cutaway roof hide/restore, `4.0s` `RIGGING` completion triggering `QRF: MM:SS` from covert, bergen extraction before `0:00`, and `OPERATION COMPLETE — RELAY DESTROYED` with `NEW OPERATION` reset.
+
+## ISS-21 — Hide the Bivouac campfire visual under Fog of War until observed so unrevealed enemy campfires do not expose patrol plan and location.
+
+**Raised:** 2026-11-15
+**Status:** fixed 2026-11-15
+**Lands in:** fixed on main
+
+`ActorPresenter.PresentCampfire` in `src/StayBehind/Scripts/Presentation/ActorPresenter.cs` now gates `_campfireNode.Visible` via `ShouldCampfireBeVisible` and `FogOfWarRenderer.IsVisibleAt`; proved by `ISS_21_Bivouac_campfire_is_hidden_when_covered_by_FogOfWar` in `tests/StayBehind.Core.Tests/PatrolGoalsTests.fs` and headless `FarmsteadSlice1.tscn` check.
+
+## ISS-22 — Allow selecting soldiers and targeting spotted enemies when occluded behind buildings.
+
+**Raised:** 2026-11-15
+**Status:** open
+**Lands in:** unplanned
+
+`CommandController.HandleLeftClickAt` and `CommandController.HandleRightClickAt` (`src/StayBehind/Scripts/Input/CommandController.cs`) include `ObstacleCollisionLayer` in `RaycastFromScreen`, so building colliders intercept clicks before reaching `SoldierCollisionLayer` or `PatrolCollisionLayer` behind them.
+
+## ISS-23 — Launch the game in fullscreen mode by default.
+
+**Raised:** 2026-11-15
+**Status:** open
+**Lands in:** unplanned
+
+`src/StayBehind/project.godot` has no `[display]` `window/size/mode` setting, so the game boots in a desktop window instead of fullscreen.
+
+## ISS-24 — Make HideoutScreen CheckBox toggles visible against the dark DayPlanPanel background.
+
+**Raised:** 2026-11-15
+**Status:** open
+**Lands in:** unplanned
+
+`CookHotMealToggle`, `DryKitToggle`, and `ChargeDroneToggle` in `src/StayBehind/Scenes/Ui/HideoutScreen.tscn` lack dark-mode `theme_override_styles` and `theme_override_colors`, so their default transparent background and dark unchecked icon blend into `DayPlanPanel`.
+
+## ISS-25 — Recover injured soldiers' HP overnight (+10 cold & wet, +20 cold or wet, +30 fed & dry, capped by RevivedCap).
+
+**Raised:** 2026-11-15
+**Status:** open
+**Lands in:** unplanned
+
+`Operation.stepHideoutDay` (`src/StayBehind.Core/Operation.fs`) leaves untreated soldiers' `Hp` unchanged overnight instead of granting passive recovery (`+10`/`+20`/`+30` by warmth/dryness/fed state, capped at `RevivedCap`); `tests/StayBehind.Core.Tests/HideoutMedicalRadioTests.fs` currently asserts no change.

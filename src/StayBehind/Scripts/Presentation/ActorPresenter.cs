@@ -41,6 +41,8 @@ public partial class ActorPresenter : Node3D
     private Node3D _bergenStashNode;
     private Node3D _droneNode;
     private Node3D _campfireNode;
+    private bool _hasLastCampfire;
+    private Vec3 _lastCampfirePosition;
     private string _selectedSoldierId;
     private float _lastPresentedElapsedSeconds = -1.0f;
 
@@ -148,6 +150,8 @@ void fragment() {
                 _shotFireTimers.Remove(_expiredFireTimerKeys[i]);
             }
         }
+
+        UpdateCampfireVisibility();
     }
 
     public void SetSelectedSoldier(string selectedSoldierId)
@@ -402,6 +406,7 @@ void fragment() {
                 preferExplicitFacing: isShocked);
         }
 
+        _fogOfWarRenderer ??= GetNodeOrNull<FogOfWarRenderer>(FogOfWarRendererPath);
         if (_fogOfWarRenderer != null)
         {
             _fogOfWarRenderer.Apply(snapshot, _patrolNodes);
@@ -426,6 +431,8 @@ void fragment() {
                 }
             }
         }
+
+        UpdateCampfireVisibility();
 
         UpdateSelectionRings(snapshot);
         UpdateFocusReticles(snapshot);
@@ -592,6 +599,29 @@ void fragment() {
         }
     }
 
+    public static bool ShouldCampfireBeVisible(bool hasCampfire, bool isFogVisible)
+    {
+        return hasCampfire && isFogVisible;
+    }
+
+    private void UpdateCampfireVisibility()
+    {
+        if (_campfireNode == null)
+        {
+            return;
+        }
+
+        if (!_hasLastCampfire)
+        {
+            _campfireNode.Visible = false;
+            return;
+        }
+
+        _fogOfWarRenderer ??= GetNodeOrNull<FogOfWarRenderer>(FogOfWarRendererPath);
+        bool isFogVisible = _fogOfWarRenderer == null || _fogOfWarRenderer.IsVisibleAt(_lastCampfirePosition.X, _lastCampfirePosition.Z);
+        _campfireNode.Visible = ShouldCampfireBeVisible(_hasLastCampfire, isFogVisible);
+    }
+
     private void PresentCampfire(SimulationSnapshotDto snapshot)
     {
         if (snapshot == null)
@@ -599,6 +629,7 @@ void fragment() {
             return;
         }
 
+        _hasLastCampfire = snapshot.HasCampfire;
         if (!snapshot.HasCampfire)
         {
             if (_campfireNode != null)
@@ -615,11 +646,12 @@ void fragment() {
         }
 
         var firePos = snapshot.CampfirePosition;
+        _lastCampfirePosition = firePos;
         _campfireNode.GlobalPosition = new Vector3(
             firePos.X,
             SampleGroundY(firePos.X, firePos.Z),
             firePos.Z);
-        _campfireNode.Visible = true;
+        UpdateCampfireVisibility();
     }
 
     private static Node3D BuildCampfireNode()
