@@ -1,0 +1,8 @@
+# Stay-Behind UK — Repository Agent Rules
+
+- **File Size Limit (750 lines):** If any source file exceeds **750 lines**, evaluate splitting it into smaller, cohesive, single-responsibility modules (F#) or `partial` classes / extracted types (C#) before adding substantial new code to it.
+  - Before splitting or renaming any file, check `tests/StayBehind.Core.Tests/` and `.tscn` files for hardcoded file paths or source-text scans (several C# presenter/service tests read exact `.cs` file paths directly, and `.tscn` scenes bind primary C# script paths).
+- **Phase & Epic Slicing:**
+  - **Separate Godot scene/navmesh authoring from core logic:** Keep `.tscn` map/UI scene construction, asset placement, and `NavigationRegion3D` baking in dedicated epics separate from `StayBehind.Core` (F# sim/interop + xUnit) and pure C# presenter/audio logic so headless Godot toolchain issues do not stall simulation work.
+  - **Keep thin bridge contracts together:** Bundle tightly coupled `Interop` DTO/enum changes, their C# presenter wiring, and the `StayBehind.Core.Tests` / reflection tests that verify them into the same epic rather than splitting tiny glue steps across multiple epics.
+- **Project Context & Invariants:** Read `CONTEXT.md` at the repo root before making code changes for exact `.NET 10` build/test commands, Godot-free `StayBehind.Core` rules, DTO/enum conventions, and headless Godot verification rules.
