@@ -772,3 +772,172 @@ let ``ISS_15_Right_click_on_emptied_or_missing_loot_collider_falls_through_to_gr
         Assert.False(okBergen)
     finally
         loadCtx.Unload()
+
+[<Fact>]
+let ``ISS_22_Left_and_right_click_resolve_soldiers_spotted_enemies_and_downed_allies_occluded_behind_buildings`` () =
+    let repoRoot = findRepoRoot ()
+    let gameDir = Path.Combine(repoRoot, "src", "StayBehind")
+    let binDir = Path.Combine(gameDir, ".godot", "mono", "temp", "bin", "Debug")
+    let stayBehindDll = Path.Combine(binDir, "StayBehind.dll")
+    Assert.True(File.Exists(stayBehindDll), $"Expected compiled StayBehind.dll at {stayBehindDll}")
+
+    let cmdText = File.ReadAllText(Path.Combine(gameDir, "Scripts", "Input", "CommandController.cs"))
+    Assert.Contains("LeftClickCollisionMask", cmdText)
+    Assert.Contains("allowCutawayBuildingInteriorEntry", cmdText)
+
+    let baseRaid = Interop.BeginRaid(Interop.CreateNewOperation())
+    let spottedPatrolId = "patrol-1"
+    let unspottedPatrolId = "patrol-2"
+    let deadPatrolId = "patrol-3"
+    let seededPatrol =
+        baseRaid.Patrol
+        |> Map.map (fun (ActorId pid) p ->
+            if pid = spottedPatrolId then { p with Hp = 60; IsSpotted = true }
+            elif pid = unspottedPatrolId then { p with Hp = 60; IsSpotted = false }
+            elif pid = deadPatrolId then { p with Hp = 0; IsSpotted = true }
+            else p)
+    let seededSoldiers =
+        baseRaid.Soldiers
+        |> Map.change (ActorId "soldier-2") (Option.map (fun s -> { s with Hp = 0 }))
+    let raidWithActors =
+        { baseRaid with
+            Patrol = seededPatrol
+            Soldiers = seededSoldiers
+            FirstAidKits = 2 }
+    let snapWithKits = Interop.ToSnapshot raidWithActors
+    let snapNoKits = Interop.ToSnapshot { raidWithActors with FirstAidKits = 0 }
+    let groundTarget = Vec3.create 4.0f 0.0f -8.0f
+
+    let loadCtx = AssemblyLoadContext("StayBehindIss22OcclusionTest", isCollectible = true)
+    loadCtx.add_Resolving(fun ctx name ->
+        if String.Equals(name.Name, "StayBehind.Core", StringComparison.Ordinal) then null
+        else
+            let candidate = Path.Combine(binDir, name.Name + ".dll")
+            if File.Exists(candidate) then ctx.LoadFromAssemblyPath(candidate) else null)
+
+    try
+        let asm = loadCtx.LoadFromAssemblyPath(stayBehindDll)
+        let cmdType = asm.GetType("StayBehind.PlayerInput.CommandController", throwOnError = true)
+        let leftMaskField = cmdType.GetField("LeftClickCollisionMask", BindingFlags.Public ||| BindingFlags.Static)
+        let obsMaskField = cmdType.GetField("ObstacleCollisionLayer", BindingFlags.Public ||| BindingFlags.Static)
+        Assert.NotNull(leftMaskField)
+        Assert.NotNull(obsMaskField)
+        let leftMask = leftMaskField.GetRawConstantValue() :?> uint32
+        let obsMask = obsMaskField.GetRawConstantValue() :?> uint32
+        Assert.Equal(3u, leftMask)
+        Assert.Equal(0u, leftMask &&& obsMask)
+
+        let leftCandType = cmdType.GetNestedType("LeftClickHitCandidate", BindingFlags.Public)
+        let tryLeft = cmdType.GetMethod("TryResolveLeftClickSelection", BindingFlags.Public ||| BindingFlags.Static)
+        Assert.NotNull(leftCandType)
+        Assert.NotNull(tryLeft)
+
+        let mkLeft (layer: uint32) (actorId: string) =
+            Activator.CreateInstance(leftCandType, [| box layer; box actorId |])
+        let mkLeftArr (items: obj[]) =
+            let arr = Array.CreateInstance(leftCandType, items.Length)
+            for i in 0 .. items.Length - 1 do arr.SetValue(items.[i], i)
+            arr
+        let invokeLeft (snap: SimulationSnapshotDto) (cands: obj[]) =
+            let args : obj[] = [| box snap; box (mkLeftArr cands); null |]
+            let ok = tryLeft.Invoke(null, args) :?> bool
+            ok, args.[2] :?> string
+
+        let lObs = mkLeft 4u null
+        let lTerrain = mkLeft 1u null
+        let lS1 = mkLeft 2u "soldier-1"
+        let lS2Down = mkLeft 2u "soldier-2"
+
+        // Left-click selects living soldier behind building, even past a downed soldier
+        let okS1BehindObs, selS1 = invokeLeft snapWithKits [| lObs; lS1; lTerrain |]
+        Assert.True(okS1BehindObs)
+        Assert.Equal("soldier-1", selS1)
+
+        let okS1BehindDowned, selS1b = invokeLeft snapWithKits [| lObs; lS2Down; lS1; lTerrain |]
+        Assert.True(okS1BehindDowned)
+        Assert.Equal("soldier-1", selS1b)
+
+        // Downed soldier alone or empty building clears selection
+        let okDownedOnly, selDowned = invokeLeft snapWithKits [| lObs; lS2Down; lTerrain |]
+        Assert.False(okDownedOnly)
+        Assert.Null(selDowned)
+
+        let okEmptyObs, selEmpty = invokeLeft snapWithKits [| lObs; lTerrain |]
+        Assert.False(okEmptyObs)
+        Assert.Null(selEmpty)
+
+        // Terrain in front of soldier blocks selection
+        let okBehindTerrain, selTerrain = invokeLeft snapWithKits [| lTerrain; lS1 |]
+        Assert.False(okBehindTerrain)
+        Assert.Null(selTerrain)
+
+        // Right-click occlusion tests
+        let rightCandType = cmdType.GetNestedType("RightClickHitCandidate", BindingFlags.Public)
+        let tryRight = cmdType.GetMethod("TryResolveRightClickCommand", BindingFlags.Public ||| BindingFlags.Static)
+        Assert.NotNull(rightCandType)
+        Assert.NotNull(tryRight)
+
+        let mkRight (layer: uint32) (hasBergen: bool) (hasLoot: bool) (lootId: string) (actorId: string) (pt: Vec3) =
+            Activator.CreateInstance(rightCandType, [| box layer; box hasBergen; box hasLoot; box lootId; box actorId; box pt |])
+        let mkRightArr (items: obj[]) =
+            let arr = Array.CreateInstance(rightCandType, items.Length)
+            for i in 0 .. items.Length - 1 do arr.SetValue(items.[i], i)
+            arr
+        let invokeRight (snap: SimulationSnapshotDto) (cands: obj[]) =
+            let args : obj[] = [| box snap; box "soldier-1"; box (mkRightArr cands); null |]
+            let ok = tryRight.Invoke(null, args) :?> bool
+            ok, args.[3] :?> PlayerCommandDto
+
+        let rObs = mkRight 4u false false null null groundTarget
+        let rTerrain = mkRight 1u false false null null groundTarget
+        let rSpottedPatrol = mkRight 8u false false null spottedPatrolId groundTarget
+        let rUnspottedPatrol = mkRight 8u false false null unspottedPatrolId groundTarget
+        let rDeadPatrol = mkRight 8u false false null deadPatrolId groundTarget
+        let rDownedAlly = mkRight 2u false false null "soldier-2" groundTarget
+        let rLivingAlly = mkRight 2u false false null "soldier-3" groundTarget
+        let rActiveLoot = mkRight 32u false true "loot-shed" null groundTarget
+
+        // Spotted living enemy behind building -> Attack
+        let okAttack, cmdAttack = invokeRight snapWithKits [| rObs; rSpottedPatrol; rTerrain |]
+        Assert.True(okAttack)
+        Assert.Equal(PlayerCommandKind.AttackTarget, cmdAttack.Kind)
+        Assert.Equal(spottedPatrolId, cmdAttack.TargetId)
+
+        // Unspotted or dead enemy behind building -> rejected, does NOT attack or move onto terrain behind building
+        let okUnspotted, _ = invokeRight snapWithKits [| rObs; rUnspottedPatrol; rTerrain |]
+        Assert.False(okUnspotted)
+        let okDead, _ = invokeRight snapWithKits [| rObs; rDeadPatrol; rTerrain |]
+        Assert.False(okDead)
+
+        // Downed ally behind building -> Revive when kits > 0, rejected when kits = 0
+        let okRevive, cmdRevive = invokeRight snapWithKits [| rObs; rDownedAlly; rTerrain |]
+        Assert.True(okRevive)
+        Assert.Equal(PlayerCommandKind.Revive, cmdRevive.Kind)
+        Assert.Equal("soldier-2", cmdRevive.TargetId)
+
+        let okReviveNoKits, _ = invokeRight snapNoKits [| rObs; rDownedAlly; rTerrain |]
+        Assert.False(okReviveNoKits)
+
+        // Living ally behind building does not shadow spotted enemy behind them
+        let okBehindAlly, cmdBehindAlly = invokeRight snapWithKits [| rObs; rLivingAlly; rSpottedPatrol; rTerrain |]
+        Assert.True(okBehindAlly)
+        Assert.Equal(PlayerCommandKind.AttackTarget, cmdBehindAlly.Kind)
+        Assert.Equal(spottedPatrolId, cmdBehindAlly.TargetId)
+
+        // Active loot behind building fence -> Interact
+        let okLoot, cmdLoot = invokeRight snapWithKits [| rObs; rActiveLoot; rTerrain |]
+        Assert.True(okLoot)
+        Assert.Equal(PlayerCommandKind.Interact, cmdLoot.Kind)
+        Assert.Equal("loot-shed", cmdLoot.TargetId)
+
+        // Solid building with no target behind -> rejected (does NOT move behind building)
+        let okSolidObs, _ = invokeRight snapWithKits [| rObs; rTerrain |]
+        Assert.False(okSolidObs)
+
+        // Normal open ground click -> MoveSoldier
+        let okOpenGround, cmdMove = invokeRight snapWithKits [| rTerrain |]
+        Assert.True(okOpenGround)
+        Assert.Equal(PlayerCommandKind.MoveSoldier, cmdMove.Kind)
+        Assert.Equal(groundTarget, cmdMove.Destination)
+    finally
+        loadCtx.Unload()

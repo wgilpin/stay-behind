@@ -22,6 +22,14 @@ public partial class CommandController : Node
     public const uint ObstacleCollisionLayer = 4u;
     public const uint PatrolCollisionLayer = 8u;
     public const uint InteractablesCollisionLayer = 32u;
+    public const uint LeftClickCollisionMask = TerrainCollisionLayer | SoldierCollisionLayer;
+    public const uint RightClickCollisionMask =
+        TerrainCollisionLayer |
+        SoldierCollisionLayer |
+        ObstacleCollisionLayer |
+        PatrolCollisionLayer |
+        InteractablesCollisionLayer;
+    private const int MaxClickRaycastPasses = 8;
 
     [Export]
     public NodePath SimulationHostPath { get; set; } = new("../SimulationHost");
@@ -623,23 +631,49 @@ public partial class CommandController : Node
         return true;
     }
 
+    public readonly struct LeftClickHitCandidate
+    {
+        public LeftClickHitCandidate(uint collisionLayer, string actorId)
+        {
+            CollisionLayer = collisionLayer;
+            ActorId = actorId;
+        }
+
+        public uint CollisionLayer { get; }
+        public string ActorId { get; }
+    }
+
     public bool HandleLeftClickAt(Vector2 screenPosition)
     {
-        var hit = RaycastFromScreen(
-            screenPosition,
-            TerrainCollisionLayer | SoldierCollisionLayer | ObstacleCollisionLayer);
-
-        if (hit.Count > 0 &&
-            hit.TryGetValue("collider", out var colliderVariant) &&
-            colliderVariant.AsGodotObject() is CollisionObject3D collider &&
-            (collider.CollisionLayer & SoldierCollisionLayer) != 0)
+        var exclude = new Godot.Collections.Array<Rid>();
+        for (int pass = 0; pass < MaxClickRaycastPasses; pass++)
         {
-            string actorId = ExtractActorId(collider);
-            if (!string.IsNullOrEmpty(actorId) && IsSoldierAlive(actorId))
+            var hit = RaycastFromScreen(
+                screenPosition,
+                LeftClickCollisionMask,
+                additionalExclude: exclude);
+
+            if (hit.Count == 0 ||
+                !hit.TryGetValue("collider", out var colliderVariant) ||
+                colliderVariant.AsGodotObject() is not CollisionObject3D collider)
             {
-                SelectSoldier(actorId);
-                return true;
+                break;
             }
+
+            if ((collider.CollisionLayer & SoldierCollisionLayer) != 0)
+            {
+                string actorId = ExtractActorId(collider);
+                if (!string.IsNullOrEmpty(actorId) && IsSoldierAlive(actorId))
+                {
+                    SelectSoldier(actorId);
+                    return true;
+                }
+
+                exclude.Add(collider.GetRid());
+                continue;
+            }
+
+            break;
         }
 
         ClearSelection();
@@ -721,20 +755,14 @@ public partial class CommandController : Node
             return true;
         }
 
-        const uint rightClickMask =
-            TerrainCollisionLayer |
-            SoldierCollisionLayer |
-            ObstacleCollisionLayer |
-            PatrolCollisionLayer |
-            InteractablesCollisionLayer;
-
         var exclude = new Godot.Collections.Array<Rid>();
-        for (int pass = 0; pass < 6; pass++)
+        bool occludedByObstacle = false;
+        for (int pass = 0; pass < MaxClickRaycastPasses; pass++)
         {
             var hit = RaycastFromScreen(
                 screenPosition,
-                rightClickMask,
-                allowCutawayBuildingInteriorEntry: true,
+                RightClickCollisionMask,
+                allowCutawayBuildingInteriorEntry: !occludedByObstacle,
                 additionalExclude: exclude);
 
             if (hit.Count == 0 ||
@@ -776,7 +804,13 @@ public partial class CommandController : Node
                 actorId: actorId,
                 groundPoint: new Vec3(destination.X, 0.0f, destination.Z));
 
-            var outcome = ResolveRightClickHit(snapshot, _selectedSoldierId, candidate, out var command);
+            var outcome = ResolveRightClickStep(
+                snapshot,
+                _selectedSoldierId,
+                candidate,
+                allowObstacleFallthrough: true,
+                ref occludedByObstacle,
+                out var command);
             if (outcome == RightClickStepOutcome.IssueCommand)
             {
                 _simulationHost.EnqueueCommand(command);
@@ -886,14 +920,13 @@ public partial class CommandController : Node
         return new Vector3(closest.X, hitPos.Y, closest.Z);
     }
 
-    private bool IsSoldierAlive(string actorId)
+    private static bool IsLivingSoldier(SimulationSnapshotDto snapshot, string actorId)
     {
-        if (_simulationHost == null || string.IsNullOrEmpty(actorId))
+        if (snapshot == null || string.IsNullOrEmpty(actorId) || snapshot.Soldiers == null)
         {
             return false;
         }
 
-        var snapshot = _simulationHost.CurrentSnapshot;
         for (int i = 0; i < snapshot.Soldiers.Length; i++)
         {
             if (snapshot.Soldiers[i].Id == actorId)
@@ -903,6 +936,11 @@ public partial class CommandController : Node
         }
 
         return false;
+    }
+
+    private bool IsSoldierAlive(string actorId)
+    {
+        return _simulationHost != null && IsLivingSoldier(_simulationHost.CurrentSnapshot, actorId);
     }
 
     private static bool IsSoldierDowned(SimulationSnapshotDto snapshot, string actorId)
@@ -952,10 +990,67 @@ public partial class CommandController : Node
         return collider.GetParent()?.Name.ToString();
     }
 
+    public static bool TryResolveLeftClickSelection(
+        SimulationSnapshotDto snapshot,
+        LeftClickHitCandidate[] hitsAlongRay,
+        out string selectedActorId)
+    {
+        selectedActorId = null;
+        if (snapshot == null || hitsAlongRay == null)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < hitsAlongRay.Length; i++)
+        {
+            var hit = hitsAlongRay[i];
+            if ((hit.CollisionLayer & ObstacleCollisionLayer) != 0)
+            {
+                continue;
+            }
+
+            if ((hit.CollisionLayer & SoldierCollisionLayer) != 0)
+            {
+                if (!string.IsNullOrEmpty(hit.ActorId) && IsLivingSoldier(snapshot, hit.ActorId))
+                {
+                    selectedActorId = hit.ActorId;
+                    return true;
+                }
+
+                continue;
+            }
+
+            if ((hit.CollisionLayer & TerrainCollisionLayer) != 0)
+            {
+                return false;
+            }
+        }
+
+        return false;
+    }
+
     public static RightClickStepOutcome ResolveRightClickHit(
         SimulationSnapshotDto snapshot,
         string selectedSoldierId,
         RightClickHitCandidate hit,
+        out PlayerCommandDto command)
+    {
+        bool occludedByObstacle = false;
+        return ResolveRightClickStep(
+            snapshot,
+            selectedSoldierId,
+            hit,
+            allowObstacleFallthrough: false,
+            ref occludedByObstacle,
+            out command);
+    }
+
+    private static RightClickStepOutcome ResolveRightClickStep(
+        SimulationSnapshotDto snapshot,
+        string selectedSoldierId,
+        RightClickHitCandidate hit,
+        bool allowObstacleFallthrough,
+        ref bool occludedByObstacle,
         out PlayerCommandDto command)
     {
         command = default;
@@ -989,7 +1084,9 @@ public partial class CommandController : Node
                 return RightClickStepOutcome.FallThrough;
             }
 
-            return RightClickStepOutcome.Reject;
+            return occludedByObstacle
+                ? RightClickStepOutcome.FallThrough
+                : RightClickStepOutcome.Reject;
         }
 
         if ((hit.CollisionLayer & SoldierCollisionLayer) != 0)
@@ -1003,7 +1100,9 @@ public partial class CommandController : Node
                 return RightClickStepOutcome.IssueCommand;
             }
 
-            return RightClickStepOutcome.Reject;
+            return occludedByObstacle
+                ? RightClickStepOutcome.FallThrough
+                : RightClickStepOutcome.Reject;
         }
 
         if ((hit.CollisionLayer & PatrolCollisionLayer) != 0)
@@ -1015,10 +1114,23 @@ public partial class CommandController : Node
                 return RightClickStepOutcome.IssueCommand;
             }
 
-            return RightClickStepOutcome.Reject;
+            return occludedByObstacle
+                ? RightClickStepOutcome.FallThrough
+                : RightClickStepOutcome.Reject;
         }
 
-        if ((hit.CollisionLayer & TerrainCollisionLayer) == 0)
+        if ((hit.CollisionLayer & ObstacleCollisionLayer) != 0)
+        {
+            if (!allowObstacleFallthrough)
+            {
+                return RightClickStepOutcome.Reject;
+            }
+
+            occludedByObstacle = true;
+            return RightClickStepOutcome.FallThrough;
+        }
+
+        if (occludedByObstacle || (hit.CollisionLayer & TerrainCollisionLayer) == 0)
         {
             return RightClickStepOutcome.Reject;
         }
@@ -1041,9 +1153,16 @@ public partial class CommandController : Node
             return false;
         }
 
+        bool occludedByObstacle = false;
         for (int i = 0; i < hitsAlongRay.Length; i++)
         {
-            var outcome = ResolveRightClickHit(snapshot, selectedSoldierId, hitsAlongRay[i], out command);
+            var outcome = ResolveRightClickStep(
+                snapshot,
+                selectedSoldierId,
+                hitsAlongRay[i],
+                allowObstacleFallthrough: true,
+                ref occludedByObstacle,
+                out command);
             if (outcome == RightClickStepOutcome.IssueCommand)
             {
                 return true;

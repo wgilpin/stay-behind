@@ -102,10 +102,10 @@ Logged from Phase 05 (`test-plan.md` DC-6): run `godot --path src/StayBehind` to
 ## ISS-22 — Allow selecting soldiers and targeting spotted enemies when occluded behind buildings.
 
 **Raised:** 2026-11-15
-**Status:** open
-**Lands in:** unplanned
+**Status:** fixed 2026-11-15
+**Lands in:** fixed on main
 
-`CommandController.HandleLeftClickAt` and `CommandController.HandleRightClickAt` (`src/StayBehind/Scripts/Input/CommandController.cs`) include `ObstacleCollisionLayer` in `RaycastFromScreen`, so building colliders intercept clicks before reaching `SoldierCollisionLayer` or `PatrolCollisionLayer` behind them.
+`CommandController.HandleLeftClickAt` and `CommandController.HandleRightClickAt` (`src/StayBehind/Scripts/Input/CommandController.cs`) include `ObstacleCollisionLayer` in `RaycastFromScreen`, so building colliders intercept clicks before reaching `SoldierCollisionLayer` or `PatrolCollisionLayer` behind them. Updated `HandleLeftClickAt` (`LeftClickCollisionMask` excluding `ObstacleCollisionLayer`, multi-pass skipping downed soldiers) and `HandleRightClickAt` (`ResolveRightClickStep` / `TryResolveRightClickCommand` falling through `ObstacleCollisionLayer` to target spotted patrols, revivable allies, or active interactables while still rejecting occluded terrain moves); verified by `ISS_22_Left_and_right_click_resolve_soldiers_spotted_enemies_and_downed_allies_occluded_behind_buildings` in `tests/StayBehind.Core.Tests/ScavengingLogisticsTests.fs`.
 
 ## ISS-23 — Launch the game in fullscreen mode by default.
 
