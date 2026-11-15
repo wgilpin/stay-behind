@@ -1074,3 +1074,66 @@ let ``SimulationHost_CommandEnqueued_and_AmbienceAndUiAudioPresenter_route_unpau
         Assert.Equal("sfx_ui_pause_off", resolvePause false)
     finally
         loadCtx.Unload()
+
+[<Fact>]
+let ``AmbienceAndUiAudioPresenter_reduces_Rain_weather_ambience_volume_to_half_amplitude_while_preserving_Fog_and_Snow`` () =
+    let repoRoot = findRepoRoot ()
+    let gameDir = Path.Combine(repoRoot, "src", "StayBehind")
+    let presenterPath = Path.Combine(gameDir, "Scripts", "Presentation", "AmbienceAndUiAudioPresenter.cs")
+    let presenterText = File.ReadAllText(presenterPath)
+
+    Assert.Contains("WeatherAmbienceVolumeDb = -8.5f", presenterText)
+    Assert.Contains("RainWeatherAmbienceVolumeDb = -14.5f", presenterText)
+    Assert.Contains("ResolveWeatherAmbienceVolumeDb", presenterText)
+
+    let readyRx = Regex("""public override void _Ready\(\)[\s\S]*?\n    \}""")
+    let readyMatch = readyRx.Match(presenterText)
+    Assert.True(readyMatch.Success, "Expected _Ready in AmbienceAndUiAudioPresenter.cs")
+    Assert.Contains("ResolveWeatherAmbienceVolumeDb(", readyMatch.Value)
+
+    let startPlaybackRx = Regex("""private void StartWeatherPlayback\([^\)]*\)[\s\S]*?\n    \}""")
+    let startPlaybackMatch = startPlaybackRx.Match(presenterText)
+    Assert.True(startPlaybackMatch.Success, "Expected StartWeatherPlayback in AmbienceAndUiAudioPresenter.cs")
+    Assert.Contains("ResolveWeatherAmbienceVolumeDb(", startPlaybackMatch.Value)
+
+    let binDir = Path.Combine(gameDir, ".godot", "mono", "temp", "bin", "Debug")
+    let stayBehindDll = Path.Combine(binDir, "StayBehind.dll")
+    Assert.True(File.Exists(stayBehindDll), $"Expected compiled StayBehind.dll at {stayBehindDll}")
+
+    let loadCtx = AssemblyLoadContext("StayBehindRainVolumeTest", isCollectible = true)
+    loadCtx.add_Resolving(fun ctx name ->
+        if String.Equals(name.Name, "StayBehind.Core", StringComparison.Ordinal) then
+            null
+        else
+            let candidate = Path.Combine(binDir, name.Name + ".dll")
+            if File.Exists(candidate) then ctx.LoadFromAssemblyPath(candidate) else null)
+
+    try
+        let asm = loadCtx.LoadFromAssemblyPath(stayBehindDll)
+        let presenterType = asm.GetType("StayBehind.Presentation.AmbienceAndUiAudioPresenter", throwOnError = true)
+
+        let baseVolField = presenterType.GetField("WeatherAmbienceVolumeDb", BindingFlags.Public ||| BindingFlags.Static)
+        let rainVolField = presenterType.GetField("RainWeatherAmbienceVolumeDb", BindingFlags.Public ||| BindingFlags.Static)
+        Assert.NotNull(baseVolField)
+        Assert.NotNull(rainVolField)
+        Assert.Equal(-8.5f, baseVolField.GetValue(null) :?> float32, 3)
+        Assert.Equal(-14.5f, rainVolField.GetValue(null) :?> float32, 3)
+
+        let resolveVolumeMethod = presenterType.GetMethod("ResolveWeatherAmbienceVolumeDb", BindingFlags.Public ||| BindingFlags.Static)
+        Assert.NotNull(resolveVolumeMethod)
+
+        let resolveVolume (weather: WeatherCondition) =
+            resolveVolumeMethod.Invoke(null, [| box weather |]) :?> float32
+
+        let baseState = Interop.CreateSlice1Scenario(Interop.DefaultSlice1Config())
+        let rainSnap = Interop.PreviewCommands baseState [| PlayerCommandDto.SetWeather(WeatherCondition.Rain) |]
+        let fogSnap = Interop.PreviewCommands baseState [| PlayerCommandDto.SetWeather(WeatherCondition.Fog) |]
+        let snowSnap = Interop.PreviewCommands baseState [| PlayerCommandDto.SetWeather(WeatherCondition.Snow) |]
+        let clearSnap = Interop.PreviewCommands baseState [| PlayerCommandDto.SetWeather(WeatherCondition.Clear) |]
+
+        Assert.Equal(-14.5f, resolveVolume rainSnap.Weather, 3)
+        Assert.Equal(-8.5f, resolveVolume fogSnap.Weather, 3)
+        Assert.Equal(-8.5f, resolveVolume snowSnap.Weather, 3)
+        Assert.Equal(-8.5f, resolveVolume clearSnap.Weather, 3)
+    finally
+        loadCtx.Unload()

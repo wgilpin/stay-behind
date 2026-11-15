@@ -142,10 +142,10 @@ Logged from Phase 05 (`test-plan.md` DC-6): run `godot --path src/StayBehind` to
 ## ISS-27 — Reduce Rain weather ambience loop volume to half amplitude (-14.5 dB).
 
 **Raised:** 2026-11-15
-**Status:** open
-**Lands in:** unplanned
+**Status:** fixed 2026-11-15
+**Lands in:** fixed on main
 
-`AmbienceAndUiAudioPresenter.cs` (`src/StayBehind/Scripts/Presentation/AmbienceAndUiAudioPresenter.cs`) applies a single `WeatherAmbienceVolumeDb = -8.5f` in `_Ready` and `StartWeatherPlayback` across all weather cues, making `amb_weather_rain.wav` too loud. Halve the rain cue volume (~`-6.0 dB` quieter, `-14.5 dB`) while keeping `amb_weather_fog` and `amb_weather_snow` at `-8.5 dB`.
+`AmbienceAndUiAudioPresenter.cs` (`src/StayBehind/Scripts/Presentation/AmbienceAndUiAudioPresenter.cs`) applies a single `WeatherAmbienceVolumeDb = -8.5f` in `_Ready` and `StartWeatherPlayback` across all weather cues, making `amb_weather_rain.wav` too loud. Halve the rain cue volume (~`-6.0 dB` quieter, `-14.5 dB`) while keeping `amb_weather_fog` and `amb_weather_snow` at `-8.5 dB`. Added `RainWeatherAmbienceVolumeDb = -14.5f` and `ResolveWeatherAmbienceVolumeDb(WeatherCondition)` wired into `_Ready`, `SyncWeatherFromSnapshot`, and `StartWeatherPlayback`; verified by `AmbienceAndUiAudioPresenter_reduces_Rain_weather_ambience_volume_to_half_amplitude_while_preserving_Fog_and_Snow` in `tests/StayBehind.Core.Tests/AmbienceAndUiSfxTests.fs`.
 
 ## ISS-28 — Make rifle shot tracers much finer and animate them progressively from muzzle to target.
 

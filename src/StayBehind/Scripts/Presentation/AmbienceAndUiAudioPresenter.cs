@@ -20,6 +20,7 @@ public partial class AmbienceAndUiAudioPresenter : Node3D
     public const string SquadSfxBusName = "SquadSfx";
     public const string UiSfxBusName = "UiSfx";
     public const float WeatherAmbienceVolumeDb = -8.5f;
+    public const float RainWeatherAmbienceVolumeDb = -14.5f;
 
     public const string RainWeatherCueKey = "amb_weather_rain";
     public const string FogWeatherCueKey = "amb_weather_fog";
@@ -252,6 +253,7 @@ public partial class AmbienceAndUiAudioPresenter : Node3D
     private AudioStreamPlayer3D _droneRotorPlayer;
     private AudioStreamPlayer3D _droneTransitionPlayer;
     private string _activeWeatherCueKey = "";
+    private WeatherCondition _activeWeather = WeatherCondition.Clear;
     private int _nextSquadMovementPoolIndex;
     private int _nextUiPoolIndex;
     private string _lastSelectedSoldierId = "";
@@ -310,11 +312,12 @@ public partial class AmbienceAndUiAudioPresenter : Node3D
         _commandController = GetNodeOrNull<CommandController>(CommandControllerPath);
         _camera = GetNodeOrNull<Camera3D>(CameraPath);
 
+        _activeWeather = _simulationHost?.CurrentSnapshot?.Weather ?? WeatherCondition.Clear;
         _weatherPlayer = new AudioStreamPlayer
         {
             Name = "WeatherAmbiencePlayer",
             Bus = AmbienceBusName,
-            VolumeDb = WeatherAmbienceVolumeDb
+            VolumeDb = ResolveWeatherAmbienceVolumeDb(_activeWeather)
         };
         AddChild(_weatherPlayer);
         _weatherPlayer.Finished += OnWeatherFinished;
@@ -405,6 +408,19 @@ public partial class AmbienceAndUiAudioPresenter : Node3D
             WeatherCondition.Fog => FogWeatherCueKey,
             WeatherCondition.Snow => SnowWeatherCueKey,
             _ => ""
+        };
+    }
+
+    /// <summary>
+    /// Resolves weather ambience loop gain in dB so Rain sits at half amplitude (-14.5 dB)
+    /// while Fog and Snow remain at -8.5 dB.
+    /// </summary>
+    public static float ResolveWeatherAmbienceVolumeDb(WeatherCondition weather)
+    {
+        return weather switch
+        {
+            WeatherCondition.Rain => RainWeatherAmbienceVolumeDb,
+            _ => WeatherAmbienceVolumeDb
         };
     }
 
@@ -999,7 +1015,7 @@ public partial class AmbienceAndUiAudioPresenter : Node3D
                 !_weatherPlayer.Playing &&
                 _weatherStreams.TryGetValue(_activeWeatherCueKey, out var stream))
             {
-                StartWeatherPlayback(stream);
+                StartWeatherPlayback(stream, _activeWeather);
             }
         }
 
@@ -1117,7 +1133,7 @@ public partial class AmbienceAndUiAudioPresenter : Node3D
             _weatherPlayer != null &&
             _weatherStreams.TryGetValue(_activeWeatherCueKey, out var stream))
         {
-            StartWeatherPlayback(stream);
+            StartWeatherPlayback(stream, _activeWeather);
         }
     }
 
@@ -1139,6 +1155,7 @@ public partial class AmbienceAndUiAudioPresenter : Node3D
         if (string.IsNullOrEmpty(targetKey))
         {
             _activeWeatherCueKey = "";
+            _activeWeather = snapshot?.Weather ?? WeatherCondition.Clear;
             if (_weatherPlayer.Playing)
             {
                 _weatherPlayer.Stop();
@@ -1147,6 +1164,8 @@ public partial class AmbienceAndUiAudioPresenter : Node3D
             _weatherPlayer.StreamPaused = _areWorldStreamsPaused;
             return;
         }
+
+        _activeWeather = snapshot.Weather;
 
         if (!string.Equals(_activeWeatherCueKey, targetKey, StringComparison.Ordinal))
         {
@@ -1160,17 +1179,19 @@ public partial class AmbienceAndUiAudioPresenter : Node3D
 
             if (_weatherStreams.TryGetValue(targetKey, out var stream))
             {
-                StartWeatherPlayback(stream);
+                StartWeatherPlayback(stream, _activeWeather);
             }
 
             return;
         }
 
+        _weatherPlayer.VolumeDb = ResolveWeatherAmbienceVolumeDb(_activeWeather);
+
         if (!_areWorldStreamsPaused &&
             !_weatherPlayer.Playing &&
             _weatherStreams.TryGetValue(targetKey, out var activeStream))
         {
-            StartWeatherPlayback(activeStream);
+            StartWeatherPlayback(activeStream, _activeWeather);
         }
     }
 
@@ -1258,7 +1279,7 @@ public partial class AmbienceAndUiAudioPresenter : Node3D
         }
     }
 
-    private void StartWeatherPlayback(AudioStream stream)
+    private void StartWeatherPlayback(AudioStream stream, WeatherCondition weather)
     {
         if (_weatherPlayer == null || stream == null)
         {
@@ -1266,7 +1287,7 @@ public partial class AmbienceAndUiAudioPresenter : Node3D
         }
 
         _weatherPlayer.Stream = stream;
-        _weatherPlayer.VolumeDb = WeatherAmbienceVolumeDb;
+        _weatherPlayer.VolumeDb = ResolveWeatherAmbienceVolumeDb(weather);
         _weatherPlayer.StreamPaused = _areWorldStreamsPaused;
         _weatherPlayer.Play();
         _weatherPlayer.StreamPaused = _areWorldStreamsPaused;
