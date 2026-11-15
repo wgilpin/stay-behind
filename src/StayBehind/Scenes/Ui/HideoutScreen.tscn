@@ -57,6 +57,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+mouse_filter = 2
 script = ExtResource("1_hideout")
 
 [node name="Backdrop" type="ColorRect" parent="."]
@@ -66,6 +67,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+mouse_filter = 2
 color = Color(0.05, 0.06, 0.07, 1)
 
 [node name="CenterContainer" type="CenterContainer" parent="."]
@@ -75,14 +77,17 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+mouse_filter = 2
 
 [node name="HideoutPanel" type="PanelContainer" parent="CenterContainer"]
 custom_minimum_size = Vector2(780, 0)
 layout_mode = 2
+mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_hideout_panel")
 
 [node name="MarginContainer" type="MarginContainer" parent="CenterContainer/HideoutPanel"]
 layout_mode = 2
+mouse_filter = 2
 theme_override_constants/margin_left = 24
 theme_override_constants/margin_top = 20
 theme_override_constants/margin_right = 24
@@ -90,27 +95,32 @@ theme_override_constants/margin_bottom = 20
 
 [node name="MainStack" type="VBoxContainer" parent="CenterContainer/HideoutPanel/MarginContainer"]
 layout_mode = 2
+mouse_filter = 2
 theme_override_constants/separation = 14
 
 [node name="TitleLabel" type="Label" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack"]
 layout_mode = 2
+mouse_filter = 2
 theme_override_colors/font_color = Color(0.76, 0.86, 0.74, 1)
 theme_override_font_sizes/font_size = 14
 text = "STAY-BEHIND UK // COVERT HIDEOUT"
 
 [node name="HeaderRow" type="HBoxContainer" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack"]
 layout_mode = 2
+mouse_filter = 2
 theme_override_constants/separation = 16
 
 [node name="DayHeaderLabel" type="Label" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/HeaderRow"]
 layout_mode = 2
 size_flags_horizontal = 3
+mouse_filter = 2
 theme_override_colors/font_color = Color(0.95, 0.96, 0.88, 1)
 theme_override_font_sizes/font_size = 26
 text = "DAY 1 / 7"
 
 [node name="WeatherLabel" type="Label" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/HeaderRow"]
 layout_mode = 2
+mouse_filter = 2
 theme_override_colors/font_color = Color(0.84, 0.9, 0.82, 1)
 theme_override_font_sizes/font_size = 18
 text = "WEATHER: CLEAR"
@@ -119,11 +129,13 @@ vertical_alignment = 1
 
 [node name="BriefingRow" type="HBoxContainer" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack"]
 layout_mode = 2
+mouse_filter = 2
 theme_override_constants/separation = 16
 
 [node name="TargetSiteLabel" type="Label" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/BriefingRow"]
 layout_mode = 2
 size_flags_horizontal = 3
+mouse_filter = 2
 theme_override_colors/font_color = Color(0.96, 0.88, 0.48, 1)
 theme_override_font_sizes/font_size = 18
 text = "TARGET SITE: Farmstead"
@@ -137,6 +149,7 @@ text = "SWITCH SITE"
 
 [node name="FirstAidLabel" type="Label" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/BriefingRow"]
 layout_mode = 2
+mouse_filter = 2
 theme_override_colors/font_color = Color(0.88, 0.92, 0.85, 1)
 theme_override_font_sizes/font_size = 18
 text = "FIRST AID: 2"
@@ -188,6 +201,13 @@ theme_override_colors/font_color = Color(0.78, 0.86, 0.76, 1)
 theme_override_font_sizes/font_size = 15
 text = "PATROL: 6 (BIVOUAC, 60 HP) | QRF: ~120s"
 
+[node name="SiteLootIntelLabel" type="Label" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/ThreatPanel/MarginContainer/ThreatStack"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.84, 0.9, 0.78, 1)
+theme_override_font_sizes/font_size = 14
+text = "SITE LOOT: 4/4 CONTAINERS | RATIONS, FUEL, MEDS, BATTERIES, DEMO PARTS, RELAY CODES"
+
 [node name="StockpilePanel" type="PanelContainer" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack"]
 layout_mode = 2
 mouse_filter = 2
@@ -221,6 +241,13 @@ theme_override_font_sizes/font_size = 15
 text = "RATIONS: 0 | FUEL: 0 | MEDS: 2 | BATTERIES: 0
 5.56MM: 120 | 5.45MM: 0 | 5.45 RIFLES: 0/0"
 
+[node name="DemolitionStatusLabel" type="Label" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/StockpilePanel/MarginContainer/StockpileStack"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.95, 0.82, 0.48, 1)
+theme_override_font_sizes/font_size = 15
+text = "DEMO PARTS: 0/1 | RELAY CODES: 0/1 [INCOMPLETE]"
+
 [node name="DroneChargeLabel" type="Label" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/StockpilePanel/MarginContainer/StockpileStack"]
 layout_mode = 2
 mouse_filter = 2
@@ -237,10 +264,12 @@ text = "CARRY: 2 / 16"
 
 [node name="RosterPanel" type="PanelContainer" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack"]
 layout_mode = 2
+mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_roster_panel")
 
 [node name="MarginContainer" type="MarginContainer" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel"]
 layout_mode = 2
+mouse_filter = 2
 theme_override_constants/margin_left = 14
 theme_override_constants/margin_top = 10
 theme_override_constants/margin_right = 14
@@ -248,10 +277,12 @@ theme_override_constants/margin_bottom = 10
 
 [node name="RosterList" type="VBoxContainer" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer"]
 layout_mode = 2
+mouse_filter = 2
 theme_override_constants/separation = 6
 
 [node name="RosterHeaderLabel" type="Label" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList"]
 layout_mode = 2
+mouse_filter = 2
 theme_override_colors/font_color = Color(0.78, 0.86, 0.76, 1)
 theme_override_font_sizes/font_size = 15
 text = "SQUAD ROSTER"
@@ -504,12 +535,14 @@ text = "PLAN COST: 0 FUEL, 0 RATIONS, 0 MEDS | SIG: +0% (TOTAL 0%)"
 
 [node name="ActionBar" type="HBoxContainer" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack"]
 layout_mode = 2
+mouse_filter = 2
 theme_override_constants/separation = 12
 
 [node name="RestDayButton" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/ActionBar"]
 custom_minimum_size = Vector2(0, 42)
 layout_mode = 2
 size_flags_horizontal = 3
+mouse_filter = 0
 theme_override_font_sizes/font_size = 16
 text = "REST DAY (COLD & DARK)"
 
@@ -517,6 +550,7 @@ text = "REST DAY (COLD & DARK)"
 custom_minimum_size = Vector2(0, 42)
 layout_mode = 2
 size_flags_horizontal = 3
+mouse_filter = 0
 theme_override_font_sizes/font_size = 16
 text = "EXECUTE DAY PLAN"
 
@@ -532,6 +566,7 @@ text = "RELOCATE HIDEOUT [1 DAY]"
 custom_minimum_size = Vector2(0, 42)
 layout_mode = 2
 size_flags_horizontal = 3
+mouse_filter = 0
 theme_override_font_sizes/font_size = 16
 text = "LAUNCH RAID"
 
@@ -560,10 +595,12 @@ horizontal_alignment = 1
 [node name="OperationFailedBanner" type="PanelContainer" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack"]
 visible = false
 layout_mode = 2
+mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_defeat_banner")
 
 [node name="MarginContainer" type="MarginContainer" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/OperationFailedBanner"]
 layout_mode = 2
+mouse_filter = 2
 theme_override_constants/margin_left = 16
 theme_override_constants/margin_top = 12
 theme_override_constants/margin_right = 16
@@ -571,10 +608,12 @@ theme_override_constants/margin_bottom = 12
 
 [node name="BannerStack" type="VBoxContainer" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/OperationFailedBanner/MarginContainer"]
 layout_mode = 2
+mouse_filter = 2
 theme_override_constants/separation = 8
 
 [node name="OperationFailedLabel" type="Label" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/OperationFailedBanner/MarginContainer/BannerStack"]
 layout_mode = 2
+mouse_filter = 2
 theme_override_colors/font_color = Color(0.98, 0.38, 0.35, 1)
 theme_override_font_sizes/font_size = 22
 text = "OPERATION FAILED"
@@ -584,5 +623,6 @@ horizontal_alignment = 1
 custom_minimum_size = Vector2(200, 38)
 layout_mode = 2
 size_flags_horizontal = 4
+mouse_filter = 0
 theme_override_font_sizes/font_size = 16
 text = "NEW OPERATION"

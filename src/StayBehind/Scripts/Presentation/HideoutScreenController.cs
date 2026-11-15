@@ -2,6 +2,7 @@ using Godot;
 using StayBehind.Core;
 using StayBehind.CoreBridge;
 using System;
+using System.Collections.Generic;
 
 namespace StayBehind.Presentation;
 
@@ -48,6 +49,13 @@ public sealed class HideoutViewModel
     public string Ammo556Text { get; init; } = "5.56MM: 120";
     public string Ammo545Text { get; init; } = "5.45MM: 0";
     public string Rifles545Text { get; init; } = "5.45 RIFLES: 0/0";
+    public int DemolitionParts { get; init; }
+    public int RelayCodes { get; init; }
+    public bool IsDemolitionReady { get; init; }
+    public string DemolitionStatusText { get; init; } = "DEMO PARTS: 0/1 | RELAY CODES: 0/1 [INCOMPLETE]";
+    public int SiteRemainingContainers { get; init; }
+    public int SiteTotalContainers { get; init; }
+    public string SiteLootIntelText { get; init; } = "SITE LOOT: NO INTEL";
     public string RelocationCarryText { get; init; } = "CARRY: 0 / 16";
     public bool IsRelocationOverflow { get; init; }
     public bool CanRelocate { get; init; } = true;
@@ -116,7 +124,13 @@ public partial class HideoutScreenController : Control
     public NodePath SitePressureLabelPath { get; set; } = new("CenterContainer/HideoutPanel/MarginContainer/MainStack/ThreatPanel/MarginContainer/ThreatStack/SitePressureLabel");
 
     [Export]
+    public NodePath SiteLootIntelLabelPath { get; set; } = new("CenterContainer/HideoutPanel/MarginContainer/MainStack/ThreatPanel/MarginContainer/ThreatStack/SiteLootIntelLabel");
+
+    [Export]
     public NodePath StockpileSummaryLabelPath { get; set; } = new("CenterContainer/HideoutPanel/MarginContainer/MainStack/StockpilePanel/MarginContainer/StockpileStack/StockpileSummaryLabel");
+
+    [Export]
+    public NodePath DemolitionStatusLabelPath { get; set; } = new("CenterContainer/HideoutPanel/MarginContainer/MainStack/StockpilePanel/MarginContainer/StockpileStack/DemolitionStatusLabel");
 
     [Export]
     public NodePath DroneChargeLabelPath { get; set; } = new("CenterContainer/HideoutPanel/MarginContainer/MainStack/StockpilePanel/MarginContainer/StockpileStack/DroneChargeLabel");
@@ -184,7 +198,9 @@ public partial class HideoutScreenController : Control
     private Label _parishAlertLabel;
     private Label _hideoutCompromiseLabel;
     private Label _sitePressureLabel;
+    private Label _siteLootIntelLabel;
     private Label _stockpileSummaryLabel;
+    private Label _demolitionStatusLabel;
     private Label _droneChargeLabel;
     private Label _relocationStatusLabel;
     private readonly Label[] _rosterRows = new Label[4];
@@ -255,6 +271,71 @@ public partial class HideoutScreenController : Control
 
         return $"RATIONS: {Math.Max(0, snapshot.Rations)} | FUEL: {Math.Max(0, snapshot.Fuel)} | MEDS: {Math.Max(0, snapshot.Meds)} | BATTERIES: {Math.Max(0, snapshot.DroneBatteries)}\n"
             + $"5.56MM: {Math.Max(0, snapshot.Ammo556)} | 5.45MM: {Math.Max(0, snapshot.Ammo545)} | 5.45 RIFLES: {Math.Max(0, snapshot.AvailableRifles545)}/{Math.Max(0, snapshot.Rifles545)}";
+    }
+
+    public static string FormatDemolitionStatusText(int demolitionParts, int relayCodes)
+    {
+        int safeParts = Math.Max(0, demolitionParts);
+        int safeCodes = Math.Max(0, relayCodes);
+        string status = safeParts >= 1 && safeCodes >= 1 ? "READY FOR RELAY" : "INCOMPLETE";
+        return $"DEMO PARTS: {safeParts}/1 | RELAY CODES: {safeCodes}/1 [{status}]";
+    }
+
+    public static string FormatSiteLootIntelText(OperationSnapshotDto snapshot)
+    {
+        if (snapshot == null || snapshot.TargetSiteContainers == null || snapshot.TargetSiteContainers.Length == 0)
+        {
+            return "SITE LOOT: NO INTEL";
+        }
+
+        int total = snapshot.TargetSiteTotalContainerCount;
+        int remaining = snapshot.TargetSiteRemainingContainerCount;
+
+        var totals = new Dictionary<SupplyKind, int>();
+        foreach (var node in snapshot.TargetSiteContainers)
+        {
+            if (node.Contents == null)
+            {
+                continue;
+            }
+
+            foreach (var bundle in node.Contents)
+            {
+                if (bundle.Quantity <= 0)
+                {
+                    continue;
+                }
+
+                totals[bundle.Kind] = totals.GetValueOrDefault(bundle.Kind, 0) + bundle.Quantity;
+            }
+        }
+
+        if (totals.Count == 0)
+        {
+            return $"SITE LOOT: {remaining}/{total} CONTAINERS | DEPLETED";
+        }
+
+        var parts = new List<string>();
+        AppendSupplyIntelPart(parts, totals, SupplyKind.Rations, "RATIONS");
+        AppendSupplyIntelPart(parts, totals, SupplyKind.Fuel, "FUEL");
+        AppendSupplyIntelPart(parts, totals, SupplyKind.Meds, "MEDS");
+        AppendSupplyIntelPart(parts, totals, SupplyKind.Batteries, "BATTERIES");
+        AppendSupplyIntelPart(parts, totals, SupplyKind.DemoParts, "DEMO PARTS");
+        AppendSupplyIntelPart(parts, totals, SupplyKind.RelayCodes, "RELAY CODES");
+
+        return $"SITE LOOT: {remaining}/{total} CONTAINERS | {string.Join(", ", parts)}";
+    }
+
+    private static void AppendSupplyIntelPart(
+        List<string> parts,
+        Dictionary<SupplyKind, int> totals,
+        SupplyKind kind,
+        string label)
+    {
+        if (totals.TryGetValue(kind, out int qty) && qty > 0)
+        {
+            parts.Add($"{label} x{qty}");
+        }
     }
 
     public static string FormatFirstAidText(int firstAidKits)
@@ -470,6 +551,13 @@ public partial class HideoutScreenController : Control
             Ammo556Text = $"5.56MM: {Math.Max(0, snapshot.Ammo556)}",
             Ammo545Text = $"5.45MM: {Math.Max(0, snapshot.Ammo545)}",
             Rifles545Text = $"5.45 RIFLES: {Math.Max(0, snapshot.AvailableRifles545)}/{Math.Max(0, snapshot.Rifles545)}",
+            DemolitionParts = Math.Max(0, snapshot.DemolitionParts),
+            RelayCodes = Math.Max(0, snapshot.RelayCodes),
+            IsDemolitionReady = snapshot.IsDemolitionReady,
+            DemolitionStatusText = FormatDemolitionStatusText(snapshot.DemolitionParts, snapshot.RelayCodes),
+            SiteRemainingContainers = Math.Max(0, snapshot.TargetSiteRemainingContainerCount),
+            SiteTotalContainers = Math.Max(0, snapshot.TargetSiteTotalContainerCount),
+            SiteLootIntelText = FormatSiteLootIntelText(snapshot),
             RelocationCarryText = FormatRelocationCarryText(bulkUnits, carryCap),
             IsRelocationOverflow = isOverflow,
             CanRelocate = isActive,
@@ -491,7 +579,9 @@ public partial class HideoutScreenController : Control
         _parishAlertLabel = GetNodeOrNull<Label>(ParishAlertLabelPath);
         _hideoutCompromiseLabel = GetNodeOrNull<Label>(HideoutCompromiseLabelPath);
         _sitePressureLabel = GetNodeOrNull<Label>(SitePressureLabelPath);
+        _siteLootIntelLabel = GetNodeOrNull<Label>(SiteLootIntelLabelPath);
         _stockpileSummaryLabel = GetNodeOrNull<Label>(StockpileSummaryLabelPath);
+        _demolitionStatusLabel = GetNodeOrNull<Label>(DemolitionStatusLabelPath);
         _droneChargeLabel = GetNodeOrNull<Label>(DroneChargeLabelPath);
         _relocationStatusLabel = GetNodeOrNull<Label>(RelocationStatusLabelPath);
 
@@ -894,9 +984,22 @@ public partial class HideoutScreenController : Control
             _sitePressureLabel.Text = vm.SitePressureText;
         }
 
+        if (_siteLootIntelLabel != null)
+        {
+            _siteLootIntelLabel.Text = vm.SiteLootIntelText;
+        }
+
         if (_stockpileSummaryLabel != null)
         {
             _stockpileSummaryLabel.Text = vm.StockpileSummaryText;
+        }
+
+        if (_demolitionStatusLabel != null)
+        {
+            _demolitionStatusLabel.Text = vm.DemolitionStatusText;
+            _demolitionStatusLabel.AddThemeColorOverride(
+                "font_color",
+                vm.IsDemolitionReady ? new Color(0.52f, 0.94f, 0.58f) : new Color(0.95f, 0.82f, 0.48f));
         }
 
         if (_droneChargeLabel != null)

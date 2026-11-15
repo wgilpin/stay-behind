@@ -33,6 +33,15 @@ module Operation =
                   MedicalRestDays = 0 })
             |> Map.ofList
 
+        let sites =
+            Map.ofList
+                [ Farmstead,
+                  { Site = Farmstead
+                    Containers = Logistics.seedFarmsteadContainers seed }
+                  RoadsideRelay,
+                  { Site = RoadsideRelay
+                    Containers = Logistics.seedRoadsideRelayContainers (seed + 101u) } ]
+
         { Day = 1
           MaxDays = DefaultMaxDays
           HideoutCompromise = 0
@@ -41,6 +50,7 @@ module Operation =
           Supplies = Logistics.defaultStartingSupplyStock
           Weather = forecastWeather seed 1
           TargetSite = Farmstead
+          Sites = sites
           Roster = roster
           Seed = seed
           HasRadioWeatherIntel = true
@@ -127,6 +137,14 @@ module Operation =
         | Farmstead -> Simulation.DefaultPatrolRetreatExit
         | RoadsideRelay -> Simulation.RoadsideRelayRetreatExit
 
+    let private containersForSite (op: OperationState) (site: RaidSiteId) : Map<NodeId, LootNode> =
+        match Map.tryFind site op.Sites with
+        | Some siteIntel -> siteIntel.Containers
+        | None ->
+            match site with
+            | Farmstead -> Logistics.seedFarmsteadContainers op.Seed
+            | RoadsideRelay -> Logistics.seedRoadsideRelayContainers (op.Seed + 101u)
+
     let beginRaid (op: OperationState) : SimulationState =
         let profile = raidProfileForAlert op.TargetSite op.ParishAlert
         let livingSlots =
@@ -191,7 +209,7 @@ module Operation =
                   WeaponDamage = 35
                   Seed = raidSeed
                   StartCarryingBergens = true
-                  SeedRaidLoot = true
+                  SeedRaidLoot = false
                   FirstAidKits = allocatedMeds
                   DroneOperatorId = droneOp
                   Spawns = spawns
@@ -256,7 +274,9 @@ module Operation =
             StartingCalibres = startingCalibres
             Drone = seededDrone
             Soldiers = hydratedSoldiers
-            Patrol = tunedPatrol }
+            Patrol = tunedPatrol
+            LootNodes = containersForSite op op.TargetSite
+            RaidSite = op.TargetSite }
 
     let private markSoldierDead (soldier: PersistentSoldier) : PersistentSoldier =
         { soldier with
@@ -460,10 +480,18 @@ module Operation =
                 Supplies = bugOutSupplies
                 Roster = bugOutRoster }
 
+    let private persistSiteContainers (op: OperationState) (raid: SimulationState) : Map<RaidSiteId, SiteIntelState> =
+        let raidSite = raid.RaidSite
+        let updatedContainers =
+            raid.LootNodes
+            |> Map.filter (fun _ node -> node.Kind = LootNodeKind.Container)
+        Map.add raidSite { Site = raidSite; Containers = updatedContainers } op.Sites
+
     let resolveRaid (op: OperationState) (raid: SimulationState) : OperationState =
         if op.Outcome <> OperationOutcome.OperationActive then
             op
         else
+            let nextSites = persistSiteContainers op raid
             match raid.Outcome with
             | InProgress -> op
             | Defeat ->
@@ -485,6 +513,7 @@ module Operation =
                     ParishAlert = nextAlert
                     DroneCharge = 0.0f
                     WasForcedBugOut = false
+                    Sites = nextSites
                     Supplies = foldSuppliesAfterRaid op raid [] lostIds false
                     Weather = forecastWeather op.Seed nextDay
                     HasRadioWeatherIntel = false
@@ -500,21 +529,24 @@ module Operation =
                 { resolveRosterWithSurvivors op raid extracted lost true with
                     HideoutCompromise = nextCompromise
                     ParishAlert = nextAlert
-                    DroneCharge = nextDroneCharge }
+                    DroneCharge = nextDroneCharge
+                    Sites = nextSites }
                 |> resolveForcedBugOutIfNeeded
             | RetreatedMapEdge(retreated, lost) ->
                 let nextAlert, nextCompromise = computeAlertAndCompromise op raid
                 { resolveRosterWithSurvivors op raid retreated lost false with
                     HideoutCompromise = nextCompromise
                     ParishAlert = nextAlert
-                    DroneCharge = 0.0f }
+                    DroneCharge = 0.0f
+                    Sites = nextSites }
                 |> resolveForcedBugOutIfNeeded
             | ScatteredByQrf(scattered, lost) ->
                 let nextAlert, nextCompromise = computeAlertAndCompromise op raid
                 { resolveRosterWithSurvivors op raid scattered lost false with
                     HideoutCompromise = nextCompromise
                     ParishAlert = nextAlert
-                    DroneCharge = 0.0f }
+                    DroneCharge = 0.0f
+                    Sites = nextSites }
                 |> resolveForcedBugOutIfNeeded
 
     type HideoutPlanEvaluation =
