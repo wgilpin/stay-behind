@@ -21,12 +21,19 @@ Updated: 2026-11-15
 
 ## Phases
 
-- [ ] 01-hideout-raid-tracer — in progress
+- [x] 01-hideout-raid-tracer — done
   - [x] epic-01-open-bergen-extraction — merged 2026-11-15
   - [x] epic-02-operation-hideout-screen — merged 2026-11-15
-  - [x] epic-03-raid-roundtrip-flow — reviewed 2026-11-15
-- [ ] 02-scavenge-and-calibre — pending
-- [ ] 03-runners-and-qrf — pending
+  - [x] epic-03-raid-roundtrip-flow — merged 2026-11-15
+- [ ] 02-scavenge-and-calibre — in progress
+  - [x] epic-01-timed-scavenging-bergens — merged 2026-11-15
+  - [ ] epic-02-map-edge-retreat — pending
+  - [ ] epic-03-calibre-ammo-scarcity — pending
+  - [ ] epic-04-hideout-armoury-stockpile — pending
+- [ ] 03-runners-and-qrf — in progress
+  - [ ] epic-01-patrol-runners — pending
+  - [ ] epic-02-qrf-countdown-scatter — pending
+  - [ ] epic-03-parish-alert-escalation — pending
 - [ ] 04-covert-hideout-signature — pending
 - [ ] 05-roadside-relay-finale — pending
 

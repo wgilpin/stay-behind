@@ -7,6 +7,11 @@ type ActorId = ActorId of string
 module ActorId =
     let value (ActorId id) = id
 
+type NodeId = NodeId of string
+
+module NodeId =
+    let value (NodeId id) = id
+
 [<Struct>]
 type Vec3 =
     { X: float32

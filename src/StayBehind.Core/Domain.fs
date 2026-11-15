@@ -6,6 +6,41 @@ type WeatherCondition =
     | Fog = 2
     | Snow = 3
 
+type SupplyKind =
+    | Rations = 0
+    | Fuel = 1
+    | Meds = 2
+    | Batteries = 3
+    | Ammo556 = 4
+    | Ammo545 = 5
+    | Rifle545 = 6
+    | DemoParts = 7
+    | RelayCodes = 8
+
+type SupplyWeightClass =
+    | Light = 0
+    | Heavy = 1
+
+[<Struct>]
+type SupplyBundle =
+    { Kind: SupplyKind
+      Quantity: int }
+
+type LootNodeKind =
+    | Container = 0
+    | Corpse = 1
+
+type LootNode =
+    { Id: NodeId
+      Kind: LootNodeKind
+      Position: Vec3
+      Label: string
+      Contents: SupplyBundle list
+      SearchDurationSeconds: float32 }
+
+type SoldierInteraction =
+    | Searching of nodeId: NodeId * remainingSeconds: float32 * totalSeconds: float32
+
 type ActiveOrder =
     | Hold
     | MoveTo of destination: Vec3
@@ -14,6 +49,7 @@ type ActiveOrder =
     | CacheBergens
     | PilotDrone of destination: Vec3
     | Extract
+    | Interact of nodeId: NodeId
 
 type CoverGrade =
     | None = 0
@@ -48,6 +84,9 @@ type SoldierState =
       Hp: int
       RevivedCap: int
       CarryingBergen: bool
+      PocketItem: SupplyBundle option
+      CarriedBergenLoot: SupplyBundle list
+      ActiveInteraction: SoldierInteraction option
       Readiness: ReadinessState
       Stamina: float32
       IsSprinting: bool
@@ -147,6 +186,8 @@ type SimulationState =
       WaypointDwellSeconds: float32
       Drone: DroneState option
       BergenCache: BergenCacheState
+      CachedBergenLoot: SupplyBundle list
+      LootNodes: Map<NodeId, LootNode>
       FirstAidKits: int
       Outcome: MissionOutcome }
 
@@ -154,6 +195,8 @@ type PlayerCommand =
     | MoveSoldier of actorId: ActorId * destination: Vec3
     | OrderAttackTarget of actorId: ActorId * targetId: ActorId
     | OrderCacheBergens of actorId: ActorId
+    | OrderRetrieveBergens of actorId: ActorId
+    | OrderInteract of actorId: ActorId * nodeId: NodeId
     | OrderReviveAlly of actorId: ActorId * allyId: ActorId
     | SetSprint of actorId: ActorId * isSprinting: bool
     | SetStance of actorId: ActorId * stance: SoldierStance
@@ -183,6 +226,8 @@ type SimEvent =
     | PatrolRouted
     | SquadDefeated
     | BergensCached of actorId: ActorId * position: Vec3
+    | BergensRetrieved of actorId: ActorId * position: Vec3
+    | LootCollected of actorId: ActorId * nodeId: NodeId * collectedCount: int
     | AllyRevived of rescuerId: ActorId * allyId: ActorId * restoredHp: int
     | SquadExtracted of extracted: ActorId list * lost: ActorId list
 
@@ -204,6 +249,7 @@ type ScenarioConfig =
       WeaponDamage: int
       Seed: uint32
       StartCarryingBergens: bool
+      SeedRaidLoot: bool
       FirstAidKits: int
       DroneOperatorId: ActorId option
       Spawns: SoldierSpawnConfig list

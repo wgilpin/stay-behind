@@ -48,6 +48,9 @@ public partial class TacticalHud : CanvasLayer
     public NodePath FirstAidLabelPath { get; set; } = new("TopLeft/SquadStatusPanel/MarginContainer/StatusStack/FirstAidLabel");
 
     [Export]
+    public NodePath StashLootLabelPath { get; set; } = new("TopLeft/SquadStatusPanel/MarginContainer/StatusStack/StashLootLabel");
+
+    [Export]
     public NodePath DroneStatusLabelPath { get; set; } = new("TopLeft/SquadStatusPanel/MarginContainer/StatusStack/DroneStatusLabel");
 
     [Export]
@@ -104,6 +107,18 @@ public partial class TacticalHud : CanvasLayer
     [Export]
     public NodePath SelectedFirstAidLabelPath { get; set; } = new("BottomLeft/SelectedSoldierCard/MarginContainer/CardStack/SelectedFirstAidLabel");
 
+    [Export]
+    public NodePath SelectedPocketLabelPath { get; set; } = new("BottomLeft/SelectedSoldierCard/MarginContainer/CardStack/SelectedPocketLabel");
+
+    [Export]
+    public NodePath SelectedBergenLootLabelPath { get; set; } = new("BottomLeft/SelectedSoldierCard/MarginContainer/CardStack/SelectedBergenLootLabel");
+
+    [Export]
+    public NodePath SelectedSearchLabelPath { get; set; } = new("BottomLeft/SelectedSoldierCard/MarginContainer/CardStack/SelectedSearchLabel");
+
+    [Export]
+    public NodePath SelectedSearchBarPath { get; set; } = new("BottomLeft/SelectedSoldierCard/MarginContainer/CardStack/SelectedSearchBar");
+
     private SimulationHost _simulationHost;
     private CommandController _commandController;
     private Control _pauseBanner;
@@ -116,6 +131,7 @@ public partial class TacticalHud : CanvasLayer
     private Button _defeatReturnToHideoutButton;
     private Label _bergenStatusLabel;
     private Label _firstAidLabel;
+    private Label _stashLootLabel;
     private Label _droneStatusLabel;
     private Label _droneTelemetryLabel;
     private Label _weatherStatusLabel;
@@ -138,6 +154,10 @@ public partial class TacticalHud : CanvasLayer
     private Label _selectedAccuracyLabel;
     private Label _selectedBergenLabel;
     private Label _selectedFirstAidLabel;
+    private Label _selectedPocketLabel;
+    private Label _selectedBergenLootLabel;
+    private Label _selectedSearchLabel;
+    private ProgressBar _selectedSearchBar;
     private string _selectedSoldierId;
 
     public bool IsPauseBannerVisible => _pauseBanner != null && _pauseBanner.Visible;
@@ -196,6 +216,12 @@ public partial class TacticalHud : CanvasLayer
     public string SelectedAccuracyText => _selectedAccuracyLabel != null ? _selectedAccuracyLabel.Text : "";
     public string SelectedBergenText => _selectedBergenLabel != null ? _selectedBergenLabel.Text : "";
     public string SelectedFirstAidText => _selectedFirstAidLabel != null ? _selectedFirstAidLabel.Text : "";
+    public string StashLootText => _stashLootLabel != null ? _stashLootLabel.Text : "";
+    public string SelectedPocketText => _selectedPocketLabel != null ? _selectedPocketLabel.Text : "";
+    public string SelectedBergenLootText => _selectedBergenLootLabel != null ? _selectedBergenLootLabel.Text : "";
+    public string SelectedSearchText => _selectedSearchLabel != null ? _selectedSearchLabel.Text : "";
+    public bool IsSelectedSearchVisible => _selectedSearchBar != null && _selectedSearchBar.Visible;
+    public double SelectedSearchProgressValue => _selectedSearchBar != null ? _selectedSearchBar.Value : 0.0;
     public double SelectedStaminaValue => _selectedStaminaBar != null ? _selectedStaminaBar.Value : 0.0;
     public double SelectedStaminaMax => _selectedStaminaBar != null ? _selectedStaminaBar.MaxValue : 0.0;
 
@@ -213,6 +239,7 @@ public partial class TacticalHud : CanvasLayer
         if (_defeatReturnToHideoutButton != null) _defeatReturnToHideoutButton.Pressed += OnReturnToHideoutPressed;
         _bergenStatusLabel = GetNodeOrNull<Label>(BergenStatusLabelPath);
         _firstAidLabel = GetNodeOrNull<Label>(FirstAidLabelPath);
+        _stashLootLabel = GetNodeOrNull<Label>(StashLootLabelPath);
         _droneStatusLabel = GetNodeOrNull<Label>(DroneStatusLabelPath);
         _droneTelemetryLabel = GetNodeOrNull<Label>(DroneTelemetryLabelPath);
         _weatherStatusLabel = GetNodeOrNull<Label>(WeatherStatusLabelPath);
@@ -242,6 +269,10 @@ public partial class TacticalHud : CanvasLayer
         _selectedAccuracyLabel = GetNodeOrNull<Label>(SelectedAccuracyLabelPath);
         _selectedBergenLabel = GetNodeOrNull<Label>(SelectedBergenLabelPath);
         _selectedFirstAidLabel = GetNodeOrNull<Label>(SelectedFirstAidLabelPath);
+        _selectedPocketLabel = GetNodeOrNull<Label>(SelectedPocketLabelPath);
+        _selectedBergenLootLabel = GetNodeOrNull<Label>(SelectedBergenLootLabelPath);
+        _selectedSearchLabel = GetNodeOrNull<Label>(SelectedSearchLabelPath);
+        _selectedSearchBar = GetNodeOrNull<ProgressBar>(SelectedSearchBarPath);
 
         _simulationHost = GetNodeOrNull<SimulationHost>(SimulationHostPath);
         _commandController = GetNodeOrNull<CommandController>(CommandControllerPath);
@@ -404,6 +435,7 @@ public partial class TacticalHud : CanvasLayer
         UpdateReturnToHideoutButtons(_simulationHost != null && _simulationHost.IsCampaignRaid, snapshot.Outcome);
         UpdateBergenStatus(snapshot.HasBergenCache, snapshot.CanExtract);
         UpdateFirstAidStatus(snapshot.FirstAidKits);
+        UpdateStashLootStatus(snapshot);
         UpdateDroneStatus(snapshot);
         UpdateWeatherStatus(snapshot.Weather, snapshot.EffectiveSightRange);
         UpdatePatrolStatus(snapshot);
@@ -645,6 +677,7 @@ public partial class TacticalHud : CanvasLayer
                     StayBehind.Core.OrderKind.AttackTarget => "ATK",
                     StayBehind.Core.OrderKind.ReviveAlly => "REV",
                     StayBehind.Core.OrderKind.Extract => "EXT",
+                    StayBehind.Core.OrderKind.Interact => s.IsSearching ? "SRCH" : "LOOT",
                     _ => "HOLD"
                 };
                 string flags = "";
@@ -816,6 +849,113 @@ public partial class TacticalHud : CanvasLayer
         if (_selectedFirstAidLabel != null)
         {
             _selectedFirstAidLabel.Text = $"FIRST AID: {snapshot.FirstAidKits}";
+        }
+
+        if (_selectedPocketLabel != null)
+        {
+            _selectedPocketLabel.Text = FormatPocketLootText(soldier);
+        }
+
+        if (_selectedBergenLootLabel != null)
+        {
+            _selectedBergenLootLabel.Text = FormatBergenLootText(soldier);
+        }
+
+        if (_selectedSearchLabel != null && _selectedSearchBar != null)
+        {
+            bool searching = soldier.IsSearching && soldier.InteractionDurationSeconds > 0.0f;
+            _selectedSearchLabel.Visible = searching;
+            _selectedSearchBar.Visible = searching;
+            if (searching)
+            {
+                _selectedSearchLabel.Text = FormatSearchProgressText(soldier);
+                float completed = Mathf.Clamp(
+                    1.0f - (soldier.InteractionRemainingSeconds / Mathf.Max(0.01f, soldier.InteractionDurationSeconds)),
+                    0.0f,
+                    1.0f);
+                _selectedSearchBar.MaxValue = 100.0;
+                _selectedSearchBar.Value = completed * 100.0;
+            }
+            else
+            {
+                _selectedSearchLabel.Text = "";
+                _selectedSearchBar.Value = 0.0;
+            }
+        }
+    }
+
+    public static string FormatSupplyKindLabel(SupplyKind kind)
+    {
+        return kind switch
+        {
+            SupplyKind.Rations => "Rations",
+            SupplyKind.Fuel => "Fuel",
+            SupplyKind.Meds => "Meds",
+            SupplyKind.Batteries => "Batteries",
+            SupplyKind.Ammo556 => "5.56",
+            SupplyKind.Ammo545 => "5.45",
+            SupplyKind.Rifle545 => "5.45 Rifle",
+            SupplyKind.RelayCodes => "Codes",
+            SupplyKind.DemoParts => "Demo",
+            _ => kind.ToString()
+        };
+    }
+
+    public static string FormatSupplyBundleSummary(SupplyBundleDto[] bundles)
+    {
+        if (bundles == null || bundles.Length == 0)
+        {
+            return "Empty";
+        }
+
+        var parts = new string[bundles.Length];
+        for (int i = 0; i < bundles.Length; i++)
+        {
+            parts[i] = $"{bundles[i].Quantity}x {FormatSupplyKindLabel(bundles[i].Kind)}";
+        }
+
+        return string.Join(", ", parts);
+    }
+
+    public static string FormatStashLootText(SimulationSnapshotDto snapshot)
+    {
+        var bundles = snapshot?.CachedBergenLoot;
+        return $"STASH LOOT: {FormatSupplyBundleSummary(bundles)}";
+    }
+
+    public static string FormatPocketLootText(SoldierSnapshotDto soldier)
+    {
+        return soldier.HasPocketItem
+            ? $"POCKET: {soldier.PocketItem.Quantity}x {FormatSupplyKindLabel(soldier.PocketItem.Kind)}"
+            : "POCKET: EMPTY";
+    }
+
+    public static string FormatBergenLootText(SoldierSnapshotDto soldier)
+    {
+        if (!soldier.CarryingBergen)
+        {
+            return "BERGEN LOOT: FIGHTING ORDER";
+        }
+
+        var bundles = soldier.CarriedBergenLoot ?? System.Array.Empty<SupplyBundleDto>();
+        return $"BERGEN LOOT ({bundles.Length}/{Logistics.BergenSlotCapacity}): {FormatSupplyBundleSummary(bundles)}";
+    }
+
+    public static string FormatSearchProgressText(SoldierSnapshotDto soldier)
+    {
+        if (!soldier.IsSearching)
+        {
+            return "";
+        }
+
+        return $"SEARCHING {soldier.ActiveInteractionNodeId}: {soldier.InteractionRemainingSeconds:F1}s";
+    }
+
+    private void UpdateStashLootStatus(SimulationSnapshotDto snapshot)
+    {
+        if (_stashLootLabel != null)
+        {
+            _stashLootLabel.Text = FormatStashLootText(snapshot);
         }
     }
 

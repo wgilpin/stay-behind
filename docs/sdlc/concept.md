@@ -1,34 +1,27 @@
-# Stay-Behind UK (Slice 1)
+# Stay-Behind UK (Slice 2A: Raid, Scavenge & Hideout)
 
 ## Problem
 
-Survival games like _Rust_ rely on punishing starvation meters and visible fortress defence, while squad tactics games like _XCOM_ split exploration from turn-based combat with jarring seams, and almost none use a recognisable UK setting. Today the only options are playing genres that keep grounded survival preparation and small-unit tactics apart, or starting an unscoped dream project that stalls in asset and AI sprawl before a single firefight works.
+Slice 1 proves one rural firefight works, but readiness buffs, medkits, and unified ammo arrive free each run, and extraction requires a full patrol wipe. Without persistence between raids, players never ghost targets, break contact early, or trade warmth and battery power against hideout detection.
 
 ## Who it is for
 
-Me — a solo developer building this for my own enjoyment, drawing on _Valheim_, _7 Days to Die_, _Squad Leader_, _Traveller_, and _Modern Warfare_. If the Slice 1 firefight loop is not fun to replay on a single map, or if line-of-sight and AI state machines bog down before a working skirmish, I will stop.
+Me — a solo developer building this for my own enjoyment. If the hideout feels like bookkeeping rather than tense survival-versus-signature choices that reshape the next raid, I will rethink it before building a regional map.
 
 ## The smallest thing that proves it
 
-A self-contained isometric, real-time-with-pause tactical sandbox on one hand-authored rural UK map:
+A 5–7 day operation linking a 2D hideout screen to raids across two hand-authored maps (`FarmsteadSlice1` and a Roadside Pharmacy & Comms Relay):
 
-- A four-person stay-behind squad enters with _Valheim_-style readiness buffs and unified small-arms ammo: food and hydration combine to set max stamina (governing sprint time) and fade over time until replenished, while warmth and dryness affect weapon accuracy only.
-- The squad caches heavy bergens to shed movement and stealth penalties and unlock flat leopard crawling; the cache becomes their extraction point.
-- Players issue individual movement, stance (standing, crouched wall-sneaking, and slow leopard crawling), and target orders while setting squad-wide fire discipline (weapons hold, tight, and free); stationary soldiers take adjacent cover and engage according to that posture.
-- Russian patrols follow coherent goals—either resting around a fire with perimeter sentries or sweeping through village buildings toward the squad's arrival direction—using directional vision, reaction delays on contact, nearby cover, and casualty fallbacks to regroup and fight again.
-- Weather (rain, fog, snow) degrades sightlines and grounds or limits hover-locking quadcopter drones.
-- Combat uses sightlines, cover modifiers, two-hit patrol durability, and HP-linked movement speed. Reaching 0 HP downs a soldier until revived with first aid (capped at 25% HP).
-- Eliminating the entire Russian patrol leaves no witnesses and unlocks extraction; surviving squadmates rally at the cached bergens to complete the run, and any unrevived 0 HP casualties left behind are lost on exit.
+- **Covert hideout**: Staying cold and dark emits zero signature, leaving wet kit wet and batteries flat. Running a stove (hot-food stamina, dry-kit accuracy) or charger (drone batteries) burns fuel and raises `Hideout Compromise` (`0–100%`). Medical rest spends meds over 1–2 days to heal past `25%` HP; radio use previews weather and patrols (transmitting adds RF signature). Relocating spends a day within carry limits to reset compromise; `100%` forces a midnight bug-out, losing uncarried stores and leaving the squad cold and exhausted.
+- **Scavenging and calibre scarcity**: Timed searches of containers and Russian bodies yield slot-light bundles (`Rations`, `Fuel`, `Meds`, `Batteries`, `5.45mm` rifles/ammo, demolition parts/codes). Fighting Order pockets one light item; bulk haul requires wearing or loading cached bergens. Finite `5.56mm` forces switching to captured `5.45mm` rifles.
+- **Open extraction, runners, and QRF**: Bergen extraction stays open for ghost raids or mid-fight retreats; map-edge retreats in Fighting Order forfeit cached bergens. Broken patrol survivors flee off-map as runners, spiking `Parish Alert` and `Hideout Compromise`. Loud contact starts a `~90–120s` QRF timer; at `0:00`, mobile survivors scatter off-map in Fighting Order, losing cached bergens, bulk loot, and unrevived `0`-HP casualties (permadeath).
+- **Win/loss**: Scavenge demolition parts and codes, rig the comms relay, and extract at bergens before QRF reaches `0:00`; squad wipe loses.
 
 ## Out of scope
 
-- Whole-UK campaign map and visible base construction or wave defence (permanent).
-- Electronic warfare (EW) signal degradation and jammers (deferred beyond Slice 1).
-- Regional insurgency layer, hideout compromise loop, post-fight runner escape consequences, and Red/Amber cell seeding (deferred to Slice 2+).
-- Morale, pinning, and suppression subsystems beyond contact shock and casualty fallback-and-regroup.
-- Calibre-specific ammunition scarcity.
-- Civilian crowds, grey-man stealth, and dialogue.
-- Procedural or stamp-stitched map generation.
+- Stitched terrain chunks, 3D walkable hideouts, grid inventory, and spawned QRF combat waves.
+- Regional OS map, cell seeding, recruitment, civilians, grey-man stealth, and dialogue.
+- Enemy drones, EW jammers, night/thermal optics, grenades, and suppression systems.
 
 ## Open questions
 

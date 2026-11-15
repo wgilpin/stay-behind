@@ -118,6 +118,26 @@ type OrderKind =
     | CacheBergens = 4
     | PilotDrone = 5
     | Extract = 6
+    | Interact = 7
+
+[<Struct>]
+type SupplyBundleDto =
+    { Kind: SupplyKind
+      WeightClass: SupplyWeightClass
+      Quantity: int }
+    static member Empty : SupplyBundleDto =
+        { Kind = SupplyKind.Meds
+          WeightClass = SupplyWeightClass.Light
+          Quantity = 0 }
+
+[<Struct>]
+type LootNodeSnapshotDto =
+    { Id: string
+      Kind: LootNodeKind
+      Position: Vec3
+      Label: string
+      Contents: SupplyBundleDto[]
+      SearchDurationSeconds: float32 }
 
 [<Struct>]
 type SoldierSnapshotDto =
@@ -140,6 +160,14 @@ type SoldierSnapshotDto =
       MoveTarget: Vec3
       AttackTargetId: string
       ReviveTargetId: string
+      InteractTargetId: string
+      IsSearching: bool
+      ActiveInteractionNodeId: string
+      InteractionRemainingSeconds: float32
+      InteractionDurationSeconds: float32
+      HasPocketItem: bool
+      PocketItem: SupplyBundleDto
+      CarriedBergenLoot: SupplyBundleDto[]
       InCover: bool
       CoverGrade: CoverGrade
       CoverNormal: Vec3
@@ -256,6 +284,8 @@ type PlayerCommandKind =
     | SetWeather = 8
     | SetStance = 9
     | SetSquadRoe = 10
+    | Interact = 11
+    | RetrieveBergens = 12
 
 [<Struct>]
 type PlayerCommandDto =
@@ -280,6 +310,18 @@ type PlayerCommandDto =
           ActorId = actorId
           Destination = Vec3.zero
           TargetId = "" }
+
+    static member RetrieveBergens(actorId: string) : PlayerCommandDto =
+        { Kind = PlayerCommandKind.RetrieveBergens
+          ActorId = actorId
+          Destination = Vec3.zero
+          TargetId = "" }
+
+    static member Interact(actorId: string, lootNodeId: string) : PlayerCommandDto =
+        { Kind = PlayerCommandKind.Interact
+          ActorId = actorId
+          Destination = Vec3.zero
+          TargetId = lootNodeId }
 
     static member Revive(actorId: string, allyId: string) : PlayerCommandDto =
         { Kind = PlayerCommandKind.Revive
@@ -351,6 +393,8 @@ type SimEventKind =
     | BergensCached = 6
     | AllyRevived = 7
     | SquadExtracted = 8
+    | LootCollected = 9
+    | BergensRetrieved = 10
 
 [<Struct>]
 type SimEventDto =
@@ -384,8 +428,57 @@ type SimulationSnapshotDto
         hasCampfire: bool,
         campfirePosition: Vec3,
         patrolFallbackState: PatrolFallbackState,
-        canExtract: bool
+        canExtract: bool,
+        lootNodes: LootNodeSnapshotDto[],
+        cachedBergenLoot: SupplyBundleDto[]
     ) =
+    new
+        (
+            elapsedSeconds: float32,
+            soldiers: SoldierSnapshotDto[],
+            patrol: PatrolMemberSnapshotDto[],
+            isPatrolRouted: bool,
+            outcome: MissionOutcomeKind,
+            patrolRetreatExit: Vec3,
+            hasBergenCache: bool,
+            bergenCachePosition: Vec3,
+            firstAidKits: int,
+            extractedSoldierIds: string[],
+            lostSoldierIds: string[],
+            drone: DroneSnapshotDto,
+            weather: WeatherCondition,
+            effectiveSightRange: float32,
+            roe: SquadRoe,
+            patrolGoal: PatrolGoalKind,
+            hasCampfire: bool,
+            campfirePosition: Vec3,
+            patrolFallbackState: PatrolFallbackState,
+            canExtract: bool
+        ) =
+        SimulationSnapshotDto(
+            elapsedSeconds,
+            soldiers,
+            patrol,
+            isPatrolRouted,
+            outcome,
+            patrolRetreatExit,
+            hasBergenCache,
+            bergenCachePosition,
+            firstAidKits,
+            extractedSoldierIds,
+            lostSoldierIds,
+            drone,
+            weather,
+            effectiveSightRange,
+            roe,
+            patrolGoal,
+            hasCampfire,
+            campfirePosition,
+            patrolFallbackState,
+            canExtract,
+            Array.empty,
+            Array.empty)
+
     new
         (
             elapsedSeconds: float32,
@@ -726,6 +819,8 @@ type SimulationSnapshotDto
     member _.CampfirePosition = campfirePosition
     member _.PatrolFallbackState = patrolFallbackState
     member _.CanExtract = canExtract
+    member _.LootNodes = if isNull (box lootNodes) then Array.empty else lootNodes
+    member _.CachedBergenLoot = if isNull (box cachedBergenLoot) then Array.empty else cachedBergenLoot
 
 type StepResultDto(state: SimulationState, snapshot: SimulationSnapshotDto, events: SimEventDto[]) =
     member _.State = state
@@ -1048,20 +1143,41 @@ module Interop =
     let DefaultSlice1Config () : Slice1ScenarioConfigDto =
         CreateSlice1ConfigForGoal PatrolGoalKind.Bivouac
 
+    let private toSupplyBundleDto (bundle: SupplyBundle) : SupplyBundleDto =
+        { Kind = bundle.Kind
+          WeightClass = Logistics.classifyWeight bundle.Kind
+          Quantity = bundle.Quantity }
+
     let ToSnapshot (state: SimulationState) : SimulationSnapshotDto =
         let soldiers =
             state.Soldiers
             |> Map.toSeq
             |> Seq.map (fun (_, soldier) ->
-                let orderKind, moveTarget, attackTargetId, reviveTargetId =
+                let orderKind, moveTarget, attackTargetId, reviveTargetId, interactTargetId =
                     match soldier.ActiveOrder with
-                    | Hold -> OrderKind.Hold, Vec3.zero, "", ""
-                    | MoveTo dest -> OrderKind.MoveTo, dest, "", ""
-                    | AttackTarget targetId -> OrderKind.AttackTarget, Vec3.zero, ActorId.value targetId, ""
-                    | ReviveAlly allyId -> OrderKind.ReviveAlly, Vec3.zero, "", ActorId.value allyId
-                    | CacheBergens -> OrderKind.CacheBergens, Vec3.zero, "", ""
-                    | PilotDrone dest -> OrderKind.PilotDrone, dest, "", ""
-                    | Extract -> OrderKind.Extract, Vec3.zero, "", ""
+                    | Hold -> OrderKind.Hold, Vec3.zero, "", "", ""
+                    | MoveTo dest -> OrderKind.MoveTo, dest, "", "", ""
+                    | AttackTarget targetId -> OrderKind.AttackTarget, Vec3.zero, ActorId.value targetId, "", ""
+                    | ReviveAlly allyId -> OrderKind.ReviveAlly, Vec3.zero, "", ActorId.value allyId, ""
+                    | CacheBergens -> OrderKind.CacheBergens, Vec3.zero, "", "", ""
+                    | PilotDrone dest -> OrderKind.PilotDrone, dest, "", "", ""
+                    | Extract -> OrderKind.Extract, Vec3.zero, "", "", ""
+                    | Interact nodeId -> OrderKind.Interact, Vec3.zero, "", "", NodeId.value nodeId
+
+                let isSearching, activeNodeId, remainingSec, durationSec =
+                    match soldier.ActiveInteraction with
+                    | Some(Searching(nodeId, rem, total)) -> true, NodeId.value nodeId, rem, total
+                    | None -> false, "", 0.0f, 0.0f
+
+                let hasPocketItem, pocketItemDto =
+                    match soldier.PocketItem with
+                    | Some item -> true, toSupplyBundleDto item
+                    | None -> false, SupplyBundleDto.Empty
+
+                let carriedLootDtos =
+                    soldier.CarriedBergenLoot
+                    |> List.map toSupplyBundleDto
+                    |> List.toArray
 
                 let coverGrade, coverNormal =
                     match soldier.Cover with
@@ -1087,6 +1203,14 @@ module Interop =
                   MoveTarget = moveTarget
                   AttackTargetId = attackTargetId
                   ReviveTargetId = reviveTargetId
+                  InteractTargetId = interactTargetId
+                  IsSearching = isSearching
+                  ActiveInteractionNodeId = activeNodeId
+                  InteractionRemainingSeconds = remainingSec
+                  InteractionDurationSeconds = durationSec
+                  HasPocketItem = hasPocketItem
+                  PocketItem = pocketItemDto
+                  CarriedBergenLoot = carriedLootDtos
                   InCover = coverGrade <> CoverGrade.None
                   CoverGrade = coverGrade
                   CoverNormal = coverNormal
@@ -1202,6 +1326,23 @@ module Interop =
             && (state.AllowOpenExtraction || state.IsPatrolRouted)
             && outcomeKind = MissionOutcomeKind.InProgress
 
+        let lootNodeDtos =
+            state.LootNodes
+            |> Map.toSeq
+            |> Seq.map (fun (_, node) ->
+                { Id = NodeId.value node.Id
+                  Kind = node.Kind
+                  Position = node.Position
+                  Label = node.Label
+                  Contents = node.Contents |> List.map toSupplyBundleDto |> List.toArray
+                  SearchDurationSeconds = node.SearchDurationSeconds })
+            |> Seq.toArray
+
+        let cachedLootDtos =
+            state.CachedBergenLoot
+            |> List.map toSupplyBundleDto
+            |> List.toArray
+
         SimulationSnapshotDto(
             state.ElapsedSeconds,
             soldiers,
@@ -1222,7 +1363,9 @@ module Interop =
             hasCampfire,
             campfirePos,
             state.PatrolFallbackState,
-            canExtract)
+            canExtract,
+            lootNodeDtos,
+            cachedLootDtos)
 
     let private toCommandList (commands: IReadOnlyList<PlayerCommandDto>) : PlayerCommand list =
         if isNull commands then
@@ -1237,6 +1380,10 @@ module Interop =
                       yield OrderAttackTarget(ActorId c.ActorId, ActorId c.TargetId)
                   | PlayerCommandKind.CacheBergens when not (String.IsNullOrWhiteSpace c.ActorId) ->
                       yield OrderCacheBergens(ActorId c.ActorId)
+                  | PlayerCommandKind.RetrieveBergens when not (String.IsNullOrWhiteSpace c.ActorId) ->
+                      yield OrderRetrieveBergens(ActorId c.ActorId)
+                  | PlayerCommandKind.Interact when not (String.IsNullOrWhiteSpace c.ActorId) && not (String.IsNullOrWhiteSpace c.TargetId) ->
+                      yield OrderInteract(ActorId c.ActorId, NodeId c.TargetId)
                   | PlayerCommandKind.Revive when not (String.IsNullOrWhiteSpace c.ActorId) && not (String.IsNullOrWhiteSpace c.TargetId) ->
                       yield OrderReviveAlly(ActorId c.ActorId, ActorId c.TargetId)
                   | PlayerCommandKind.SetSprint when not (String.IsNullOrWhiteSpace c.ActorId) ->
@@ -1316,6 +1463,7 @@ module Interop =
               WeaponDamage = Combat.DefaultWeaponDamage
               Seed = DeterministicRng.DefaultSeed
               StartCarryingBergens = false
+              SeedRaidLoot = false
               FirstAidKits = Combat.DefaultFirstAidKits
               DroneOperatorId = None
               Spawns = toSoldierSpawns config.Spawns
@@ -1344,6 +1492,7 @@ module Interop =
               WeaponDamage = Combat.DefaultWeaponDamage
               Seed = DeterministicRng.DefaultSeed
               StartCarryingBergens = false
+              SeedRaidLoot = false
               FirstAidKits = Combat.DefaultFirstAidKits
               DroneOperatorId = None
               Spawns = toSoldierSpawns config.Soldiers
@@ -1372,6 +1521,7 @@ module Interop =
               WeaponDamage = config.WeaponDamage
               Seed = config.Seed
               StartCarryingBergens = false
+              SeedRaidLoot = false
               FirstAidKits = Combat.DefaultFirstAidKits
               DroneOperatorId = None
               Spawns = toSoldierSpawns config.Soldiers
@@ -1389,6 +1539,7 @@ module Interop =
               WeaponDamage = config.WeaponDamage
               Seed = config.Seed
               StartCarryingBergens = false
+              SeedRaidLoot = false
               FirstAidKits = Combat.DefaultFirstAidKits
               DroneOperatorId = None
               Spawns = toSoldierSpawns config.Soldiers
@@ -1406,6 +1557,7 @@ module Interop =
               WeaponDamage = config.WeaponDamage
               Seed = config.Seed
               StartCarryingBergens = config.StartCarryingBergens
+              SeedRaidLoot = false
               FirstAidKits = max 0 config.FirstAidKits
               DroneOperatorId = Some (ActorId "soldier-1")
               Spawns = toSoldierSpawns config.Soldiers
@@ -1439,6 +1591,7 @@ module Interop =
                   WeaponDamage = config.WeaponDamage
                   Seed = config.Seed
                   StartCarryingBergens = config.StartCarryingBergens
+                  SeedRaidLoot = false
                   FirstAidKits = max 0 config.FirstAidKits
                   DroneOperatorId = droneOp
                   Spawns = toSoldierSpawns config.Soldiers
@@ -1622,6 +1775,24 @@ module Interop =
                       TargetPosition = Vec3.zero
                       Hit = false
                       Damage = 0
+                      RemainingHp = 0 }
+                | BergensRetrieved(actorId, pos) ->
+                    { Kind = SimEventKind.BergensRetrieved
+                      ActorId = ActorId.value actorId
+                      TargetId = ""
+                      Position = pos
+                      TargetPosition = Vec3.zero
+                      Hit = false
+                      Damage = 0
+                      RemainingHp = 0 }
+                | LootCollected(actorId, nodeId, collectedCount) ->
+                    { Kind = SimEventKind.LootCollected
+                      ActorId = ActorId.value actorId
+                      TargetId = NodeId.value nodeId
+                      Position = Vec3.zero
+                      TargetPosition = Vec3.zero
+                      Hit = collectedCount > 0
+                      Damage = collectedCount
                       RemainingHp = 0 }
                 | AllyRevived(rescuerId, allyId, restoredHp) ->
                     { Kind = SimEventKind.AllyRevived

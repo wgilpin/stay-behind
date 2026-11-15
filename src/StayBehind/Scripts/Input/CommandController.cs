@@ -138,7 +138,7 @@ public partial class CommandController : Node
              !groundDroneKey.Echo &&
              (groundDroneKey.Keycode == Key.G || groundDroneKey.PhysicalKeycode == Key.G)))
         {
-            if (HandleGroundDrone())
+            if (HandleRetrieveBergens() || HandleGroundDrone())
             {
                 GetViewport()?.SetInputAsHandled();
                 return;
@@ -333,6 +333,47 @@ public partial class CommandController : Node
 
         _simulationHost.CyclePatrolGoal();
         return true;
+    }
+
+    public bool HandleRetrieveBergens()
+    {
+        if (_simulationHost == null ||
+            _simulationHost.MissionOutcome != (int)MissionOutcomeKind.InProgress ||
+            string.IsNullOrEmpty(_selectedSoldierId) ||
+            !IsSoldierAlive(_selectedSoldierId))
+        {
+            return false;
+        }
+
+        var snapshot = _simulationHost.CurrentSnapshot;
+        if (snapshot == null || !snapshot.HasBergenCache)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < snapshot.Soldiers.Length; i++)
+        {
+            if (snapshot.Soldiers[i].Id != _selectedSoldierId)
+            {
+                continue;
+            }
+
+            var pos = snapshot.Soldiers[i].Position;
+            var cache = snapshot.BergenCachePosition;
+            float dx = pos.X - cache.X;
+            float dy = pos.Y - cache.Y;
+            float dz = pos.Z - cache.Z;
+            float distSq = dx * dx + dy * dy + dz * dz;
+            if (distSq <= Simulation.DefaultExtractionRadius * Simulation.DefaultExtractionRadius)
+            {
+                _simulationHost.EnqueueCommand(PlayerCommandDto.RetrieveBergens(_selectedSoldierId));
+                return true;
+            }
+
+            break;
+        }
+
+        return false;
     }
 
     public bool HandleGroundDrone()
@@ -642,6 +683,16 @@ public partial class CommandController : Node
                 return true;
             }
 
+            if (collider.HasMeta("loot_node_id"))
+            {
+                string lootNodeId = collider.GetMeta("loot_node_id").AsString();
+                if (!string.IsNullOrEmpty(lootNodeId) && HasNonEmptyLootNode(lootNodeId))
+                {
+                    _simulationHost.EnqueueCommand(PlayerCommandDto.Interact(_selectedSoldierId, lootNodeId));
+                    return true;
+                }
+            }
+
             return false;
         }
 
@@ -844,5 +895,29 @@ public partial class CommandController : Node
         }
 
         return collider.GetParent()?.Name.ToString();
+    }
+
+    private bool HasNonEmptyLootNode(string lootNodeId)
+    {
+        if (_simulationHost == null || string.IsNullOrEmpty(lootNodeId))
+        {
+            return false;
+        }
+
+        var nodes = _simulationHost.CurrentSnapshot?.LootNodes;
+        if (nodes == null)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < nodes.Length; i++)
+        {
+            if (nodes[i].Id == lootNodeId && nodes[i].Contents != null && nodes[i].Contents.Length > 0)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

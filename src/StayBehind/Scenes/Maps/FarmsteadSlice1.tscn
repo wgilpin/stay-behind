@@ -1,4 +1,4 @@
-[gd_scene load_steps=52 format=3 uid="uid://c8farmstead01"]
+[gd_scene load_steps=53 format=3 uid="uid://c8farmstead01"]
 
 [ext_resource type="Script" path="res://Scripts/CoreBridge/SimulationHost.cs" id="1_simhost"]
 [ext_resource type="Script" path="res://Scripts/Sensors/SpatialSensorService.cs" id="2_sensors"]
@@ -27,6 +27,7 @@
 [ext_resource type="Script" path="res://Scripts/Presentation/CombatAudioPresenter.cs" id="25_combat_audio"]
 [ext_resource type="Script" path="res://Scripts/Presentation/ThreatAudioPresenter.cs" id="26_threat_audio"]
 [ext_resource type="Script" path="res://Scripts/Presentation/AmbienceAndUiAudioPresenter.cs" id="27_ambience_audio"]
+[ext_resource type="Script" path="res://Scripts/Presentation/LootInteractablePresenter.cs" id="28_loot_presenter"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_uk"]
 sky_top_color = Color(0.46, 0.52, 0.58, 1)
@@ -358,6 +359,9 @@ SoldierScene = ExtResource("4_soldier")
 PatrolScene = ExtResource("8_patrol")
 DroneScene = ExtResource("10_drone")
 FogOfWarRendererPath = NodePath("../FogOfWarRenderer")
+
+[node name="LootInteractablePresenter" type="Node3D" parent="."]
+script = ExtResource("28_loot_presenter")
 
 [node name="SimulationHost" type="Node" parent="."]
 script = ExtResource("1_simhost")
