@@ -27,7 +27,8 @@ module Operation =
                   Hp = 100
                   RevivedCap = 100
                   IsDead = false
-                  Readiness = Readiness.DefaultFullReadiness })
+                  Readiness = Readiness.DefaultFullReadiness
+                  PocketItem = None })
             |> Map.ofList
 
         { Day = 1
@@ -92,7 +93,8 @@ module Operation =
                         Hp = hp
                         RevivedCap = cap
                         Readiness = ps.Readiness
-                        Stamina = Readiness.maxStamina ps.Readiness }
+                        Stamina = Readiness.maxStamina ps.Readiness
+                        PocketItem = ps.PocketItem }
                 | None -> soldier)
 
         let campfirePos = Simulation.DefaultCampfirePosition
@@ -118,7 +120,47 @@ module Operation =
     let private markSoldierDead (soldier: PersistentSoldier) : PersistentSoldier =
         { soldier with
             Hp = 0
-            IsDead = true }
+            IsDead = true
+            PocketItem = None }
+
+    let private resolveRosterWithSurvivors (op: OperationState) (raid: SimulationState) (survivors: ActorId list) (lost: ActorId list) : OperationState =
+        let nextDay = op.Day + 1
+        let survivorSet = Set.ofList survivors
+        let lostSet = Set.ofList lost
+        let nextRoster =
+            op.Roster
+            |> Map.map (fun id persistent ->
+                if persistent.IsDead || Set.contains id lostSet then
+                    markSoldierDead persistent
+                elif Set.contains id survivorSet then
+                    match Map.tryFind id raid.Soldiers with
+                    | Some rs when rs.Hp > 0 ->
+                        let cap = Math.Clamp(rs.RevivedCap, 1, 100)
+                        let hp = Math.Clamp(rs.Hp, 1, cap)
+                        { persistent with
+                            Hp = hp
+                            RevivedCap = cap
+                            IsDead = false
+                            Readiness = rs.Readiness
+                            PocketItem = rs.PocketItem }
+                    | _ -> markSoldierDead persistent
+                else
+                    match Map.tryFind id raid.Soldiers with
+                    | Some rs when rs.Hp <= 0 -> markSoldierDead persistent
+                    | _ -> persistent)
+        let allDead =
+            nextRoster |> Map.forall (fun _ s -> s.IsDead || s.Hp <= 0)
+        let nextOutcome =
+            if allDead || nextDay > op.MaxDays then
+                OperationOutcome.OperationDefeat
+            else
+                OperationOutcome.OperationActive
+        { op with
+            Day = nextDay
+            FirstAidKits = max 0 raid.FirstAidKits
+            Weather = forecastWeather op.Seed nextDay
+            Roster = nextRoster
+            Outcome = nextOutcome }
 
     let resolveRaid (op: OperationState) (raid: SimulationState) : OperationState =
         if op.Outcome <> OperationOutcome.OperationActive then
@@ -144,42 +186,9 @@ module Operation =
                     Roster = nextRoster
                     Outcome = OperationOutcome.OperationDefeat }
             | Victory(extracted, lost) ->
-                let nextDay = op.Day + 1
-                let extractedSet = Set.ofList extracted
-                let lostSet = Set.ofList lost
-                let nextRoster =
-                    op.Roster
-                    |> Map.map (fun id persistent ->
-                        if persistent.IsDead || Set.contains id lostSet then
-                            markSoldierDead persistent
-                        elif Set.contains id extractedSet then
-                            match Map.tryFind id raid.Soldiers with
-                            | Some rs when rs.Hp > 0 ->
-                                let cap = Math.Clamp(rs.RevivedCap, 1, 100)
-                                let hp = Math.Clamp(rs.Hp, 1, cap)
-                                { persistent with
-                                    Hp = hp
-                                    RevivedCap = cap
-                                    IsDead = false
-                                    Readiness = rs.Readiness }
-                            | _ -> markSoldierDead persistent
-                        else
-                            match Map.tryFind id raid.Soldiers with
-                            | Some rs when rs.Hp <= 0 -> markSoldierDead persistent
-                            | _ -> persistent)
-                let allDead =
-                    nextRoster |> Map.forall (fun _ s -> s.IsDead || s.Hp <= 0)
-                let nextOutcome =
-                    if allDead || nextDay > op.MaxDays then
-                        OperationOutcome.OperationDefeat
-                    else
-                        OperationOutcome.OperationActive
-                { op with
-                    Day = nextDay
-                    FirstAidKits = max 0 raid.FirstAidKits
-                    Weather = forecastWeather op.Seed nextDay
-                    Roster = nextRoster
-                    Outcome = nextOutcome }
+                resolveRosterWithSurvivors op raid extracted lost
+            | RetreatedMapEdge(retreated, lost) ->
+                resolveRosterWithSurvivors op raid retreated lost
 
     let stepHideoutColdRest (op: OperationState) : OperationState =
         if op.Outcome <> OperationOutcome.OperationActive then

@@ -268,6 +268,7 @@ void fragment() {
             bool hasMoveOrder = soldier.OrderKind == OrderKind.MoveTo ||
                                 soldier.OrderKind == OrderKind.ReviveAlly ||
                                 soldier.OrderKind == OrderKind.Extract ||
+                                soldier.OrderKind == OrderKind.RetreatMapEdge ||
                                 soldier.OrderKind == OrderKind.AttackTarget ||
                                 (soldier.OrderKind == OrderKind.Interact && !soldier.IsSearching);
             bool isMoving = UpdateLocomotionAndYaw(
@@ -710,6 +711,11 @@ void fragment() {
         if (snapshot.Outcome == MissionOutcomeKind.Victory)
         {
             return "BERGENS [EXTRACTED]";
+        }
+
+        if (snapshot.Outcome == MissionOutcomeKind.Retreated)
+        {
+            return "BERGENS [LOST]";
         }
 
         if (snapshot.CanExtract)

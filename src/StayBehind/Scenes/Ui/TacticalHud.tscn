@@ -386,6 +386,51 @@ mouse_filter = 0
 theme_override_font_sizes/font_size = 16
 text = "RETURN TO HIDEOUT"
 
+[node name="SquadRetreatedBanner" type="PanelContainer" parent="TopCenter/BannerStack"]
+visible = false
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_rout_banner")
+
+[node name="MarginContainer" type="MarginContainer" parent="TopCenter/BannerStack/SquadRetreatedBanner"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 18
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 18
+theme_override_constants/margin_bottom = 8
+
+[node name="BannerContent" type="VBoxContainer" parent="TopCenter/BannerStack/SquadRetreatedBanner/MarginContainer"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="SquadRetreatedLabel" type="Label" parent="TopCenter/BannerStack/SquadRetreatedBanner/MarginContainer/BannerContent"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.96, 0.78, 0.36, 1)
+theme_override_font_sizes/font_size = 22
+text = "SQUAD RETREATED — BERGENS LOST"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="RetreatSummaryLabel" type="Label" parent="TopCenter/BannerStack/SquadRetreatedBanner/MarginContainer/BannerContent"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.88, 0.94, 0.88, 1)
+theme_override_font_sizes/font_size = 18
+text = "RETREATED: 0 | LOST: 0"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="RetreatReturnToHideoutButton" type="Button" parent="TopCenter/BannerStack/SquadRetreatedBanner/MarginContainer/BannerContent"]
+visible = false
+layout_mode = 2
+focus_mode = 0
+mouse_filter = 0
+theme_override_font_sizes/font_size = 16
+text = "RETURN TO HIDEOUT"
+
 [node name="BottomLeft" type="MarginContainer" parent="."]
 anchors_preset = 2
 anchor_top = 1.0
@@ -540,7 +585,7 @@ layout_mode = 2
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.86, 0.9, 0.84, 1)
 theme_override_font_sizes/font_size = 14
-text = "LMB Select | RMB Order | SPACE Pause | B Bergens | C Stance | X Prone | SHIFT Sprint | Q/G Drone | V Weather | P Goal | E Extract | 1/2/3 ROE"
+text = "LMB Select | RMB Order | SPACE Pause | B Bergens | C Stance | X Prone | SHIFT Sprint | Q/G Drone | V Weather | P Goal | E Extract | R Retreat | 1/2/3 ROE"
 horizontal_alignment = 2
 
 [node name="DroneFeedPanel" type="PanelContainer" parent="."]
