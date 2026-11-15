@@ -194,6 +194,59 @@ public partial class SpatialSensorService : Node
         return (int)CoverGrade.None;
     }
 
+    public static bool TryResolveSoldierNavTarget(
+        SimulationSnapshotDto snapshot,
+        SoldierSnapshotDto soldier,
+        out Vec3 target)
+    {
+        target = new Vec3(0.0f, 0.0f, 0.0f);
+        if (snapshot == null || soldier.Hp <= 0)
+        {
+            return false;
+        }
+
+        if (soldier.OrderKind == OrderKind.MoveTo)
+        {
+            target = soldier.MoveTarget;
+            return true;
+        }
+
+        if (soldier.OrderKind == OrderKind.AttackTarget &&
+            TryGetLivingPatrolPosition(snapshot, soldier.AttackTargetId, out var targetPos))
+        {
+            target = targetPos;
+            return true;
+        }
+
+        if (soldier.OrderKind == OrderKind.ReviveAlly &&
+            TryGetDownedSoldierPosition(snapshot, soldier.ReviveTargetId, out var allyPos))
+        {
+            target = allyPos;
+            return true;
+        }
+
+        if (soldier.OrderKind == OrderKind.Extract && snapshot.HasBergenCache)
+        {
+            target = snapshot.BergenCachePosition;
+            return true;
+        }
+
+        if (soldier.OrderKind == OrderKind.Interact &&
+            TryGetLootNodePosition(snapshot, soldier.InteractTargetId, out var lootPos))
+        {
+            target = lootPos;
+            return true;
+        }
+
+        if (soldier.OrderKind == OrderKind.RetreatMapEdge)
+        {
+            target = Simulation.DefaultMapEdgeRetreatTarget;
+            return true;
+        }
+
+        return false;
+    }
+
     private NavSteerEntryDto[] SampleNavSteers(
         SimulationSnapshotDto snapshot,
         SightlineEntryDto[] sightlineEntries)
@@ -214,36 +267,7 @@ public partial class SpatialSensorService : Node
 
         foreach (var soldier in snapshot.Soldiers)
         {
-            if (soldier.Hp <= 0)
-            {
-                continue;
-            }
-
-            Vec3 toPos;
-            if (soldier.OrderKind == OrderKind.MoveTo)
-            {
-                toPos = soldier.MoveTarget;
-            }
-            else if (soldier.OrderKind == OrderKind.AttackTarget &&
-                     TryGetLivingPatrolPosition(snapshot, soldier.AttackTargetId, out var targetPos))
-            {
-                toPos = targetPos;
-            }
-            else if (soldier.OrderKind == OrderKind.ReviveAlly &&
-                     TryGetDownedSoldierPosition(snapshot, soldier.ReviveTargetId, out var allyPos))
-            {
-                toPos = allyPos;
-            }
-            else if (soldier.OrderKind == OrderKind.Extract && snapshot.HasBergenCache)
-            {
-                toPos = snapshot.BergenCachePosition;
-            }
-            else if (soldier.OrderKind == OrderKind.Interact &&
-                     TryGetLootNodePosition(snapshot, soldier.InteractTargetId, out var lootPos))
-            {
-                toPos = lootPos;
-            }
-            else
+            if (!TryResolveSoldierNavTarget(snapshot, soldier, out var toPos))
             {
                 continue;
             }

@@ -50,6 +50,7 @@
     <Compile Include="HideoutScreenTests.fs" />
     <Compile Include="RaidRoundtripTests.fs" />
     <Compile Include="ScavengingLogisticsTests.fs" />
+    <Compile Include="MapEdgeRetreatTests.fs" />
   </ItemGroup>
 
   <ItemGroup>

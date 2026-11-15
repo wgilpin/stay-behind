@@ -109,6 +109,7 @@ type MissionOutcomeKind =
     | InProgress = 0
     | Victory = 1
     | Defeat = 2
+    | Retreated = 3
 
 type OrderKind =
     | Hold = 0
@@ -119,6 +120,7 @@ type OrderKind =
     | PilotDrone = 5
     | Extract = 6
     | Interact = 7
+    | RetreatMapEdge = 8
 
 [<Struct>]
 type SupplyBundleDto =
@@ -286,6 +288,7 @@ type PlayerCommandKind =
     | SetSquadRoe = 10
     | Interact = 11
     | RetrieveBergens = 12
+    | RetreatMapEdge = 13
 
 [<Struct>]
 type PlayerCommandDto =
@@ -347,6 +350,18 @@ type PlayerCommandDto =
           Destination = Vec3.zero
           TargetId = "" }
 
+    static member RetreatMapEdge(actorId: string) : PlayerCommandDto =
+        { Kind = PlayerCommandKind.RetreatMapEdge
+          ActorId = actorId
+          Destination = Vec3.zero
+          TargetId = "" }
+
+    static member RetreatSquad() : PlayerCommandDto =
+        { Kind = PlayerCommandKind.RetreatMapEdge
+          ActorId = ""
+          Destination = Vec3.zero
+          TargetId = "" }
+
     static member PilotDrone(actorId: string, destination: Vec3) : PlayerCommandDto =
         { Kind = PlayerCommandKind.PilotDrone
           ActorId = actorId
@@ -395,6 +410,7 @@ type SimEventKind =
     | SquadExtracted = 8
     | LootCollected = 9
     | BergensRetrieved = 10
+    | SquadRetreatedMapEdge = 11
 
 [<Struct>]
 type SimEventDto =
@@ -1163,6 +1179,7 @@ module Interop =
                     | PilotDrone dest -> OrderKind.PilotDrone, dest, "", "", ""
                     | Extract -> OrderKind.Extract, Vec3.zero, "", "", ""
                     | Interact nodeId -> OrderKind.Interact, Vec3.zero, "", "", NodeId.value nodeId
+                    | RetreatMapEdge -> OrderKind.RetreatMapEdge, Vec3.zero, "", "", ""
 
                 let isSearching, activeNodeId, remainingSec, durationSec =
                     match soldier.ActiveInteraction with
@@ -1282,6 +1299,10 @@ module Interop =
                 extracted |> List.map ActorId.value |> List.toArray,
                 lost |> List.map ActorId.value |> List.toArray
             | Defeat -> MissionOutcomeKind.Defeat, Array.empty, Array.empty
+            | RetreatedMapEdge(retreated, lost) ->
+                MissionOutcomeKind.Retreated,
+                retreated |> List.map ActorId.value |> List.toArray,
+                lost |> List.map ActorId.value |> List.toArray
 
         let hasBergenCache, bergenCachePosition =
             match state.BergenCache with
@@ -1415,6 +1436,10 @@ module Interop =
                       yield OrderExtract(ActorId c.ActorId)
                   | PlayerCommandKind.Extract ->
                       yield OrderExtractSquad
+                  | PlayerCommandKind.RetreatMapEdge when not (String.IsNullOrWhiteSpace c.ActorId) ->
+                      yield OrderRetreatMapEdge(ActorId c.ActorId)
+                  | PlayerCommandKind.RetreatMapEdge ->
+                      yield OrderRetreatSquad
                   | _ -> () ]
 
     let PreviewCommands (state: SimulationState) (commands: IReadOnlyList<PlayerCommandDto>) : SimulationSnapshotDto =
@@ -1811,6 +1836,15 @@ module Interop =
                       TargetPosition = Vec3.zero
                       Hit = true
                       Damage = extracted.Length
+                      RemainingHp = lost.Length }
+                | SquadRetreatedMapEdge(retreated, lost) ->
+                    { Kind = SimEventKind.SquadRetreatedMapEdge
+                      ActorId = String.Join(",", retreated |> List.map ActorId.value)
+                      TargetId = String.Join(",", lost |> List.map ActorId.value)
+                      Position = Vec3.zero
+                      TargetPosition = Vec3.zero
+                      Hit = true
+                      Damage = retreated.Length
                       RemainingHp = lost.Length })
             |> List.toArray
 

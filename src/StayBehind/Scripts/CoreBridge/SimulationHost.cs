@@ -27,6 +27,9 @@ public partial class SimulationHost : Node
     public delegate void SquadExtractedEventHandler(int extractedCount, int lostCount);
 
     [Signal]
+    public delegate void SquadRetreatedMapEdgeEventHandler(int retreatedCount, int lostCount);
+
+    [Signal]
     public delegate void SnapshotChangedEventHandler();
 
     public event System.Action<SimulationSnapshotDto, SimEventDto[]> StepEventsDispatched;
@@ -268,6 +271,13 @@ public partial class SimulationHost : Node
             {
                 EmitSignal(
                     SignalName.SquadExtracted,
+                    result.Snapshot.ExtractedSoldierIds.Length,
+                    result.Snapshot.LostSoldierIds.Length);
+            }
+            else if (result.Events[i].Kind == SimEventKind.SquadRetreatedMapEdge)
+            {
+                EmitSignal(
+                    SignalName.SquadRetreatedMapEdge,
                     result.Snapshot.ExtractedSoldierIds.Length,
                     result.Snapshot.LostSoldierIds.Length);
             }

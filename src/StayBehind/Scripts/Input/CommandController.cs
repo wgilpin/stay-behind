@@ -119,6 +119,15 @@ public partial class CommandController : Node
             }
         }
 
+        if (IsUnmodifiedActionOrKey(@event, "retreat_squad", Key.R))
+        {
+            if (HandleRetreatSquad())
+            {
+                GetViewport()?.SetInputAsHandled();
+                return;
+            }
+        }
+
         if (@event.IsActionPressed("toggle_drone_control", allowEcho: false) ||
             (@event is InputEventKey droneKey &&
              droneKey.Pressed &&
@@ -511,8 +520,9 @@ public partial class CommandController : Node
     {
         bool noPrimaryModifiers = @event is not InputEventWithModifiers mod ||
             (!mod.CtrlPressed && !mod.MetaPressed && !mod.AltPressed);
+        bool actionPressed = InputMap.HasAction(actionName) && @event.IsActionPressed(actionName, allowEcho: false);
         return noPrimaryModifiers &&
-            (@event.IsActionPressed(actionName, allowEcho: false) ||
+            (actionPressed ||
              (@event is InputEventKey keyEv &&
               keyEv.Pressed &&
               !keyEv.Echo &&
@@ -593,6 +603,23 @@ public partial class CommandController : Node
         }
 
         _simulationHost.EnqueueCommand(PlayerCommandDto.ExtractSquad());
+        return true;
+    }
+
+    public static bool CanTriggerRetreatSquad(bool allowOpenExtraction, int missionOutcome)
+    {
+        return allowOpenExtraction && missionOutcome == (int)MissionOutcomeKind.InProgress;
+    }
+
+    public bool HandleRetreatSquad()
+    {
+        if (_simulationHost == null ||
+            !CanTriggerRetreatSquad(_simulationHost.AllowOpenExtraction, _simulationHost.MissionOutcome))
+        {
+            return false;
+        }
+
+        _simulationHost.EnqueueCommand(PlayerCommandDto.RetreatSquad());
         return true;
     }
 

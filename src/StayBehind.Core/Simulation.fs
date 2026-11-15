@@ -69,6 +69,13 @@ module Simulation =
     let ProneMoveSpeedMultiplier = 0.30f
     let DefaultRevivalRange = 1.25f
     let DefaultExtractionRadius = 1.75f
+    let DefaultMapEdgeRetreatTarget = Vec3.create 0.0f 0.0f 25.5f
+    let DefaultMapEdgeRetreatMinZ = 24.5f
+    let DefaultMapEdgeRetreatRadius = 4.5f
+
+    let isInMapEdgeRetreatZone (position: Vec3) : bool =
+        position.Z >= DefaultMapEdgeRetreatMinZ
+        && Vec3.distance (Vec3.flattenXZ position) (Vec3.flattenXZ DefaultMapEdgeRetreatTarget) <= DefaultMapEdgeRetreatRadius
     let DroneObserverId = "drone"
     let DefaultDroneMoveSpeed = 12.0f
     let DefaultDroneMaxRange = 28.0f
@@ -322,6 +329,16 @@ module Simulation =
             IsSprinting = true
             Cover = None }
 
+    let private startRetreatMapEdge (soldier: SoldierState) : SoldierState =
+        { soldier with
+            CarryingBergen = false
+            CarriedBergenLoot = []
+            ActiveInteraction = None
+            ActiveOrder = RetreatMapEdge
+            Stance = SoldierStance.Standing
+            IsSprinting = true
+            Cover = None }
+
     let private cancelActiveInteraction (soldier: SoldierState) : SoldierState =
         let nextOrder =
             match soldier.ActiveOrder with
@@ -336,6 +353,7 @@ module Simulation =
         (patrol: Map<ActorId, PatrolMemberState>)
         (firstAidKits: int)
         (allowExtractGate: bool)
+        (allowMapEdgeRetreat: bool)
         (lootNodes: Map<NodeId, LootNode>)
         ((soldiers, droneOpt, bergenCache, cachedLoot, weather, roe, revEvents):
             Map<ActorId, SoldierState> * DroneState option * BergenCacheState * SupplyBundle list * WeatherCondition * SquadRoe * SimEvent list)
@@ -643,6 +661,28 @@ module Simulation =
                     | None -> None
                 nextSoldiers, nextDrone, bergenCache, cachedLoot, weather, roe, revEvents
             | _ -> soldiers, droneOpt, bergenCache, cachedLoot, weather, roe, revEvents
+        | OrderRetreatMapEdge actorId ->
+            match allowMapEdgeRetreat, Map.tryFind actorId soldiers with
+            | true, Some soldier when soldier.Hp > 0 ->
+                let nextSoldiers = Map.add actorId (startRetreatMapEdge soldier) soldiers
+                nextSoldiers, hoverLockIfPilotedBy actorId droneOpt, bergenCache, cachedLoot, weather, roe, revEvents
+            | _ -> soldiers, droneOpt, bergenCache, cachedLoot, weather, roe, revEvents
+        | OrderRetreatSquad ->
+            if allowMapEdgeRetreat then
+                let nextSoldiers =
+                    soldiers
+                    |> Map.map (fun _ soldier ->
+                        if soldier.Hp > 0 then startRetreatMapEdge soldier else soldier)
+                let nextDrone =
+                    match droneOpt with
+                    | Some drone ->
+                        match Map.tryFind drone.OperatorId soldiers with
+                        | Some op when op.Hp > 0 -> hoverLockIfPilotedBy drone.OperatorId droneOpt
+                        | _ -> droneOpt
+                    | None -> None
+                nextSoldiers, nextDrone, bergenCache, cachedLoot, weather, roe, revEvents
+            else
+                soldiers, droneOpt, bergenCache, cachedLoot, weather, roe, revEvents
 
     let private normalizeSoldierPostCommand (soldier: SoldierState) : SoldierState =
         let maxStam = Readiness.maxStamina soldier.Readiness
@@ -919,6 +959,41 @@ module Simulation =
                         Stamina = Readiness.regenerateStamina dt maxStam availStamina
                         IsSprinting = false
                         ActiveOrder = Hold },
+                    None
+            | RetreatMapEdge ->
+                if isInMapEdgeRetreatZone soldier.Position then
+                    { soldier with
+                        Readiness = nextReadiness
+                        Stamina = Readiness.regenerateStamina dt maxStam availStamina
+                        IsSprinting = false },
+                    None
+                elif hasSteer then
+                    let sprintFactor, nextStamina, stillSprinting =
+                        stepMovementStamina dt canSprint maxStam availStamina
+                    let stepDistance = baseEffectiveMoveSpeed * sprintFactor * dt
+                    let dist = Vec3.distance (Vec3.flattenXZ soldier.Position) (Vec3.flattenXZ DefaultMapEdgeRetreatTarget)
+                    let dirToTarget = Vec3.normalize (Vec3.flattenXZ (Vec3.sub DefaultMapEdgeRetreatTarget soldier.Position))
+                    let steerAligns = Vec3.dot (Vec3.flattenXZ steer) dirToTarget > 0.7f
+                    let candidatePos = Vec3.add soldier.Position (Vec3.scale stepDistance steer)
+                    let nextPos =
+                        if isInMapEdgeRetreatZone candidatePos then
+                            candidatePos
+                        elif steerAligns && stepDistance >= dist then
+                            Vec3.create DefaultMapEdgeRetreatTarget.X soldier.Position.Y DefaultMapEdgeRetreatTarget.Z
+                        else
+                            candidatePos
+                    let insideNow = isInMapEdgeRetreatZone nextPos
+                    { soldier with
+                        Position = nextPos
+                        Readiness = nextReadiness
+                        Stamina = nextStamina
+                        IsSprinting = if insideNow then false else stillSprinting },
+                    None
+                else
+                    { soldier with
+                        Readiness = nextReadiness
+                        Stamina = Readiness.regenerateStamina dt maxStam availStamina
+                        IsSprinting = false },
                     None
             | Interact nodeId ->
                 match Map.tryFind nodeId state.LootNodes with
@@ -1886,7 +1961,7 @@ module Simulation =
         let rawSoldiersWithCommands, droneAfterCommands, bergenCacheAfterCommands, cachedLootAfterCommands, weatherAfterCommands, roeAfterCommands, revCommandEvents =
             input.Commands
             |> List.fold
-                (applyCommand state.ArrivalRadius state.Patrol state.FirstAidKits (state.AllowOpenExtraction || state.IsPatrolRouted) state.LootNodes)
+                (applyCommand state.ArrivalRadius state.Patrol state.FirstAidKits (state.AllowOpenExtraction || state.IsPatrolRouted) state.AllowOpenExtraction state.LootNodes)
                 (state.Soldiers, state.Drone, state.BergenCache, state.CachedBergenLoot, state.Weather, state.Roe, [])
 
         let soldiersWithCommands =
@@ -2208,40 +2283,65 @@ module Simulation =
                 not (Map.isEmpty finalSoldiers)
                 && (finalSoldiers |> Map.forall (fun _ s -> s.Hp <= 0))
 
-            let outcome, revAllEvents =
+            let outcome, finalSoldiersAfterOutcome, finalBergenCache, finalCachedLoot, revAllEvents =
                 if state.Outcome = InProgress && allSoldiersDowned then
-                    Defeat, SquadDefeated :: revEventsAfterPatrolFire
+                    Defeat, finalSoldiers, bergenCacheAfterCommands, cachedLootAfterCommands, SquadDefeated :: revEventsAfterPatrolFire
                 elif state.Outcome = InProgress && (stateAfterCommands.AllowOpenExtraction || isPatrolRouted) then
-                    match bergenCacheAfterCommands with
-                    | CachedAt cachePos ->
-                        let livingSoldiers =
+                    let livingSoldiers =
+                        finalSoldiers
+                        |> Map.toList
+                        |> List.choose (fun (id, s) -> if s.Hp > 0 then Some(id, s) else None)
+                    let lostSoldiers =
+                        finalSoldiers
+                        |> Map.toList
+                        |> List.choose (fun (id, s) -> if s.Hp <= 0 then Some id else None)
+                    let hasRetreatingSoldier =
+                        livingSoldiers |> List.exists (fun (_, s) -> s.ActiveOrder = RetreatMapEdge)
+                    let allLivingInRetreatZone =
+                        not (List.isEmpty livingSoldiers)
+                        && (livingSoldiers |> List.forall (fun (_, s) -> isInMapEdgeRetreatZone s.Position))
+
+                    if stateAfterCommands.AllowOpenExtraction && hasRetreatingSoldier && allLivingInRetreatZone then
+                        let retreated = livingSoldiers |> List.map fst
+                        let clearedSoldiers =
                             finalSoldiers
-                            |> Map.toList
-                            |> List.choose (fun (id, s) -> if s.Hp > 0 then Some(id, s) else None)
-                        let hasExtractingSoldier =
-                            livingSoldiers |> List.exists (fun (_, s) -> s.ActiveOrder = Extract)
-                        let allLivingInRadius =
-                            not (List.isEmpty livingSoldiers)
-                            && (livingSoldiers
-                                |> List.forall (fun (_, s) -> Vec3.distance s.Position cachePos <= DefaultExtractionRadius))
-                        if hasExtractingSoldier && allLivingInRadius then
-                            let extracted = livingSoldiers |> List.map fst
-                            let lost =
-                                finalSoldiers
-                                |> Map.toList
-                                |> List.choose (fun (id, s) -> if s.Hp <= 0 then Some id else None)
-                            Victory(extracted, lost), SquadExtracted(extracted, lost) :: revEventsAfterPatrolFire
-                        else
-                            state.Outcome, revEventsAfterPatrolFire
-                    | Uncached -> state.Outcome, revEventsAfterPatrolFire
+                            |> Map.map (fun _ s ->
+                                { s with
+                                    CarryingBergen = false
+                                    CarriedBergenLoot = [] })
+                        RetreatedMapEdge(retreated, lostSoldiers),
+                        clearedSoldiers,
+                        Uncached,
+                        [],
+                        SquadRetreatedMapEdge(retreated, lostSoldiers) :: revEventsAfterPatrolFire
+                    else
+                        match bergenCacheAfterCommands with
+                        | CachedAt cachePos ->
+                            let hasExtractingSoldier =
+                                livingSoldiers |> List.exists (fun (_, s) -> s.ActiveOrder = Extract)
+                            let allLivingInRadius =
+                                not (List.isEmpty livingSoldiers)
+                                && (livingSoldiers
+                                    |> List.forall (fun (_, s) -> Vec3.distance s.Position cachePos <= DefaultExtractionRadius))
+                            if hasExtractingSoldier && allLivingInRadius then
+                                let extracted = livingSoldiers |> List.map fst
+                                Victory(extracted, lostSoldiers),
+                                finalSoldiers,
+                                bergenCacheAfterCommands,
+                                cachedLootAfterCommands,
+                                SquadExtracted(extracted, lostSoldiers) :: revEventsAfterPatrolFire
+                            else
+                                state.Outcome, finalSoldiers, bergenCacheAfterCommands, cachedLootAfterCommands, revEventsAfterPatrolFire
+                        | Uncached ->
+                            state.Outcome, finalSoldiers, bergenCacheAfterCommands, cachedLootAfterCommands, revEventsAfterPatrolFire
                 else
-                    state.Outcome, revEventsAfterPatrolFire
+                    state.Outcome, finalSoldiers, bergenCacheAfterCommands, cachedLootAfterCommands, revEventsAfterPatrolFire
 
             let finalDrone =
                 steppedDrone
                 |> Option.map (fun d ->
                     if d.FlightMode = DroneFlightMode.Piloted then
-                        match Map.tryFind d.OperatorId finalSoldiers with
+                        match Map.tryFind d.OperatorId finalSoldiersAfterOutcome with
                         | Some op when op.Hp > 0 && isPilotDroneOrder op.ActiveOrder -> d
                         | _ ->
                             { d with
@@ -2255,14 +2355,14 @@ module Simulation =
                 Rng = nextRng
                 Weather = weatherAfterCommands
                 Roe = roeAfterCommands
-                Soldiers = finalSoldiers
+                Soldiers = finalSoldiersAfterOutcome
                 Patrol = finalPatrol
                 IsPatrolRouted = isPatrolRouted
                 PatrolFallbackState = nextFallbackState
                 FallbackElapsedSeconds = nextFallbackElapsed
                 Drone = finalDrone
-                BergenCache = bergenCacheAfterCommands
-                CachedBergenLoot = cachedLootAfterCommands
+                BergenCache = finalBergenCache
+                CachedBergenLoot = finalCachedLoot
                 LootNodes = lootNodesAfterShots
                 FirstAidKits = kitsAfterRevival
                 Outcome = outcome },

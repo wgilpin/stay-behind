@@ -105,7 +105,7 @@ module Logistics =
                     pocketDeposits
                     |> List.fold
                         (fun acc (id, _) ->
-                            Map.change id (Option.map (fun s -> { s with PocketItem = None })) acc)
+                            Map.change id (Option.map (fun (s: SoldierState) -> { s with PocketItem = None })) acc)
                         soldiers
                 updatedSoldiers, cachedLoot @ depositedItems, CachedAt cachePos, depositedItems.Length, false
             else

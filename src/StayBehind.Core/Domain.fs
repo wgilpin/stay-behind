@@ -50,6 +50,7 @@ type ActiveOrder =
     | PilotDrone of destination: Vec3
     | Extract
     | Interact of nodeId: NodeId
+    | RetreatMapEdge
 
 type CoverGrade =
     | None = 0
@@ -159,6 +160,7 @@ type MissionOutcome =
     | InProgress
     | Victory of extracted: ActorId list * lost: ActorId list
     | Defeat
+    | RetreatedMapEdge of retreated: ActorId list * lost: ActorId list
 
 type SimulationState =
     { ElapsedSeconds: float32
@@ -206,6 +208,8 @@ type PlayerCommand =
     | SetSquadRoe of roe: SquadRoe
     | OrderExtract of actorId: ActorId
     | OrderExtractSquad
+    | OrderRetreatMapEdge of actorId: ActorId
+    | OrderRetreatSquad
 
 type SensorSnapshot =
     { NavSteer: Map<ActorId, Vec3>
@@ -230,6 +234,7 @@ type SimEvent =
     | LootCollected of actorId: ActorId * nodeId: NodeId * collectedCount: int
     | AllyRevived of rescuerId: ActorId * allyId: ActorId * restoredHp: int
     | SquadExtracted of extracted: ActorId list * lost: ActorId list
+    | SquadRetreatedMapEdge of retreated: ActorId list * lost: ActorId list
 
 type SoldierSpawnConfig =
     { Id: ActorId
@@ -265,7 +270,8 @@ type PersistentSoldier =
       Hp: int
       RevivedCap: int
       IsDead: bool
-      Readiness: ReadinessState }
+      Readiness: ReadinessState
+      PocketItem: SupplyBundle option }
 
 type OperationOutcome =
     | OperationActive

@@ -27,14 +27,17 @@ Updated: 2026-11-15
   - [x] epic-03-raid-roundtrip-flow — merged 2026-11-15
 - [ ] 02-scavenge-and-calibre — in progress
   - [x] epic-01-timed-scavenging-bergens — merged 2026-11-15
-  - [ ] epic-02-map-edge-retreat — pending
+  - [x] epic-02-map-edge-retreat — merged 2026-11-15
   - [ ] epic-03-calibre-ammo-scarcity — pending
   - [ ] epic-04-hideout-armoury-stockpile — pending
 - [ ] 03-runners-and-qrf — in progress
   - [ ] epic-01-patrol-runners — pending
   - [ ] epic-02-qrf-countdown-scatter — pending
   - [ ] epic-03-parish-alert-escalation — pending
-- [ ] 04-covert-hideout-signature — pending
+- [ ] 04-covert-hideout-signature — in progress
+  - [ ] epic-01-stove-charger-signature — pending
+  - [ ] epic-02-medical-healing-and-radio — pending
+  - [ ] epic-03-relocation-and-bugout — pending
 - [ ] 05-roadside-relay-finale — pending
 
 ## Notes for a fresh session

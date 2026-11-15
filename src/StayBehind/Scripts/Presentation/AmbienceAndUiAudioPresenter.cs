@@ -428,6 +428,7 @@ public partial class AmbienceAndUiAudioPresenter : Node3D
             PlayerCommandKind.CacheBergens => UiOrderMoveCueKey,
             PlayerCommandKind.Revive => UiOrderMoveCueKey,
             PlayerCommandKind.Extract => UiOrderMoveCueKey,
+            PlayerCommandKind.RetreatMapEdge => UiOrderMoveCueKey,
             PlayerCommandKind.PilotDrone => UiOrderMoveCueKey,
             PlayerCommandKind.GroundDrone => UiOrderMoveCueKey,
             PlayerCommandKind.Interact => UiOrderMoveCueKey,

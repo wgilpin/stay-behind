@@ -28,6 +28,8 @@ public sealed class OperationSessionCoordinator
 
     public bool HasPendingRaid => _pendingRaidState != null;
 
+    public bool IsOperationActive => _operationState.Outcome == OperationOutcome.OperationActive;
+
     public OperationSnapshotDto RestDayColdAndDark()
     {
         _operationState = Interop.StepHideoutColdRest(_operationState);
@@ -90,6 +92,8 @@ public partial class OperationSession : Node
     public OperationSnapshotDto CurrentSnapshot => _coordinator.CurrentSnapshot;
 
     public bool HasPendingRaid => _coordinator.HasPendingRaid;
+
+    public bool IsOperationActive => _coordinator.IsOperationActive;
 
     public override void _EnterTree()
     {
