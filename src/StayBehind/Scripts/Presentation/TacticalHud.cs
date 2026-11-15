@@ -36,6 +36,12 @@ public partial class TacticalHud : CanvasLayer
     public NodePath ExtractionSummaryLabelPath { get; set; } = new("TopCenter/BannerStack/MissionCompleteBanner/MarginContainer/BannerContent/ExtractionSummaryLabel");
 
     [Export]
+    public NodePath ReturnToHideoutButtonPath { get; set; } = new("TopCenter/BannerStack/MissionCompleteBanner/MarginContainer/BannerContent/ReturnToHideoutButton");
+
+    [Export]
+    public NodePath DefeatReturnToHideoutButtonPath { get; set; } = new("TopCenter/BannerStack/SquadWipedBanner/MarginContainer/BannerContent/DefeatReturnToHideoutButton");
+
+    [Export]
     public NodePath BergenStatusLabelPath { get; set; } = new("TopLeft/SquadStatusPanel/MarginContainer/StatusStack/BergenStatusLabel");
 
     [Export]
@@ -106,6 +112,8 @@ public partial class TacticalHud : CanvasLayer
     private Control _missionCompleteBanner;
     private Label _missionCompleteLabel;
     private Label _extractionSummaryLabel;
+    private Button _returnToHideoutButton;
+    private Button _defeatReturnToHideoutButton;
     private Label _bergenStatusLabel;
     private Label _firstAidLabel;
     private Label _droneStatusLabel;
@@ -136,6 +144,9 @@ public partial class TacticalHud : CanvasLayer
     public bool IsPatrolRoutedBannerVisible => _patrolRoutedBanner != null && _patrolRoutedBanner.Visible;
     public bool IsSquadWipedBannerVisible => _squadWipedBanner != null && _squadWipedBanner.Visible;
     public bool IsMissionCompleteBannerVisible => _missionCompleteBanner != null && _missionCompleteBanner.Visible;
+    public bool IsReturnToHideoutVisible =>
+        (_returnToHideoutButton != null && _returnToHideoutButton.Visible) ||
+        (_defeatReturnToHideoutButton != null && _defeatReturnToHideoutButton.Visible);
     public string MissionCompleteText => _missionCompleteLabel != null ? _missionCompleteLabel.Text : "";
     public string ExtractionSummaryText => _extractionSummaryLabel != null ? _extractionSummaryLabel.Text : "";
     public bool IsSelectedCardVisible => _selectedSoldierCard != null && _selectedSoldierCard.Visible;
@@ -196,6 +207,10 @@ public partial class TacticalHud : CanvasLayer
         _missionCompleteBanner = GetNodeOrNull<Control>(MissionCompleteBannerPath);
         _missionCompleteLabel = GetNodeOrNull<Label>(MissionCompleteLabelPath);
         _extractionSummaryLabel = GetNodeOrNull<Label>(ExtractionSummaryLabelPath);
+        _returnToHideoutButton = GetNodeOrNull<Button>(ReturnToHideoutButtonPath);
+        _defeatReturnToHideoutButton = GetNodeOrNull<Button>(DefeatReturnToHideoutButtonPath);
+        if (_returnToHideoutButton != null) _returnToHideoutButton.Pressed += OnReturnToHideoutPressed;
+        if (_defeatReturnToHideoutButton != null) _defeatReturnToHideoutButton.Pressed += OnReturnToHideoutPressed;
         _bergenStatusLabel = GetNodeOrNull<Label>(BergenStatusLabelPath);
         _firstAidLabel = GetNodeOrNull<Label>(FirstAidLabelPath);
         _droneStatusLabel = GetNodeOrNull<Label>(DroneStatusLabelPath);
@@ -253,6 +268,7 @@ public partial class TacticalHud : CanvasLayer
             UpdateBanner(_patrolRoutedBanner, false);
             UpdateBanner(_squadWipedBanner, false);
             UpdateBanner(_missionCompleteBanner, false);
+            UpdateReturnToHideoutButtons(false, StayBehind.Core.MissionOutcomeKind.InProgress);
             UpdateBergenStatus(false, false);
             UpdateFirstAidStatus(StayBehind.Core.Combat.DefaultFirstAidKits);
             UpdateDroneStatus(null);
@@ -269,6 +285,8 @@ public partial class TacticalHud : CanvasLayer
         if (_roeHoldButton != null) _roeHoldButton.Pressed -= OnRoeHoldPressed;
         if (_roeTightButton != null) _roeTightButton.Pressed -= OnRoeTightPressed;
         if (_roeFreeButton != null) _roeFreeButton.Pressed -= OnRoeFreePressed;
+        if (_returnToHideoutButton != null) _returnToHideoutButton.Pressed -= OnReturnToHideoutPressed;
+        if (_defeatReturnToHideoutButton != null) _defeatReturnToHideoutButton.Pressed -= OnReturnToHideoutPressed;
 
         if (_commandController != null)
         {
@@ -298,12 +316,60 @@ public partial class TacticalHud : CanvasLayer
     private void OnSquadDefeated()
     {
         UpdateBanner(_squadWipedBanner, true);
+        UpdateReturnToHideoutButtons(_simulationHost != null && _simulationHost.IsCampaignRaid, StayBehind.Core.MissionOutcomeKind.Defeat);
     }
 
     private void OnSquadExtracted(int extractedCount, int lostCount)
     {
         UpdateBanner(_patrolRoutedBanner, false);
         UpdateMissionCompleteBanner(true, extractedCount, lostCount);
+        UpdateReturnToHideoutButtons(_simulationHost != null && _simulationHost.IsCampaignRaid, StayBehind.Core.MissionOutcomeKind.Victory);
+    }
+
+    public static bool ShouldShowReturnToHideoutButton(bool isCampaignRaid, StayBehind.Core.MissionOutcomeKind outcome)
+    {
+        return isCampaignRaid &&
+               (outcome == StayBehind.Core.MissionOutcomeKind.Victory ||
+                outcome == StayBehind.Core.MissionOutcomeKind.Defeat);
+    }
+
+    public bool ReturnToHideout()
+    {
+        if (_simulationHost == null || !_simulationHost.IsCampaignRaid)
+        {
+            return false;
+        }
+
+        if (!_simulationHost.CompleteCampaignRaid())
+        {
+            return false;
+        }
+
+        if (IsInsideTree())
+        {
+            GetTree().ChangeSceneToFile(HideoutScreenController.HideoutScenePath);
+        }
+
+        return true;
+    }
+
+    private void OnReturnToHideoutPressed()
+    {
+        ReturnToHideout();
+    }
+
+    private void UpdateReturnToHideoutButtons(bool isCampaignRaid, StayBehind.Core.MissionOutcomeKind outcome)
+    {
+        bool show = ShouldShowReturnToHideoutButton(isCampaignRaid, outcome);
+        if (_returnToHideoutButton != null)
+        {
+            _returnToHideoutButton.Visible = show && outcome == StayBehind.Core.MissionOutcomeKind.Victory;
+        }
+
+        if (_defeatReturnToHideoutButton != null)
+        {
+            _defeatReturnToHideoutButton.Visible = show && outcome == StayBehind.Core.MissionOutcomeKind.Defeat;
+        }
     }
 
     private void OnSelectionChanged(string actorId)
@@ -335,6 +401,7 @@ public partial class TacticalHud : CanvasLayer
             isVictory,
             snapshot.ExtractedSoldierIds.Length,
             snapshot.LostSoldierIds.Length);
+        UpdateReturnToHideoutButtons(_simulationHost != null && _simulationHost.IsCampaignRaid, snapshot.Outcome);
         UpdateBergenStatus(snapshot.HasBergenCache, snapshot.CanExtract);
         UpdateFirstAidStatus(snapshot.FirstAidKits);
         UpdateDroneStatus(snapshot);

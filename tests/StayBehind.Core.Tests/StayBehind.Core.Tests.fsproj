@@ -48,6 +48,7 @@
     <Compile Include="OpenExtractionTests.fs" />
     <Compile Include="OperationLoopTests.fs" />
     <Compile Include="HideoutScreenTests.fs" />
+    <Compile Include="RaidRoundtripTests.fs" />
   </ItemGroup>
 
   <ItemGroup>

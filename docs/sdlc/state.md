@@ -23,8 +23,8 @@ Updated: 2026-11-15
 
 - [ ] 01-hideout-raid-tracer — in progress
   - [x] epic-01-open-bergen-extraction — merged 2026-11-15
-  - [x] epic-02-operation-hideout-screen — reviewed 2026-11-15
-  - [ ] epic-03-raid-roundtrip-flow — pending
+  - [x] epic-02-operation-hideout-screen — merged 2026-11-15
+  - [x] epic-03-raid-roundtrip-flow — reviewed 2026-11-15
 - [ ] 02-scavenge-and-calibre — pending
 - [ ] 03-runners-and-qrf — pending
 - [ ] 04-covert-hideout-signature — pending

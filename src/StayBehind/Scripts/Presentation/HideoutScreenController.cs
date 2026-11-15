@@ -21,6 +21,7 @@ public sealed class HideoutViewModel
 /// </summary>
 public partial class HideoutScreenController : Control
 {
+    public const string HideoutScenePath = "res://Scenes/Ui/HideoutScreen.tscn";
     public const string FarmsteadScenePath = "res://Scenes/Maps/FarmsteadSlice1.tscn";
 
     [Export]
