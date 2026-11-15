@@ -546,8 +546,7 @@ public partial class CommandController : Node
     {
         if (_simulationHost == null ||
             _simulationHost.MissionOutcome != (int)MissionOutcomeKind.InProgress ||
-            !_simulationHost.HasBergenCache ||
-            !_simulationHost.IsPatrolRouted)
+            !_simulationHost.CanExtract)
         {
             return false;
         }
@@ -637,8 +636,7 @@ public partial class CommandController : Node
         {
             if (collider.HasMeta("bergen_cache") &&
                 collider.GetMeta("bergen_cache").AsBool() &&
-                _simulationHost.HasBergenCache &&
-                _simulationHost.IsPatrolRouted)
+                _simulationHost.CanExtract)
             {
                 _simulationHost.EnqueueCommand(PlayerCommandDto.Extract(_selectedSoldierId));
                 return true;

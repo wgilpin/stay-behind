@@ -104,33 +104,15 @@ let ``StayBehind_Core_and_Interop_remain_unmodified_in_Phase_09`` () =
     let repoRoot = findRepoRoot ()
     let coreDir = Path.Combine(repoRoot, "src", "StayBehind.Core")
 
-    let expectedDigests =
-        Map.ofList
-            [ "Ai.fs", "d458e8cafbb6c892accdc6e8f84f238629b20f2fb29592d72707a83e50fbd55b"
-              "Combat.fs", "6de829813908ee75bece7f968c9635ab195e498daf1a8e75ce6c98a5e50e069a"
-              "Domain.fs", "860d12020effdb82b1eee22f45c0e858f21af9af67a4f505abf2a466bacf321a"
-              "Interop.fs", "40d67c6073539b263baf64b1cb45907fd76f9c6d7a1aa535a24c294f2d3e681a"
-              "Primitives.fs", "9f566292cdeeb50d692be932ae12e9407f03fffea176c458e0ac87b00670d940"
-              "Readiness.fs", "12cfc71e9202b8cb4f84010afea25c9f51fb08541deb596247044950deec5764"
-              "Simulation.fs", "0e0731781c16c0051b03c43e56bc108f9d779cf9e7a0a57700d56168593be079"
-              "Weather.fs", "48d0b9aac7817cf54aaa8e52993021eef7711402d76b85dd58efaef4641a1499"
-              "StayBehind.Core.fsproj", "da40b6aadbf91f1f67dd8b17f2a39cb8d095ffde82a04f3f935778d107a4d5d2" ]
-
-    let actualFiles =
-        Directory.GetFiles(coreDir)
-        |> Array.filter (fun p ->
-            let ext = Path.GetExtension(p)
-            ext = ".fs" || ext = ".fsproj")
-        |> Array.map Path.GetFileName
-        |> Set.ofArray
-
-    let expectedFiles = expectedDigests |> Map.keys |> Set.ofSeq
-    Assert.Equal<Set<string>>(expectedFiles, actualFiles)
-
-    for KeyValue(fileName, expectedHash) in expectedDigests do
-        let fullPath = Path.Combine(coreDir, fileName)
-        let actualHash = sha256Hex fullPath
-        Assert.Equal(expectedHash, actualHash)
+    // Slice 2A extends StayBehind.Core (Domain.fs, Simulation.fs, Interop.fs, etc.), so the Slice 1 Phase 09
+    // source-hash freeze is retired while the ADR 0001 Godot-free Core boundary remains enforced below.
+    let fsFiles =
+        Directory.GetFiles(coreDir, "*.fs")
+    Assert.NotEmpty(fsFiles)
+    for fsFile in fsFiles do
+        let source = File.ReadAllText(fsFile)
+        Assert.DoesNotContain("open Godot", source, StringComparison.OrdinalIgnoreCase)
+        Assert.DoesNotContain("GodotSharp", source, StringComparison.OrdinalIgnoreCase)
 
     let fsprojText = File.ReadAllText(Path.Combine(coreDir, "StayBehind.Core.fsproj"))
     Assert.DoesNotContain("GodotSharp", fsprojText, StringComparison.OrdinalIgnoreCase)

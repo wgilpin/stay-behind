@@ -253,7 +253,7 @@ public partial class TacticalHud : CanvasLayer
             UpdateBanner(_patrolRoutedBanner, false);
             UpdateBanner(_squadWipedBanner, false);
             UpdateBanner(_missionCompleteBanner, false);
-            UpdateBergenStatus(false);
+            UpdateBergenStatus(false, false);
             UpdateFirstAidStatus(StayBehind.Core.Combat.DefaultFirstAidKits);
             UpdateDroneStatus(null);
             UpdateWeatherStatus(StayBehind.Core.WeatherCondition.Clear, StayBehind.Core.Simulation.DefaultMaxSightRange);
@@ -335,7 +335,7 @@ public partial class TacticalHud : CanvasLayer
             isVictory,
             snapshot.ExtractedSoldierIds.Length,
             snapshot.LostSoldierIds.Length);
-        UpdateBergenStatus(snapshot.HasBergenCache);
+        UpdateBergenStatus(snapshot.HasBergenCache, snapshot.CanExtract);
         UpdateFirstAidStatus(snapshot.FirstAidKits);
         UpdateDroneStatus(snapshot);
         UpdateWeatherStatus(snapshot.Weather, snapshot.EffectiveSightRange);
@@ -606,11 +606,21 @@ public partial class TacticalHud : CanvasLayer
         }
     }
 
-    private void UpdateBergenStatus(bool hasBergenCache)
+    public static string FormatBergenStatusText(bool hasBergenCache, bool canExtract)
+    {
+        if (!hasBergenCache)
+        {
+            return "BERGEN: CARRIED";
+        }
+
+        return canExtract ? "BERGEN: CACHED [EXTRACT READY]" : "BERGEN: CACHED";
+    }
+
+    private void UpdateBergenStatus(bool hasBergenCache, bool canExtract)
     {
         if (_bergenStatusLabel != null)
         {
-            _bergenStatusLabel.Text = hasBergenCache ? "BERGEN: CACHED" : "BERGEN: CARRIED";
+            _bergenStatusLabel.Text = FormatBergenStatusText(hasBergenCache, canExtract);
         }
     }
 

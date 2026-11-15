@@ -165,6 +165,7 @@ module Simulation =
           InitialPatrolCount = patrol.Count
           PatrolRetreatExit = config.PatrolRetreatExit
           IsPatrolRouted = false
+          AllowOpenExtraction = config.AllowOpenExtraction
           PatrolFallbackState = PatrolFallbackState.NotTriggered
           FallbackElapsedSeconds = 0.0f
           PatrolGoal = PatrolGoalKind.WaypointPatrol
@@ -243,7 +244,7 @@ module Simulation =
         (arrivalRadius: float32)
         (patrol: Map<ActorId, PatrolMemberState>)
         (firstAidKits: int)
-        (isPatrolRouted: bool)
+        (allowExtractGate: bool)
         ((soldiers, droneOpt, bergenCache, weather, roe, revEvents): Map<ActorId, SoldierState> * DroneState option * BergenCacheState * WeatherCondition * SquadRoe * SimEvent list)
         (command: PlayerCommand)
         : Map<ActorId, SoldierState> * DroneState option * BergenCacheState * WeatherCondition * SquadRoe * SimEvent list =
@@ -443,13 +444,13 @@ module Simulation =
                 if System.Enum.IsDefined(typeof<SquadRoe>, nextRoe) then nextRoe else roe
             soldiers, droneOpt, bergenCache, weather, validRoe, revEvents
         | OrderExtract actorId ->
-            match bergenCache, isPatrolRouted, Map.tryFind actorId soldiers with
+            match bergenCache, allowExtractGate, Map.tryFind actorId soldiers with
             | CachedAt _, true, Some soldier when soldier.Hp > 0 ->
                 let nextSoldiers = Map.add actorId (startExtract soldier) soldiers
                 nextSoldiers, hoverLockIfPilotedBy actorId droneOpt, bergenCache, weather, roe, revEvents
             | _ -> soldiers, droneOpt, bergenCache, weather, roe, revEvents
         | OrderExtractSquad ->
-            match bergenCache, isPatrolRouted with
+            match bergenCache, allowExtractGate with
             | CachedAt _, true ->
                 let nextSoldiers =
                     soldiers
@@ -1597,7 +1598,7 @@ module Simulation =
         let rawSoldiersWithCommands, droneAfterCommands, bergenCacheAfterCommands, weatherAfterCommands, roeAfterCommands, revCommandEvents =
             input.Commands
             |> List.fold
-                (applyCommand state.ArrivalRadius state.Patrol state.FirstAidKits state.IsPatrolRouted)
+                (applyCommand state.ArrivalRadius state.Patrol state.FirstAidKits (state.AllowOpenExtraction || state.IsPatrolRouted))
                 (state.Soldiers, state.Drone, state.BergenCache, state.Weather, state.Roe, [])
 
         let soldiersWithCommands =
@@ -1917,7 +1918,7 @@ module Simulation =
             let outcome, revAllEvents =
                 if state.Outcome = InProgress && allSoldiersDowned then
                     Defeat, SquadDefeated :: revEventsAfterPatrolFire
-                elif state.Outcome = InProgress && isPatrolRouted then
+                elif state.Outcome = InProgress && (stateAfterCommands.AllowOpenExtraction || isPatrolRouted) then
                     match bergenCacheAfterCommands with
                     | CachedAt cachePos ->
                         let livingSoldiers =
