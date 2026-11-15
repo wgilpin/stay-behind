@@ -1,5 +1,6 @@
 using Godot;
 using StayBehind.Core;
+using System.Collections.Generic;
 
 namespace StayBehind.CoreBridge;
 
@@ -55,6 +56,22 @@ public sealed class OperationSessionCoordinator
     public OperationSnapshotDto StepHideoutDay(bool cookHotMeal, bool dryKit, bool chargeDrone)
     {
         return StepHideoutDay(Interop.CreateHideoutDayPlan(cookHotMeal, dryKit, chargeDrone));
+    }
+
+    public OperationSnapshotDto StepHideoutDay(
+        bool cookHotMeal,
+        bool dryKit,
+        bool chargeDrone,
+        IReadOnlyList<string> treatSoldierIds,
+        RadioMode radioMode)
+    {
+        return StepHideoutDay(
+            Interop.CreateHideoutDayPlanWithMedicalAndRadio(
+                cookHotMeal,
+                dryKit,
+                chargeDrone,
+                treatSoldierIds,
+                radioMode));
     }
 
     public HideoutDayPlanPreviewDto PreviewHideoutDayPlan(HideoutDayPlan plan)
@@ -182,6 +199,18 @@ public partial class OperationSession : Node
     public OperationSnapshotDto StepHideoutDay(bool cookHotMeal, bool dryKit, bool chargeDrone)
     {
         var snapshot = _coordinator.StepHideoutDay(cookHotMeal, dryKit, chargeDrone);
+        NotifyChanged();
+        return snapshot;
+    }
+
+    public OperationSnapshotDto StepHideoutDay(
+        bool cookHotMeal,
+        bool dryKit,
+        bool chargeDrone,
+        IReadOnlyList<string> treatSoldierIds,
+        RadioMode radioMode)
+    {
+        var snapshot = _coordinator.StepHideoutDay(cookHotMeal, dryKit, chargeDrone, treatSoldierIds, radioMode);
         NotifyChanged();
         return snapshot;
     }

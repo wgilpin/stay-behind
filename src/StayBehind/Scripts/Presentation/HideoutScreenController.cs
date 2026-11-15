@@ -12,6 +12,9 @@ public sealed class HideoutViewModel
     public string[] RosterReadinessRows { get; init; } = Array.Empty<string>();
     public string[] CalibreButtonTexts { get; init; } = Array.Empty<string>();
     public bool[] CalibreButtonEnabled { get; init; } = Array.Empty<bool>();
+    public string[] TreatButtonTexts { get; init; } = Array.Empty<string>();
+    public bool[] TreatButtonChecked { get; init; } = Array.Empty<bool>();
+    public bool[] TreatButtonEnabled { get; init; } = Array.Empty<bool>();
     public string FirstAidText { get; init; } = "FIRST AID: 2";
     public string TargetSiteText { get; init; } = "TARGET SITE: Farmstead";
     public string WeatherText { get; init; } = "WEATHER: CLEAR";
@@ -19,19 +22,24 @@ public sealed class HideoutViewModel
     public string HideoutCompromiseText { get; init; } = "HIDEOUT COMPROMISE: 0%";
     public string PatrolForecastText { get; init; } = "PATROL: 6";
     public string QrfForecastText { get; init; } = "QRF: ~120s";
-    public string SitePressureText { get; init; } = "PATROL: 6 | QRF: ~120s";
+    public string SitePressureText { get; init; } = "PATROL: 6 (BIVOUAC, 60 HP) | QRF: ~120s";
+    public bool HasRadioWeatherIntel { get; init; } = true;
+    public bool HasRadioPatrolIntel { get; init; } = true;
     public string StockpileSummaryText { get; init; } = "RATIONS: 0 | FUEL: 0 | MEDS: 2 | BATTERIES: 0\n5.56MM: 120 | 5.45MM: 0 | 5.45 RIFLES: 0/0";
     public string DroneChargeText { get; init; } = "DRONE CHARGE: 100%";
-    public string SignaturePreviewText { get; init; } = "PLAN COST: 0 FUEL, 0 RATIONS | SIG: +0% (TOTAL 0%)";
+    public string SignaturePreviewText { get; init; } = "PLAN COST: 0 FUEL, 0 RATIONS, 0 MEDS | SIG: +0% (TOTAL 0%)";
     public bool CookHotMealChecked { get; init; }
     public bool DryKitChecked { get; init; }
     public bool ChargeDroneChecked { get; init; }
     public bool CanCookHotMeal { get; init; }
     public bool CanDryKit { get; init; }
     public bool CanChargeDrone { get; init; }
+    public RadioMode SelectedRadioMode { get; init; } = RadioMode.RadioOff;
+    public bool CanSelectRadio { get; init; } = true;
     public bool CanCommitDayPlan { get; init; } = true;
     public int PlannedFuelCost { get; init; }
     public int PlannedRationsCost { get; init; }
+    public int PlannedMedsCost { get; init; }
     public int PlannedCompromiseDelta { get; init; }
     public string RationsText { get; init; } = "RATIONS: 0";
     public string FuelText { get; init; } = "FUEL: 0";
@@ -92,6 +100,15 @@ public partial class HideoutScreenController : Control
     public NodePath ChargeDroneTogglePath { get; set; } = new("CenterContainer/HideoutPanel/MarginContainer/MainStack/DayPlanPanel/MarginContainer/DayPlanStack/TaskToggleRow/ChargeDroneToggle");
 
     [Export]
+    public NodePath RadioOffButtonPath { get; set; } = new("CenterContainer/HideoutPanel/MarginContainer/MainStack/DayPlanPanel/MarginContainer/DayPlanStack/RadioRow/RadioOffButton");
+
+    [Export]
+    public NodePath RadioListenButtonPath { get; set; } = new("CenterContainer/HideoutPanel/MarginContainer/MainStack/DayPlanPanel/MarginContainer/DayPlanStack/RadioRow/RadioListenButton");
+
+    [Export]
+    public NodePath RadioTransmitButtonPath { get; set; } = new("CenterContainer/HideoutPanel/MarginContainer/MainStack/DayPlanPanel/MarginContainer/DayPlanStack/RadioRow/RadioTransmitButton");
+
+    [Export]
     public NodePath SignaturePreviewLabelPath { get; set; } = new("CenterContainer/HideoutPanel/MarginContainer/MainStack/DayPlanPanel/MarginContainer/DayPlanStack/SignaturePreviewLabel");
 
     [Export]
@@ -125,9 +142,13 @@ public partial class HideoutScreenController : Control
     private readonly Label[] _rosterRows = new Label[4];
     private readonly Label[] _readinessLabels = new Label[4];
     private readonly Button[] _calibreButtons = new Button[4];
+    private readonly Button[] _treatButtons = new Button[4];
     private CheckBox _cookHotMealToggle;
     private CheckBox _dryKitToggle;
     private CheckBox _chargeDroneToggle;
+    private Button _radioOffButton;
+    private Button _radioListenButton;
+    private Button _radioTransmitButton;
     private Label _signaturePreviewLabel;
     private Button _restDayButton;
     private Button _commitDayButton;
@@ -207,6 +228,11 @@ public partial class HideoutScreenController : Control
         };
     }
 
+    public static string FormatWeatherText(WeatherCondition weather, bool hasWeatherIntel)
+    {
+        return hasWeatherIntel ? FormatWeatherText(weather) : "WEATHER: UNCONFIRMED [USE RADIO LISTEN]";
+    }
+
     public static string FormatParishAlertText(int parishAlert)
     {
         return $"PARISH ALERT: {Math.Clamp(parishAlert, 0, 100)}%";
@@ -227,9 +253,45 @@ public partial class HideoutScreenController : Control
         return $"QRF: ~{Math.Max(0, expectedQrfSeconds)}s";
     }
 
+    public static string FormatPatrolGoalLabel(PatrolGoalKind goal)
+    {
+        return goal switch
+        {
+            PatrolGoalKind.VillageSweep => "VILLAGE SWEEP",
+            PatrolGoalKind.Bivouac => "BIVOUAC",
+            _ => "PATROL"
+        };
+    }
+
     public static string FormatSitePressureText(int expectedPatrolCount, int expectedQrfSeconds)
     {
         return $"{FormatPatrolForecastText(expectedPatrolCount)} | {FormatQrfForecastText(expectedQrfSeconds)}";
+    }
+
+    public static string FormatSitePressureText(OperationSnapshotDto snapshot)
+    {
+        if (snapshot == null)
+        {
+            return "PATROL: UNCONFIRMED [USE RADIO TRANSMIT]";
+        }
+
+        if (!snapshot.HasRadioPatrolIntel)
+        {
+            return "PATROL: UNCONFIRMED [USE RADIO TRANSMIT]";
+        }
+
+        string goalLabel = FormatPatrolGoalLabel(snapshot.ExpectedPatrolGoal);
+        return $"PATROL: {Math.Max(0, snapshot.ExpectedPatrolCount)} ({goalLabel}, {Math.Max(0, snapshot.ExpectedPatrolHp)} HP) | {FormatQrfForecastText(snapshot.ExpectedQrfSeconds)}";
+    }
+
+    public static string FormatTreatButtonText(PersistentSoldierSnapshotDto soldier)
+    {
+        if (!soldier.IsDead && soldier.Hp > 0 && (soldier.Hp < 100 || soldier.RevivedCap < 100))
+        {
+            return soldier.MedicalRestDays > 0 ? $"TREAT (D{soldier.MedicalRestDays + 1})" : "TREAT";
+        }
+
+        return "TREAT";
     }
 
     public static string FormatDroneChargeText(float droneCharge)
@@ -253,7 +315,7 @@ public partial class HideoutScreenController : Control
     public static string FormatSignaturePreviewText(OperationSnapshotDto snapshot, HideoutDayPlanPreviewDto preview)
     {
         int totalCompromise = snapshot != null ? preview.ProjectedCompromise : 0;
-        return $"PLAN COST: {preview.FuelCost} FUEL, {preview.RationsCost} RATIONS | SIG: +{preview.CompromiseDelta}% (TOTAL {totalCompromise}%)";
+        return $"PLAN COST: {preview.FuelCost} FUEL, {preview.RationsCost} RATIONS, {preview.MedsCost} MEDS | SIG: +{preview.CompromiseDelta}% (TOTAL {totalCompromise}%)";
     }
 
     public static HideoutViewModel BuildViewModel(OperationSnapshotDto snapshot)
@@ -270,11 +332,16 @@ public partial class HideoutScreenController : Control
 
         var safePlan = plan ?? HideoutDayPlan.Empty;
         var preview = Interop.PreviewHideoutDayPlanFromSnapshot(safePlan, snapshot);
+        var previewTreatEnabled = preview.CanTreatSoldiers ?? Array.Empty<bool>();
+        var previewTreatChecked = preview.TreatSoldiersChecked ?? Array.Empty<bool>();
 
         var rows = new string[snapshot.Roster.Length];
         var readinessRows = new string[snapshot.Roster.Length];
         var btnTexts = new string[snapshot.Roster.Length];
         var btnEnabled = new bool[snapshot.Roster.Length];
+        var treatTexts = new string[snapshot.Roster.Length];
+        var treatChecked = new bool[snapshot.Roster.Length];
+        var treatEnabled = new bool[snapshot.Roster.Length];
         for (int i = 0; i < snapshot.Roster.Length; i++)
         {
             var soldier = snapshot.Roster[i];
@@ -282,6 +349,9 @@ public partial class HideoutScreenController : Control
             readinessRows[i] = FormatSoldierReadinessText(soldier);
             btnTexts[i] = FormatCalibreButtonText(soldier.EquippedCalibre);
             btnEnabled[i] = CanToggleSoldierCalibre(snapshot, soldier);
+            treatTexts[i] = FormatTreatButtonText(soldier);
+            treatChecked[i] = i < previewTreatChecked.Length && previewTreatChecked[i];
+            treatEnabled[i] = i < previewTreatEnabled.Length && previewTreatEnabled[i];
         }
 
         bool isDefeat = snapshot.Outcome == OperationOutcomeKind.Defeat;
@@ -294,14 +364,19 @@ public partial class HideoutScreenController : Control
             RosterReadinessRows = readinessRows,
             CalibreButtonTexts = btnTexts,
             CalibreButtonEnabled = btnEnabled,
+            TreatButtonTexts = treatTexts,
+            TreatButtonChecked = treatChecked,
+            TreatButtonEnabled = treatEnabled,
             FirstAidText = FormatFirstAidText(snapshot.FirstAidKits),
             TargetSiteText = FormatTargetSiteText(snapshot.TargetSiteName),
-            WeatherText = FormatWeatherText(snapshot.Weather),
+            WeatherText = FormatWeatherText(snapshot.Weather, snapshot.HasRadioWeatherIntel),
             ParishAlertText = FormatParishAlertText(snapshot.ParishAlert),
             HideoutCompromiseText = FormatHideoutCompromiseText(snapshot.HideoutCompromise),
             PatrolForecastText = FormatPatrolForecastText(snapshot.ExpectedPatrolCount),
             QrfForecastText = FormatQrfForecastText(snapshot.ExpectedQrfSeconds),
-            SitePressureText = FormatSitePressureText(snapshot.ExpectedPatrolCount, snapshot.ExpectedQrfSeconds),
+            SitePressureText = FormatSitePressureText(snapshot),
+            HasRadioWeatherIntel = snapshot.HasRadioWeatherIntel,
+            HasRadioPatrolIntel = snapshot.HasRadioPatrolIntel,
             StockpileSummaryText = FormatStockpileSummaryText(snapshot),
             DroneChargeText = FormatDroneChargeText(snapshot.DroneCharge),
             SignaturePreviewText = FormatSignaturePreviewText(snapshot, preview),
@@ -311,9 +386,12 @@ public partial class HideoutScreenController : Control
             CanCookHotMeal = preview.CanCookHotMeal,
             CanDryKit = preview.CanDryKit,
             CanChargeDrone = preview.CanChargeDrone,
+            SelectedRadioMode = preview.SelectedRadioMode,
+            CanSelectRadio = isActive,
             CanCommitDayPlan = isActive,
             PlannedFuelCost = preview.FuelCost,
             PlannedRationsCost = preview.RationsCost,
+            PlannedMedsCost = preview.MedsCost,
             PlannedCompromiseDelta = preview.CompromiseDelta,
             RationsText = $"RATIONS: {Math.Max(0, snapshot.Rations)}",
             FuelText = $"FUEL: {Math.Max(0, snapshot.Fuel)}",
@@ -351,11 +429,26 @@ public partial class HideoutScreenController : Control
                 int slotIndex = i;
                 _calibreButtons[i].Pressed += () => ToggleSoldierCalibre(slotIndex);
             }
+            _treatButtons[i] = rosterList?.GetNodeOrNull<Button>($"RosterSlot{i}/TreatSoldierButton{i}");
+            if (_treatButtons[i] != null)
+            {
+                int slotIndex = i;
+                _treatButtons[i].Toggled += pressed =>
+                {
+                    if (!_suppressToggleEvents)
+                    {
+                        SetTreatSoldier(slotIndex, pressed);
+                    }
+                };
+            }
         }
 
         _cookHotMealToggle = GetNodeOrNull<CheckBox>(CookHotMealTogglePath);
         _dryKitToggle = GetNodeOrNull<CheckBox>(DryKitTogglePath);
         _chargeDroneToggle = GetNodeOrNull<CheckBox>(ChargeDroneTogglePath);
+        _radioOffButton = GetNodeOrNull<Button>(RadioOffButtonPath);
+        _radioListenButton = GetNodeOrNull<Button>(RadioListenButtonPath);
+        _radioTransmitButton = GetNodeOrNull<Button>(RadioTransmitButtonPath);
         _signaturePreviewLabel = GetNodeOrNull<Label>(SignaturePreviewLabelPath);
         _restDayButton = GetNodeOrNull<Button>(RestDayButtonPath);
         _commitDayButton = GetNodeOrNull<Button>(CommitDayButtonPath);
@@ -376,6 +469,21 @@ public partial class HideoutScreenController : Control
         if (_chargeDroneToggle != null)
         {
             _chargeDroneToggle.Toggled += pressed => { if (!_suppressToggleEvents) SetChargeDrone(pressed); };
+        }
+
+        if (_radioOffButton != null)
+        {
+            _radioOffButton.Pressed += () => { if (!_suppressToggleEvents) SetRadioMode(RadioMode.RadioOff); };
+        }
+
+        if (_radioListenButton != null)
+        {
+            _radioListenButton.Pressed += () => { if (!_suppressToggleEvents) SetRadioMode(RadioMode.RadioListen); };
+        }
+
+        if (_radioTransmitButton != null)
+        {
+            _radioTransmitButton.Pressed += () => { if (!_suppressToggleEvents) SetRadioMode(RadioMode.RadioTransmit); };
         }
 
         if (_restDayButton != null)
@@ -434,19 +542,45 @@ public partial class HideoutScreenController : Control
 
     public void SetCookHotMeal(bool enabled)
     {
-        _dayPlan = Interop.CreateHideoutDayPlan(enabled, _dayPlan.DryKit, _dayPlan.ChargeDrone);
+        _dayPlan = Interop.SetPlanStoveTasks(_dayPlan, enabled, _dayPlan.DryKit, _dayPlan.ChargeDrone);
         RefreshCurrentSnapshot();
     }
 
     public void SetDryKit(bool enabled)
     {
-        _dayPlan = Interop.CreateHideoutDayPlan(_dayPlan.CookHotMeal, enabled, _dayPlan.ChargeDrone);
+        _dayPlan = Interop.SetPlanStoveTasks(_dayPlan, _dayPlan.CookHotMeal, enabled, _dayPlan.ChargeDrone);
         RefreshCurrentSnapshot();
     }
 
     public void SetChargeDrone(bool enabled)
     {
-        _dayPlan = Interop.CreateHideoutDayPlan(_dayPlan.CookHotMeal, _dayPlan.DryKit, enabled);
+        _dayPlan = Interop.SetPlanStoveTasks(_dayPlan, _dayPlan.CookHotMeal, _dayPlan.DryKit, enabled);
+        RefreshCurrentSnapshot();
+    }
+
+    public void SetTreatSoldier(int slotIndex, bool enabled)
+    {
+        var session = ResolveOperationSession();
+        var roster = session?.CurrentSnapshot?.Roster
+            ?? Interop.ToOperationSnapshot(Interop.CreateNewOperation()).Roster;
+        if (slotIndex >= 0 && slotIndex < roster.Length)
+        {
+            SetTreatSoldier(roster[slotIndex].Id, enabled);
+        }
+    }
+
+    public void SetTreatSoldier(string actorId, bool enabled)
+    {
+        if (!string.IsNullOrWhiteSpace(actorId))
+        {
+            _dayPlan = Interop.SetPlanTreatSoldier(_dayPlan, actorId, enabled);
+            RefreshCurrentSnapshot();
+        }
+    }
+
+    public void SetRadioMode(RadioMode mode)
+    {
+        _dayPlan = Interop.SetPlanRadioMode(_dayPlan, mode);
         RefreshCurrentSnapshot();
     }
 
@@ -654,6 +788,24 @@ public partial class HideoutScreenController : Control
                 _chargeDroneToggle.ButtonPressed = vm.ChargeDroneChecked;
                 _chargeDroneToggle.Disabled = !vm.CanChargeDrone;
             }
+
+            if (_radioOffButton != null)
+            {
+                _radioOffButton.ButtonPressed = vm.SelectedRadioMode == RadioMode.RadioOff;
+                _radioOffButton.Disabled = !vm.CanSelectRadio;
+            }
+
+            if (_radioListenButton != null)
+            {
+                _radioListenButton.ButtonPressed = vm.SelectedRadioMode == RadioMode.RadioListen;
+                _radioListenButton.Disabled = !vm.CanSelectRadio;
+            }
+
+            if (_radioTransmitButton != null)
+            {
+                _radioTransmitButton.ButtonPressed = vm.SelectedRadioMode == RadioMode.RadioTransmit;
+                _radioTransmitButton.Disabled = !vm.CanSelectRadio;
+            }
         }
         finally
         {
@@ -706,6 +858,30 @@ public partial class HideoutScreenController : Control
                 else
                 {
                     btn.Visible = false;
+                }
+            }
+
+            var treatBtn = _treatButtons[i];
+            if (treatBtn != null)
+            {
+                if (i < vm.TreatButtonTexts.Length)
+                {
+                    _suppressToggleEvents = true;
+                    try
+                    {
+                        treatBtn.Text = vm.TreatButtonTexts[i];
+                        treatBtn.ButtonPressed = i < vm.TreatButtonChecked.Length && vm.TreatButtonChecked[i];
+                        treatBtn.Disabled = i >= vm.TreatButtonEnabled.Length || !vm.TreatButtonEnabled[i];
+                        treatBtn.Visible = true;
+                    }
+                    finally
+                    {
+                        _suppressToggleEvents = false;
+                    }
+                }
+                else
+                {
+                    treatBtn.Visible = false;
                 }
             }
         }

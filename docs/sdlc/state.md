@@ -36,7 +36,7 @@ Updated: 2026-11-15
   - [x] epic-03-parish-alert-escalation — merged 2026-11-15
 - [ ] 04-covert-hideout-signature — in progress
   - [x] epic-01-stove-charger-signature — merged 2026-11-15
-  - [ ] epic-02-medical-healing-and-radio — pending
+  - [x] epic-02-medical-healing-and-radio — merged 2026-11-15
   - [ ] epic-03-relocation-and-bugout — pending
 - [ ] 05-roadside-relay-finale — in progress
   - [ ] epic-01-roadside-relay-map — pending

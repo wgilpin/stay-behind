@@ -1045,7 +1045,8 @@ type PersistentSoldierSnapshotDto =
       Food: float32
       Hydration: float32
       Warmth: float32
-      Dryness: float32 }
+      Dryness: float32
+      MedicalRestDays: int }
     member this.MaxStamina =
         Readiness.maxStamina
             { Food = this.Food
@@ -1063,11 +1064,15 @@ type PersistentSoldierSnapshotDto =
 type HideoutDayPlanPreviewDto =
     { FuelCost: int
       RationsCost: int
+      MedsCost: int
       CompromiseDelta: int
       ProjectedCompromise: int
       CanCookHotMeal: bool
       CanDryKit: bool
-      CanChargeDrone: bool }
+      CanChargeDrone: bool
+      CanTreatSoldiers: bool[]
+      TreatSoldiersChecked: bool[]
+      SelectedRadioMode: RadioMode }
 
 type OperationSnapshotDto
     (
@@ -1084,8 +1089,48 @@ type OperationSnapshotDto
         hideoutCompromise: int,
         expectedPatrolCount: int,
         expectedQrfSeconds: int,
-        droneCharge: float32
+        droneCharge: float32,
+        hasRadioWeatherIntel: bool,
+        hasRadioPatrolIntel: bool,
+        expectedPatrolGoal: PatrolGoalKind,
+        expectedPatrolHp: int
     ) =
+    new
+        (
+            day: int,
+            maxDays: int,
+            firstAidKits: int,
+            weather: WeatherCondition,
+            targetSiteName: string,
+            outcome: OperationOutcomeKind,
+            roster: PersistentSoldierSnapshotDto[],
+            supplies: SupplyStock,
+            availableRifles545: int,
+            parishAlert: int,
+            hideoutCompromise: int,
+            expectedPatrolCount: int,
+            expectedQrfSeconds: int,
+            droneCharge: float32
+        ) =
+        OperationSnapshotDto(
+            day,
+            maxDays,
+            firstAidKits,
+            weather,
+            targetSiteName,
+            outcome,
+            roster,
+            supplies,
+            availableRifles545,
+            parishAlert,
+            hideoutCompromise,
+            expectedPatrolCount,
+            expectedQrfSeconds,
+            droneCharge,
+            true,
+            true,
+            PatrolGoalKind.Bivouac,
+            60)
     new
         (
             day: int,
@@ -1223,6 +1268,10 @@ type OperationSnapshotDto
     member _.ExpectedPatrolCount = max 0 expectedPatrolCount
     member _.ExpectedQrfSeconds = max 0 expectedQrfSeconds
     member _.DroneCharge = Math.Clamp(droneCharge, 0.0f, 1.0f)
+    member _.HasRadioWeatherIntel = hasRadioWeatherIntel
+    member _.HasRadioPatrolIntel = hasRadioPatrolIntel
+    member _.ExpectedPatrolGoal = expectedPatrolGoal
+    member _.ExpectedPatrolHp = max 0 expectedPatrolHp
 
 [<Struct>]
 type CameraRigConfigDto =
@@ -2249,9 +2298,59 @@ module Interop =
         Operation.stepHideoutColdRest op
 
     let CreateHideoutDayPlan (cookHotMeal: bool) (dryKit: bool) (chargeDrone: bool) : HideoutDayPlan =
+        { HideoutDayPlan.Empty with
+            CookHotMeal = cookHotMeal
+            DryKit = dryKit
+            ChargeDrone = chargeDrone }
+
+    let private normalizeRadioMode (mode: RadioMode) : RadioMode =
+        if Enum.IsDefined(typeof<RadioMode>, mode) then mode else RadioMode.RadioOff
+
+    let CreateHideoutDayPlanWithMedicalAndRadio
+        (cookHotMeal: bool)
+        (dryKit: bool)
+        (chargeDrone: bool)
+        (treatSoldierIds: IReadOnlyList<string>)
+        (radioMode: RadioMode)
+        : HideoutDayPlan =
+        let treatList =
+            if isNull treatSoldierIds then
+                []
+            else
+                [ for i in 0 .. treatSoldierIds.Count - 1 do
+                      let raw = treatSoldierIds.[i]
+                      if not (String.IsNullOrWhiteSpace raw) then
+                          yield ActorId raw ]
+                |> List.distinct
         { CookHotMeal = cookHotMeal
           DryKit = dryKit
-          ChargeDrone = chargeDrone }
+          ChargeDrone = chargeDrone
+          TreatSoldierIds = treatList
+          RadioMode = normalizeRadioMode radioMode }
+
+    let SetPlanStoveTasks (plan: HideoutDayPlan) (cookHotMeal: bool) (dryKit: bool) (chargeDrone: bool) : HideoutDayPlan =
+        { plan with
+            CookHotMeal = cookHotMeal
+            DryKit = dryKit
+            ChargeDrone = chargeDrone }
+
+    let SetPlanTreatSoldier (plan: HideoutDayPlan) (actorId: string) (enabled: bool) : HideoutDayPlan =
+        if String.IsNullOrWhiteSpace actorId then
+            plan
+        else
+            let target = ActorId actorId
+            let nextTreatIds =
+                if enabled then
+                    if List.contains target plan.TreatSoldierIds then
+                        plan.TreatSoldierIds
+                    else
+                        plan.TreatSoldierIds @ [ target ]
+                else
+                    plan.TreatSoldierIds |> List.filter (fun id -> id <> target)
+            { plan with TreatSoldierIds = nextTreatIds }
+
+    let SetPlanRadioMode (plan: HideoutDayPlan) (radioMode: RadioMode) : HideoutDayPlan =
+        { plan with RadioMode = normalizeRadioMode radioMode }
 
     let StepHideoutDay (plan: HideoutDayPlan) (op: OperationState) : OperationState =
         Operation.stepHideoutDay plan op
@@ -2259,37 +2358,69 @@ module Interop =
     let private previewPlanValues
         (fuel: int)
         (rations: int)
+        (meds: int)
         (compromise: int)
         (isActive: bool)
+        (rosterEligibility: (ActorId * bool) list)
         (plan: HideoutDayPlan)
         : HideoutDayPlanPreviewDto =
+        let normalizedMode = normalizeRadioMode plan.RadioMode
         if not isActive then
+            let n = rosterEligibility.Length
             { FuelCost = 0
               RationsCost = 0
+              MedsCost = 0
               CompromiseDelta = 0
               ProjectedCompromise = Math.Clamp(compromise, 0, 100)
               CanCookHotMeal = false
               CanDryKit = false
-              CanChargeDrone = false }
+              CanChargeDrone = false
+              CanTreatSoldiers = Array.create n false
+              TreatSoldiersChecked = Array.create n false
+              SelectedRadioMode = normalizedMode }
         else
             let safeFuel = max 0 fuel
             let safeRations = max 0 rations
-            let eval = Operation.evaluatePlanSupplies safeFuel safeRations plan
+            let safeMeds = max 0 meds
+            let eligibilityMap = Map.ofList rosterEligibility
+            let eval = Operation.evaluatePlanWithEligibility safeFuel safeRations safeMeds eligibilityMap { plan with RadioMode = normalizedMode }
             let remainingFuel = max 0 (safeFuel - eval.FuelCost)
+            let remainingMeds = max 0 (safeMeds - eval.MedsCost)
+            let treatedSet = Set.ofList eval.ExecutedTreatSoldierIds
+            let canTreat =
+                rosterEligibility
+                |> List.map (fun (id, eligible) ->
+                    eligible && (Set.contains id treatedSet || remainingMeds >= 1))
+                |> List.toArray
+            let treatChecked =
+                rosterEligibility
+                |> List.map (fun (id, _) -> Set.contains id treatedSet)
+                |> List.toArray
             { FuelCost = eval.FuelCost
               RationsCost = eval.RationsCost
+              MedsCost = eval.MedsCost
               CompromiseDelta = eval.CompromiseDelta
               ProjectedCompromise = Math.Clamp(compromise + eval.CompromiseDelta, 0, 100)
               CanCookHotMeal = safeRations >= 1 && (eval.ExecutedCookHotMeal || remainingFuel >= 1)
               CanDryKit = eval.ExecutedDryKit || remainingFuel >= 1
-              CanChargeDrone = eval.ExecutedChargeDrone || remainingFuel >= 1 }
+              CanChargeDrone = eval.ExecutedChargeDrone || remainingFuel >= 1
+              CanTreatSoldiers = canTreat
+              TreatSoldiersChecked = treatChecked
+              SelectedRadioMode = normalizedMode }
 
     let PreviewHideoutDayPlan (plan: HideoutDayPlan) (op: OperationState) : HideoutDayPlanPreviewDto =
+        let rosterEligibility =
+            Simulation.FarmsteadSoldierSlots
+            |> List.choose (fun slot ->
+                Map.tryFind slot.Id op.Roster
+                |> Option.map (fun s -> s.Id, Operation.isSoldierEligibleForMedicalRest s))
         previewPlanValues
             op.Supplies.Fuel
             op.Supplies.Rations
+            op.Supplies.Meds
             op.HideoutCompromise
             (op.Outcome = OperationOutcome.OperationActive)
+            rosterEligibility
             plan
 
     let PreviewHideoutDayPlanFromSnapshot
@@ -2297,13 +2428,21 @@ module Interop =
         (snapshot: OperationSnapshotDto)
         : HideoutDayPlanPreviewDto =
         if isNull (box snapshot) then
-            previewPlanValues 0 0 0 false plan
+            previewPlanValues 0 0 0 0 false [] plan
         else
+            let rosterEligibility =
+                snapshot.Roster
+                |> Array.map (fun s ->
+                    let eligible = not s.IsDead && s.Hp > 0 && (s.Hp < 100 || s.RevivedCap < 100)
+                    ActorId s.Id, eligible)
+                |> Array.toList
             previewPlanValues
                 snapshot.Fuel
                 snapshot.Rations
+                snapshot.Meds
                 snapshot.HideoutCompromise
                 (snapshot.Outcome = OperationOutcomeKind.Active)
+                rosterEligibility
                 plan
 
     let ToggleSoldierCalibre (actorId: string) (op: OperationState) : OperationState =
@@ -2336,7 +2475,8 @@ module Interop =
                       Food = s.Readiness.Food
                       Hydration = s.Readiness.Hydration
                       Warmth = s.Readiness.Warmth
-                      Dryness = s.Readiness.Dryness }))
+                      Dryness = s.Readiness.Dryness
+                      MedicalRestDays = s.MedicalRestDays }))
             |> List.toArray
 
         OperationSnapshotDto(
@@ -2353,4 +2493,8 @@ module Interop =
             op.HideoutCompromise,
             Operation.expectedPatrolCount op,
             Operation.expectedQrfSeconds op,
-            op.DroneCharge)
+            op.DroneCharge,
+            op.HasRadioWeatherIntel,
+            op.HasRadioPatrolIntel,
+            Operation.expectedPatrolGoal op,
+            Operation.expectedPatrolHp op)

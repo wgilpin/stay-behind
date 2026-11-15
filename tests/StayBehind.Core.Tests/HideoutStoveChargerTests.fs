@@ -152,7 +152,7 @@ let ``CookHotMeal_DryKit_and_ChargeDrone_spend_fuel_and_rations_restore_stamina_
                     { s with Hp = 0; IsDead = true; Readiness = { Food = 0.40f; Hydration = 0.50f; Warmth = 0.45f; Dryness = 0.30f } })) }
 
     // 1. All three enabled with sufficient supplies -> spends 3 Fuel, 1 Rations, +45 HideoutCompromise, restores stamina/accuracy/drone
-    let fullPlan = { CookHotMeal = true; DryKit = true; ChargeDrone = true }
+    let fullPlan = { HideoutDayPlan.Empty with CookHotMeal = true; DryKit = true; ChargeDrone = true }
     let afterAll = Operation.stepHideoutDay fullPlan wetTiredOp
     Assert.Equal(3, afterAll.Day)
     Assert.Equal(1, afterAll.Supplies.Fuel)
@@ -221,7 +221,7 @@ let ``CookHotMeal_DryKit_and_ChargeDrone_spend_fuel_and_rations_restore_stamina_
 
     // With Fuel=1 and Rations=0, CookHotMeal is skipped and DryKit consumes the 1 Fuel
     let noRationsOp = { wetTiredOp with Supplies = { wetTiredOp.Supplies with Fuel = 1; Rations = 0 } }
-    let noRationsResult = Operation.stepHideoutDay { CookHotMeal = true; DryKit = true; ChargeDrone = false } noRationsOp
+    let noRationsResult = Operation.stepHideoutDay { HideoutDayPlan.Empty with CookHotMeal = true; DryKit = true; ChargeDrone = false } noRationsOp
     Assert.Equal(0, noRationsResult.Supplies.Fuel)
     Assert.Equal(0, noRationsResult.Supplies.Rations)
     Assert.Equal(22, noRationsResult.HideoutCompromise)
@@ -326,7 +326,7 @@ let ``HideoutScreen_stove_charger_toggles_preview_costs_and_commit_StepHideoutDa
         Assert.Contains("ACC 68%", readinessRows0.[0])
 
         // Previewing all three toggles computes exact Fuel/Rations cost and +45% compromise
-        let plan = { CookHotMeal = true; DryKit = true; ChargeDrone = true }
+        let plan = { HideoutDayPlan.Empty with CookHotMeal = true; DryKit = true; ChargeDrone = true }
         let previewVm = buildPlanVmMethod.Invoke(null, [| box snap0; box plan |])
         let sigText = vmType.GetProperty("SignaturePreviewText").GetValue(previewVm) :?> string
         Assert.Contains("3 FUEL", sigText)
