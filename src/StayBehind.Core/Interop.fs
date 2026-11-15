@@ -924,8 +924,38 @@ type OperationSnapshotDto
         targetSiteName: string,
         outcome: OperationOutcomeKind,
         roster: PersistentSoldierSnapshotDto[],
-        supplies: SupplyStock
+        supplies: SupplyStock,
+        availableRifles545: int
     ) =
+    new
+        (
+            day: int,
+            maxDays: int,
+            firstAidKits: int,
+            weather: WeatherCondition,
+            targetSiteName: string,
+            outcome: OperationOutcomeKind,
+            roster: PersistentSoldierSnapshotDto[],
+            supplies: SupplyStock
+        ) =
+        let assignedRu545 =
+            if isNull (box roster) then
+                0
+            else
+                roster
+                |> Array.sumBy (fun s ->
+                    if not s.IsDead && s.Hp > 0 && s.EquippedCalibre = RifleCalibre.Ru545 then 1 else 0)
+        OperationSnapshotDto(
+            day,
+            maxDays,
+            firstAidKits,
+            weather,
+            targetSiteName,
+            outcome,
+            roster,
+            supplies,
+            max 0 (supplies.Rifles545 - assignedRu545))
+
     new
         (
             day: int,
@@ -944,7 +974,8 @@ type OperationSnapshotDto
             targetSiteName,
             outcome,
             roster,
-            { Logistics.emptySupplyStock with Meds = max 0 firstAidKits })
+            { Logistics.emptySupplyStock with Meds = max 0 firstAidKits },
+            0)
 
     member _.Day = day
     member _.MaxDays = maxDays
@@ -954,6 +985,14 @@ type OperationSnapshotDto
     member _.Outcome = outcome
     member _.Roster = if isNull (box roster) then Array.empty else roster
     member _.Supplies = supplies
+    member _.Rations = supplies.Rations
+    member _.Fuel = supplies.Fuel
+    member _.Meds = supplies.Meds
+    member _.DroneBatteries = supplies.DroneBatteries
+    member _.Ammo556 = supplies.Ammo556
+    member _.Ammo545 = supplies.Ammo545
+    member _.Rifles545 = supplies.Rifles545
+    member _.AvailableRifles545 = max 0 availableRifles545
 
 [<Struct>]
 type CameraRigConfigDto =
@@ -1950,6 +1989,12 @@ module Interop =
     let StepHideoutColdRest (op: OperationState) : OperationState =
         Operation.stepHideoutColdRest op
 
+    let ToggleSoldierCalibre (actorId: string) (op: OperationState) : OperationState =
+        if String.IsNullOrWhiteSpace actorId then
+            op
+        else
+            Operation.toggleSoldierCalibre (ActorId actorId) op
+
     let ToOperationSnapshot (op: OperationState) : OperationSnapshotDto =
         let outcome =
             match op.Outcome with
@@ -1985,4 +2030,5 @@ module Interop =
             targetSiteName,
             outcome,
             roster,
-            op.Supplies)
+            op.Supplies,
+            Operation.availableRifles545 op)

@@ -25,11 +25,11 @@ Updated: 2026-11-15
   - [x] epic-01-open-bergen-extraction — merged 2026-11-15
   - [x] epic-02-operation-hideout-screen — merged 2026-11-15
   - [x] epic-03-raid-roundtrip-flow — merged 2026-11-15
-- [ ] 02-scavenge-and-calibre — in progress
+- [x] 02-scavenge-and-calibre — done
   - [x] epic-01-timed-scavenging-bergens — merged 2026-11-15
   - [x] epic-02-map-edge-retreat — merged 2026-11-15
   - [x] epic-03-calibre-ammo-scarcity — merged 2026-11-15
-  - [ ] epic-04-hideout-armoury-stockpile — pending
+  - [x] epic-04-hideout-armoury-stockpile — merged 2026-11-15
 - [ ] 03-runners-and-qrf — in progress
   - [ ] epic-01-patrol-runners — pending
   - [ ] epic-02-qrf-countdown-scatter — pending

@@ -52,6 +52,7 @@
     <Compile Include="ScavengingLogisticsTests.fs" />
     <Compile Include="MapEdgeRetreatTests.fs" />
     <Compile Include="CalibreScarcityTests.fs" />
+    <Compile Include="HideoutArmouryTests.fs" />
   </ItemGroup>
 
   <ItemGroup>

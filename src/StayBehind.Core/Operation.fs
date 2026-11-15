@@ -334,3 +334,30 @@ module Operation =
                 Day = nextDay
                 Weather = forecastWeather op.Seed nextDay
                 Outcome = nextOutcome }
+
+    let availableRifles545 (op: OperationState) : int =
+        let assigned =
+            op.Roster
+            |> Map.toSeq
+            |> Seq.sumBy (fun (_, ps) ->
+                if not ps.IsDead && ps.Hp > 0 && ps.EquippedCalibre = RifleCalibre.Ru545 then 1 else 0)
+        max 0 (op.Supplies.Rifles545 - assigned)
+
+    let toggleSoldierCalibre (actorId: ActorId) (op: OperationState) : OperationState =
+        if op.Outcome <> OperationOutcome.OperationActive then
+            op
+        else
+            match Map.tryFind actorId op.Roster with
+            | Some ps when not ps.IsDead && ps.Hp > 0 ->
+                match ps.EquippedCalibre with
+                | RifleCalibre.Nato556 ->
+                    if availableRifles545 op > 0 then
+                        { op with
+                            Roster = Map.add actorId { ps with EquippedCalibre = RifleCalibre.Ru545 } op.Roster }
+                    else
+                        op
+                | RifleCalibre.Ru545 ->
+                    { op with
+                        Roster = Map.add actorId { ps with EquippedCalibre = RifleCalibre.Nato556 } op.Roster }
+                | _ -> op
+            | _ -> op
