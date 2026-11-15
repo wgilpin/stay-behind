@@ -11,8 +11,12 @@ config_version=5
 [application]
 
 config/name="Stay-Behind UK"
-run/main_scene="res://Scenes/Maps/FarmsteadSlice1.tscn"
+run/main_scene="res://Scenes/Ui/HideoutScreen.tscn"
 config/features=PackedStringArray("4.7", "C#", "Forward Plus")
+
+[autoload]
+
+OperationSession="*res://Scripts/CoreBridge/OperationSession.cs"
 
 [dotnet]
 

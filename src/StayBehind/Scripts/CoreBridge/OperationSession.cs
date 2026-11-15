@@ -1,0 +1,133 @@
+using Godot;
+using StayBehind.Core;
+
+namespace StayBehind.CoreBridge;
+
+/// <summary>
+/// Pure C# campaign state coordinator wrapped by the Godot <see cref="OperationSession"/> autoload
+/// so campaign day transitions and raid queueing can be exercised deterministically in tests.
+/// </summary>
+public sealed class OperationSessionCoordinator
+{
+    private OperationState _operationState = Interop.CreateNewOperation();
+    private SimulationState _pendingRaidState;
+
+    public OperationState CurrentOperation => _operationState;
+
+    public OperationSnapshotDto CurrentSnapshot => Interop.ToOperationSnapshot(_operationState);
+
+    public bool HasPendingRaid => _pendingRaidState != null;
+
+    public OperationSnapshotDto RestDayColdAndDark()
+    {
+        _operationState = Interop.StepHideoutColdRest(_operationState);
+        return CurrentSnapshot;
+    }
+
+    public OperationSnapshotDto StartNewOperation()
+    {
+        _operationState = Interop.CreateNewOperation();
+        _pendingRaidState = null;
+        return CurrentSnapshot;
+    }
+
+    public SimulationState QueueRaid()
+    {
+        if (_operationState.Outcome != OperationOutcome.OperationActive)
+        {
+            return null;
+        }
+
+        _pendingRaidState = Interop.BeginRaid(_operationState);
+        return _pendingRaidState;
+    }
+
+    public SimulationState ConsumePendingRaid()
+    {
+        var queued = _pendingRaidState;
+        _pendingRaidState = null;
+        return queued;
+    }
+
+    public OperationSnapshotDto ResolveRaid(SimulationState finishedRaid)
+    {
+        if (finishedRaid != null)
+        {
+            _operationState = Interop.ResolveRaid(_operationState, finishedRaid);
+        }
+
+        _pendingRaidState = null;
+        return CurrentSnapshot;
+    }
+}
+
+/// <summary>
+/// Autoload singleton holding the active <see cref="OperationState"/> across 2D hideout and 3D raid scenes.
+/// </summary>
+public partial class OperationSession : Node
+{
+    [Signal]
+    public delegate void OperationChangedEventHandler();
+
+    public static OperationSession Instance { get; private set; }
+
+    private readonly OperationSessionCoordinator _coordinator = new();
+
+    public OperationState CurrentOperation => _coordinator.CurrentOperation;
+
+    public OperationSnapshotDto CurrentSnapshot => _coordinator.CurrentSnapshot;
+
+    public bool HasPendingRaid => _coordinator.HasPendingRaid;
+
+    public override void _EnterTree()
+    {
+        Instance = this;
+    }
+
+    public override void _ExitTree()
+    {
+        if (Instance == this)
+        {
+            Instance = null;
+        }
+    }
+
+    public OperationSnapshotDto RestDayColdAndDark()
+    {
+        var snapshot = _coordinator.RestDayColdAndDark();
+        NotifyChanged();
+        return snapshot;
+    }
+
+    public OperationSnapshotDto StartNewOperation()
+    {
+        var snapshot = _coordinator.StartNewOperation();
+        NotifyChanged();
+        return snapshot;
+    }
+
+    public SimulationState QueueRaid()
+    {
+        return _coordinator.QueueRaid();
+    }
+
+    public SimulationState ConsumePendingRaid()
+    {
+        return _coordinator.ConsumePendingRaid();
+    }
+
+    public OperationSnapshotDto ResolveRaid(SimulationState finishedRaid)
+    {
+        var snapshot = _coordinator.ResolveRaid(finishedRaid);
+        NotifyChanged();
+        return snapshot;
+    }
+
+    private void NotifyChanged()
+    {
+        if (IsInsideTree())
+        {
+            EmitSignal(SignalName.OperationChanged);
+        }
+    }
+}

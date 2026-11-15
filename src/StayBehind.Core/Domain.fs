@@ -210,3 +210,28 @@ type ScenarioConfig =
       PatrolSpawns: PatrolSpawnConfig list
       PatrolRetreatExit: Vec3
       AllowOpenExtraction: bool }
+
+type RaidSiteId =
+    | Farmstead
+
+type PersistentSoldier =
+    { Id: ActorId
+      Hp: int
+      RevivedCap: int
+      IsDead: bool
+      Readiness: ReadinessState }
+
+type OperationOutcome =
+    | OperationActive
+    | OperationVictory
+    | OperationDefeat
+
+type OperationState =
+    { Day: int
+      MaxDays: int
+      FirstAidKits: int
+      Weather: WeatherCondition
+      TargetSite: RaidSiteId
+      Roster: Map<ActorId, PersistentSoldier>
+      Seed: uint32
+      Outcome: OperationOutcome }

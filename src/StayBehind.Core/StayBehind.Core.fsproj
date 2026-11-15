@@ -14,6 +14,7 @@
     <Compile Include="Combat.fs" />
     <Compile Include="Ai.fs" />
     <Compile Include="Simulation.fs" />
+    <Compile Include="Operation.fs" />
     <Compile Include="Interop.fs" />
   </ItemGroup>
 
