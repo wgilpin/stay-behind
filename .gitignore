@@ -3,3 +3,5 @@ obj/
 .godot/
 *.user
 .DS_Store
+
+.fake
