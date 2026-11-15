@@ -4,6 +4,7 @@ open System
 open System.IO
 open System.Reflection
 open System.Runtime.Loader
+open System.Text.RegularExpressions
 open StayBehind.Core
 open Xunit
 
@@ -107,17 +108,18 @@ let ``StepZoom_clamps_orthographic_size_between_min_and_max`` () =
     Assert.Equal(40.0f, zoomOutSteps.[3], 4)
     Assert.Equal(40.0f, zoomOutSteps.[5], 4)
 
-[<Fact>]
-let ``EdgePanInput_scrolls_at_edges_and_corners_only_when_fullscreen`` () =
-    let rec findRepoRoot (dir: DirectoryInfo) =
+let private findRepoRoot () =
+    let rec walk (dir: DirectoryInfo) =
         if isNull dir then
             failwith "Could not locate repository root containing StayBehind.sln"
         elif File.Exists(Path.Combine(dir.FullName, "StayBehind.sln")) then
             dir.FullName
         else
-            findRepoRoot dir.Parent
+            walk dir.Parent
+    walk (DirectoryInfo(AppContext.BaseDirectory))
 
-    let repoRoot = findRepoRoot (DirectoryInfo(AppContext.BaseDirectory))
+let private withStayBehindAssembly (action: string -> Assembly -> unit) =
+    let repoRoot = findRepoRoot ()
     let binDir = Path.Combine(repoRoot, "src", "StayBehind", ".godot", "mono", "temp", "bin", "Debug")
     let stayBehindDll = Path.Combine(binDir, "StayBehind.dll")
     Assert.True(File.Exists(stayBehindDll), $"Expected compiled StayBehind.dll at {stayBehindDll}; build StayBehind.sln first.")
@@ -132,6 +134,13 @@ let ``EdgePanInput_scrolls_at_edges_and_corners_only_when_fullscreen`` () =
 
     try
         let asm = loadCtx.LoadFromAssemblyPath(stayBehindDll)
+        action repoRoot asm
+    finally
+        loadCtx.Unload()
+
+[<Fact>]
+let ``EdgePanInput_scrolls_at_edges_and_corners_only_when_fullscreen`` () =
+    withStayBehindAssembly (fun repoRoot asm ->
         let rigType = asm.GetType("StayBehind.Camera.IsometricCameraRig", throwOnError = true)
         let edgePanMethod = rigType.GetMethod("ComputeFullscreenEdgePan", BindingFlags.Public ||| BindingFlags.Static)
         let combineMethod = rigType.GetMethod("CombinePanInput", BindingFlags.Public ||| BindingFlags.Static)
@@ -178,6 +187,43 @@ let ``EdgePanInput_scrolls_at_edges_and_corners_only_when_fullscreen`` () =
         Assert.Contains("SampleFullscreenEdgePan", rigText)
         Assert.Contains("CombinePanInput", rigText)
         Assert.Contains("Window.ModeEnum.Fullscreen", rigText)
-        Assert.Contains("Window.ModeEnum.ExclusiveFullscreen", rigText)
-    finally
-        loadCtx.Unload()
+        Assert.Contains("Window.ModeEnum.ExclusiveFullscreen", rigText))
+
+[<Fact>]
+let ``Project_godot_boots_in_fullscreen_and_camera_rig_recognizes_DisplayServer_WindowMode_Fullscreen`` () =
+    withStayBehindAssembly (fun repoRoot asm ->
+        let projectGodotPath = Path.Combine(repoRoot, "src", "StayBehind", "project.godot")
+        let projectGodotText = File.ReadAllText(projectGodotPath)
+        let displaySectionMatch = Regex.Match(projectGodotText, """(?m)^\[display\]\r?\n([\s\S]*?)(?=\r?\n\[|\z)""")
+        Assert.True(displaySectionMatch.Success, "Expected [display] section in src/StayBehind/project.godot")
+        Assert.Matches("""(?m)^window/size/mode\s*=\s*3\s*$""", displaySectionMatch.Groups.[1].Value)
+
+        let rigType = asm.GetType("StayBehind.Camera.IsometricCameraRig", throwOnError = true)
+        let displayModeMethod = rigType.GetMethod("IsFullscreenDisplayMode", BindingFlags.Public ||| BindingFlags.Static)
+        let windowModeMethod = rigType.GetMethod("IsFullscreenWindowMode", BindingFlags.Public ||| BindingFlags.Static)
+        Assert.NotNull(displayModeMethod)
+        Assert.NotNull(windowModeMethod)
+
+        let displayModeEnumType = displayModeMethod.GetParameters().[0].ParameterType
+        let displayFullscreen = Enum.Parse(displayModeEnumType, "Fullscreen")
+        let displayExclusive = Enum.Parse(displayModeEnumType, "ExclusiveFullscreen")
+        let displayWindowed = Enum.Parse(displayModeEnumType, "Windowed")
+        let displayMinimized = Enum.Parse(displayModeEnumType, "Minimized")
+        let displayMaximized = Enum.Parse(displayModeEnumType, "Maximized")
+
+        Assert.Equal(3, Convert.ToInt32(displayFullscreen))
+        Assert.True(displayModeMethod.Invoke(null, [| displayFullscreen |]) :?> bool)
+        Assert.True(displayModeMethod.Invoke(null, [| displayExclusive |]) :?> bool)
+        Assert.False(displayModeMethod.Invoke(null, [| displayWindowed |]) :?> bool)
+        Assert.False(displayModeMethod.Invoke(null, [| displayMinimized |]) :?> bool)
+        Assert.False(displayModeMethod.Invoke(null, [| displayMaximized |]) :?> bool)
+
+        let windowModeEnumType = windowModeMethod.GetParameters().[0].ParameterType
+        let windowFullscreen = Enum.Parse(windowModeEnumType, "Fullscreen")
+        let windowExclusive = Enum.Parse(windowModeEnumType, "ExclusiveFullscreen")
+        let windowWindowed = Enum.Parse(windowModeEnumType, "Windowed")
+
+        Assert.Equal(3, Convert.ToInt32(windowFullscreen))
+        Assert.True(windowModeMethod.Invoke(null, [| windowFullscreen |]) :?> bool)
+        Assert.True(windowModeMethod.Invoke(null, [| windowExclusive |]) :?> bool)
+        Assert.False(windowModeMethod.Invoke(null, [| windowWindowed |]) :?> bool))

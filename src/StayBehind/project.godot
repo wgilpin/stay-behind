@@ -23,6 +23,10 @@ OperationSession="*res://Scripts/CoreBridge/OperationSession.cs"
 project/assembly_name="StayBehind"
 project/solution_directory="../.."
 
+[display]
+
+window/size/mode=3
+
 [physics]
 
 3d/physics_engine="Jolt Physics"

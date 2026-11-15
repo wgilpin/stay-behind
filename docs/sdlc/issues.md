@@ -110,10 +110,10 @@ Logged from Phase 05 (`test-plan.md` DC-6): run `godot --path src/StayBehind` to
 ## ISS-23 — Launch the game in fullscreen mode by default.
 
 **Raised:** 2026-11-15
-**Status:** open
-**Lands in:** unplanned
+**Status:** fixed 2026-11-15
+**Lands in:** fixed on main
 
-`src/StayBehind/project.godot` has no `[display]` `window/size/mode` setting, so the game boots in a desktop window instead of fullscreen.
+`src/StayBehind/project.godot` has no `[display]` `window/size/mode` setting, so the game boots in a desktop window instead of fullscreen. Added `[display]` `window/size/mode=3` (`DisplayServer.WindowMode.Fullscreen`) to `src/StayBehind/project.godot` and extracted `IsFullscreenWindowMode`/`IsFullscreenDisplayMode` in `IsometricCameraRig.cs`; verified by `Project_godot_boots_in_fullscreen_and_camera_rig_recognizes_DisplayServer_WindowMode_Fullscreen` in `tests/StayBehind.Core.Tests/CameraRigMathTests.fs` and headless Godot `--quit`.
 
 ## ISS-24 — Make HideoutScreen CheckBox toggles visible against the dark DayPlanPanel background.
 

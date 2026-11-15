@@ -186,6 +186,18 @@ public partial class IsometricCameraRig : Node3D
             EdgePanMarginPx);
     }
 
+    public static bool IsFullscreenWindowMode(Window.ModeEnum mode)
+    {
+        return mode == Window.ModeEnum.Fullscreen ||
+               mode == Window.ModeEnum.ExclusiveFullscreen;
+    }
+
+    public static bool IsFullscreenDisplayMode(DisplayServer.WindowMode mode)
+    {
+        return mode == DisplayServer.WindowMode.Fullscreen ||
+               mode == DisplayServer.WindowMode.ExclusiveFullscreen;
+    }
+
     private bool IsFullscreenWindow()
     {
         var window = GetWindow();
@@ -194,15 +206,8 @@ public partial class IsometricCameraRig : Node3D
             return false;
         }
 
-        if (window.Mode == Window.ModeEnum.Fullscreen ||
-            window.Mode == Window.ModeEnum.ExclusiveFullscreen)
-        {
-            return true;
-        }
-
-        var displayMode = DisplayServer.WindowGetMode();
-        return displayMode == DisplayServer.WindowMode.Fullscreen ||
-               displayMode == DisplayServer.WindowMode.ExclusiveFullscreen;
+        return IsFullscreenWindowMode(window.Mode) ||
+               IsFullscreenDisplayMode(DisplayServer.WindowGetMode());
     }
 
     private MapBounds GetMapBounds()
