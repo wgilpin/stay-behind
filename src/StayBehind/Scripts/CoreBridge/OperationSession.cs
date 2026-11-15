@@ -38,10 +38,28 @@ public sealed class OperationSessionCoordinator
 
     public int ExpectedQrfSeconds => CurrentSnapshot.ExpectedQrfSeconds;
 
+    public float DroneCharge => CurrentSnapshot.DroneCharge;
+
     public OperationSnapshotDto RestDayColdAndDark()
     {
         _operationState = Interop.StepHideoutColdRest(_operationState);
         return CurrentSnapshot;
+    }
+
+    public OperationSnapshotDto StepHideoutDay(HideoutDayPlan plan)
+    {
+        _operationState = Interop.StepHideoutDay(plan, _operationState);
+        return CurrentSnapshot;
+    }
+
+    public OperationSnapshotDto StepHideoutDay(bool cookHotMeal, bool dryKit, bool chargeDrone)
+    {
+        return StepHideoutDay(Interop.CreateHideoutDayPlan(cookHotMeal, dryKit, chargeDrone));
+    }
+
+    public HideoutDayPlanPreviewDto PreviewHideoutDayPlan(HideoutDayPlan plan)
+    {
+        return Interop.PreviewHideoutDayPlan(plan, _operationState);
     }
 
     public OperationSnapshotDto StartNewOperation()
@@ -132,6 +150,8 @@ public partial class OperationSession : Node
 
     public int ExpectedQrfSeconds => _coordinator.ExpectedQrfSeconds;
 
+    public float DroneCharge => _coordinator.DroneCharge;
+
     public override void _EnterTree()
     {
         Instance = this;
@@ -150,6 +170,25 @@ public partial class OperationSession : Node
         var snapshot = _coordinator.RestDayColdAndDark();
         NotifyChanged();
         return snapshot;
+    }
+
+    public OperationSnapshotDto StepHideoutDay(HideoutDayPlan plan)
+    {
+        var snapshot = _coordinator.StepHideoutDay(plan);
+        NotifyChanged();
+        return snapshot;
+    }
+
+    public OperationSnapshotDto StepHideoutDay(bool cookHotMeal, bool dryKit, bool chargeDrone)
+    {
+        var snapshot = _coordinator.StepHideoutDay(cookHotMeal, dryKit, chargeDrone);
+        NotifyChanged();
+        return snapshot;
+    }
+
+    public HideoutDayPlanPreviewDto PreviewHideoutDayPlan(HideoutDayPlan plan)
+    {
+        return _coordinator.PreviewHideoutDayPlan(plan);
     }
 
     public OperationSnapshotDto StartNewOperation()

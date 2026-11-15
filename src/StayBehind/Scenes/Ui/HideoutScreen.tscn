@@ -65,7 +65,7 @@ grow_horizontal = 2
 grow_vertical = 2
 
 [node name="HideoutPanel" type="PanelContainer" parent="CenterContainer"]
-custom_minimum_size = Vector2(620, 0)
+custom_minimum_size = Vector2(780, 0)
 layout_mode = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_hideout_panel")
 
@@ -202,6 +202,13 @@ theme_override_font_sizes/font_size = 15
 text = "RATIONS: 0 | FUEL: 0 | MEDS: 2 | BATTERIES: 0
 5.56MM: 120 | 5.45MM: 0 | 5.45 RIFLES: 0/0"
 
+[node name="DroneChargeLabel" type="Label" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/StockpilePanel/MarginContainer/StockpileStack"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.55, 0.88, 0.96, 1)
+theme_override_font_sizes/font_size = 15
+text = "DRONE CHARGE: 100%"
+
 [node name="RosterPanel" type="PanelContainer" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack"]
 layout_mode = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_roster_panel")
@@ -236,6 +243,13 @@ theme_override_colors/font_color = Color(0.88, 0.92, 0.85, 1)
 theme_override_font_sizes/font_size = 17
 text = "soldier-1 | HP 100/100"
 
+[node name="ReadinessLabel0" type="Label" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot0"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.76, 0.86, 0.78, 1)
+theme_override_font_sizes/font_size = 14
+text = "STAM 100 | ACC 100%"
+
 [node name="CalibreButton0" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot0"]
 custom_minimum_size = Vector2(96, 28)
 layout_mode = 2
@@ -256,6 +270,13 @@ mouse_filter = 2
 theme_override_colors/font_color = Color(0.88, 0.92, 0.85, 1)
 theme_override_font_sizes/font_size = 17
 text = "soldier-2 | HP 100/100"
+
+[node name="ReadinessLabel1" type="Label" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot1"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.76, 0.86, 0.78, 1)
+theme_override_font_sizes/font_size = 14
+text = "STAM 100 | ACC 100%"
 
 [node name="CalibreButton1" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot1"]
 custom_minimum_size = Vector2(96, 28)
@@ -278,6 +299,13 @@ theme_override_colors/font_color = Color(0.88, 0.92, 0.85, 1)
 theme_override_font_sizes/font_size = 17
 text = "soldier-3 | HP 100/100"
 
+[node name="ReadinessLabel2" type="Label" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot2"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.76, 0.86, 0.78, 1)
+theme_override_font_sizes/font_size = 14
+text = "STAM 100 | ACC 100%"
+
 [node name="CalibreButton2" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot2"]
 custom_minimum_size = Vector2(96, 28)
 layout_mode = 2
@@ -299,6 +327,13 @@ theme_override_colors/font_color = Color(0.88, 0.92, 0.85, 1)
 theme_override_font_sizes/font_size = 17
 text = "soldier-4 | HP 100/100"
 
+[node name="ReadinessLabel3" type="Label" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot3"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.76, 0.86, 0.78, 1)
+theme_override_font_sizes/font_size = 14
+text = "STAM 100 | ACC 100%"
+
 [node name="CalibreButton3" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot3"]
 custom_minimum_size = Vector2(96, 28)
 layout_mode = 2
@@ -306,6 +341,67 @@ mouse_filter = 0
 disabled = true
 theme_override_font_sizes/font_size = 15
 text = "5.56MM"
+
+[node name="DayPlanPanel" type="PanelContainer" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_roster_panel")
+
+[node name="MarginContainer" type="MarginContainer" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/DayPlanPanel"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 8
+
+[node name="DayPlanStack" type="VBoxContainer" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/DayPlanPanel/MarginContainer"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="DayPlanHeaderLabel" type="Label" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/DayPlanPanel/MarginContainer/DayPlanStack"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.78, 0.86, 0.76, 1)
+theme_override_font_sizes/font_size = 14
+text = "HIDEOUT DAY PLAN (STOVE & CHARGER)"
+
+[node name="TaskToggleRow" type="HBoxContainer" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/DayPlanPanel/MarginContainer/DayPlanStack"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 12
+
+[node name="CookHotMealToggle" type="CheckBox" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/DayPlanPanel/MarginContainer/DayPlanStack/TaskToggleRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 0
+disabled = true
+theme_override_font_sizes/font_size = 14
+text = "STOVE: HOT RATIONS (1F+1R, +15%)"
+
+[node name="DryKitToggle" type="CheckBox" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/DayPlanPanel/MarginContainer/DayPlanStack/TaskToggleRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 0
+disabled = true
+theme_override_font_sizes/font_size = 14
+text = "STOVE: DRY KIT (1F, +12%)"
+
+[node name="ChargeDroneToggle" type="CheckBox" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/DayPlanPanel/MarginContainer/DayPlanStack/TaskToggleRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 0
+disabled = true
+theme_override_font_sizes/font_size = 14
+text = "CHARGER: DRONE (1F, +18%)"
+
+[node name="SignaturePreviewLabel" type="Label" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/DayPlanPanel/MarginContainer/DayPlanStack"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.88, 0.92, 0.85, 1)
+theme_override_font_sizes/font_size = 14
+text = "PLAN COST: 0 FUEL, 0 RATIONS | SIG: +0% (TOTAL 0%)"
 
 [node name="ActionBar" type="HBoxContainer" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack"]
 layout_mode = 2
@@ -317,6 +413,13 @@ layout_mode = 2
 size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 16
 text = "REST DAY (COLD & DARK)"
+
+[node name="CommitDayButton" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/ActionBar"]
+custom_minimum_size = Vector2(0, 42)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 16
+text = "EXECUTE DAY PLAN"
 
 [node name="LaunchRaidButton" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/ActionBar"]
 custom_minimum_size = Vector2(0, 42)

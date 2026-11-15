@@ -310,6 +310,7 @@ module Simulation =
           AllocatedAmmo556 = 0
           AllocatedAmmo545 = 0
           AllocatedMeds = 0
+          AllocatedDroneBatteries = 0
           LootedMedsIntoKits = 0
           CarriedInPocketSupplies = Logistics.emptySupplyStock
           StartingCalibres = Map.empty

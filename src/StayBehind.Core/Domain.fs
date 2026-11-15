@@ -221,6 +221,7 @@ type SimulationState =
       AllocatedAmmo556: int
       AllocatedAmmo545: int
       AllocatedMeds: int
+      AllocatedDroneBatteries: int
       LootedMedsIntoKits: int
       CarriedInPocketSupplies: SupplyStock
       StartingCalibres: Map<ActorId, RifleCalibre>
@@ -324,6 +325,7 @@ type OperationState =
       MaxDays: int
       HideoutCompromise: int
       ParishAlert: int
+      DroneCharge: float32
       Supplies: SupplyStock
       Weather: WeatherCondition
       TargetSite: RaidSiteId
@@ -331,3 +333,12 @@ type OperationState =
       Seed: uint32
       Outcome: OperationOutcome }
     member this.FirstAidKits = this.Supplies.Meds
+
+type HideoutDayPlan =
+    { CookHotMeal: bool
+      DryKit: bool
+      ChargeDrone: bool }
+    static member Empty : HideoutDayPlan =
+        { CookHotMeal = false
+          DryKit = false
+          ChargeDrone = false }

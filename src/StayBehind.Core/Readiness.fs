@@ -65,3 +65,23 @@ module Readiness =
             Math.Clamp(currentStamina, 0.0f, safeMax)
         else
             Math.Clamp(currentStamina + StaminaRegenPerSecond * dt, 0.0f, safeMax)
+
+    let applyWeatherExposure (weather: WeatherCondition) (readiness: ReadinessState) : ReadinessState =
+        let drynessDelta, warmthDelta =
+            match weather with
+            | WeatherCondition.Rain -> -0.45f, -0.20f
+            | WeatherCondition.Snow -> -0.25f, -0.35f
+            | WeatherCondition.Fog -> -0.15f, 0.0f
+            | _ -> 0.0f, 0.0f
+        { Food = clamp01 readiness.Food
+          Hydration = clamp01 readiness.Hydration
+          Warmth = clamp01 (readiness.Warmth + warmthDelta)
+          Dryness = clamp01 (readiness.Dryness + drynessDelta) }
+
+    let applyColdAndDarkOvernight (readiness: ReadinessState) : ReadinessState =
+        let foodFloor = min (clamp01 readiness.Food) 0.25f
+        let warmthFloor = min (clamp01 readiness.Warmth) 0.25f
+        { Food = clamp01 (max foodFloor (readiness.Food - 0.20f))
+          Hydration = clamp01 readiness.Hydration
+          Warmth = clamp01 (max warmthFloor (readiness.Warmth - 0.15f))
+          Dryness = clamp01 readiness.Dryness }

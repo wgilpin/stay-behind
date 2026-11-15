@@ -36,6 +36,7 @@ module Operation =
           MaxDays = DefaultMaxDays
           HideoutCompromise = 0
           ParishAlert = 0
+          DroneCharge = 1.0f
           Supplies = Logistics.defaultStartingSupplyStock
           Weather = forecastWeather seed 1
           TargetSite = Farmstead
@@ -138,6 +139,13 @@ module Operation =
             |> Map.ofList
 
         let allocatedMeds = max 0 op.Supplies.Meds
+        let freeBatteries = max 0 (op.Supplies.DroneBatteries - carriedInPocket.DroneBatteries)
+        let clampedDroneCharge = Math.Clamp(op.DroneCharge, 0.0f, 1.0f)
+        let seededDroneBattery, allocatedBatteries =
+            if droneOp.IsSome && clampedDroneCharge <= 0.05f && freeBatteries > 0 then
+                1.0f, 1
+            else
+                clampedDroneCharge, 0
         let startingCalibres =
             livingSlots
             |> List.map (fun (_, ps) -> ps.Id, ps.EquippedCalibre)
@@ -197,6 +205,10 @@ module Operation =
                 profile.PatrolHp
                 baseState.Patrol
 
+        let seededDrone =
+            baseState.Drone
+            |> Option.map (fun d -> { d with Battery = seededDroneBattery })
+
         { baseState with
             Weather = op.Weather
             Roe = SquadRoe.WeaponsTight
@@ -209,9 +221,11 @@ module Operation =
             AllocatedAmmo556 = allocated556
             AllocatedAmmo545 = allocated545
             AllocatedMeds = allocatedMeds
+            AllocatedDroneBatteries = allocatedBatteries
             LootedMedsIntoKits = 0
             CarriedInPocketSupplies = carriedInPocket
             StartingCalibres = startingCalibres
+            Drone = seededDrone
             Soldiers = hydratedSoldiers
             Patrol = tunedPatrol }
 
@@ -245,7 +259,8 @@ module Operation =
         let unallocatedAmmo556 = max 0 (op.Supplies.Ammo556 - raid.AllocatedAmmo556 - raid.CarriedInPocketSupplies.Ammo556)
         let unallocatedAmmo545 = max 0 (op.Supplies.Ammo545 - raid.AllocatedAmmo545 - raid.CarriedInPocketSupplies.Ammo545)
         let unallocatedMeds = max 0 (op.Supplies.Meds - raid.AllocatedMeds)
-        let baseBatteries = max 0 (op.Supplies.DroneBatteries - raid.CarriedInPocketSupplies.DroneBatteries)
+        let baseBatteries =
+            max 0 (op.Supplies.DroneBatteries - raid.AllocatedDroneBatteries - raid.CarriedInPocketSupplies.DroneBatteries)
         let baseRelayCodes = max 0 (op.Supplies.RelayCodes - raid.CarriedInPocketSupplies.RelayCodes)
 
         let survivorSoldiers =
@@ -324,7 +339,7 @@ module Operation =
                             RevivedCap = cap
                             IsDead = false
                             EquippedCalibre = rs.EquippedCalibre
-                            Readiness = rs.Readiness
+                            Readiness = Readiness.applyWeatherExposure raid.Weather rs.Readiness
                             PocketItem = rs.PocketItem }
                     | _ -> markSoldierDead persistent
                 else
@@ -396,33 +411,129 @@ module Operation =
                     Day = nextDay
                     HideoutCompromise = nextCompromise
                     ParishAlert = nextAlert
+                    DroneCharge = 0.0f
                     Supplies = foldSuppliesAfterRaid op raid [] lostIds false
                     Weather = forecastWeather op.Seed nextDay
                     Roster = nextRoster
                     Outcome = OperationOutcome.OperationDefeat }
             | Victory(extracted, lost) ->
                 let nextAlert, nextCompromise = computeAlertAndCompromise op raid
+                let nextDroneCharge =
+                    match raid.Drone with
+                    | Some d -> Math.Clamp(d.Battery, 0.0f, 1.0f)
+                    | None -> Math.Clamp(op.DroneCharge, 0.0f, 1.0f)
                 { resolveRosterWithSurvivors op raid extracted lost true with
                     HideoutCompromise = nextCompromise
-                    ParishAlert = nextAlert }
+                    ParishAlert = nextAlert
+                    DroneCharge = nextDroneCharge }
             | RetreatedMapEdge(retreated, lost) ->
                 let nextAlert, nextCompromise = computeAlertAndCompromise op raid
                 { resolveRosterWithSurvivors op raid retreated lost false with
                     HideoutCompromise = nextCompromise
-                    ParishAlert = nextAlert }
+                    ParishAlert = nextAlert
+                    DroneCharge = 0.0f }
             | ScatteredByQrf(scattered, lost) ->
                 let nextAlert, nextCompromise = computeAlertAndCompromise op raid
                 { resolveRosterWithSurvivors op raid scattered lost false with
                     HideoutCompromise = nextCompromise
-                    ParishAlert = nextAlert }
+                    ParishAlert = nextAlert
+                    DroneCharge = 0.0f }
 
-    let stepHideoutColdRest (op: OperationState) : OperationState =
+    type HideoutPlanEvaluation =
+        { ExecutedCookHotMeal: bool
+          ExecutedDryKit: bool
+          ExecutedChargeDrone: bool
+          FuelCost: int
+          RationsCost: int
+          CompromiseDelta: int }
+
+    let evaluatePlanSupplies (fuel: int) (rations: int) (plan: HideoutDayPlan) : HideoutPlanEvaluation =
+        let mutable remainingFuel = max 0 fuel
+        let mutable remainingRations = max 0 rations
+        let mutable fuelCost = 0
+        let mutable rationsCost = 0
+        let mutable compromiseDelta = 0
+
+        let didCook =
+            if plan.CookHotMeal && remainingFuel >= 1 && remainingRations >= 1 then
+                remainingFuel <- remainingFuel - 1
+                remainingRations <- remainingRations - 1
+                fuelCost <- fuelCost + 1
+                rationsCost <- rationsCost + 1
+                compromiseDelta <- compromiseDelta + 15
+                true
+            else
+                false
+
+        let didDry =
+            if plan.DryKit && remainingFuel >= 1 then
+                remainingFuel <- remainingFuel - 1
+                fuelCost <- fuelCost + 1
+                compromiseDelta <- compromiseDelta + 12
+                true
+            else
+                false
+
+        let didCharge =
+            if plan.ChargeDrone && remainingFuel >= 1 then
+                remainingFuel <- remainingFuel - 1
+                fuelCost <- fuelCost + 1
+                compromiseDelta <- compromiseDelta + 18
+                true
+            else
+                false
+
+        { ExecutedCookHotMeal = didCook
+          ExecutedDryKit = didDry
+          ExecutedChargeDrone = didCharge
+          FuelCost = fuelCost
+          RationsCost = rationsCost
+          CompromiseDelta = compromiseDelta }
+
+    let evaluateHideoutPlan (plan: HideoutDayPlan) (op: OperationState) : HideoutPlanEvaluation =
+        evaluatePlanSupplies op.Supplies.Fuel op.Supplies.Rations plan
+
+    let stepHideoutDay (plan: HideoutDayPlan) (op: OperationState) : OperationState =
         if op.Outcome <> OperationOutcome.OperationActive then
             op
         else
+            let eval = evaluateHideoutPlan plan op
             let nextDay = op.Day + 1
+            let nextSupplies =
+                { op.Supplies with
+                    Fuel = max 0 (op.Supplies.Fuel - eval.FuelCost)
+                    Rations = max 0 (op.Supplies.Rations - eval.RationsCost) }
+            let nextDroneCharge =
+                if eval.ExecutedChargeDrone then
+                    1.0f
+                else
+                    Math.Clamp(op.DroneCharge, 0.0f, 1.0f)
+            let nextRoster =
+                op.Roster
+                |> Map.map (fun _ s ->
+                    if s.IsDead || s.Hp <= 0 then
+                        s
+                    else
+                        let r = s.Readiness
+                        let afterOvernight = Readiness.applyColdAndDarkOvernight r
+                        let nextFood = if eval.ExecutedCookHotMeal then 1.0f else afterOvernight.Food
+                        let nextHydration = if eval.ExecutedCookHotMeal then 1.0f else afterOvernight.Hydration
+                        let nextDryness = if eval.ExecutedDryKit then 1.0f else afterOvernight.Dryness
+                        let nextWarmth =
+                            if eval.ExecutedDryKit then
+                                1.0f
+                            elif eval.ExecutedCookHotMeal then
+                                min 1.0f (Readiness.clamp01 r.Warmth + 0.35f)
+                            else
+                                afterOvernight.Warmth
+                        { s with
+                            Readiness =
+                                { Food = nextFood
+                                  Hydration = nextHydration
+                                  Warmth = nextWarmth
+                                  Dryness = nextDryness } })
             let allDead =
-                op.Roster |> Map.forall (fun _ s -> s.IsDead || s.Hp <= 0)
+                nextRoster |> Map.forall (fun _ s -> s.IsDead || s.Hp <= 0)
             let nextOutcome =
                 if allDead || nextDay > op.MaxDays then
                     OperationOutcome.OperationDefeat
@@ -430,10 +541,16 @@ module Operation =
                     OperationOutcome.OperationActive
             { op with
                 Day = nextDay
-                HideoutCompromise = Math.Clamp(op.HideoutCompromise, 0, 100)
+                HideoutCompromise = Math.Clamp(op.HideoutCompromise + eval.CompromiseDelta, 0, 100)
                 ParishAlert = Math.Clamp(op.ParishAlert - 5, 0, 100)
+                DroneCharge = nextDroneCharge
+                Supplies = nextSupplies
                 Weather = forecastWeather op.Seed nextDay
+                Roster = nextRoster
                 Outcome = nextOutcome }
+
+    let stepHideoutColdRest (op: OperationState) : OperationState =
+        stepHideoutDay HideoutDayPlan.Empty op
 
     let availableRifles545 (op: OperationState) : int =
         let assigned =

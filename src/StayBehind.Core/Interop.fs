@@ -1046,6 +1046,28 @@ type PersistentSoldierSnapshotDto =
       Hydration: float32
       Warmth: float32
       Dryness: float32 }
+    member this.MaxStamina =
+        Readiness.maxStamina
+            { Food = this.Food
+              Hydration = this.Hydration
+              Warmth = this.Warmth
+              Dryness = this.Dryness }
+    member this.AccuracyMultiplier =
+        Readiness.accuracyMultiplier
+            { Food = this.Food
+              Hydration = this.Hydration
+              Warmth = this.Warmth
+              Dryness = this.Dryness }
+
+[<Struct>]
+type HideoutDayPlanPreviewDto =
+    { FuelCost: int
+      RationsCost: int
+      CompromiseDelta: int
+      ProjectedCompromise: int
+      CanCookHotMeal: bool
+      CanDryKit: bool
+      CanChargeDrone: bool }
 
 type OperationSnapshotDto
     (
@@ -1061,8 +1083,40 @@ type OperationSnapshotDto
         parishAlert: int,
         hideoutCompromise: int,
         expectedPatrolCount: int,
-        expectedQrfSeconds: int
+        expectedQrfSeconds: int,
+        droneCharge: float32
     ) =
+    new
+        (
+            day: int,
+            maxDays: int,
+            firstAidKits: int,
+            weather: WeatherCondition,
+            targetSiteName: string,
+            outcome: OperationOutcomeKind,
+            roster: PersistentSoldierSnapshotDto[],
+            supplies: SupplyStock,
+            availableRifles545: int,
+            parishAlert: int,
+            hideoutCompromise: int,
+            expectedPatrolCount: int,
+            expectedQrfSeconds: int
+        ) =
+        OperationSnapshotDto(
+            day,
+            maxDays,
+            firstAidKits,
+            weather,
+            targetSiteName,
+            outcome,
+            roster,
+            supplies,
+            availableRifles545,
+            parishAlert,
+            hideoutCompromise,
+            expectedPatrolCount,
+            expectedQrfSeconds,
+            1.0f)
     new
         (
             day: int,
@@ -1168,6 +1222,7 @@ type OperationSnapshotDto
     member _.HideoutCompromise = Math.Clamp(hideoutCompromise, 0, 100)
     member _.ExpectedPatrolCount = max 0 expectedPatrolCount
     member _.ExpectedQrfSeconds = max 0 expectedQrfSeconds
+    member _.DroneCharge = Math.Clamp(droneCharge, 0.0f, 1.0f)
 
 [<Struct>]
 type CameraRigConfigDto =
@@ -2193,6 +2248,64 @@ module Interop =
     let StepHideoutColdRest (op: OperationState) : OperationState =
         Operation.stepHideoutColdRest op
 
+    let CreateHideoutDayPlan (cookHotMeal: bool) (dryKit: bool) (chargeDrone: bool) : HideoutDayPlan =
+        { CookHotMeal = cookHotMeal
+          DryKit = dryKit
+          ChargeDrone = chargeDrone }
+
+    let StepHideoutDay (plan: HideoutDayPlan) (op: OperationState) : OperationState =
+        Operation.stepHideoutDay plan op
+
+    let private previewPlanValues
+        (fuel: int)
+        (rations: int)
+        (compromise: int)
+        (isActive: bool)
+        (plan: HideoutDayPlan)
+        : HideoutDayPlanPreviewDto =
+        if not isActive then
+            { FuelCost = 0
+              RationsCost = 0
+              CompromiseDelta = 0
+              ProjectedCompromise = Math.Clamp(compromise, 0, 100)
+              CanCookHotMeal = false
+              CanDryKit = false
+              CanChargeDrone = false }
+        else
+            let safeFuel = max 0 fuel
+            let safeRations = max 0 rations
+            let eval = Operation.evaluatePlanSupplies safeFuel safeRations plan
+            let remainingFuel = max 0 (safeFuel - eval.FuelCost)
+            { FuelCost = eval.FuelCost
+              RationsCost = eval.RationsCost
+              CompromiseDelta = eval.CompromiseDelta
+              ProjectedCompromise = Math.Clamp(compromise + eval.CompromiseDelta, 0, 100)
+              CanCookHotMeal = safeRations >= 1 && (eval.ExecutedCookHotMeal || remainingFuel >= 1)
+              CanDryKit = eval.ExecutedDryKit || remainingFuel >= 1
+              CanChargeDrone = eval.ExecutedChargeDrone || remainingFuel >= 1 }
+
+    let PreviewHideoutDayPlan (plan: HideoutDayPlan) (op: OperationState) : HideoutDayPlanPreviewDto =
+        previewPlanValues
+            op.Supplies.Fuel
+            op.Supplies.Rations
+            op.HideoutCompromise
+            (op.Outcome = OperationOutcome.OperationActive)
+            plan
+
+    let PreviewHideoutDayPlanFromSnapshot
+        (plan: HideoutDayPlan)
+        (snapshot: OperationSnapshotDto)
+        : HideoutDayPlanPreviewDto =
+        if isNull (box snapshot) then
+            previewPlanValues 0 0 0 false plan
+        else
+            previewPlanValues
+                snapshot.Fuel
+                snapshot.Rations
+                snapshot.HideoutCompromise
+                (snapshot.Outcome = OperationOutcomeKind.Active)
+                plan
+
     let ToggleSoldierCalibre (actorId: string) (op: OperationState) : OperationState =
         if String.IsNullOrWhiteSpace actorId then
             op
@@ -2239,4 +2352,5 @@ module Interop =
             op.ParishAlert,
             op.HideoutCompromise,
             Operation.expectedPatrolCount op,
-            Operation.expectedQrfSeconds op)
+            Operation.expectedQrfSeconds op,
+            op.DroneCharge)
