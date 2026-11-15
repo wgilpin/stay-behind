@@ -6,10 +6,10 @@ or `dropped`. This file records issues. It never records stage status.
 ## ISS-10 — Update 3D bergen stash prompt in ActorPresenter.PresentBergenStash to check snapshot.CanExtract instead of snapshot.IsPatrolRouted.
 
 **Raised:** 2026-11-15
-**Status:** open
-**Lands in:** unplanned
+**Status:** fixed 2026-11-15
+**Lands in:** fixed on main
 
-Found during `epic-01-open-bergen-extraction` review: `src/StayBehind/Scripts/Presentation/ActorPresenter.cs#L701` still checks `snapshot.IsPatrolRouted`, so the 3D stash label displays `BERGENS [CACHED]` instead of `EXTRACT [E / RMB]` during open extraction while `TacticalHud` shows `BERGEN: CACHED [EXTRACT READY]`.
+Found during `epic-01-open-bergen-extraction` review: `src/StayBehind/Scripts/Presentation/ActorPresenter.cs#L701` still checks `snapshot.IsPatrolRouted`, so the 3D stash label displays `BERGENS [CACHED]` instead of `EXTRACT [E / RMB]` during open extraction while `TacticalHud` shows `BERGEN: CACHED [EXTRACT READY]`. `ActorPresenter.PresentBergenStash` now delegates to `FormatBergenStashText(snapshot)` checking `snapshot.CanExtract` with zero `IsPatrolRouted` references in `ActorPresenter.cs`; verified by `ISS_10_ActorPresenter_PresentBergenStash_uses_CanExtract_for_3D_extract_prompt` in `tests/StayBehind.Core.Tests/OpenExtractionTests.fs`.
 
 ## ISS-11 — Replace raw F# DU comparison in OperationSessionCoordinator.QueueRaid with OperationOutcomeKind.Active.
 

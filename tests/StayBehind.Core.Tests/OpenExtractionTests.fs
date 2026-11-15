@@ -19,6 +19,27 @@ let private findRepoRoot () =
 
     walk (DirectoryInfo(AppContext.BaseDirectory))
 
+let private withStayBehindAssembly (contextName: string) (action: Assembly -> unit) =
+    let repoRoot = findRepoRoot ()
+    let gameDir = Path.Combine(repoRoot, "src", "StayBehind")
+    let binDir = Path.Combine(gameDir, ".godot", "mono", "temp", "bin", "Debug")
+    let stayBehindDll = Path.Combine(binDir, "StayBehind.dll")
+    Assert.True(File.Exists(stayBehindDll), $"Expected compiled StayBehind.dll at {stayBehindDll}")
+
+    let loadCtx = AssemblyLoadContext(contextName, isCollectible = true)
+    loadCtx.add_Resolving(fun ctx name ->
+        if String.Equals(name.Name, "StayBehind.Core", StringComparison.Ordinal) then
+            null
+        else
+            let candidate = Path.Combine(binDir, name.Name + ".dll")
+            if File.Exists(candidate) then ctx.LoadFromAssemblyPath(candidate) else null)
+
+    try
+        let asm = loadCtx.LoadFromAssemblyPath(stayBehindDll)
+        action asm
+    finally
+        loadCtx.Unload()
+
 [<Fact>]
 let ``Campaign_raid_allows_OrderExtract_and_OrderExtractSquad_once_bergens_cached_while_patrol_unrouted`` () =
     let baseCfg = Interop.DefaultSlice1Config()
@@ -243,20 +264,7 @@ let ``CommandController_and_TacticalHud_honor_CanExtract_while_Slice1_preserves_
     Assert.Contains("snapshot.CanExtract", hudText)
     Assert.Contains("BERGEN: CACHED [EXTRACT READY]", hudText)
 
-    let binDir = Path.Combine(gameDir, ".godot", "mono", "temp", "bin", "Debug")
-    let stayBehindDll = Path.Combine(binDir, "StayBehind.dll")
-    Assert.True(File.Exists(stayBehindDll), $"Expected compiled StayBehind.dll at {stayBehindDll}")
-
-    let loadCtx = AssemblyLoadContext("StayBehindOpenExtractionTest", isCollectible = true)
-    loadCtx.add_Resolving(fun ctx name ->
-        if String.Equals(name.Name, "StayBehind.Core", StringComparison.Ordinal) then
-            null
-        else
-            let candidate = Path.Combine(binDir, name.Name + ".dll")
-            if File.Exists(candidate) then ctx.LoadFromAssemblyPath(candidate) else null)
-
-    try
-        let asm = loadCtx.LoadFromAssemblyPath(stayBehindDll)
+    withStayBehindAssembly "StayBehindOpenExtractionTest" (fun asm ->
         let hostType = asm.GetType("StayBehind.CoreBridge.SimulationHost", throwOnError = true)
         let hudType = asm.GetType("StayBehind.Presentation.TacticalHud", throwOnError = true)
 
@@ -269,6 +277,55 @@ let ``CommandController_and_TacticalHud_honor_CanExtract_while_Slice1_preserves_
 
         Assert.Equal("BERGEN: CARRIED", formatBergenStatus.Invoke(null, [| box false; box false |]) :?> string)
         Assert.Equal("BERGEN: CACHED", formatBergenStatus.Invoke(null, [| box true; box false |]) :?> string)
-        Assert.Equal("BERGEN: CACHED [EXTRACT READY]", formatBergenStatus.Invoke(null, [| box true; box true |]) :?> string)
-    finally
-        loadCtx.Unload()
+        Assert.Equal("BERGEN: CACHED [EXTRACT READY]", formatBergenStatus.Invoke(null, [| box true; box true |]) :?> string))
+
+[<Fact>]
+let ``ISS_10_ActorPresenter_PresentBergenStash_uses_CanExtract_for_3D_extract_prompt`` () =
+    let repoRoot = findRepoRoot ()
+    let actorPresenterPath = Path.Combine(repoRoot, "src", "StayBehind", "Scripts", "Presentation", "ActorPresenter.cs")
+    let actorPresenterText = File.ReadAllText(actorPresenterPath)
+
+    let presentMatch = Regex.Match(actorPresenterText, @"private void PresentBergenStash\(SimulationSnapshotDto snapshot\)[\s\S]*?\n    \}")
+    Assert.True(presentMatch.Success, "Expected PresentBergenStash in ActorPresenter.cs")
+    Assert.Contains("FormatBergenStashText(snapshot)", presentMatch.Value)
+    Assert.DoesNotContain("IsPatrolRouted", presentMatch.Value)
+
+    let formatMatch = Regex.Match(actorPresenterText, @"public static string FormatBergenStashText\(SimulationSnapshotDto snapshot\)[\s\S]*?\n    \}")
+    Assert.True(formatMatch.Success, "Expected FormatBergenStashText in ActorPresenter.cs")
+    Assert.Contains("snapshot.CanExtract", formatMatch.Value)
+    Assert.DoesNotContain("IsPatrolRouted", formatMatch.Value)
+    Assert.DoesNotContain("IsPatrolRouted", actorPresenterText)
+
+    let baseCfg = Interop.DefaultSlice1Config()
+    let openCachedState =
+        { Interop.CreateSlice1Scenario { baseCfg with AllowOpenExtraction = true; StartCarryingBergens = false } with
+            BergenCache = CachedAt(Vec3.create 0.0f 0.0f 12.0f) }
+    let openCachedSnap = Interop.ToSnapshot openCachedState
+    Assert.False(openCachedSnap.IsPatrolRouted)
+    Assert.True(openCachedSnap.CanExtract)
+
+    let lockedCachedState =
+        { Interop.CreateSlice1Scenario { baseCfg with AllowOpenExtraction = false; StartCarryingBergens = false } with
+            BergenCache = CachedAt(Vec3.create 0.0f 0.0f 12.0f) }
+    let lockedCachedSnap = Interop.ToSnapshot lockedCachedState
+    Assert.False(lockedCachedSnap.IsPatrolRouted)
+    Assert.False(lockedCachedSnap.CanExtract)
+
+    let routedCachedSnap = Interop.ToSnapshot { lockedCachedState with IsPatrolRouted = true }
+    Assert.True(routedCachedSnap.IsPatrolRouted)
+    Assert.True(routedCachedSnap.CanExtract)
+
+    let victorySnap =
+        Interop.ToSnapshot
+            { openCachedState with
+                Outcome = Victory([ ActorId "soldier-1" ], []) }
+
+    withStayBehindAssembly "StayBehindIss10StashPromptTest" (fun asm ->
+        let actorType = asm.GetType("StayBehind.Presentation.ActorPresenter", throwOnError = true)
+        let formatStash = actorType.GetMethod("FormatBergenStashText", BindingFlags.Public ||| BindingFlags.Static)
+        Assert.NotNull(formatStash)
+
+        Assert.Equal("EXTRACT [E / RMB]", formatStash.Invoke(null, [| box openCachedSnap |]) :?> string)
+        Assert.Equal("BERGENS [CACHED]", formatStash.Invoke(null, [| box lockedCachedSnap |]) :?> string)
+        Assert.Equal("EXTRACT [E / RMB]", formatStash.Invoke(null, [| box routedCachedSnap |]) :?> string)
+        Assert.Equal("BERGENS [EXTRACTED]", formatStash.Invoke(null, [| box victorySnap |]) :?> string))
