@@ -112,6 +112,9 @@ module Interop =
     let BeginRaid (op: OperationState) : SimulationState =
         InteropOperation.BeginRaid op
 
+    let BeginRaidWithMap (op: OperationState) (definition: RaidMapDefinitionDto) : SimulationState =
+        InteropOperation.BeginRaidWithMap op definition
+
     let ResolveRaid (op: OperationState) (raid: SimulationState) : OperationState =
         InteropOperation.ResolveRaid op raid
 
@@ -160,8 +163,14 @@ module Interop =
     let TargetSiteKind (op: OperationState) : RaidSiteKind =
         InteropOperation.TargetSiteKind op
 
+    let TargetSiteId (op: OperationState) : string =
+        InteropOperation.TargetSiteId op
+
     let SelectTargetSite (op: OperationState, site: RaidSiteKind) : OperationState =
         InteropOperation.SelectTargetSite(op, site)
+
+    let SelectTargetSiteById (op: OperationState, siteId: string) : OperationState =
+        InteropOperation.SelectTargetSiteById(op, siteId)
 
     let CycleTargetSite (op: OperationState) : OperationState =
         InteropOperation.CycleTargetSite op

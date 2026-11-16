@@ -14,6 +14,8 @@ public sealed class HideoutViewModel
     public bool[] TreatButtonChecked { get; init; } = Array.Empty<bool>();
     public bool[] TreatButtonEnabled { get; init; } = Array.Empty<bool>();
     public string FirstAidText { get; init; } = "FIRST AID: 2";
+    public string TargetSiteId { get; init; } = "farmstead";
+    public string TargetRecipePath { get; init; } = string.Empty;
     public string TargetSiteText { get; init; } = "TARGET SITE: Farmstead";
     public string WeatherText { get; init; } = "WEATHER: CLEAR";
     public string ParishAlertText { get; init; } = "PARISH ALERT: 0%";

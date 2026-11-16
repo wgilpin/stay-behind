@@ -13,6 +13,7 @@ public sealed class OperationSessionCoordinator
     public const string HideoutScenePath = "res://Scenes/Ui/HideoutScreen.tscn";
     public const string FarmsteadScenePath = "res://Scenes/Maps/FarmsteadSlice1.tscn";
     public const string RoadsideRelayScenePath = "res://Scenes/Maps/RoadsideRelay.tscn";
+    public const string RaidHostScenePath = "res://Scenes/Maps/RaidHost.tscn";
 
     private OperationState _operationState;
     private SimulationState _pendingRaidState;
@@ -46,6 +47,10 @@ public sealed class OperationSessionCoordinator
     public float DroneCharge => CurrentSnapshot.DroneCharge;
 
     public bool WasForcedBugOut => CurrentSnapshot.WasForcedBugOut;
+
+    public string TargetSiteId => CurrentSnapshot.TargetSiteId;
+
+    public string TargetRecipePath => CurrentSnapshot.TargetRecipePath;
 
     public OperationSnapshotDto RestDayColdAndDark()
     {
@@ -125,6 +130,12 @@ public sealed class OperationSessionCoordinator
         return CurrentSnapshot;
     }
 
+    public OperationSnapshotDto SelectTargetSiteById(string siteId)
+    {
+        _operationState = Interop.SelectTargetSiteById(_operationState, siteId);
+        return CurrentSnapshot;
+    }
+
     public OperationSnapshotDto CycleTargetSite()
     {
         _operationState = Interop.CycleTargetSite(_operationState);
@@ -149,6 +160,11 @@ public sealed class OperationSessionCoordinator
             : FarmsteadScenePath;
     }
 
+    public static string ResolveRaidScenePathForSiteId(string siteId)
+    {
+        return SiteManifestModule.getOrDefault(siteId).ScenePath;
+    }
+
     public static string ResolveRaidScenePathForSnapshot(OperationSnapshotDto snapshot)
     {
         if (snapshot == null)
@@ -156,7 +172,14 @@ public sealed class OperationSessionCoordinator
             return FarmsteadScenePath;
         }
 
-        if (snapshot.TargetSiteKind == RaidSiteKind.RoadsideRelay
+        if (!string.IsNullOrEmpty(snapshot.TargetRecipePath)
+            || string.Equals(snapshot.TargetSiteId, SiteManifestModule.WoodlandApproachId, System.StringComparison.OrdinalIgnoreCase))
+        {
+            return RaidHostScenePath;
+        }
+
+        if (string.Equals(snapshot.TargetSiteId, SiteManifestModule.RoadsideRelayId, System.StringComparison.OrdinalIgnoreCase)
+            || snapshot.TargetSiteKind == RaidSiteKind.RoadsideRelay
             || (!string.IsNullOrEmpty(snapshot.TargetSiteName)
                 && snapshot.TargetSiteName.Contains("Roadside", System.StringComparison.OrdinalIgnoreCase)))
         {
@@ -188,6 +211,17 @@ public sealed class OperationSessionCoordinator
         return queued;
     }
 
+    public SimulationState ConsumeOrBeginRaidForMap(RaidMapDefinitionDto mapDefinition)
+    {
+        if (_pendingRaidState == null)
+        {
+            return null;
+        }
+
+        _pendingRaidState = null;
+        return Interop.BeginRaidWithMap(_operationState, mapDefinition);
+    }
+
     public OperationSnapshotDto ResolveRaid(SimulationState finishedRaid)
     {
         if (finishedRaid != null)
@@ -208,6 +242,7 @@ public partial class OperationSession : Node
     public const string HideoutScenePath = OperationSessionCoordinator.HideoutScenePath;
     public const string FarmsteadScenePath = OperationSessionCoordinator.FarmsteadScenePath;
     public const string RoadsideRelayScenePath = OperationSessionCoordinator.RoadsideRelayScenePath;
+    public const string RaidHostScenePath = OperationSessionCoordinator.RaidHostScenePath;
 
     [Signal]
     public delegate void OperationChangedEventHandler();
@@ -237,6 +272,10 @@ public partial class OperationSession : Node
     public float DroneCharge => _coordinator.DroneCharge;
 
     public bool WasForcedBugOut => _coordinator.WasForcedBugOut;
+
+    public string TargetSiteId => _coordinator.TargetSiteId;
+
+    public string TargetRecipePath => _coordinator.TargetRecipePath;
 
     public override void _EnterTree()
     {
@@ -324,6 +363,13 @@ public partial class OperationSession : Node
         return snapshot;
     }
 
+    public OperationSnapshotDto SelectTargetSiteById(string siteId)
+    {
+        var snapshot = _coordinator.SelectTargetSiteById(siteId);
+        NotifyChanged();
+        return snapshot;
+    }
+
     public OperationSnapshotDto CycleTargetSite()
     {
         var snapshot = _coordinator.CycleTargetSite();
@@ -334,6 +380,11 @@ public partial class OperationSession : Node
     public static string ResolveRaidScenePath(RaidSiteKind site)
     {
         return OperationSessionCoordinator.ResolveRaidScenePath(site);
+    }
+
+    public static string ResolveRaidScenePathForSiteId(string siteId)
+    {
+        return OperationSessionCoordinator.ResolveRaidScenePathForSiteId(siteId);
     }
 
     public static string ResolveRaidScenePathForSnapshot(OperationSnapshotDto snapshot)
@@ -372,6 +423,11 @@ public partial class OperationSession : Node
     public SimulationState ConsumePendingRaid()
     {
         return _coordinator.ConsumePendingRaid();
+    }
+
+    public SimulationState ConsumeOrBeginRaidForMap(RaidMapDefinitionDto mapDefinition)
+    {
+        return _coordinator.ConsumeOrBeginRaidForMap(mapDefinition);
     }
 
     public OperationSnapshotDto ResolveRaid(SimulationState finishedRaid)

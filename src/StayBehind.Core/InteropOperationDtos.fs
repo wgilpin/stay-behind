@@ -70,8 +70,75 @@ type OperationSnapshotDto
         currentBulkSupplyUnits: int,
         wasForcedBugOut: bool,
         targetSite: RaidSiteKind,
-        targetSiteContainers: LootNodeSnapshotDto[]
+        targetSiteContainers: LootNodeSnapshotDto[],
+        targetSiteId: string,
+        targetRecipePath: string
     ) =
+    new
+        (
+            day: int,
+            maxDays: int,
+            firstAidKits: int,
+            weather: WeatherCondition,
+            targetSiteName: string,
+            outcome: OperationOutcomeKind,
+            roster: PersistentSoldierSnapshotDto[],
+            supplies: SupplyStock,
+            availableRifles545: int,
+            parishAlert: int,
+            hideoutCompromise: int,
+            expectedPatrolCount: int,
+            expectedQrfSeconds: int,
+            droneCharge: float32,
+            hasRadioWeatherIntel: bool,
+            hasRadioPatrolIntel: bool,
+            expectedPatrolGoal: PatrolGoalKind,
+            expectedPatrolHp: int,
+            relocationCarryCap: int,
+            currentBulkSupplyUnits: int,
+            wasForcedBugOut: bool,
+            targetSite: RaidSiteKind,
+            targetSiteContainers: LootNodeSnapshotDto[]
+        ) =
+        let inferredSiteId =
+            if targetSite = RaidSiteKind.RoadsideRelay
+               || (not (isNull targetSiteName)
+                   && targetSiteName.Contains("Roadside", StringComparison.OrdinalIgnoreCase)) then
+                SiteManifest.RoadsideRelayId
+            elif not (isNull targetSiteName)
+                 && (targetSiteName.Contains("Woodland", StringComparison.OrdinalIgnoreCase)
+                     || targetSiteName.Contains("Approach", StringComparison.OrdinalIgnoreCase)) then
+                SiteManifest.WoodlandApproachId
+            else
+                SiteManifest.FarmsteadId
+        let inferredRecipePath = (SiteManifest.getOrDefault inferredSiteId).RecipePath
+        OperationSnapshotDto(
+            day,
+            maxDays,
+            firstAidKits,
+            weather,
+            targetSiteName,
+            outcome,
+            roster,
+            supplies,
+            availableRifles545,
+            parishAlert,
+            hideoutCompromise,
+            expectedPatrolCount,
+            expectedQrfSeconds,
+            droneCharge,
+            hasRadioWeatherIntel,
+            hasRadioPatrolIntel,
+            expectedPatrolGoal,
+            expectedPatrolHp,
+            relocationCarryCap,
+            currentBulkSupplyUnits,
+            wasForcedBugOut,
+            targetSite,
+            targetSiteContainers,
+            inferredSiteId,
+            inferredRecipePath)
+
     new
         (
             day: int,
@@ -392,6 +459,8 @@ type OperationSnapshotDto
     member _.Weather = weather
     member _.TargetSiteName = targetSiteName
     member _.TargetSiteKind = targetSite
+    member _.TargetSiteId = if isNull targetSiteId then "" else targetSiteId
+    member _.TargetRecipePath = if isNull targetRecipePath then "" else targetRecipePath
     member _.Outcome = outcome
     member _.Roster = if isNull (box roster) then Array.empty else roster
     member _.Supplies = supplies

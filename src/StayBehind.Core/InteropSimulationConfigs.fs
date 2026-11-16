@@ -122,6 +122,12 @@ module internal InteropSimulationConfigs =
                 Simulation.RoadsideRelayBivouacPatrolSpawns,
                 Simulation.RoadsideRelayVillageSweepPatrolSpawns,
                 Simulation.RoadsideRelayCampfirePosition
+            | CustomSite _ ->
+                Simulation.FarmsteadSoldierSlots,
+                Simulation.DefaultPatrolRetreatExit,
+                Simulation.FarmsteadBivouacPatrolSpawns,
+                Simulation.FarmsteadVillageSweepPatrolSpawns,
+                Simulation.DefaultCampfirePosition
 
         let soldiers : SoldierSpawnDto[] =
             soldierSlots
@@ -175,6 +181,11 @@ module internal InteropSimulationConfigs =
                     false,
                     0.0f
                 | RoadsideRelay ->
+                    sweepSpawns |> List.map toPatrolSpawnDto |> List.toArray,
+                    PatrolGoalKind.WaypointPatrol,
+                    false,
+                    0.0f
+                | CustomSite _ ->
                     sweepSpawns |> List.map toPatrolSpawnDto |> List.toArray,
                     PatrolGoalKind.WaypointPatrol,
                     false,
