@@ -77,6 +77,7 @@
     <Compile Include="StitchedRuralRoutesTests.fs" />
     <Compile Include="QrfWaveSpawningTests.fs" />
     <Compile Include="ThreatAudioAndQrfHudTests.fs" />
+    <Compile Include="CorridorQrfVerificationTests.fs" />
   </ItemGroup>
 
   <ItemGroup>

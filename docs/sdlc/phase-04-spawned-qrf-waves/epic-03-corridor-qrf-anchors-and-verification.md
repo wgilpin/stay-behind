@@ -35,3 +35,68 @@ Firefight suppression (`Phase 05`), thrown grenades (`Phase 05`), and `AmbienceA
 
 - **Place `HedgerowLaneChunk` `QrfEntryAnchor`s on clear pasture/verge away from `CoverGridMap` hedgerows and `StaticBody3D` props:** Verify in the batched headless Godot 4.7 `--script` pass that `NavigationServer3D.map_get_closest_point` for each `QrfEntryAnchor` (plus staggered spawn offsets in `QrfWave.fs`) lands on walkable `Y ≈ 0.42m..0.50m` navmesh with `XZ` offset `< 0.5m` so spawned QRF units never snag on hedge banks or gateposts.
 - **Headless GDScript ↔ C# Interop (`AGENTS.md`):** Remember GDScript `--script` tests cannot call C# autoload methods returning non-`Variant` DTO/F# types; drive campaign launch/return via button `pressed` signals or `Variant`-returning methods on `OperationSession` / `SimulationHost`.
+
+---
+
+## Build note — 2026-11-16
+
+**Result:** green
+
+### Tasks done
+
+- Added withdrawal-corridor east and west flank `QrfEntryAnchor` markers (`QrfEntryWest` at `(-20, 0, 0)` with `Kind = 7`, `AnchorId = "qrf-lane-west"`, and `QrfEntryEast` at `(20, 0, 0)` with `Kind = 7`, `AnchorId = "qrf-lane-east"`) on clear pasture in `src/StayBehind/Scenes/Chunks/HedgerowLaneChunk.tscn` with zero `BoxMesh` resources.
+- Added `tests/StayBehind.Core.Tests/CorridorQrfVerificationTests.fs` (registered in `tests/StayBehind.Core.Tests/StayBehind.Core.Tests.fsproj`) verifying `farmstead_route.json` and `roadside_relay_route.json` assemble `>= 4` `QrfEntryAnchors` spanning northern POI (`Z < -90m`) and middle `HedgerowLane` corridor (`-90m < Z < -30m`), Wave 1 northern/contact-nearest and Wave 2 corridor flank spawning via `QrfWave.spawnWave`, `SpatialSensorService.TryResolvePatrolNavTarget` cross-seam (`Z = -90m` and `Z = -30m`) pursuit steering, `RoadsideRelay` `relay-comms` rigging -> `QRF = 00:00` Wave 1 deployment (`TacticalHud` `QRF WAVE 1 DEPLOYED — BREAK CONTACT TO WOODS!`) -> physical `BaseEntranceZone` extraction -> `OperationVictory`, and `Farmstead` day-advance with `+5` wave `ParishAlert` + `BaseExposureSummary` `HideoutCompromise`.
+- Verified end-to-end in a single batched headless Godot 4.7.2-stable `--script` pass (`HOME=/tmp/godot_home /Applications/Godot_mono.app/Contents/MacOS/Godot --headless --path src/StayBehind --script /Users/will/.gemini/antigravity/brain/418571c6-455b-4844-bc22-b7813d60473b/scratch/verify_corridor_qrf.gd`) that:
+  - Every `QrfEntryAnchor` (`qrf-lane-west`, `qrf-lane-east`, `qrf-north-west`, `qrf-north-east`) plus all 4 `QrfWave` stagger offsets per anchor on both `farmstead_route.json` and `roadside_relay_route.json` project onto the baked unified `NavigationMesh` at `Y = 0.50m` (`XZ` offset `0.00m <= 0.5m`), produce valid `NavigationServer3D.map_get_path` routes and non-zero southward `SpatialSensorService.SampleNavSteerDirection` vectors across `Z = -90m` and `Z = -30m` seams.
+  - Standalone `FarmsteadSlice1.tscn` and `RoadsideRelay.tscn` load and boot with `MissionOutcome = 0`, and `HideoutScreen.tscn` `LaunchRaidButton` / `CycleTargetSiteButton` transitions cleanly into campaign `RaidHost.tscn` (`IsCampaignRaid = true`, `IsQrfEnabled = true`, `TacticalHud.QrfStatusText = "QRF: COVERT"`).
+
+### Tests added
+
+- `tests/StayBehind.Core.Tests/CorridorQrfVerificationTests.fs`:
+  - `CorridorQrfVerificationTests.HedgerowLane_and_stitched_routes_provide_navmesh_valid_POI_and_corridor_QrfEntryAnchors_and_steer_spawned_waves_across_seams`
+  - `CorridorQrfVerificationTests.Stitched_RoadsideRelay_rigging_spawns_live_Qrf_waves_and_requires_physical_woodland_extraction`
+
+### Suite result
+
+- Command: `/usr/local/share/dotnet/dotnet build StayBehind.sln && /usr/local/share/dotnet/dotnet test tests/StayBehind.Core.Tests --no-build`
+- Summary: `Passed!  - Failed:     0, Passed:   236, Skipped:     0, Total:   236, Duration: 350 ms - StayBehind.Core.Tests.dll (net10.0)`
+- Headless Godot 4.7 verification: `HEADLESS_GODOT_CORRIDOR_QRF_OK` (exit code `0`)
+
+### Deviations from the plan
+
+- Did not modify `src/StayBehind.Core/QrfWave.fs` because `QrfWave.selectEntryAnchor`, `QrfWave.spawnWave`, and `QrfWave.stepQrfPursuer` implemented in `Epic 01` already select northern/contact-nearest anchors for Wave 1, cycle corridor flank anchors (`Z = -60m`) for Wave 2+, clamp staggered offsets inside `MapBounds`, and steer pursuers across both chunk seams.
+
+### Follow-ups
+
+- None.
+
+### Tooling / Invariant candidates
+
+- Headless Godot `--script` verification on macOS with `.NET` (`Godot_mono.app`) requires `BypassSandbox: true` (as well as `dotnet build` / `dotnet test`) because .NET runtime/assembly initialization inside the sandbox fails to load C# scene scripts (`NavigationRegion3D` baking and `SimulationHost._Ready()` do not execute when sandboxed).
+
+---
+
+## Review — 2026-11-16
+
+**Verdict:** pass
+
+### Acceptance criteria
+
+| AC | Met | Proved by |
+|---|---|---|
+| AC-1 | yes | `CorridorQrfVerificationTests.HedgerowLane_and_stitched_routes_provide_navmesh_valid_POI_and_corridor_QrfEntryAnchors_and_steer_spawned_waves_across_seams` and headless Godot 4.7.2-stable `--script` (`HEADLESS_GODOT_CORRIDOR_QRF_OK`) |
+| AC-2 | yes | `CorridorQrfVerificationTests.HedgerowLane_and_stitched_routes_provide_navmesh_valid_POI_and_corridor_QrfEntryAnchors_and_steer_spawned_waves_across_seams` and headless Godot 4.7.2-stable `--script` (`HEADLESS_GODOT_CORRIDOR_QRF_OK`) |
+| AC-3 | yes | `CorridorQrfVerificationTests.Stitched_RoadsideRelay_rigging_spawns_live_Qrf_waves_and_requires_physical_woodland_extraction` |
+| AC-4 | yes | `CorridorQrfVerificationTests.Stitched_RoadsideRelay_rigging_spawns_live_Qrf_waves_and_requires_physical_woodland_extraction` |
+
+### Drift
+
+None.
+
+### Findings
+
+None.
+
+### Follow-ups
+
+None.
