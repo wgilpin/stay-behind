@@ -176,6 +176,7 @@ public partial class TacticalHud : CanvasLayer
     private float _qrfLastRemainingSeconds;
     private float _qrfTriggerFlashRemainingSeconds;
     private float _qrfPulsePhaseSeconds;
+    private bool _isQrfWaveActive;
     private Control _pauseBanner;
     private Control _patrolRoutedBanner;
     private Control _squadWipedBanner;
@@ -347,6 +348,7 @@ public partial class TacticalHud : CanvasLayer
             _simulationHost.SquadExtracted += OnSquadExtracted;
             _simulationHost.SquadRetreatedMapEdge += OnSquadRetreatedMapEdge;
             _simulationHost.QrfTriggered += OnQrfTriggered;
+            _simulationHost.QrfWaveSpawned += OnQrfWaveSpawned;
             _simulationHost.SquadScatteredByQrf += OnSquadScatteredByQrf;
             _simulationHost.SnapshotChanged += OnSnapshotChanged;
             UpdatePauseBanner(_simulationHost.IsPaused);
@@ -381,6 +383,7 @@ public partial class TacticalHud : CanvasLayer
             _simulationHost.SquadExtracted -= OnSquadExtracted;
             _simulationHost.SquadRetreatedMapEdge -= OnSquadRetreatedMapEdge;
             _simulationHost.QrfTriggered -= OnQrfTriggered;
+            _simulationHost.QrfWaveSpawned -= OnQrfWaveSpawned;
             _simulationHost.SquadScatteredByQrf -= OnSquadScatteredByQrf;
             _simulationHost.SnapshotChanged -= OnSnapshotChanged;
         }
@@ -424,12 +427,30 @@ public partial class TacticalHud : CanvasLayer
 
     private void OnQrfTriggered(float durationSeconds)
     {
+        _isQrfWaveActive = false;
         _qrfTotalDurationSeconds = Mathf.Max(1.0f, durationSeconds);
         _qrfTriggerFlashRemainingSeconds = 3.0f;
         _qrfPulsePhaseSeconds = 0.0f;
         if (_simulationHost != null)
         {
             UpdateQrfStatus(_simulationHost.CurrentSnapshot);
+        }
+    }
+
+    private void OnQrfWaveSpawned(int waveIndex, int spawnedCount, Vector3 entryPosition)
+    {
+        _isQrfWaveActive = true;
+        _qrfTriggerFlashRemainingSeconds = 3.0f;
+        _qrfPulsePhaseSeconds = 0.0f;
+        if (_simulationHost != null)
+        {
+            var snapshot = _simulationHost.CurrentSnapshot;
+            if (snapshot != null && snapshot.QrfRemainingSeconds > 0.0f)
+            {
+                _qrfTotalDurationSeconds = Mathf.Max(1.0f, snapshot.QrfRemainingSeconds);
+            }
+
+            UpdateQrfStatus(snapshot);
         }
     }
 
