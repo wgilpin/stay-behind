@@ -128,3 +128,15 @@ Kind = 0
 AnchorId = "North"
 OutwardNormal = Vector3(0, 0, -1)
 SocketProfile = "flat_60m"
+
+[node name="QrfEntryWest" type="Marker3D" parent="Anchors"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -20, 0, 0)
+script = ExtResource("1_anchor")
+Kind = 7
+AnchorId = "qrf-lane-west"
+
+[node name="QrfEntryEast" type="Marker3D" parent="Anchors"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 20, 0, 0)
+script = ExtResource("1_anchor")
+Kind = 7
+AnchorId = "qrf-lane-east"

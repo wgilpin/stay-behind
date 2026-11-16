@@ -39,7 +39,7 @@ Updated: 2026-11-16
 - [ ] 04-spawned-qrf-waves — in progress
   - [x] epic-01-qrf-wave-spawning-and-pursuit — merged 2026-11-16
   - [x] epic-02-threat-audio-split-and-qrf-hud — merged 2026-11-16
-  - [ ] epic-03-corridor-qrf-anchors-and-verification — pending
+  - [x] epic-03-corridor-qrf-anchors-and-verification — reviewed 2026-11-16
 
 - [ ] 05-suppression-and-grenades — pending
 
