@@ -48,3 +48,70 @@ After this epic, any raid configured with `BaseEntrance = Some zone` (`zone.IsWo
 - Keep `PlayerCommandKind` at exactly `14` cases (`OrderExtract` / `OrderExtractSquad` already exist!) and never write `"Godot"` anywhere in `src/StayBehind.Core/*.fs` (even in comments).
 - Preserve all existing `SimulationSnapshotDto` constructors and `CommandController.CanTriggerRetreatSquad(bool, int)` signature (add a distinct helper such as `CanTriggerRetreatSquadForSnapshot(SimulationSnapshotDto)` rather than overloading `CanTriggerRetreatSquad`, avoiding `AmbiguousMatchException` per `AGENTS.md`).
 - Put any new `CommandController` right-click `base_entrance` / `bergen_cache` resolution helpers into a `CommandController.Extraction.cs` `partial` file so `CommandController.cs` does not grow before its Phase 03 split.
+
+---
+
+## Build note — 2026-11-16
+
+**Result:** green
+
+### Tasks done
+
+- Added `BaseExposureSummary` and `SimulationState.BaseExposure: BaseExposureSummary option` in `src/StayBehind.Core/Domain.fs` (initialized to `None` in `SimulationPresets.fs`).
+- Added `SimulationPresets.hasWoodlandBaseEntrance`, updated `SimulationCommands.applyCommand` (`OrderExtract` / `OrderExtractSquad` unlocked without requiring `BergenCache` and `OrderRetreatMapEdge` / `OrderRetreatSquad` disabled when `hasWoodlandBase` is active), and updated `SimulationSoldiers.stepSoldier` (`Extract` steers to `zone.Center` within `zone.Radius` on XZ).
+- Updated `Simulation.fs` to resolve woodland `BaseEntranceZone` `Victory(extracted, lost)` for all living mobile (`Hp > 0`) soldiers inside `zone.Radius`, mark unrevived `0`-HP teammates as `lost`, forfeit unrecovered `CachedBergenLoot` (`BergenCache -> Uncached`, `CachedBergenLoot -> []`) when left outside `zone.Radius` while keeping worn `CarriedBergenLoot` and `PocketItem`s, and compute extraction-tick `BaseExposureSummary` (`+35` if any living non-escaped patrol member has `HasLineOfSight = true` to an extracted survivor, plus `+25` for `NearestEnemyDistance <= 15.0f`, `+12` for `<= 30.0f`, or `0` when `> 30.0f` / no active enemies with `NearestEnemyDistance = 999.0f`).
+- Extended `SimulationSnapshotDto` and `InteropSnapshotMapping.ToSnapshot` with `HasBaseEntrance`, `BaseEntranceZone`, `CanRetreatMapEdge`, `HasBaseExposure`, and `BaseExposure`, preserving all legacy constructor overloads and keeping `InteropSimulationSnapshotDto.fs` under 750 lines (`718` lines).
+- Updated `SpatialSensorService.TryResolveSoldierNavTarget` (`OrderKind.Extract` targets `BaseEntranceZone.Center` when `HasBaseEntrance`), added `CommandController.Extraction.cs` (`CanTriggerRetreatSquadForSnapshot`, `TryResolveBaseEntranceRightClick`, `TryResolveBergenCacheRightClick`), updated `CommandController.cs` (`RightClickHitCandidate` 7-arg constructor chaining legacy 6-arg overload, `base_entrance` extract, `bergen_cache` retrieve/move in woodland mode), and added `FormatSquadExtractionStatusText` / `FormatVictoryExtractionSummaryText` in `TacticalHud.Formatting.cs` wired via `TacticalHud.cs` and `TacticalHud.Panels.cs`.
+
+### Tests added
+
+- `tests/StayBehind.Core.Tests/WoodlandBaseExtractionTests.fs`:
+  - `Woodland_base_raid_unlocks_immediate_extract_rejects_map_edge_retreat_and_rallies_living_squad_while_marking_downed_field_casualties_lost`
+  - `Extracting_in_Fighting_Order_forfeits_unrecovered_field_BergenCache_while_keeping_worn_bergen_and_pocket_loot`
+  - `Extracting_at_BaseEntranceZone_computes_BaseExposureSummary_from_enemy_LOS_and_proximity_tiers`
+  - `SpatialSensorService_CommandController_and_TacticalHud_route_extract_to_BaseEntranceZone_and_preserve_bergen_retrieve`
+  - `Legacy_BaseEntrance_None_scenarios_preserve_BergenCache_extract_and_MapEdge_retreat`
+
+### Suite result
+
+`/usr/local/share/dotnet/dotnet build StayBehind.sln && /usr/local/share/dotnet/dotnet test tests/StayBehind.Core.Tests --no-build`
+`Passed!  - Failed:     0, Passed:   215, Skipped:     0, Total:   215, Duration: 252 ms - StayBehind.Core.Tests.dll (net10.0)`
+
+### Deviations from the plan
+
+- Also touched `src/StayBehind.Core/SimulationPresets.fs`, `src/StayBehind.Core/SimulationSoldiers.fs`, and `src/StayBehind/Scripts/Presentation/TacticalHud.Panels.cs` (in addition to `## Files`) to initialize `BaseExposure = None`, share `hasWoodlandBaseEntrance`, steer `Extract` soldiers to `BaseEntranceZone.Center`, and keep `TacticalHud.cs` panel updates concise; did not need to change `src/StayBehind.Core/InteropSimulationDtos.fs`.
+
+### Follow-ups
+
+- Epic 02 (`Operation` split, `SiteManifest`, `HideoutCompromise` folding) and Epic 03 (`BaseEntrancePresenter`, `RaidHost.tscn` wiring, campaign roundtrip).
+
+### Tooling / Invariant candidates
+
+None.
+
+---
+
+## Review — 2026-11-16
+
+**Verdict:** pass
+
+### Acceptance criteria
+
+| AC | Met | Proved by |
+|---|---|---|
+| AC-1 | yes | `WoodlandBaseExtractionTests.Woodland_base_raid_unlocks_immediate_extract_rejects_map_edge_retreat_and_rallies_living_squad_while_marking_downed_field_casualties_lost` |
+| AC-2 | yes | `WoodlandBaseExtractionTests.Extracting_in_Fighting_Order_forfeits_unrecovered_field_BergenCache_while_keeping_worn_bergen_and_pocket_loot` |
+| AC-3 | yes | `WoodlandBaseExtractionTests.Extracting_at_BaseEntranceZone_computes_BaseExposureSummary_from_enemy_LOS_and_proximity_tiers` |
+| AC-4 | yes | `WoodlandBaseExtractionTests.SpatialSensorService_CommandController_and_TacticalHud_route_extract_to_BaseEntranceZone_and_preserve_bergen_retrieve` |
+
+### Drift
+
+None.
+
+### Findings
+
+None.
+
+### Follow-ups
+
+None.

@@ -234,6 +234,11 @@ module internal SimulationPresets =
     let isInMapEdgeRetreatZone (position: Vec3) : bool =
         position.Z >= DefaultMapEdgeRetreatMinZ
         && Vec3.distance (Vec3.flattenXZ position) (Vec3.flattenXZ DefaultMapEdgeRetreatTarget) <= DefaultMapEdgeRetreatRadius
+
+    let hasWoodlandBaseEntrance (baseEntrance: BaseEntranceZone option) : bool =
+        match baseEntrance with
+        | Some zone -> zone.IsWoodland && zone.Radius > 0.0f
+        | None -> false
     let DroneObserverId = "drone"
     let DefaultDroneMoveSpeed = 12.0f
     let DefaultDroneMaxRange = 28.0f
@@ -409,6 +414,7 @@ module internal SimulationPresets =
           SiteId = ""
           MapBounds = MapBounds.create -30.0f 30.0f -30.0f 30.0f
           BaseEntrance = None
+          BaseExposure = None
           QrfEntryAnchors = []
           RetreatExits = []
           StagedDemolitionParts = 0

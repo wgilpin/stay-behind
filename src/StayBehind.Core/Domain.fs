@@ -199,6 +199,16 @@ type BaseEntranceZone =
       Radius: float32
       IsWoodland: bool }
 
+[<Struct>]
+type BaseExposureSummary =
+    { AnySquadmateInEnemyLos: bool
+      NearestEnemyDistance: float32
+      CompromiseDelta: int }
+    static member Empty : BaseExposureSummary =
+        { AnySquadmateInEnemyLos = false
+          NearestEnemyDistance = 999.0f
+          CompromiseDelta = 0 }
+
 type SimulationState =
     { ElapsedSeconds: float32
       BaseMoveSpeed: float32
@@ -245,6 +255,7 @@ type SimulationState =
       SiteId: string
       MapBounds: MapBounds
       BaseEntrance: BaseEntranceZone option
+      BaseExposure: BaseExposureSummary option
       QrfEntryAnchors: Vec3 list
       RetreatExits: Vec3 list
       StagedDemolitionParts: int

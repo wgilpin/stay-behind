@@ -490,7 +490,16 @@ public partial class TacticalHud : CanvasLayer
     {
         UpdateBanner(_qrfCountdownBanner, false);
         UpdateBanner(_patrolRoutedBanner, false);
-        UpdateMissionCompleteBanner(true, extractedCount, lostCount);
+        var snapshot = _simulationHost?.CurrentSnapshot;
+        if (snapshot != null && snapshot.Outcome == MissionOutcomeKind.Victory)
+        {
+            UpdateMissionCompleteBanner(snapshot);
+        }
+        else
+        {
+            UpdateMissionCompleteBanner(true, extractedCount, lostCount);
+        }
+
         UpdateReturnToHideoutButtons(IsCampaignReturnToHideoutAllowed(), MissionOutcomeKind.Victory);
     }
 
@@ -611,10 +620,7 @@ public partial class TacticalHud : CanvasLayer
         bool isScattered = snapshot.Outcome == MissionOutcomeKind.Scattered;
         UpdateBanner(_patrolRoutedBanner, snapshot.IsPatrolRouted && inProgress);
         UpdateBanner(_squadWipedBanner, snapshot.Outcome == MissionOutcomeKind.Defeat);
-        UpdateMissionCompleteBanner(
-            isVictory,
-            snapshot.ExtractedSoldierIds.Length,
-            snapshot.LostSoldierIds.Length);
+        UpdateMissionCompleteBanner(snapshot);
         UpdateSquadRetreatedBanner(
             isRetreated,
             snapshot.ExtractedSoldierIds.Length,
@@ -624,7 +630,14 @@ public partial class TacticalHud : CanvasLayer
             snapshot.ExtractedSoldierIds.Length,
             snapshot.LostSoldierIds.Length);
         UpdateReturnToHideoutButtons(IsCampaignReturnToHideoutAllowed(), snapshot.Outcome);
-        UpdateBergenStatus(snapshot.HasBergenCache, snapshot.CanExtract, snapshot.Outcome);
+        if (snapshot.HasBaseEntrance)
+        {
+            UpdateWoodlandExtractionStatus(snapshot);
+        }
+        else
+        {
+            UpdateBergenStatus(snapshot.HasBergenCache, snapshot.CanExtract, snapshot.Outcome);
+        }
         UpdateFirstAidStatus(snapshot.FirstAidKits);
         UpdateStashLootStatus(snapshot);
         UpdateDroneStatus(snapshot);

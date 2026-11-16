@@ -142,6 +142,7 @@ module internal SimulationCommands =
         (firstAidKits: int)
         (allowExtractGate: bool)
         (allowMapEdgeRetreat: bool)
+        (hasWoodlandBase: bool)
         (lootNodes: Map<NodeId, LootNode>)
         (stagedDemoParts: int)
         (stagedRelayCodes: int)
@@ -461,14 +462,24 @@ module internal SimulationCommands =
                 if System.Enum.IsDefined(typeof<SquadRoe>, nextRoe) then nextRoe else roe
             soldiers, droneOpt, bergenCache, cachedLoot, weather, validRoe, revEvents
         | OrderExtract actorId ->
-            match bergenCache, allowExtractGate, Map.tryFind actorId soldiers with
-            | CachedAt _, true, Some soldier when soldier.Hp > 0 ->
+            let canUseExtractTarget =
+                hasWoodlandBase
+                || match bergenCache with
+                   | CachedAt _ -> true
+                   | Uncached -> false
+            match allowExtractGate, canUseExtractTarget, Map.tryFind actorId soldiers with
+            | true, true, Some soldier when soldier.Hp > 0 ->
                 let nextSoldiers = Map.add actorId ({ startExtract soldier with ActiveInteraction = None }) soldiers
                 nextSoldiers, hoverLockIfPilotedBy actorId droneOpt, bergenCache, cachedLoot, weather, roe, revEvents
             | _ -> soldiers, droneOpt, bergenCache, cachedLoot, weather, roe, revEvents
         | OrderExtractSquad ->
-            match bergenCache, allowExtractGate with
-            | CachedAt _, true ->
+            let canUseExtractTarget =
+                hasWoodlandBase
+                || match bergenCache with
+                   | CachedAt _ -> true
+                   | Uncached -> false
+            match allowExtractGate, canUseExtractTarget with
+            | true, true ->
                 let nextSoldiers =
                     soldiers
                     |> Map.map (fun _ soldier ->

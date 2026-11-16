@@ -27,7 +27,7 @@ Updated: 2026-11-16
   - [x] epic-03-nav-stitch-spike-and-raidhost — merged 2026-11-16
 
 - [ ] 02-woodland-base-extraction — in progress
-  - [ ] epic-01-woodland-extraction-and-exposure — pending
+  - [x] epic-01-woodland-extraction-and-exposure — reviewed 2026-11-16
   - [ ] epic-02-operation-split-and-site-manifest — pending
   - [ ] epic-03-raidhost-base-roundtrip-flow — pending
 

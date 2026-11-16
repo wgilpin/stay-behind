@@ -47,6 +47,43 @@ module Simulation =
     let directionXZ (fromPos: Vec3) (toPos: Vec3) (fallback: Vec3) : Vec3 = SimulationPresets.directionXZ fromPos toPos fallback
     let clampQrfDuration (seconds: float32) : float32 = SimulationPresets.clampQrfDuration seconds
     let isInMapEdgeRetreatZone (position: Vec3) : bool = SimulationPresets.isInMapEdgeRetreatZone position
+    let hasWoodlandBaseEntrance (baseEntrance: BaseEntranceZone option) : bool = SimulationPresets.hasWoodlandBaseEntrance baseEntrance
+
+    let computeBaseExposureSummary
+        (zone: BaseEntranceZone)
+        (extractedIds: ActorId list)
+        (patrol: Map<ActorId, PatrolMemberState>)
+        (sightlines: Map<ActorId * ActorId, SightlineSample>)
+        : BaseExposureSummary =
+        let activePatrol =
+            patrol
+            |> Map.toList
+            |> List.choose (fun (id, m) ->
+                if m.Hp > 0 && m.Posture <> EscapedOffMap then Some(id, m) else None)
+        if List.isEmpty activePatrol then
+            BaseExposureSummary.Empty
+        else
+            let anyInLos =
+                activePatrol
+                |> List.exists (fun (patrolId, _) ->
+                    extractedIds
+                    |> List.exists (fun soldierId ->
+                        match Map.tryFind (patrolId, soldierId) sightlines with
+                        | Some sample -> sample.HasLineOfSight
+                        | None -> false))
+            let zoneFlat = Vec3.flattenXZ zone.Center
+            let nearestEnemyDist =
+                activePatrol
+                |> List.map (fun (_, m) -> Vec3.distance (Vec3.flattenXZ m.Position) zoneFlat)
+                |> List.min
+            let losDelta = if anyInLos then 35 else 0
+            let proximityDelta =
+                if nearestEnemyDist <= 15.0f then 25
+                elif nearestEnemyDist <= 30.0f then 12
+                else 0
+            { AnySquadmateInEnemyLos = anyInLos
+              NearestEnemyDistance = nearestEnemyDist
+              CompromiseDelta = losDelta + proximityDelta }
     let createScenario (config: ScenarioConfig) : SimulationState = SimulationPresets.createScenario config
     let createFromMapDefinition (def: RaidMapDefinition) : SimulationState = SimulationPresets.createFromMapDefinition def
     let tunePatrolForGoal (arrivalRadius: float32) (patrolGoal: PatrolGoalKind) (campfirePosition: Vec3 option) (patrolHp: int) (patrol: Map<ActorId, PatrolMemberState>) : Map<ActorId, PatrolMemberState> =
@@ -54,6 +91,7 @@ module Simulation =
     let canRigRelay (state: SimulationState) : bool = SimulationCommands.canRigRelay state
 
     let private stepInProgress (state: SimulationState) (input: StepInput) : SimulationState * SimEvent list =
+        let hasWoodlandBase = hasWoodlandBaseEntrance state.BaseEntrance
         let rawSoldiersWithCommands, droneAfterCommands, bergenCacheAfterCommands, cachedLootAfterCommands, weatherAfterCommands, roeAfterCommands, revCommandEvents =
             input.Commands
             |> List.fold
@@ -62,7 +100,8 @@ module Simulation =
                     state.Patrol
                     state.FirstAidKits
                     (state.AllowOpenExtraction || state.IsPatrolRouted)
-                    state.AllowOpenExtraction
+                    (state.AllowOpenExtraction && not hasWoodlandBase)
+                    hasWoodlandBase
                     state.LootNodes
                     state.StagedDemolitionParts
                     state.StagedRelayCodes
@@ -499,9 +538,9 @@ module Simulation =
                 not (Map.isEmpty finalSoldiers)
                 && (finalSoldiers |> Map.forall (fun _ s -> s.Hp <= 0))
 
-            let outcome, finalSoldiersAfterOutcome, finalBergenCache, finalCachedLoot, revAllEvents =
+            let outcome, finalSoldiersAfterOutcome, finalBergenCache, finalCachedLoot, baseExposureAfterOutcome, revAllEvents =
                 if state.Outcome = InProgress && allSoldiersDowned then
-                    Defeat, finalSoldiers, bergenCacheAfterCommands, cachedLootAfterCommands, SquadDefeated :: revEventsAfterPatrolFire
+                    Defeat, finalSoldiers, bergenCacheAfterCommands, cachedLootAfterCommands, state.BaseExposure, SquadDefeated :: revEventsAfterPatrolFire
                 elif state.Outcome = InProgress && (stateAfterCommands.AllowOpenExtraction || isPatrolRouted) then
                     let livingSoldiers =
                         finalSoldiers
@@ -517,7 +556,7 @@ module Simulation =
                         not (List.isEmpty livingSoldiers)
                         && (livingSoldiers |> List.forall (fun (_, s) -> isInMapEdgeRetreatZone s.Position))
 
-                    if stateAfterCommands.AllowOpenExtraction && hasRetreatingSoldier && allLivingInRetreatZone then
+                    if stateAfterCommands.AllowOpenExtraction && not hasWoodlandBase && hasRetreatingSoldier && allLivingInRetreatZone then
                         let retreated = livingSoldiers |> List.map fst
                         let clearedSoldiers =
                             finalSoldiers
@@ -529,29 +568,60 @@ module Simulation =
                         clearedSoldiers,
                         Uncached,
                         [],
+                        state.BaseExposure,
                         SquadRetreatedMapEdge(retreated, lostSoldiers) :: revEventsAfterPatrolFire
                     else
-                        match bergenCacheAfterCommands with
-                        | CachedAt cachePos ->
+                        match stateAfterCommands.BaseEntrance with
+                        | Some zone when zone.IsWoodland && zone.Radius > 0.0f ->
                             let hasExtractingSoldier =
                                 livingSoldiers |> List.exists (fun (_, s) -> s.ActiveOrder = Extract)
-                            let allLivingInRadius =
+                            let allLivingInZone =
                                 not (List.isEmpty livingSoldiers)
                                 && (livingSoldiers
-                                    |> List.forall (fun (_, s) -> Vec3.distance s.Position cachePos <= DefaultExtractionRadius))
-                            if hasExtractingSoldier && allLivingInRadius then
+                                    |> List.forall (fun (_, s) ->
+                                        Vec3.distance (Vec3.flattenXZ s.Position) (Vec3.flattenXZ zone.Center) <= zone.Radius))
+                            if hasExtractingSoldier && allLivingInZone then
                                 let extracted = livingSoldiers |> List.map fst
+                                let nextCacheState, nextCachedLoot =
+                                    match bergenCacheAfterCommands with
+                                    | CachedAt cachePos when
+                                        Vec3.distance (Vec3.flattenXZ cachePos) (Vec3.flattenXZ zone.Center) > zone.Radius ->
+                                        Uncached, []
+                                    | _ ->
+                                        bergenCacheAfterCommands, cachedLootAfterCommands
+                                let exposureSummary =
+                                    computeBaseExposureSummary zone extracted finalPatrol input.Sensors.Sightlines
                                 Victory(extracted, lostSoldiers),
                                 finalSoldiers,
-                                bergenCacheAfterCommands,
-                                cachedLootAfterCommands,
+                                nextCacheState,
+                                nextCachedLoot,
+                                Some exposureSummary,
                                 SquadExtracted(extracted, lostSoldiers) :: revEventsAfterPatrolFire
                             else
-                                state.Outcome, finalSoldiers, bergenCacheAfterCommands, cachedLootAfterCommands, revEventsAfterPatrolFire
-                        | Uncached ->
-                            state.Outcome, finalSoldiers, bergenCacheAfterCommands, cachedLootAfterCommands, revEventsAfterPatrolFire
+                                state.Outcome, finalSoldiers, bergenCacheAfterCommands, cachedLootAfterCommands, state.BaseExposure, revEventsAfterPatrolFire
+                        | _ ->
+                            match bergenCacheAfterCommands with
+                            | CachedAt cachePos ->
+                                let hasExtractingSoldier =
+                                    livingSoldiers |> List.exists (fun (_, s) -> s.ActiveOrder = Extract)
+                                let allLivingInRadius =
+                                    not (List.isEmpty livingSoldiers)
+                                    && (livingSoldiers
+                                        |> List.forall (fun (_, s) -> Vec3.distance s.Position cachePos <= DefaultExtractionRadius))
+                                if hasExtractingSoldier && allLivingInRadius then
+                                    let extracted = livingSoldiers |> List.map fst
+                                    Victory(extracted, lostSoldiers),
+                                    finalSoldiers,
+                                    bergenCacheAfterCommands,
+                                    cachedLootAfterCommands,
+                                    state.BaseExposure,
+                                    SquadExtracted(extracted, lostSoldiers) :: revEventsAfterPatrolFire
+                                else
+                                    state.Outcome, finalSoldiers, bergenCacheAfterCommands, cachedLootAfterCommands, state.BaseExposure, revEventsAfterPatrolFire
+                            | Uncached ->
+                                state.Outcome, finalSoldiers, bergenCacheAfterCommands, cachedLootAfterCommands, state.BaseExposure, revEventsAfterPatrolFire
                 else
-                    state.Outcome, finalSoldiers, bergenCacheAfterCommands, cachedLootAfterCommands, revEventsAfterPatrolFire
+                    state.Outcome, finalSoldiers, bergenCacheAfterCommands, cachedLootAfterCommands, state.BaseExposure, revEventsAfterPatrolFire
 
             let finalOutcome, finalSoldiersAfterQrf, finalBergenCacheAfterQrf, finalCachedLootAfterQrf, nextQrfRemaining, revAllEventsWithQrf =
                 if not stateAfterCommands.EnableQrfTimer then
@@ -668,6 +738,7 @@ module Simulation =
                 FirstAidKits = kitsAfterLoot
                 LootedMedsIntoKits = lootedMedsAfterLoot
                 IsRelayRigged = isRelayRiggedAfterLoot
+                BaseExposure = baseExposureAfterOutcome
                 Outcome = finalOutcome },
             List.rev revAllEventsWithQrf
 

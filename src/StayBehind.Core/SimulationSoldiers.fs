@@ -221,10 +221,22 @@ module internal SimulationSoldiers =
                             ActiveOrder = Hold },
                         None
             | Extract ->
-                match state.BergenCache with
-                | CachedAt cachePos ->
-                    let dist = Vec3.distance soldier.Position cachePos
-                    if dist <= DefaultExtractionRadius then
+                let extractTargetOpt =
+                    match state.BaseEntrance with
+                    | Some zone when zone.IsWoodland && zone.Radius > 0.0f ->
+                        Some(zone.Center, zone.Radius, true)
+                    | _ ->
+                        match state.BergenCache with
+                        | CachedAt cachePos -> Some(cachePos, DefaultExtractionRadius, false)
+                        | Uncached -> None
+                match extractTargetOpt with
+                | Some(targetPos, targetRadius, flattenXz) ->
+                    let dist =
+                        if flattenXz then
+                            Vec3.distance (Vec3.flattenXZ soldier.Position) (Vec3.flattenXZ targetPos)
+                        else
+                            Vec3.distance soldier.Position targetPos
+                    if dist <= targetRadius then
                         { soldier with
                             Readiness = nextReadiness
                             Stamina = Readiness.regenerateStamina dt maxStam availStamina
@@ -234,18 +246,33 @@ module internal SimulationSoldiers =
                         let sprintFactor, nextStamina, stillSprinting =
                             stepMovementStamina dt canSprint maxStam availStamina
                         let stepDistance = baseEffectiveMoveSpeed * sprintFactor * dt
-                        let dirToCache = Vec3.normalize (Vec3.sub cachePos soldier.Position)
-                        let steerAligns = Vec3.dot steer dirToCache > 0.7f
+                        let dirToTarget =
+                            if flattenXz then
+                                Vec3.normalize (Vec3.flattenXZ (Vec3.sub targetPos soldier.Position))
+                            else
+                                Vec3.normalize (Vec3.sub targetPos soldier.Position)
+                        let steerCheck = if flattenXz then Vec3.flattenXZ steer else steer
+                        let steerAligns = Vec3.dot steerCheck dirToTarget > 0.7f
                         let candidatePos = Vec3.add soldier.Position (Vec3.scale stepDistance steer)
+                        let candDist =
+                            if flattenXz then
+                                Vec3.distance (Vec3.flattenXZ candidatePos) (Vec3.flattenXZ targetPos)
+                            else
+                                Vec3.distance candidatePos targetPos
                         let nextPos =
-                            if Vec3.distance candidatePos cachePos <= DefaultExtractionRadius then
+                            if candDist <= targetRadius then
                                 candidatePos
                             elif steerAligns && stepDistance >= dist then
-                                let moveDist = max 0.0f (dist - DefaultExtractionRadius * 0.5f)
+                                let moveDist = max 0.0f (dist - targetRadius * 0.5f)
                                 Vec3.add soldier.Position (Vec3.scale moveDist steer)
                             else
                                 candidatePos
-                        let insideNow = Vec3.distance nextPos cachePos <= DefaultExtractionRadius
+                        let nextDist =
+                            if flattenXz then
+                                Vec3.distance (Vec3.flattenXZ nextPos) (Vec3.flattenXZ targetPos)
+                            else
+                                Vec3.distance nextPos targetPos
+                        let insideNow = nextDist <= targetRadius
                         { soldier with
                             Position = nextPos
                             Readiness = nextReadiness
@@ -258,7 +285,7 @@ module internal SimulationSoldiers =
                             Stamina = Readiness.regenerateStamina dt maxStam availStamina
                             IsSprinting = false },
                         None
-                | Uncached ->
+                | None ->
                     { soldier with
                         Readiness = nextReadiness
                         Stamina = Readiness.regenerateStamina dt maxStam availStamina

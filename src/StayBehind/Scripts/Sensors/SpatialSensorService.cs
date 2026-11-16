@@ -190,10 +190,19 @@ public partial class SpatialSensorService : Node
             return true;
         }
 
-        if (soldier.OrderKind == OrderKind.Extract && snapshot.HasBergenCache)
+        if (soldier.OrderKind == OrderKind.Extract)
         {
-            target = snapshot.BergenCachePosition;
-            return true;
+            if (snapshot.HasBaseEntrance)
+            {
+                target = snapshot.BaseEntranceZone.Center;
+                return true;
+            }
+
+            if (snapshot.HasBergenCache)
+            {
+                target = snapshot.BergenCachePosition;
+                return true;
+            }
         }
 
         if (soldier.OrderKind == OrderKind.Interact &&

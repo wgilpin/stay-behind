@@ -69,6 +69,7 @@
     <Compile Include="RaidMapContractsTests.fs" />
     <Compile Include="DynamicMapBoundsTests.fs" />
     <Compile Include="NavStitchSpikeTests.fs" />
+    <Compile Include="WoodlandBaseExtractionTests.fs" />
   </ItemGroup>
 
   <ItemGroup>

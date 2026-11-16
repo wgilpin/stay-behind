@@ -205,10 +205,20 @@ module internal InteropSnapshotMapping =
 
         let hasCampfire = state.CampfirePosition.IsSome
         let campfirePos = state.CampfirePosition |> Option.defaultValue Vec3.zero
+        let hasBaseEntrance = Simulation.hasWoodlandBaseEntrance state.BaseEntrance
+        let baseEntranceZone =
+            state.BaseEntrance
+            |> Option.defaultValue { Center = Vec3.zero; Radius = 3.0f; IsWoodland = false }
         let canExtract =
-            hasBergenCache
+            outcomeKind = MissionOutcomeKind.InProgress
             && (state.AllowOpenExtraction || state.IsPatrolRouted)
-            && outcomeKind = MissionOutcomeKind.InProgress
+            && (hasBaseEntrance || hasBergenCache)
+        let canRetreatMapEdge =
+            outcomeKind = MissionOutcomeKind.InProgress
+            && state.AllowOpenExtraction
+            && not hasBaseEntrance
+        let hasBaseExposure = state.BaseExposure.IsSome
+        let baseExposure = state.BaseExposure |> Option.defaultValue BaseExposureSummary.Empty
 
         let lootNodeDtos =
             state.LootNodes
@@ -263,7 +273,12 @@ module internal InteropSnapshotMapping =
             hasCommsRelay,
             state.IsRelayRigged,
             canRigRelay,
-            state.MapBounds)
+            state.MapBounds,
+            hasBaseEntrance,
+            baseEntranceZone,
+            canRetreatMapEdge,
+            hasBaseExposure,
+            baseExposure)
 
     let private toCommandList (commands: IReadOnlyList<PlayerCommandDto>) : PlayerCommand list =
         if isNull commands then
