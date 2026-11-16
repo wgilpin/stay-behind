@@ -2,6 +2,8 @@ module StayBehind.Core.Tests.ShadersAtmosphereTests
 
 open System
 open System.IO
+open System.Reflection
+open System.Runtime.Loader
 open System.Text.RegularExpressions
 open StayBehind.Core
 open Xunit
@@ -303,3 +305,185 @@ let ``FogOfWarRenderer_bakes_static_occlusion_once_and_updates_fog_texture_in_Pr
     Assert.Contains("uniform sampler2D feed_texture", droneShaderText)
     Assert.DoesNotContain("hint_screen_texture", droneShaderText)
     Assert.DoesNotContain("filter_linear_mipmap", droneShaderText)
+
+let private loadStayBehindAssembly (binDir: string) =
+    let stayBehindDll = Path.Combine(binDir, "StayBehind.dll")
+    Assert.True(File.Exists(stayBehindDll), $"Expected compiled StayBehind.dll at {stayBehindDll}")
+    let loadCtx = AssemblyLoadContext("StayBehindWeatherClearingTest", isCollectible = true)
+    loadCtx.add_Resolving(fun ctx name ->
+        if String.Equals(name.Name, "StayBehind.Core", StringComparison.Ordinal) then null
+        else
+            let candidate = Path.Combine(binDir, name.Name + ".dll")
+            if File.Exists(candidate) then ctx.LoadFromAssemblyPath(candidate) else null)
+    loadCtx, loadCtx.LoadFromAssemblyPath(stayBehindDll)
+
+[<Fact>]
+let ``WeatherAtmosphereController_computes_living_soldier_clearing_radii_and_updates_weather_shader_uniforms`` () =
+    let repoRoot = findRepoRoot ()
+    let gameDir = Path.Combine(repoRoot, "src", "StayBehind")
+    let binDir = Path.Combine(gameDir, ".godot", "mono", "temp", "bin", "Debug")
+    let loadCtx, asm = loadStayBehindAssembly binDir
+
+    try
+        let ctrlType = asm.GetType("StayBehind.Presentation.WeatherAtmosphereController", throwOnError = true)
+        let extractMethod =
+            ctrlType.GetMethod(
+                "ExtractLivingSoldierClearingPositions",
+                BindingFlags.Public ||| BindingFlags.Static)
+        Assert.True(
+            not (isNull extractMethod),
+            "Expected WeatherAtmosphereController.ExtractLivingSoldierClearingPositions for AC-1")
+
+        let resolveRadiiMethod =
+            ctrlType.GetMethod(
+                "ResolveClearingRadii",
+                BindingFlags.Public ||| BindingFlags.Static)
+        Assert.True(
+            not (isNull resolveRadiiMethod),
+            "Expected WeatherAtmosphereController.ResolveClearingRadii for AC-1")
+
+        let baseRaid = Interop.BeginRaid(Interop.CreateNewOperation())
+        let pos1 = Vec3.create -4.0f 0.1f -12.0f
+        let pos2 = Vec3.create 2.5f 0.2f -8.5f
+        let deadPos = Vec3.create 9.0f 0.0f -4.0f
+        let pos4 = Vec3.create -1.0f 0.15f 5.0f
+
+        let soldiers =
+            baseRaid.Soldiers
+            |> Map.change (ActorId "soldier-1") (Option.map (fun s -> { s with Hp = 100; Position = pos1 }))
+            |> Map.change (ActorId "soldier-2") (Option.map (fun s -> { s with Hp = 45; Position = pos2 }))
+            |> Map.change (ActorId "soldier-3") (Option.map (fun s -> { s with Hp = 0; Position = deadPos }))
+            |> Map.change (ActorId "soldier-4") (Option.map (fun s -> { s with Hp = 80; Position = pos4 }))
+
+        let snapshot = Interop.ToSnapshot { baseRaid with Soldiers = soldiers }
+        let extracted = extractMethod.Invoke(null, [| box snapshot; box 4 |]) :?> Vec3[]
+
+        Assert.Equal(3, extracted.Length)
+        Assert.Contains(extracted, fun p -> Vec3.distance p pos1 < 0.01f)
+        Assert.Contains(extracted, fun p -> Vec3.distance p pos2 < 0.01f)
+        Assert.Contains(extracted, fun p -> Vec3.distance p pos4 < 0.01f)
+        Assert.DoesNotContain(extracted, fun p -> Vec3.distance p deadPos < 0.01f)
+
+        let capped = extractMethod.Invoke(null, [| box snapshot; box 2 |]) :?> Vec3[]
+        Assert.Equal(2, capped.Length)
+
+        let emptyExtracted = extractMethod.Invoke(null, [| null; box 4 |]) :?> Vec3[]
+        Assert.Empty(emptyExtracted)
+
+        let radiiArgs: obj[] = [| box 2.6f; box 5.4f; null; null |]
+        resolveRadiiMethod.Invoke(null, radiiArgs) |> ignore
+        let innerR = radiiArgs.[2] :?> float32
+        let outerR = radiiArgs.[3] :?> float32
+        Assert.True(innerR > 0.0f && outerR > innerR, $"Expected 0 < inner ({innerR}) < outer ({outerR})")
+
+        let invalidRadiiArgs: obj[] = [| box 3.0f; box 1.5f; null; null |]
+        resolveRadiiMethod.Invoke(null, invalidRadiiArgs) |> ignore
+        let clampedInner = invalidRadiiArgs.[2] :?> float32
+        let clampedOuter = invalidRadiiArgs.[3] :?> float32
+        Assert.True(clampedOuter > clampedInner, $"Expected clamped outer ({clampedOuter}) > inner ({clampedInner})")
+
+        let resolveOverlayAlphaMethod =
+            ctrlType.GetMethod(
+                "ResolveAtmosphereFogOverlayAlpha",
+                BindingFlags.Public ||| BindingFlags.Static)
+        Assert.True(
+            not (isNull resolveOverlayAlphaMethod),
+            "Expected WeatherAtmosphereController.ResolveAtmosphereFogOverlayAlpha for AC-2")
+
+        let clearOverlay = resolveOverlayAlphaMethod.Invoke(null, [| box WeatherCondition.Clear |]) :?> float32
+        let rainOverlay = resolveOverlayAlphaMethod.Invoke(null, [| box WeatherCondition.Rain |]) :?> float32
+        let fogOverlay = resolveOverlayAlphaMethod.Invoke(null, [| box WeatherCondition.Fog |]) :?> float32
+        let snowOverlay = resolveOverlayAlphaMethod.Invoke(null, [| box WeatherCondition.Snow |]) :?> float32
+        Assert.Equal(0.0f, clearOverlay)
+        Assert.True(fogOverlay > rainOverlay && rainOverlay > snowOverlay && snowOverlay > 0.0f)
+
+        let controllerText =
+            File.ReadAllText(Path.Combine(gameDir, "Scripts", "Presentation", "WeatherAtmosphereController.cs"))
+        Assert.Contains("player_count", controllerText)
+        Assert.Contains("player_positions", controllerText)
+        Assert.Contains("clear_inner_radius", controllerText)
+        Assert.Contains("clear_outer_radius", controllerText)
+        Assert.Contains("weather_fog_overlay.gdshader", controllerText)
+        Assert.Contains("SetShaderParameter", controllerText)
+    finally
+        loadCtx.Unload()
+
+[<Fact>]
+let ``Weather_particle_shader_and_both_map_scenes_wire_player_radius_clearing_for_Rain_Fog_and_Snow`` () =
+    let repoRoot = findRepoRoot ()
+    let gameDir = Path.Combine(repoRoot, "src", "StayBehind")
+    let shaderPath = Path.Combine(gameDir, "Shaders", "weather_particle.gdshader")
+    let fogOverlayShaderPath = Path.Combine(gameDir, "Shaders", "weather_fog_overlay.gdshader")
+
+    Assert.True(File.Exists(shaderPath), $"Expected weather_particle.gdshader at {shaderPath}")
+    let shaderText = File.ReadAllText(shaderPath)
+    Assert.Contains("shader_type spatial;", shaderText)
+    Assert.Contains("uniform int player_count", shaderText)
+    Assert.Contains("uniform vec3 player_positions[4]", shaderText)
+    Assert.Contains("uniform float clear_inner_radius", shaderText)
+    Assert.Contains("uniform float clear_outer_radius", shaderText)
+    Assert.Contains("uniform float cleared_min_alpha", shaderText)
+    Assert.Contains("uniform bool billboard_enabled", shaderText)
+    Assert.Contains("uniform bool has_albedo_texture", shaderText)
+    Assert.Contains("MODELVIEW_MATRIX", shaderText)
+    Assert.Contains("INV_VIEW_MATRIX", shaderText)
+    Assert.Contains("COLOR", shaderText)
+    Assert.Contains("smoothstep(", shaderText)
+
+    Assert.True(File.Exists(fogOverlayShaderPath), $"Expected weather_fog_overlay.gdshader at {fogOverlayShaderPath}")
+    let fogOverlayText = File.ReadAllText(fogOverlayShaderPath)
+    Assert.Contains("shader_type spatial;", fogOverlayText)
+    Assert.Contains("hint_depth_texture", fogOverlayText)
+    Assert.Contains("INV_PROJECTION_MATRIX", fogOverlayText)
+    Assert.Contains("INV_VIEW_MATRIX", fogOverlayText)
+    Assert.Contains("uniform vec3 player_positions[4]", fogOverlayText)
+    Assert.Contains("smoothstep(", fogOverlayText)
+
+    let sceneExpectations =
+        [ "FarmsteadSlice1.tscn", "NavigationMesh_farmstead"
+          "RoadsideRelay.tscn", "NavigationMesh_roadside_relay" ]
+
+    for sceneName, navMeshId in sceneExpectations do
+        let tscnPath = Path.Combine(gameDir, "Scenes", "Maps", sceneName)
+        let tscnText = File.ReadAllText(tscnPath)
+
+        Assert.DoesNotContain("BoxMesh", tscnText)
+        Assert.Contains("res://Shaders/weather_particle.gdshader", tscnText)
+        Assert.DoesNotContain("""parent="NavigationRegion3D/WeatherAtmosphere""", tscnText)
+        Assert.DoesNotContain("""CollisionShape3D" parent="WeatherAtmosphere""", tscnText)
+        Assert.Contains($"""[sub_resource type="NavigationMesh" id="{navMeshId}"]""", tscnText)
+        Assert.Contains("""[sub_resource type="Environment" id="Environment_uk"]""", tscnText)
+        Assert.Contains("""[node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]""", tscnText)
+
+        for emitterName, expectedMatId, expectBillboard, expectTexture in
+            [ "RainParticles", "ShaderMaterial_rain", false, false
+              "FogParticles", "ShaderMaterial_fog", true, true
+              "SnowParticles", "ShaderMaterial_snow", true, true ] do
+            let emitterRx = Regex($"""\[node name="{emitterName}" type="GPUParticles3D" parent="WeatherAtmosphere"\]([\s\S]*?)(?=\n\[node |\z)""")
+            let emitterMatch = emitterRx.Match(tscnText)
+            Assert.True(emitterMatch.Success, $"Expected {emitterName} in {sceneName}")
+            let drawMatch = Regex("""draw_pass_1 = SubResource\("([^"]+)"\)""").Match(emitterMatch.Value)
+            Assert.True(drawMatch.Success, $"Expected draw_pass_1 on {emitterName} in {sceneName}")
+            let drawId = drawMatch.Groups.[1].Value
+
+            let quadRx = Regex($"""\[sub_resource type="QuadMesh" id="{drawId}"\]([\s\S]*?)(?=\n\[)""")
+            let quadMatch = quadRx.Match(tscnText)
+            Assert.True(quadMatch.Success, $"Expected QuadMesh {drawId} in {sceneName}")
+            Assert.Contains($"""material = SubResource("{expectedMatId}")""", quadMatch.Value)
+
+            let matRx = Regex($"""\[sub_resource type="ShaderMaterial" id="{expectedMatId}"\]([\s\S]*?)(?=\n\[)""")
+            let matMatch = matRx.Match(tscnText)
+            Assert.True(matMatch.Success, $"Expected ShaderMaterial {expectedMatId} in {sceneName}")
+            Assert.Contains("shader = ExtResource(", matMatch.Value)
+            Assert.Contains($"""shader_parameter/billboard_enabled = {if expectBillboard then "true" else "false"}""", matMatch.Value)
+            Assert.Contains($"""shader_parameter/has_albedo_texture = {if expectTexture then "true" else "false"}""", matMatch.Value)
+
+    // AC-3: FogOfWarRenderer, SpatialSensorService, and StayBehind.Core remain untouched by weather clearing
+    let fogRendererText = File.ReadAllText(Path.Combine(gameDir, "Scripts", "Presentation", "FogOfWarRenderer.cs"))
+    let sensorText = File.ReadAllText(Path.Combine(gameDir, "Scripts", "Sensors", "SpatialSensorService.cs"))
+    Assert.DoesNotContain("clear_inner_radius", fogRendererText)
+    Assert.DoesNotContain("clear_inner_radius", sensorText)
+    for fsFile in Directory.GetFiles(Path.Combine(repoRoot, "src", "StayBehind.Core"), "*.fs") do
+        let src = File.ReadAllText(fsFile)
+        Assert.DoesNotContain("Godot", src, StringComparison.OrdinalIgnoreCase)
+        Assert.DoesNotContain("weather_particle", src, StringComparison.OrdinalIgnoreCase)

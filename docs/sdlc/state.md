@@ -1,7 +1,7 @@
 # SDLC state
 
 Project: Stay-Behind UK (Slice 2A)
-Updated: 2026-11-15
+Updated: 2026-11-16
 
 ## Stack
 
@@ -42,7 +42,7 @@ Updated: 2026-11-15
   - [x] epic-01-roadside-relay-map — merged 2026-11-15
   - [x] epic-02-site-loot-and-demolition-prep — merged 2026-11-15
   - [x] epic-03-comms-relay-rigging-finale — merged 2026-11-15
-  - [ ] epic-04-player-weather-clearing — pending
+  - [x] epic-04-player-weather-clearing — reviewed 2026-11-16
 
 ## Notes for a fresh session
 
