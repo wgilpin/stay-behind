@@ -31,7 +31,10 @@ Updated: 2026-11-16
   - [x] epic-02-operation-split-and-site-manifest — merged 2026-11-16
   - [ ] epic-03-raidhost-base-roundtrip-flow — pending
 
-- [ ] 03-stitched-rural-routes — pending
+- [ ] 03-stitched-rural-routes — in progress
+  - [ ] epic-01-presenter-input-split — pending
+  - [ ] epic-02-multi-chunk-occlusion-and-planner — pending
+  - [ ] epic-03-stitched-farmstead-and-relay-routes — pending
 
 - [ ] 04-spawned-qrf-waves — pending
 
