@@ -36,10 +36,10 @@ Updated: 2026-11-16
   - [x] epic-02-multi-chunk-occlusion-and-planner — merged 2026-11-16
   - [x] epic-03-stitched-farmstead-and-relay-routes — merged 2026-11-16
 
-- [ ] 04-spawned-qrf-waves — in progress
+- [x] 04-spawned-qrf-waves — done
   - [x] epic-01-qrf-wave-spawning-and-pursuit — merged 2026-11-16
   - [x] epic-02-threat-audio-split-and-qrf-hud — merged 2026-11-16
-  - [x] epic-03-corridor-qrf-anchors-and-verification — reviewed 2026-11-16
+  - [x] epic-03-corridor-qrf-anchors-and-verification — merged 2026-11-16
 
 - [ ] 05-suppression-and-grenades — pending
 
