@@ -32,7 +32,7 @@ Updated: 2026-11-16
   - [x] epic-03-raidhost-base-roundtrip-flow — merged 2026-11-16
 
 - [ ] 03-stitched-rural-routes — in progress
-  - [x] epic-01-presenter-input-split — reviewed 2026-11-16
+  - [x] epic-01-presenter-input-split — merged 2026-11-16
   - [ ] epic-02-multi-chunk-occlusion-and-planner — pending
   - [ ] epic-03-stitched-farmstead-and-relay-routes — pending
 
