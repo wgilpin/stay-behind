@@ -1,0 +1,130 @@
+[gd_scene load_steps=12 format=3 uid="uid://c8hedgerowlanechunk01"]
+
+[ext_resource type="Script" path="res://Scripts/World/ChunkAnchorNode.cs" id="1_anchor"]
+[ext_resource type="Material" path="res://Assets/Environment/mat_uk_pasture_grass.tres" id="2_grass"]
+[ext_resource type="Material" path="res://Assets/Environment/mat_uk_mud_track.tres" id="3_mud"]
+[ext_resource type="PackedScene" path="res://Assets/Environment/sunken_lane_bank.glb" id="4_bank_glb"]
+[ext_resource type="Shape3D" path="res://Assets/Environment/shape_sunken_lane_bank.tres" id="5_bank_shape"]
+[ext_resource type="MeshLibrary" path="res://Assets/Environment/RuralCoverMeshLibrary.tres" id="6_cover_ml"]
+[ext_resource type="PackedScene" path="res://Assets/Environment/uk_field_gatepost.glb" id="7_gatepost"]
+[ext_resource type="PackedScene" path="res://Assets/Environment/uk_hay_bale_stack.glb" id="8_hay_bale"]
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_ground"]
+material = ExtResource("2_grass")
+size = Vector2(60, 60)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_ground"]
+size = Vector3(60, 1, 60)
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_lane_track"]
+material = ExtResource("3_mud")
+size = Vector2(5.5, 60)
+
+[node name="HedgerowLane" type="Node3D"]
+metadata/chunk_id = "hedgerow_lane"
+metadata/bounds_min = Vector2(-30, -30)
+metadata/bounds_max = Vector2(30, 30)
+
+[node name="Ground" type="StaticBody3D" parent="."]
+collision_layer = 1
+collision_mask = 0
+
+[node name="TerrainMesh" type="MeshInstance3D" parent="Ground"]
+mesh = SubResource("PlaneMesh_ground")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Ground"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
+shape = SubResource("BoxShape3D_ground")
+
+[node name="LaneTrackVisual" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.01, 0)
+mesh = SubResource("PlaneMesh_lane_track")
+
+[node name="SunkenLaneBankSouthWest" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7.5, -0.35, 10)
+collision_layer = 16
+collision_mask = 0
+
+[node name="BankVisual" parent="SunkenLaneBankSouthWest" instance=ExtResource("4_bank_glb")]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="SunkenLaneBankSouthWest"]
+shape = ExtResource("5_bank_shape")
+
+[node name="SunkenLaneBankSouthEast" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7.5, -0.35, 10)
+collision_layer = 16
+collision_mask = 0
+
+[node name="BankVisual" parent="SunkenLaneBankSouthEast" instance=ExtResource("4_bank_glb")]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="SunkenLaneBankSouthEast"]
+shape = ExtResource("5_bank_shape")
+
+[node name="SunkenLaneBankNorthWest" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7.5, -0.35, -10)
+collision_layer = 16
+collision_mask = 0
+
+[node name="BankVisual" parent="SunkenLaneBankNorthWest" instance=ExtResource("4_bank_glb")]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="SunkenLaneBankNorthWest"]
+shape = ExtResource("5_bank_shape")
+
+[node name="SunkenLaneBankNorthEast" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7.5, -0.35, -10)
+collision_layer = 16
+collision_mask = 0
+
+[node name="BankVisual" parent="SunkenLaneBankNorthEast" instance=ExtResource("4_bank_glb")]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="SunkenLaneBankNorthEast"]
+shape = ExtResource("5_bank_shape")
+
+[node name="CoverGridMap" type="GridMap" parent="."]
+mesh_library = ExtResource("6_cover_ml")
+cell_size = Vector3(1, 0.1, 1)
+cell_center_y = false
+collision_layer = 16
+collision_mask = 0
+bake_navigation = false
+data = {
+"cells": PackedInt32Array(65530, 5, 1048576, 65530, 6, 1048576, 65530, 7, 1048576, 65530, 8, 1048576, 65530, 9, 1048576, 65530, 10, 1048576, 65530, 11, 1048576, 65530, 12, 1048576, 5, 5, 1048576, 5, 6, 1048576, 5, 7, 1048576, 5, 8, 1048576, 5, 9, 1048576, 5, 10, 1048576, 5, 11, 1048576, 5, 12, 1048576, 65530, 65522, 1048576, 65530, 65523, 1048576, 65530, 65524, 1048576, 65530, 65525, 1048576, 65530, 65526, 1048576, 65530, 65527, 1048576, 65530, 65528, 1048576, 65530, 65529, 1048576, 5, 65522, 1048576, 5, 65523, 1048576, 5, 65524, 1048576, 5, 65525, 1048576, 5, 65526, 1048576, 5, 65527, 1048576, 5, 65528, 1048576, 5, 65529, 1048576, 65526, 0, 1, 65527, 0, 1, 65528, 0, 1, 65529, 0, 1, 4, 0, 1, 5, 0, 1, 6, 0, 1, 7, 0, 1)
+}
+
+[node name="LaneProps" type="Node3D" parent="."]
+
+[node name="GatepostSouthWest" parent="LaneProps" instance=ExtResource("7_gatepost")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.5, 0, 20)
+
+[node name="GatepostSouthEast" parent="LaneProps" instance=ExtResource("7_gatepost")]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 4.5, 0, 20)
+
+[node name="GatepostNorthWest" parent="LaneProps" instance=ExtResource("7_gatepost")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.5, 0, -20)
+
+[node name="GatepostNorthEast" parent="LaneProps" instance=ExtResource("7_gatepost")]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 4.5, 0, -20)
+
+[node name="HayBaleWest" parent="LaneProps" instance=ExtResource("8_hay_bale")]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -11, 0, 2)
+
+[node name="HayBaleEast" parent="LaneProps" instance=ExtResource("8_hay_bale")]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 11, 0, -2)
+
+[node name="Anchors" type="Node3D" parent="."]
+
+[node name="SouthSocket" type="Marker3D" parent="Anchors"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 30)
+script = ExtResource("1_anchor")
+Kind = 0
+AnchorId = "South"
+OutwardNormal = Vector3(0, 0, 1)
+SocketProfile = "flat_60m"
+
+[node name="NorthSocket" type="Marker3D" parent="Anchors"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -30)
+script = ExtResource("1_anchor")
+Kind = 0
+AnchorId = "North"
+OutwardNormal = Vector3(0, 0, -1)
+SocketProfile = "flat_60m"

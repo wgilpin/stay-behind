@@ -34,7 +34,7 @@ Updated: 2026-11-16
 - [ ] 03-stitched-rural-routes — in progress
   - [x] epic-01-presenter-input-split — merged 2026-11-16
   - [x] epic-02-multi-chunk-occlusion-and-planner — merged 2026-11-16
-  - [ ] epic-03-stitched-farmstead-and-relay-routes — pending
+  - [x] epic-03-stitched-farmstead-and-relay-routes — reviewed 2026-11-16
 
 - [ ] 04-spawned-qrf-waves — pending
 

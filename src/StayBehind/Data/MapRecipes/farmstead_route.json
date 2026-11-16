@@ -1,0 +1,38 @@
+{
+  "siteId": "farmstead",
+  "chunks": [
+    {
+      "instanceId": "woodland_base",
+      "chunkId": "woodland_base",
+      "origin": { "x": 0.0, "y": 0.0, "z": 0.0 },
+      "rotationDegrees": 0
+    },
+    {
+      "instanceId": "hedgerow_lane",
+      "chunkId": "hedgerow_lane",
+      "origin": { "x": 0.0, "y": 0.0, "z": -60.0 },
+      "rotationDegrees": 0
+    },
+    {
+      "instanceId": "farmstead_poi",
+      "chunkId": "farmstead_poi",
+      "origin": { "x": 0.0, "y": 0.0, "z": -120.0 },
+      "rotationDegrees": 0,
+      "isPrimaryPoi": true
+    }
+  ],
+  "connections": [
+    {
+      "fromInstanceId": "woodland_base",
+      "fromSocket": "North",
+      "toInstanceId": "hedgerow_lane",
+      "toSocket": "South"
+    },
+    {
+      "fromInstanceId": "hedgerow_lane",
+      "fromSocket": "North",
+      "toInstanceId": "farmstead_poi",
+      "toSocket": "South"
+    }
+  ]
+}

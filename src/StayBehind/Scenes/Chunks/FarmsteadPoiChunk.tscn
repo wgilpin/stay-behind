@@ -1,0 +1,542 @@
+[gd_scene load_steps=23 format=3 uid="uid://c8farmsteadpoichunk01"]
+
+[ext_resource type="Script" path="res://Scripts/World/ChunkAnchorNode.cs" id="1_anchor"]
+[ext_resource type="Material" path="res://Assets/Environment/mat_uk_pasture_grass.tres" id="2_grass"]
+[ext_resource type="Material" path="res://Assets/Environment/mat_uk_mud_track.tres" id="3_mud"]
+[ext_resource type="MeshLibrary" path="res://Assets/Environment/RuralCoverMeshLibrary.tres" id="4_cover_ml"]
+[ext_resource type="PackedScene" path="res://Assets/Environment/uk_farm_shed.glb" id="5_shed_glb"]
+[ext_resource type="PackedScene" path="res://Assets/Environment/uk_cutaway_outbuilding_shell.glb" id="6_barn_shell_glb"]
+[ext_resource type="PackedScene" path="res://Assets/Environment/uk_cutaway_outbuilding_roof.glb" id="7_barn_roof_glb"]
+[ext_resource type="Script" path="res://Scripts/Presentation/RoofCutawayController.cs" id="8_roof_cutaway"]
+[ext_resource type="PackedScene" path="res://Assets/Environment/uk_field_gatepost.glb" id="9_gatepost_glb"]
+[ext_resource type="PackedScene" path="res://Assets/Environment/uk_yard_trough.glb" id="10_trough_glb"]
+[ext_resource type="PackedScene" path="res://Assets/Environment/uk_hay_bale_stack.glb" id="11_bale_glb"]
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_ground"]
+material = ExtResource("2_grass")
+size = Vector2(60, 60)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_ground"]
+size = Vector3(60, 1, 60)
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_farm_track"]
+material = ExtResource("3_mud")
+size = Vector2(5.5, 42)
+
+[sub_resource type="BoxShape3D" id="Shape_shed_glb"]
+size = Vector3(6, 3.2, 4.5)
+
+[sub_resource type="BoxShape3D" id="Shape_barn_wall_n"]
+size = Vector3(7, 2.7, 0.4)
+
+[sub_resource type="BoxShape3D" id="Shape_barn_wall_ew"]
+size = Vector3(0.4, 2.7, 4.2)
+
+[sub_resource type="BoxShape3D" id="Shape_barn_wall_sw"]
+size = Vector3(2.4, 2.7, 0.4)
+
+[sub_resource type="BoxShape3D" id="Shape_barn_lintel"]
+size = Vector3(2.2, 0.3, 0.4)
+
+[sub_resource type="BoxShape3D" id="Shape_barn_floor"]
+size = Vector3(6.9, 0.35, 4.9)
+
+[sub_resource type="BoxShape3D" id="Shape_barn_threshold"]
+size = Vector3(2.7, 0.34, 0.65)
+
+[sub_resource type="BoxShape3D" id="Shape_barn_cutaway_area"]
+size = Vector3(5.7, 2.4, 3.8)
+
+[node name="FarmsteadPoi" type="Node3D"]
+metadata/chunk_id = "farmstead_poi"
+metadata/bounds_min = Vector2(-30, -30)
+metadata/bounds_max = Vector2(30, 30)
+
+[node name="Ground" type="StaticBody3D" parent="."]
+collision_layer = 1
+collision_mask = 0
+
+[node name="TerrainMesh" type="MeshInstance3D" parent="Ground"]
+mesh = SubResource("PlaneMesh_ground")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Ground"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
+shape = SubResource("BoxShape3D_ground")
+
+[node name="FarmTrackVisual" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.01, 9)
+mesh = SubResource("PlaneMesh_farm_track")
+
+[node name="CoverGridMap" type="GridMap" parent="."]
+mesh_library = ExtResource("4_cover_ml")
+cell_size = Vector3(1, 0.1, 1)
+cell_center_y = false
+collision_layer = 16
+collision_mask = 0
+bake_navigation = false
+data = {
+"cells": PackedInt32Array(65525, 65533, 0, 65526, 65533, 0, 65527, 65533, 0, 65528, 65533, 0, 65529, 65533, 0, 65530, 65533, 0, 65531, 65533, 0, 65532, 65533, 0, 65533, 65533, 0, 65534, 65533, 0, 65535, 65533, 0, 0, 65533, 0, 1, 65533, 0, 2, 65533, 0, 7, 65529, 1048576, 7, 65530, 1048576, 7, 65531, 1048576, 7, 65532, 1048576, 7, 65533, 1048576, 7, 65534, 1048576, 7, 65535, 1048576, 7, 0, 1048576, 7, 1, 1048576, 7, 2, 1048576, 7, 3, 1048576, 7, 4, 1048576, 65520, 65522, 1048576, 65520, 65523, 1048576, 65520, 65524, 1048576, 65520, 65525, 1048576, 65520, 65526, 1048576, 65520, 65527, 1048576, 65520, 65528, 1048576, 65520, 65529, 1048576, 65520, 65530, 1048576, 65520, 65531, 1048576, 65522, 2, 1, 65523, 2, 1, 65524, 2, 1, 65525, 2, 1, 65526, 2, 1, 65527, 2, 1, 8, 2, 1, 9, 2, 1, 10, 2, 1, 11, 2, 1, 0, 65529, 1, 1, 65529, 1, 2, 65529, 1, 3, 65529, 1, 4, 65529, 1, 5, 65529, 1, 6, 65529, 1, 14, 65521, 1048577, 14, 65522, 1048577, 14, 65523, 1048577, 14, 65524, 1048577, 14, 65525, 1048577, 14, 65526, 1048577, 14, 65527, 1048577, 14, 65528, 1048577)
+}
+
+[node name="FarmShed" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3, 0, -10)
+collision_layer = 4
+collision_mask = 0
+
+[node name="ShedVisual" parent="FarmShed" instance=ExtResource("5_shed_glb")]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="FarmShed"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.6, 0)
+shape = SubResource("Shape_shed_glb")
+
+[node name="BarnOutbuilding" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8.5, 0, -15.5)
+
+[node name="ShellVisual" parent="BarnOutbuilding" instance=ExtResource("6_barn_shell_glb")]
+
+[node name="RoofVisual" parent="BarnOutbuilding" instance=ExtResource("7_barn_roof_glb")]
+
+[node name="WallsBody" type="StaticBody3D" parent="BarnOutbuilding"]
+collision_layer = 4
+collision_mask = 0
+
+[node name="NorthWall" type="CollisionShape3D" parent="BarnOutbuilding/WallsBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.35, -2.3)
+shape = SubResource("Shape_barn_wall_n")
+
+[node name="WestWall" type="CollisionShape3D" parent="BarnOutbuilding/WallsBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.3, 1.35, 0)
+shape = SubResource("Shape_barn_wall_ew")
+
+[node name="EastWall" type="CollisionShape3D" parent="BarnOutbuilding/WallsBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.3, 1.35, 0)
+shape = SubResource("Shape_barn_wall_ew")
+
+[node name="SouthWestWall" type="CollisionShape3D" parent="BarnOutbuilding/WallsBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.3, 1.35, 2.3)
+shape = SubResource("Shape_barn_wall_sw")
+
+[node name="SouthEastWall" type="CollisionShape3D" parent="BarnOutbuilding/WallsBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.3, 1.35, 2.3)
+shape = SubResource("Shape_barn_wall_sw")
+
+[node name="DoorLintel" type="CollisionShape3D" parent="BarnOutbuilding/WallsBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.55, 2.3)
+shape = SubResource("Shape_barn_lintel")
+
+[node name="FloorBody" type="StaticBody3D" parent="BarnOutbuilding"]
+collision_layer = 1
+collision_mask = 0
+
+[node name="FloorShape" type="CollisionShape3D" parent="BarnOutbuilding/FloorBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.175, 0)
+shape = SubResource("Shape_barn_floor")
+
+[node name="ThresholdShape" type="CollisionShape3D" parent="BarnOutbuilding/FloorBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.18, 2.75)
+shape = SubResource("Shape_barn_threshold")
+
+[node name="InteriorCutawayArea" type="Area3D" parent="BarnOutbuilding"]
+collision_layer = 0
+collision_mask = 2
+monitoring = true
+monitorable = false
+script = ExtResource("8_roof_cutaway")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="BarnOutbuilding/InteriorCutawayArea"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.2, 0.05)
+shape = SubResource("Shape_barn_cutaway_area")
+
+[node name="FarmsteadProps" type="Node3D" parent="."]
+
+[node name="GatepostEastGap" parent="FarmsteadProps" instance=ExtResource("9_gatepost_glb")]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 3.15, 0, -2.5)
+
+[node name="GatepostWestGap" parent="FarmsteadProps" instance=ExtResource("9_gatepost_glb")]
+transform = Transform3D(-0.275637, 0, 0.961262, 0, 1, 0, -0.961262, 0, -0.275637, -11.15, 0, -2.5)
+
+[node name="GatepostLaneNorth" parent="FarmsteadProps" instance=ExtResource("9_gatepost_glb")]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, -3.85, 0, 2.5)
+
+[node name="YardTroughSouthWall" parent="FarmsteadProps" instance=ExtResource("10_trough_glb")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.5, 0, -7.45)
+
+[node name="YardTroughEastWall" parent="FarmsteadProps" instance=ExtResource("10_trough_glb")]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 13.55, 0, -10.5)
+
+[node name="HayBaleStackShed" parent="FarmsteadProps" instance=ExtResource("11_bale_glb")]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -6.62, 0, -10)
+
+[node name="HayBaleStackBarn" parent="FarmsteadProps" instance=ExtResource("11_bale_glb")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.85, 0, -12.35)
+
+[node name="Anchors" type="Node3D" parent="."]
+
+[node name="SouthSocket" type="Marker3D" parent="Anchors"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 30)
+script = ExtResource("1_anchor")
+Kind = 0
+AnchorId = "South"
+OutwardNormal = Vector3(0, 0, 1)
+SocketProfile = "flat_60m"
+
+[node name="LootBarn" type="Marker3D" parent="Anchors"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8.5, 0, -15.5)
+script = ExtResource("1_anchor")
+Kind = 9
+AnchorId = "loot-barn"
+
+[node name="LootShed" type="Marker3D" parent="Anchors"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3, 0, -6.6)
+script = ExtResource("1_anchor")
+Kind = 9
+AnchorId = "loot-shed"
+
+[node name="LootWestYard" type="Marker3D" parent="Anchors"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8, 0, -9.5)
+script = ExtResource("1_anchor")
+Kind = 9
+AnchorId = "loot-west-yard"
+
+[node name="LootEastYard" type="Marker3D" parent="Anchors"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12.2, 0, -10.5)
+script = ExtResource("1_anchor")
+Kind = 9
+AnchorId = "loot-east-yard"
+
+[node name="Campfire" type="Marker3D" parent="Anchors"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -19)
+script = ExtResource("1_anchor")
+Kind = 6
+AnchorId = "campfire"
+
+[node name="QrfEntryWest" type="Marker3D" parent="Anchors"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -20, 0, -24)
+script = ExtResource("1_anchor")
+Kind = 7
+AnchorId = "qrf-north-west"
+
+[node name="QrfEntryEast" type="Marker3D" parent="Anchors"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 20, 0, -24)
+script = ExtResource("1_anchor")
+Kind = 7
+AnchorId = "qrf-north-east"
+
+[node name="RetreatExit" type="Marker3D" parent="Anchors"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -26)
+script = ExtResource("1_anchor")
+Kind = 8
+AnchorId = "retreat-north"
+
+[node name="BivouacPatrol1" type="Marker3D" parent="Anchors"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 0, -18)
+script = ExtResource("1_anchor")
+Kind = 3
+AnchorId = "patrol-1"
+
+[node name="BivouacPatrol2" type="Marker3D" parent="Anchors"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0, -18)
+script = ExtResource("1_anchor")
+Kind = 3
+AnchorId = "patrol-2"
+
+[node name="BivouacPatrol3" type="Marker3D" parent="Anchors"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -21.2)
+script = ExtResource("1_anchor")
+Kind = 3
+AnchorId = "patrol-3"
+
+[node name="BivouacPatrol4" type="Marker3D" parent="Anchors"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8.5, 0, -17.5)
+script = ExtResource("1_anchor")
+Kind = 3
+AnchorId = "patrol-4"
+
+[node name="Wp1" type="Marker3D" parent="Anchors/BivouacPatrol4"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3, 0, -3)
+script = ExtResource("1_anchor")
+Kind = 11
+AnchorId = "wp-1"
+
+[node name="Wp2" type="Marker3D" parent="Anchors/BivouacPatrol4"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 0, -4)
+script = ExtResource("1_anchor")
+Kind = 11
+AnchorId = "wp-2"
+
+[node name="Wp3" type="Marker3D" parent="Anchors/BivouacPatrol4"]
+script = ExtResource("1_anchor")
+Kind = 11
+AnchorId = "wp-3"
+
+[node name="BivouacPatrol5" type="Marker3D" parent="Anchors"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.5, 0, -23)
+script = ExtResource("1_anchor")
+Kind = 3
+AnchorId = "patrol-5"
+
+[node name="Wp1" type="Marker3D" parent="Anchors/BivouacPatrol5"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.5, 0, 0)
+script = ExtResource("1_anchor")
+Kind = 11
+AnchorId = "wp-1"
+
+[node name="Wp2" type="Marker3D" parent="Anchors/BivouacPatrol5"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 0, 3)
+script = ExtResource("1_anchor")
+Kind = 11
+AnchorId = "wp-2"
+
+[node name="Wp3" type="Marker3D" parent="Anchors/BivouacPatrol5"]
+script = ExtResource("1_anchor")
+Kind = 11
+AnchorId = "wp-3"
+
+[node name="BivouacPatrol6" type="Marker3D" parent="Anchors"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 0, -20.5)
+script = ExtResource("1_anchor")
+Kind = 3
+AnchorId = "patrol-6"
+
+[node name="Wp1" type="Marker3D" parent="Anchors/BivouacPatrol6"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.5, 0, 3.5)
+script = ExtResource("1_anchor")
+Kind = 11
+AnchorId = "wp-1"
+
+[node name="Wp2" type="Marker3D" parent="Anchors/BivouacPatrol6"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.5, 0, -2)
+script = ExtResource("1_anchor")
+Kind = 11
+AnchorId = "wp-2"
+
+[node name="Wp3" type="Marker3D" parent="Anchors/BivouacPatrol6"]
+script = ExtResource("1_anchor")
+Kind = 11
+AnchorId = "wp-3"
+
+[node name="SweepPatrol1" type="Marker3D" parent="Anchors"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -9.5, 0, -19.5)
+script = ExtResource("1_anchor")
+Kind = 4
+AnchorId = "sweep-1"
+
+[node name="Wp1" type="Marker3D" parent="Anchors/SweepPatrol1"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 6.5)
+script = ExtResource("1_anchor")
+Kind = 11
+AnchorId = "wp-1"
+
+[node name="Wp2" type="Marker3D" parent="Anchors/SweepPatrol1"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 14.5)
+script = ExtResource("1_anchor")
+Kind = 11
+AnchorId = "wp-2"
+
+[node name="Wp3" type="Marker3D" parent="Anchors/SweepPatrol1"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.5, 0, 20)
+script = ExtResource("1_anchor")
+Kind = 11
+AnchorId = "wp-3"
+
+[node name="Wp4" type="Marker3D" parent="Anchors/SweepPatrol1"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7.5, 0, 20.5)
+script = ExtResource("1_anchor")
+Kind = 11
+AnchorId = "wp-4"
+
+[node name="SweepPatrol2" type="Marker3D" parent="Anchors"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.5, 0, -20)
+script = ExtResource("1_anchor")
+Kind = 4
+AnchorId = "sweep-2"
+
+[node name="Wp1" type="Marker3D" parent="Anchors/SweepPatrol2"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.5, 0, 6.2)
+script = ExtResource("1_anchor")
+Kind = 11
+AnchorId = "wp-1"
+
+[node name="Wp2" type="Marker3D" parent="Anchors/SweepPatrol2"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5, 0, 9.5)
+script = ExtResource("1_anchor")
+Kind = 11
+AnchorId = "wp-2"
+
+[node name="Wp3" type="Marker3D" parent="Anchors/SweepPatrol2"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 0, 15.5)
+script = ExtResource("1_anchor")
+Kind = 11
+AnchorId = "wp-3"
+
+[node name="Wp4" type="Marker3D" parent="Anchors/SweepPatrol2"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.5, 0, 21)
+script = ExtResource("1_anchor")
+Kind = 11
+AnchorId = "wp-4"
+
+[node name="SweepPatrol3" type="Marker3D" parent="Anchors"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.5, 0, -20.5)
+script = ExtResource("1_anchor")
+Kind = 4
+AnchorId = "sweep-3"
+
+[node name="Wp1" type="Marker3D" parent="Anchors/SweepPatrol3"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 6.5)
+script = ExtResource("1_anchor")
+Kind = 11
+AnchorId = "wp-1"
+
+[node name="Wp2" type="Marker3D" parent="Anchors/SweepPatrol3"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.3, 0, 11.3)
+script = ExtResource("1_anchor")
+Kind = 11
+AnchorId = "wp-2"
+
+[node name="Wp3" type="Marker3D" parent="Anchors/SweepPatrol3"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1, 0, 16.5)
+script = ExtResource("1_anchor")
+Kind = 11
+AnchorId = "wp-3"
+
+[node name="Wp4" type="Marker3D" parent="Anchors/SweepPatrol3"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4.5, 0, 24.5)
+script = ExtResource("1_anchor")
+Kind = 11
+AnchorId = "wp-4"
+
+[node name="SweepPatrol4" type="Marker3D" parent="Anchors"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.5, 0, -22.5)
+script = ExtResource("1_anchor")
+Kind = 4
+AnchorId = "sweep-4"
+
+[node name="Wp1" type="Marker3D" parent="Anchors/SweepPatrol4"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 7)
+script = ExtResource("1_anchor")
+Kind = 11
+AnchorId = "wp-1"
+
+[node name="Wp2" type="Marker3D" parent="Anchors/SweepPatrol4"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.5, 0, 12)
+script = ExtResource("1_anchor")
+Kind = 11
+AnchorId = "wp-2"
+
+[node name="Wp3" type="Marker3D" parent="Anchors/SweepPatrol4"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 19)
+script = ExtResource("1_anchor")
+Kind = 11
+AnchorId = "wp-3"
+
+[node name="Wp4" type="Marker3D" parent="Anchors/SweepPatrol4"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0, 24)
+script = ExtResource("1_anchor")
+Kind = 11
+AnchorId = "wp-4"
+
+[node name="SweepPatrol5" type="Marker3D" parent="Anchors"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8.5, 0, -21.5)
+script = ExtResource("1_anchor")
+Kind = 4
+AnchorId = "sweep-5"
+
+[node name="Wp1" type="Marker3D" parent="Anchors/SweepPatrol5"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.3, 0, 5.5)
+script = ExtResource("1_anchor")
+Kind = 11
+AnchorId = "wp-1"
+
+[node name="Wp2" type="Marker3D" parent="Anchors/SweepPatrol5"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 10)
+script = ExtResource("1_anchor")
+Kind = 11
+AnchorId = "wp-2"
+
+[node name="Wp3" type="Marker3D" parent="Anchors/SweepPatrol5"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0, 16.5)
+script = ExtResource("1_anchor")
+Kind = 11
+AnchorId = "wp-3"
+
+[node name="Wp4" type="Marker3D" parent="Anchors/SweepPatrol5"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.5, 0, 22.5)
+script = ExtResource("1_anchor")
+Kind = 11
+AnchorId = "wp-4"
+
+[node name="SweepPatrol6" type="Marker3D" parent="Anchors"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14.5, 0, -20.5)
+script = ExtResource("1_anchor")
+Kind = 4
+AnchorId = "sweep-6"
+
+[node name="Wp1" type="Marker3D" parent="Anchors/SweepPatrol6"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 7)
+script = ExtResource("1_anchor")
+Kind = 11
+AnchorId = "wp-1"
+
+[node name="Wp2" type="Marker3D" parent="Anchors/SweepPatrol6"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.5, 0, 14)
+script = ExtResource("1_anchor")
+Kind = 11
+AnchorId = "wp-2"
+
+[node name="Wp3" type="Marker3D" parent="Anchors/SweepPatrol6"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 21)
+script = ExtResource("1_anchor")
+Kind = 11
+AnchorId = "wp-3"
+
+[node name="Wp4" type="Marker3D" parent="Anchors/SweepPatrol6"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3, 0, 24)
+script = ExtResource("1_anchor")
+Kind = 11
+AnchorId = "wp-4"
+
+[node name="ReinforcementPatrol7" type="Marker3D" parent="Anchors"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10, 0, -6)
+script = ExtResource("1_anchor")
+Kind = 5
+AnchorId = "patrol-7"
+
+[node name="Wp1" type="Marker3D" parent="Anchors/ReinforcementPatrol7"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.5, 0, -4)
+script = ExtResource("1_anchor")
+Kind = 11
+AnchorId = "wp-1"
+
+[node name="Wp2" type="Marker3D" parent="Anchors/ReinforcementPatrol7"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -8.5)
+script = ExtResource("1_anchor")
+Kind = 11
+AnchorId = "wp-2"
+
+[node name="Wp3" type="Marker3D" parent="Anchors/ReinforcementPatrol7"]
+script = ExtResource("1_anchor")
+Kind = 11
+AnchorId = "wp-3"
+
+[node name="ReinforcementPatrol8" type="Marker3D" parent="Anchors"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10, 0, -5)
+script = ExtResource("1_anchor")
+Kind = 5
+AnchorId = "patrol-8"
+
+[node name="Wp1" type="Marker3D" parent="Anchors/ReinforcementPatrol8"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.5, 0, -5.5)
+script = ExtResource("1_anchor")
+Kind = 11
+AnchorId = "wp-1"
+
+[node name="Wp2" type="Marker3D" parent="Anchors/ReinforcementPatrol8"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 3.5)
+script = ExtResource("1_anchor")
+Kind = 11
+AnchorId = "wp-2"
+
+[node name="Wp3" type="Marker3D" parent="Anchors/ReinforcementPatrol8"]
+script = ExtResource("1_anchor")
+Kind = 11
+AnchorId = "wp-3"

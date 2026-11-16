@@ -9,3 +9,4 @@
 - **F# Module/Type Name Collision in C#:** F# types in `StayBehind.Core` sharing a name with a companion module (`Vec3`, `MapBounds`) expose their module to C# as `<Name>Module`; construct structs directly via `new Vec3(...)` and `new MapBounds(...)`.
 - **No ambiguous reflection overloads:** Avoid overloading public C# methods tested via `Type.GetMethod(name, flags)` without parameter types, which throws `AmbiguousMatchException`.
 - **Headless GDScript ↔ C# Interop:** GDScript `--script` tests cannot call C# autoload methods returning non-`Variant` DTO/F# types; drive UI/campaign flows via button `pressed` signals or `Variant`-returning methods.
+- **POI Patrol Anchor IDs:** In POI `.tscn` chunks with both `BivouacPatrolSpawn` (`patrol-1..N`) and `SweepPatrolSpawn` anchors, give sweep spawns distinct `sweep-1..N` `AnchorId`s so `RaidLayoutPlanner.CountPatrolIds` does not rename campfire warmers (`patrol-1..3`).

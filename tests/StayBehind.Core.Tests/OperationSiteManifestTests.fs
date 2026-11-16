@@ -56,7 +56,7 @@ let ``Operation_modules_stay_under_750_lines_and_SiteManifest_previews_catalog_i
     Assert.Equal("farmstead", snap0.TargetSiteId)
     Assert.Equal("Farmstead", snap0.TargetSiteName)
     Assert.Equal(RaidSiteKind.Farmstead, snap0.TargetSiteKind)
-    Assert.Equal("", snap0.TargetRecipePath)
+    Assert.Equal("res://Data/MapRecipes/farmstead_route.json", snap0.TargetRecipePath)
     Assert.Equal(4, snap0.TargetSiteRemainingContainerCount)
     Assert.Equal(4, snap0.TargetSiteTotalContainerCount)
 
@@ -65,7 +65,7 @@ let ``Operation_modules_stay_under_750_lines_and_SiteManifest_previews_catalog_i
     Assert.Equal("roadside-relay", snap1.TargetSiteId)
     Assert.Equal("Roadside Relay", snap1.TargetSiteName)
     Assert.Equal(RaidSiteKind.RoadsideRelay, snap1.TargetSiteKind)
-    Assert.Equal("", snap1.TargetRecipePath)
+    Assert.Equal("res://Data/MapRecipes/roadside_relay_route.json", snap1.TargetRecipePath)
     Assert.Equal(4, snap1.TargetSiteRemainingContainerCount)
     Assert.Equal(4, snap1.TargetSiteTotalContainerCount)
 
