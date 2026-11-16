@@ -28,7 +28,7 @@ Updated: 2026-11-16
 
 - [ ] 02-woodland-base-extraction — in progress
   - [x] epic-01-woodland-extraction-and-exposure — merged 2026-11-16
-  - [x] epic-02-operation-split-and-site-manifest — reviewed 2026-11-16
+  - [x] epic-02-operation-split-and-site-manifest — merged 2026-11-16
   - [ ] epic-03-raidhost-base-roundtrip-flow — pending
 
 - [ ] 03-stitched-rural-routes — pending
