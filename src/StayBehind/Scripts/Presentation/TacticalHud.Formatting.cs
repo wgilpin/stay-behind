@@ -117,6 +117,8 @@ public partial class TacticalHud
         int total = snapshot.Patrol.Length;
         int spotted = 0;
         int downed = 0;
+        int suppressed = 0;
+        int pinned = 0;
         bool anyFallingBack = false;
         bool anyRunnerFleeing = false;
         for (int i = 0; i < total; i++)
@@ -133,6 +135,15 @@ public partial class TacticalHud
                     spotted++;
                 }
 
+                if (p.IsPinned || p.Suppression >= Suppression.PinnedThreshold)
+                {
+                    pinned++;
+                }
+                else if (p.Suppression >= Suppression.SuppressedThreshold)
+                {
+                    suppressed++;
+                }
+
                 if (p.Posture == PatrolPostureKind.FallingBack)
                 {
                     anyFallingBack = true;
@@ -146,6 +157,7 @@ public partial class TacticalHud
 
         int escapedCount = snapshot.EscapedRunnerIds != null ? snapshot.EscapedRunnerIds.Length : 0;
         string escapedSuffix = escapedCount > 0 ? $" [ESCAPED: {escapedCount}]" : "";
+        string suppressionSuffix = pinned > 0 ? $" [{pinned} PINNED]" : (suppressed > 0 ? $" [{suppressed} SUPP]" : "");
 
         string goalTag = FormatPatrolGoalTag(snapshot.PatrolGoal);
         if (snapshot.IsPatrolRouted)
@@ -155,15 +167,66 @@ public partial class TacticalHud
 
         if (anyRunnerFleeing)
         {
-            return $"PATROL [{goalTag}]: {spotted} SPOTTED | {downed}/{total} DOWN [RUNNER FLEEING]{escapedSuffix}";
+            return $"PATROL [{goalTag}]: {spotted} SPOTTED | {downed}/{total} DOWN [RUNNER FLEEING]{escapedSuffix}{suppressionSuffix}";
         }
 
         if (snapshot.PatrolFallbackState == PatrolFallbackState.FallingBack || anyFallingBack)
         {
-            return $"PATROL [{goalTag}]: {spotted} SPOTTED | {downed}/{total} DOWN [FALLBACK]{escapedSuffix}";
+            return $"PATROL [{goalTag}]: {spotted} SPOTTED | {downed}/{total} DOWN [FALLBACK]{escapedSuffix}{suppressionSuffix}";
         }
 
-        return $"PATROL [{goalTag}]: {spotted} SPOTTED | {downed}/{total} DOWN{escapedSuffix}";
+        return $"PATROL [{goalTag}]: {spotted} SPOTTED | {downed}/{total} DOWN{escapedSuffix}{suppressionSuffix}";
+    }
+
+    public static string FormatSuppressionTag(float suppression, bool isPinned)
+    {
+        if (isPinned || suppression >= Suppression.PinnedThreshold)
+        {
+            return " [PINNED]";
+        }
+
+        if (suppression >= Suppression.SuppressedThreshold)
+        {
+            return " [SUPP]";
+        }
+
+        return "";
+    }
+
+    public static string FormatSquadRosterRowText(SoldierSnapshotDto s, bool isSelected, string droneOperatorId)
+    {
+        string marker = isSelected ? ">" : " ";
+        string droneTag = !string.IsNullOrEmpty(droneOperatorId) && s.Id == droneOperatorId ? " [DRONE]" : "";
+        if (s.Hp <= 0)
+        {
+            return $"{marker} {s.Id}{droneTag} | DOWN";
+        }
+
+        string orderTag = s.OrderKind switch
+        {
+            OrderKind.PilotDrone => "PILOT",
+            OrderKind.MoveTo => "MOVE",
+            OrderKind.AttackTarget => "ATK",
+            OrderKind.ReviveAlly => "REV",
+            OrderKind.Extract => "EXT",
+            OrderKind.RetreatMapEdge => "RET",
+            OrderKind.Interact => s.IsRigging ? "RIG" : (s.IsSearching ? "SRCH" : "LOOT"),
+            _ => "HOLD"
+        };
+        string flags = FormatSoldierStanceTag(s.Stance);
+        if (s.IsSprinting) flags += " [SPR]";
+        if (s.InCover) flags += " [COV]";
+        if (s.CarryingBergen) flags += " [B]";
+        flags += FormatSuppressionTag(s.Suppression, s.IsPinned);
+
+        return $"{marker} {s.Id}{droneTag} | {FormatAmmoReadout(s)} | HP {s.Hp}/{s.RevivedCap} | {orderTag}{flags}";
+    }
+
+    public static string FormatSelectedSoldierHeaderText(SoldierSnapshotDto soldier)
+    {
+        string sprintTag = soldier.IsSprinting ? " [SPRINT]" : "";
+        string suppressionTag = FormatSuppressionTag(soldier.Suppression, soldier.IsPinned);
+        return $"SOLDIER: {soldier.Id}{sprintTag}{suppressionTag}";
     }
 
     public static string FormatRelayObjectiveText(SimulationSnapshotDto snapshot)

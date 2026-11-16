@@ -71,7 +71,8 @@ module internal SimulationSoldiers =
                 Stance = SoldierStance.Standing
                 ActiveOrder = Hold
                 Cover = None
-                ActiveInteraction = None },
+                ActiveInteraction = None
+                Suppression = 0.0f },
             None
         else
             let nextReadiness = Readiness.stepDecay dt soldier.Readiness
@@ -87,9 +88,14 @@ module internal SimulationSoldiers =
                 | SoldierStance.Kneeling -> KneelingMoveSpeedMultiplier
                 | SoldierStance.Prone -> ProneMoveSpeedMultiplier
                 | _ -> 1.0f
-            let canSprint = soldier.IsSprinting && soldier.Stance = SoldierStance.Standing
+            let isPinned = Suppression.isPinned soldier.Suppression
+            let canSprint = not isPinned && soldier.IsSprinting && soldier.Stance = SoldierStance.Standing
             let baseEffectiveMoveSpeed =
-                state.BaseMoveSpeed * bergenMultiplier * stanceMultiplier * Combat.hpRatio soldier.Hp
+                state.BaseMoveSpeed
+                * bergenMultiplier
+                * stanceMultiplier
+                * Combat.hpRatio soldier.Hp
+                * Suppression.moveSpeedMultiplier soldier.Suppression
             let steer, hasSteer = normalizedSteer sensors.NavSteer soldier.Id
 
             match soldier.ActiveOrder with
@@ -328,6 +334,15 @@ module internal SimulationSoldiers =
                         IsSprinting = false },
                     None
             | Interact nodeId ->
+                if isPinned then
+                    { soldier with
+                        Readiness = nextReadiness
+                        Stamina = Readiness.regenerateStamina dt maxStam availStamina
+                        IsSprinting = false
+                        ActiveOrder = Hold
+                        ActiveInteraction = None },
+                    None
+                else
                 match Map.tryFind nodeId state.LootNodes with
                 | Some node when
                     not (List.isEmpty node.Contents)
@@ -447,6 +462,8 @@ module internal SimulationSoldiers =
         |> Map.fold
             (fun (accSoldiers, accNodes, accKits, accLootedMeds, accIsRelayRigged, accEvents) soldierId _ ->
                 match Map.tryFind soldierId accSoldiers with
+                | Some soldier when soldier.Hp > 0 && Suppression.isPinned soldier.Suppression ->
+                    Map.add soldierId (Suppression.enforceSoldierPinning soldier) accSoldiers, accNodes, accKits, accLootedMeds, accIsRelayRigged, accEvents
                 | Some soldier when soldier.Hp > 0 ->
                     match soldier.ActiveOrder with
                     | Interact nodeId ->
@@ -653,7 +670,7 @@ module internal SimulationSoldiers =
                 target.Stance
                 sightline.Distance
                 state.WeaponRange
-                (Readiness.accuracyMultiplier soldier.Readiness)
+                (Readiness.accuracyMultiplier soldier.Readiness * Suppression.accuracyMultiplier soldier.Suppression)
                 accRng
 
         let shotEv = ShotFired(soldier.Id, target.Id, soldier.Position, target.Position, hit)

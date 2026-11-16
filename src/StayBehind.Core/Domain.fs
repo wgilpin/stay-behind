@@ -114,7 +114,8 @@ type SoldierState =
       Stance: SoldierStance
       ActiveOrder: ActiveOrder
       Cover: CoverSlot option
-      WeaponCooldown: float32 }
+      WeaponCooldown: float32
+      Suppression: float32 }
 
 type PatrolGoalKind =
     | WaypointPatrol = 0
@@ -155,7 +156,8 @@ type PatrolMemberState =
       ShockFlinchRemainingSeconds: float32
       KnownThreatPosition: Vec3 option
       FallbackTarget: Vec3 option
-      IsQrfMember: bool }
+      IsQrfMember: bool
+      Suppression: float32 }
 
 [<Struct>]
 type SightlineSample =

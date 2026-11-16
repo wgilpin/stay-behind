@@ -284,7 +284,8 @@ module internal SimulationPresets =
                   Stance = SoldierStance.Standing
                   ActiveOrder = Hold
                   Cover = None
-                  WeaponCooldown = 0.0f })
+                  WeaponCooldown = 0.0f
+                  Suppression = 0.0f })
             |> Map.ofList
 
         let initialDrone =
@@ -327,7 +328,8 @@ module internal SimulationPresets =
                   ShockFlinchRemainingSeconds = 0.0f
                   KnownThreatPosition = None
                   FallbackTarget = None
-                  IsQrfMember = false })
+                  IsQrfMember = false
+                  Suppression = 0.0f })
             |> Map.ofList
 
         { ElapsedSeconds = 0.0f

@@ -375,7 +375,11 @@ module internal SimulationCommands =
                     let maxStam = Readiness.maxStamina soldier.Readiness
                     let clampedStamina = System.Math.Clamp(soldier.Stamina, 0.0f, maxStam)
                     let isPiloting = isPilotDroneOrder soldier.ActiveOrder
-                    if soldier.Hp <= 0 || not isSprinting || clampedStamina <= 0.0f || isPiloting then
+                    if soldier.Hp <= 0
+                       || not isSprinting
+                       || clampedStamina <= 0.0f
+                       || isPiloting
+                       || Suppression.isPinned soldier.Suppression then
                         Map.add
                             actorId
                             { soldier with
@@ -523,6 +527,7 @@ module internal SimulationCommands =
             soldier.Hp <= 0
             || clampedStamina <= 0.0f
             || soldier.Stance <> SoldierStance.Standing
+            || Suppression.isPinned soldier.Suppression
             || match soldier.ActiveOrder with
                | Hold
                | PilotDrone _ -> true

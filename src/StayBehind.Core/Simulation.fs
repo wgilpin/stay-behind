@@ -121,6 +121,8 @@ module Simulation =
                 CachedBergenLoot = cachedLootAfterCommands },
             []
         else
+            let soldiersBeforeStep =
+                soldiersWithCommands |> Suppression.applyDecayToSoldiers input.DeltaSeconds
             let stateAfterCommands =
                 { state with
                     Weather = weatherAfterCommands
@@ -133,11 +135,11 @@ module Simulation =
             let droneReconRadius =
                 Weather.droneReconRadius weatherAfterCommands DefaultDroneReconRadius
             let rawMovedSoldiers, revMoveEvents =
-                soldiersWithCommands
+                soldiersBeforeStep
                 |> Map.fold
                     (fun (accSoldiers, accEvents) id soldier ->
                         let updated, maybeEvent =
-                            stepSoldier stateAfterCommands soldiersWithCommands input.DeltaSeconds input.Sensors soldier
+                            stepSoldier stateAfterCommands soldiersBeforeStep input.DeltaSeconds input.Sensors soldier
 
                         let nextEvents =
                             match maybeEvent with
@@ -203,16 +205,17 @@ module Simulation =
                                     None })
 
             let spottedPatrol =
-                if Ai.usesTacticalAwareness stateAfterCommands.PatrolGoal then
-                    stepPatrolAwareness
-                        input.DeltaSeconds
-                        effectiveSightRange
-                        weatherAfterCommands
-                        input.Sensors.Sightlines
-                        movedSoldiersAfterDrone
-                        rawSpottedPatrol
-                else
-                    rawSpottedPatrol
+                (if Ai.usesTacticalAwareness stateAfterCommands.PatrolGoal then
+                     stepPatrolAwareness
+                         input.DeltaSeconds
+                         effectiveSightRange
+                         weatherAfterCommands
+                         input.Sensors.Sightlines
+                         movedSoldiersAfterDrone
+                         rawSpottedPatrol
+                 else
+                     rawSpottedPatrol)
+                |> Suppression.applyDecayToPatrol input.DeltaSeconds
 
             let isSquadCompromised =
                 if stateAfterCommands.Roe = SquadRoe.WeaponsTight then
@@ -264,22 +267,18 @@ module Simulation =
                         | None -> Map.add id soldier accSoldiers, accPatrol, accLootNodes, accRng, accEvents)
                     (Map.empty, spottedPatrol, lootNodesAfterInteractions, state.Rng, revEventsAfterLoot)
 
+            let newSoldierShots = Suppression.collectNewShots revEventsAfterLoot revAfterSoldierFire
+            let patrolAfterSoldierSuppression =
+                patrolAfterSoldierFireRaw
+                |> Suppression.applySoldierShotsToPatrol input.Sensors.Sightlines newSoldierShots
+
             let patrolAfterSoldierFire, rngAfterSoldierFire =
                 if Ai.usesTacticalAwareness stateAfterCommands.PatrolGoal then
-                    let newEventCount = List.length revAfterSoldierFire - List.length revEventsAfterLoot
-                    let soldierShots =
-                        if newEventCount <= 0 then
-                            []
-                        else
-                            revAfterSoldierFire
-                            |> List.take newEventCount
-                            |> List.choose (function
-                                | ShotFired(shooterId, targetId, shooterPos, _, hit) ->
-                                    Some(shooterId, targetId, shooterPos, hit)
-                                | _ -> None)
-                    applyAmbushContactShock soldierShots patrolAfterSoldierFireRaw rngAfterSoldierFireRaw
+                    let shockShots =
+                        newSoldierShots |> List.map (fun (sid, tid, spos, _, hit) -> sid, tid, spos, hit)
+                    applyAmbushContactShock shockShots patrolAfterSoldierSuppression rngAfterSoldierFireRaw
                 else
-                    patrolAfterSoldierFireRaw, rngAfterSoldierFireRaw
+                    patrolAfterSoldierSuppression, rngAfterSoldierFireRaw
 
             let soldiersAfterAttackClear =
                 firedSoldiers
@@ -509,7 +508,7 @@ module Simulation =
 
             let effectiveWeaponRange = min stateAfterCommands.WeaponRange effectiveSightRange
 
-            let finalSoldiers, finalPatrol, nextRng, revEventsAfterPatrolFire =
+            let finalSoldiersRaw, finalPatrol, nextRng, revEventsAfterPatrolFire =
                 steppedPatrol
                 |> Map.fold
                     (fun (accSoldiers, accPatrol, accRng, accEvents) id memberState ->
@@ -518,6 +517,7 @@ module Simulation =
                                || memberState.Hp <= 0
                                || memberState.Posture <> Engaging
                                || memberState.ShockRemainingSeconds > 0.0f
+                               || Suppression.isPinned memberState.Suppression
                                || memberState.WeaponCooldown > 0.0f then
                                 None
                             else
@@ -538,6 +538,10 @@ module Simulation =
                             nextSoldiers, Map.add id updatedPatrolMember accPatrol, rngAfterShot, eventsAfterHit
                         | None -> accSoldiers, Map.add id memberState accPatrol, accRng, accEvents)
                     (soldiersAfterEscapedTargetClear, Map.empty, rngAfterSoldierFire, revEventsAfterRout)
+
+            let finalSoldiers =
+                let newPatrolShots = Suppression.collectNewShots revEventsAfterRout revEventsAfterPatrolFire
+                finalSoldiersRaw |> Suppression.applyPatrolShotsToSoldiers input.Sensors.Sightlines newPatrolShots
 
             let allSoldiersDowned =
                 not (Map.isEmpty finalSoldiers)

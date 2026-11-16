@@ -45,3 +45,68 @@ Thrown grenades and widening `PlayerCommandKind` (`Epic 03`), and splitting `Amb
 
 - **Keep `ActorPresenter.cs` (`735` lines) and `SimulationPatrol.fs` (`710` lines) strictly `< 750` lines:** Put all patrol/soldier `[SUPP]` / `[PINNED]` label suffix formatting in `ActorPresenter.PatrolAndProps.cs` (`453` lines) rather than `ActorPresenter.cs`, and put all patrol suppression/pinning logic inside `Suppression.fs` with a 2–3 line call from `SimulationPatrol.fs` / `Simulation.fs`.
 - Preserve existing `SoldierSnapshotDto` and `PatrolMemberSnapshotDto` constructors (or optional/chained constructors) if any existing reflection/unit tests construct them directly, and never write `"Godot"` anywhere in `src/StayBehind.Core/*.fs`.
+
+
+---
+
+## Build note — 2026-11-16
+
+**Result:** green
+
+### Tasks done
+
+- Added pure-F# `Suppression.fs` (`SuppressedThreshold = 0.35f`, `PinnedThreshold = 0.70f`, `SplashRadiusMeters = 4.5f`, `DecayPerSecondOpen = 0.18f`, `DecayPerSecondInCover = 0.26f`) and registered it in `StayBehind.Core.fsproj` without touching `DeterministicRng` or Godot dependencies.
+- Wired `Suppression: float32` into `SoldierState` and `PatrolMemberState` (`Domain.fs`, `SimulationPresets.fs`, `QrfWave.fs`), decayed suppression per tick in `Simulation.fs`, accumulated cover-mitigated direct and `<= 4.5m` splash suppression from `ShotFired` events, enforced pinned player soldier interaction cancellation and sprint clearing (`SimulationSoldiers.fs`, `SimulationCommands.fs`), scaled accuracy/move speed (`Ai.fs`, `SimulationSoldiers.fs`, `SimulationPatrol.fs`, `QrfWave.fs`), and enforced pinned patrol/QRF `Kneeling` stance, offensive advance halt (while allowing aligned `NearbyCover` seeking), and return-fire suppression until `< 0.70`.
+- Exposed `Suppression: float32` and `IsPinned: bool` on `SoldierSnapshotDto` and `PatrolMemberSnapshotDto` (`InteropSimulationDtos.fs`, `InteropSnapshotMapping.fs`), and surfaced `[SUPP]` and `[PINNED]` indicators in `ActorPresenter.PatrolAndProps.cs`, `ActorPresenter.cs`, `TacticalHud.Formatting.cs`, and `TacticalHud.Panels.cs` while keeping all `.fs`/`.cs` files strictly `< 750` lines and `PlayerCommandKind` at `14` cases.
+
+### Tests added
+
+- `tests/StayBehind.Core.Tests/SuppressionAndPinningTests.fs`
+  - `SuppressionAndPinningTests.Sustained_fire_builds_cover_mitigated_suppression_degrades_aim_and_speed_and_pins_patrol_and_Qrf_AI_without_breaking_single_shot_return_fire`
+  - `SuppressionAndPinningTests.TacticalHud_and_ActorPresenter_surface_SUPP_and_PINNED_indicators`
+
+### Suite result
+
+- Command: `/usr/local/share/dotnet/dotnet build StayBehind.sln && /usr/local/share/dotnet/dotnet test tests/StayBehind.Core.Tests --no-build`
+- Output: `Passed!  - Failed:     0, Passed:   239, Skipped:     0, Total:   239, Duration: 276 ms - StayBehind.Core.Tests.dll (net10.0)`
+
+### Deviations from the plan
+
+- Kept legacy `PatrolGoalKind.WaypointPatrol` (non-tactical Slice 1 baseline with `IsQrfMember = false`) standing when pinned rather than forcing `Kneeling`, matching how existing `SimulationPatrol.fs` gates tactical open-ground `Kneeling` and shock behaviour on `isTactical || memberState.IsQrfMember` and preserving `PatrolCoverSeekingTests.Open_ground_patrol_without_NearbyCover_drops_to_Kneeling_with_ranged_partial_cover_floor`.
+- Kept `RunningOffMap`, `Routing`, and `FallingBack` patrol retreat/break-off sprints at unscaled `BaseMoveSpeed` so `PatrolRunnersTests.Broken_campaign_patrol_breaks_cover_sprints_toward_PatrolRetreatExit_and_can_be_eliminated_for_corpse_loot` retains exact `RunnerSpeedMultiplier` sprint velocity.
+- Also touched `Ai.fs`, `SimulationCommands.fs`, `QrfWave.fs`, and `ActorPresenter.cs` (minimal 1–2 line call sites delegating to `Suppression.fs` and `ActorPresenter.PatrolAndProps.cs` while keeping `ActorPresenter.cs` at `736` lines and preserving existing `ActorPresenter.cs` source-text assertions).
+
+### Follow-ups
+
+- Epic 03 (`epic-03-grenades-command-vfx-and-finale`) will add heavy grenade splash suppression and widen `PlayerCommandKind` to `15`.
+
+### Tooling / Invariant candidates
+
+- Existing `PatrolRunnersTests`, `PatrolFallbackWipeTests`, `PatrolAwarenessShockTests`, `CrouchWalkPresentationTests`, and `LeopardCrawlTests` assert literal strings/method names in `ActorPresenter.cs`; keep `" [KNEEL]"`, `" [PRONE]"`, and `FormatPatrolStatusSuffix` in `ActorPresenter.cs` while placing new suffix formatting helpers in `ActorPresenter.PatrolAndProps.cs`.
+
+---
+
+## Review — 2026-11-16
+
+**Verdict:** pass
+
+### Acceptance criteria
+
+| AC | Met | Proved by |
+|---|---|---|
+| AC-1 | yes | `SuppressionAndPinningTests.Sustained_fire_builds_cover_mitigated_suppression_degrades_aim_and_speed_and_pins_patrol_and_Qrf_AI_without_breaking_single_shot_return_fire` |
+| AC-2 | yes | `SuppressionAndPinningTests.Sustained_fire_builds_cover_mitigated_suppression_degrades_aim_and_speed_and_pins_patrol_and_Qrf_AI_without_breaking_single_shot_return_fire` |
+| AC-3 | yes | `SuppressionAndPinningTests.Sustained_fire_builds_cover_mitigated_suppression_degrades_aim_and_speed_and_pins_patrol_and_Qrf_AI_without_breaking_single_shot_return_fire` |
+| AC-4 | yes | `SuppressionAndPinningTests.TacticalHud_and_ActorPresenter_surface_SUPP_and_PINNED_indicators` |
+
+### Drift
+
+None.
+
+### Findings
+
+None.
+
+### Follow-ups
+
+None.

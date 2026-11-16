@@ -477,7 +477,9 @@ module Ai =
             if not isCompromised then
                 None
             else
-                let accuracyMultiplier = Readiness.accuracyMultiplier soldier.Readiness
+                let accuracyMultiplier =
+                    Readiness.accuracyMultiplier soldier.Readiness
+                    * Suppression.accuracyMultiplier soldier.Suppression
                 selectNearestSpottedPatrolTargetWhere
                     soldier.Id
                     weaponRange

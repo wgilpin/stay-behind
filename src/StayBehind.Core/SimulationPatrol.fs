@@ -217,7 +217,8 @@ module internal SimulationPatrol =
                 FallbackTarget = None }
         else
             let cooledCooldown = max 0.0f (memberState.WeaponCooldown - dt)
-            let stepDistance = state.BaseMoveSpeed * dt
+            let baseStepDistance = state.BaseMoveSpeed * dt
+            let stepDistance = baseStepDistance * Suppression.moveSpeedMultiplier memberState.Suppression
             let steer, hasSteer = normalizedSteer sensors.NavSteer memberState.Id
             let effectiveSightRange = Weather.effectiveSightRange state.Weather state.MaxSightRange
             let effectiveWeaponRange = min state.WeaponRange effectiveSightRange
@@ -225,7 +226,7 @@ module internal SimulationPatrol =
             let adjacentCoverOpt = Map.tryFind memberState.Id sensors.AdjacentCover
 
             if memberState.Posture = RunningOffMap && not memberState.IsQrfMember then
-                let runnerStepDistance = stepDistance * Ai.RunnerSpeedMultiplier
+                let runnerStepDistance = baseStepDistance * Ai.RunnerSpeedMultiplier
                 let nextPos, _ =
                     advanceTowardDestination
                         memberState.Position
@@ -273,7 +274,7 @@ module internal SimulationPatrol =
                     advanceTowardDestination
                         memberState.Position
                         state.PatrolRetreatExit
-                        stepDistance
+                        baseStepDistance
                         state.ArrivalRadius
                         steer
                         hasSteer
@@ -297,7 +298,7 @@ module internal SimulationPatrol =
                     FallbackTarget = None }
             elif fallbackState = PatrolFallbackState.FallingBack && not memberState.IsQrfMember then
                 let target = memberState.FallbackTarget |> Option.defaultValue state.PatrolRetreatExit
-                let fallbackStepDistance = stepDistance * Ai.FallbackSpeedMultiplier
+                let fallbackStepDistance = baseStepDistance * Ai.FallbackSpeedMultiplier
                 let nextPos, arrived =
                     advanceTowardDestination
                         memberState.Position
@@ -359,7 +360,7 @@ module internal SimulationPatrol =
                     | Some tp -> Ai.isCoverAlignedWithThreat memberState.Position tp adjacentCoverOpt
                     | None -> false
                 let nearbyCoverOpt =
-                    if isTactical && not hasAlignedAdjacentCover then
+                    if (isTactical || Suppression.isPinned memberState.Suppression) && not hasAlignedAdjacentCover then
                         match threatPosOpt with
                         | Some tp ->
                             Ai.tryGetAlignedNearbyCover
@@ -383,8 +384,9 @@ module internal SimulationPatrol =
                             WeaponCooldown = cooledCooldown
                             Facing = directionXZ pos threatPos memberState.Facing
                             Stance =
-                                if memberState.ShockRemainingSeconds > 0.0f then
-                                    SoldierStance.Kneeling
+                                if memberState.ShockRemainingSeconds > 0.0f
+                                   || ((isTactical || memberState.IsQrfMember) && Suppression.isPinned memberState.Suppression) then
+                                    Suppression.pinStance memberState.Stance
                                 else
                                     SoldierStance.Standing
                             DwellRemainingSeconds = 0.0f
@@ -417,11 +419,21 @@ module internal SimulationPatrol =
                                 Cover = None
                                 WeaponCooldown = cooledCooldown
                                 Facing = moveFacing
-                                Stance = SoldierStance.Standing
+                                Stance =
+                                    if (isTactical || memberState.IsQrfMember) && Suppression.isPinned memberState.Suppression then
+                                        Suppression.pinStance memberState.Stance
+                                    else
+                                        SoldierStance.Standing
                                 DwellRemainingSeconds = 0.0f
                                 MoveTarget = Some coverPos
                                 Awareness = nextAwareness
                                 KnownThreatPosition = Some threatPos }
+                | _ when Suppression.isPinned memberState.Suppression ->
+                    let facing =
+                        match threatPosOpt with
+                        | Some threatPos -> directionXZ memberState.Position threatPos memberState.Facing
+                        | None -> memberState.Facing
+                    Suppression.pinnedHoldPatrolMember (isTactical || memberState.IsQrfMember) adjacentCoverOpt cooledCooldown facing threatPosOpt memberState
                 | _ when isTactical && memberState.ShockRemainingSeconds > 0.0f ->
                     let facing =
                         match threatPosOpt with
@@ -666,7 +678,7 @@ module internal SimulationPatrol =
         (accEvents: SimEvent list)
         : PatrolMemberState * Map<ActorId, SoldierState> * DeterministicRng * SimEvent list =
         let hit, rngAfterShot =
-            Combat.resolveShotForStance
+            Combat.resolveShotWithAccuracyForStance
                 memberState.Position
                 target.Position
                 target.Cover
@@ -674,6 +686,7 @@ module internal SimulationPatrol =
                 target.Stance
                 sightline.Distance
                 state.WeaponRange
+                (Suppression.accuracyMultiplier memberState.Suppression)
                 accRng
 
         let shotEv = ShotFired(memberState.Id, target.Id, memberState.Position, target.Position, hit)

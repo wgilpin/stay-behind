@@ -103,6 +103,29 @@ public partial class ActorPresenter
         return bestPos;
     }
 
+    public static string FormatSuppressionTag(float suppression, bool isPinned)
+    {
+        if (isPinned || suppression >= Suppression.PinnedThreshold)
+        {
+            return " [PINNED]";
+        }
+
+        if (suppression >= Suppression.SuppressedThreshold)
+        {
+            return " [SUPP]";
+        }
+
+        return "";
+    }
+
+    public static string FormatSoldierStatusSuffix(SoldierSnapshotDto soldier)
+    {
+        string pilotSuffix = soldier.OrderKind == OrderKind.PilotDrone ? " [PILOT]" : "";
+        string searchSuffix = soldier.IsRigging ? " [RIG]" : (soldier.IsSearching ? " [SEARCH]" : "");
+        string stanceSuffix = TacticalHud.FormatSoldierStanceTag(soldier.Stance);
+        return pilotSuffix + searchSuffix + stanceSuffix + FormatSuppressionTag(soldier.Suppression, soldier.IsPinned);
+    }
+
     private Vector3? ResolvePatrolFireTarget(SimulationSnapshotDto snapshot, PatrolMemberSnapshotDto patrol, Vector3 fromPos)
     {
         if (_shotTargetPositions.TryGetValue(patrol.Id, out var recordedTarget))

@@ -182,7 +182,9 @@ type SoldierSnapshotDto =
       CoverNormal: Vec3
       WeaponCooldown: float32
       EquippedCalibre: RifleCalibre
-      AmmoRounds: int }
+      AmmoRounds: int
+      Suppression: float32
+      IsPinned: bool }
 
 [<Struct>]
 type DroneSnapshotDto =
@@ -228,7 +230,9 @@ type PatrolMemberSnapshotDto =
       ShockRemainingSeconds: float32
       HasKnownThreat: bool
       KnownThreatPosition: Vec3
-      IsQrfMember: bool }
+      IsQrfMember: bool
+      Suppression: float32
+      IsPinned: bool }
 
 type QrfPhaseKind =
     | Dormant = 0
