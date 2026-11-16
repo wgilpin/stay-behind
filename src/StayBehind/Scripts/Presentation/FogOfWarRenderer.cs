@@ -327,22 +327,24 @@ public partial class FogOfWarRenderer : Node
         int totalCells = _gridLayout.TotalCells;
         var terrainOverrideMask = new bool[totalCells];
         var obstacleCoverMask = new bool[totalCells];
-        CollisionShape3D heightMapNode = null;
-        HeightMapShape3D heightMapShape = null;
+        var heightMaps = new List<(CollisionShape3D Node, HeightMapShape3D Shape)>();
         int expectedObstacleOrCoverCells = 0;
 
         CollectStaticCollidersRecursive(
             _navigationRegion,
-            ref heightMapNode,
-            ref heightMapShape,
+            heightMaps,
             terrainOverrideMask,
             obstacleCoverMask,
             ref expectedObstacleOrCoverCells,
             in _gridLayout);
 
-        if (!_terrainHeightsReady && heightMapNode != null && heightMapShape != null)
+        if (!_terrainHeightsReady && heightMaps.Count > 0)
         {
-            SampleHeightMapGrid(heightMapNode, heightMapShape, _gridLayout.CellWidth, _gridLayout.CellDepth);
+            for (int i = 0; i < heightMaps.Count; i++)
+            {
+                SampleHeightMapGrid(heightMaps[i].Node, heightMaps[i].Shape);
+            }
+
             _terrainHeightsReady = true;
         }
 

@@ -73,6 +73,7 @@
     <Compile Include="OperationSiteManifestTests.fs" />
     <Compile Include="RaidHostBaseRoundtripTests.fs" />
     <Compile Include="PresenterInputSplitTests.fs" />
+    <Compile Include="MultiChunkOcclusionAndPlannerTests.fs" />
   </ItemGroup>
 
   <ItemGroup>

@@ -420,17 +420,26 @@ public partial class BuildingOcclusionController : Node
         return tMin <= tMax;
     }
 
-    private void DiscoverBuildings()
+    public void DiscoverBuildings()
     {
         _buildings.Clear();
+        _navigationRegion ??= GetNodeOrNull<NavigationRegion3D>(NavigationRegionPath);
         if (_navigationRegion == null)
         {
             return;
         }
 
-        foreach (var child in _navigationRegion.GetChildren())
+        var candidates = new List<Node>();
+        CollectBuildingCandidates(
+            _navigationRegion,
+            static n => n.GetChildren(),
+            static n => n.HasMeta("chunk_id"),
+            IsGodotNodeExcluded,
+            candidates);
+
+        for (int i = 0; i < candidates.Count; i++)
         {
-            if (TryBuildTrackedBuilding(child, out var building))
+            if (TryBuildTrackedBuilding(candidates[i], out var building))
             {
                 _buildings.Add(building);
                 ApplyBuildingTransparency(building, occluded: false, force: true);

@@ -2,8 +2,43 @@ using Godot;
 using StayBehind.Core;
 using StayBehind.Sensors;
 using System;
+using System.Collections.Generic;
 
 namespace StayBehind.Presentation;
+
+public readonly struct HeightMapSliceInput
+{
+    public int MapWidth { get; }
+    public int MapDepth { get; }
+    public float[] MapData { get; }
+    public Vec3 WorldOrigin { get; }
+    public Vec3 WorldScale { get; }
+    public int RotationDegrees { get; }
+
+    public HeightMapSliceInput(
+        int mapWidth,
+        int mapDepth,
+        float[] mapData,
+        Vec3 worldOrigin,
+        Vec3 worldScale,
+        int rotationDegrees = 0)
+    {
+        MapWidth = mapWidth;
+        MapDepth = mapDepth;
+        MapData = mapData;
+        WorldOrigin = worldOrigin;
+        WorldScale = worldScale;
+        RotationDegrees = rotationDegrees;
+    }
+
+    internal Transform3D ToWorldTransform()
+    {
+        float rad = Mathf.DegToRad(RotationDegrees);
+        Basis rotBasis = Basis.FromEuler(new Vector3(0.0f, rad, 0.0f));
+        Basis scaled = rotBasis.Scaled(new Vector3(WorldScale.X, WorldScale.Y, WorldScale.Z));
+        return new Transform3D(scaled, new Vector3(WorldOrigin.X, WorldOrigin.Y, WorldOrigin.Z));
+    }
+}
 
 public readonly struct FogGridLayout
 {
@@ -260,29 +295,67 @@ public partial class FogOfWarRenderer
         return resolvedHits;
     }
 
-    private void SampleHeightMapGrid(
-        CollisionShape3D shapeNode,
-        HeightMapShape3D heightMap,
-        float cellWidth,
-        float cellDepth)
+    public static void BakeHeightMapsIntoGrid(
+        float[] terrainHeights,
+        FogGridLayout layout,
+        IReadOnlyList<HeightMapSliceInput> heightMaps)
     {
-        int mapW = heightMap.MapWidth;
-        int mapD = heightMap.MapDepth;
-        float[] mapData = heightMap.MapData;
-        if (mapW < 2 || mapD < 2 || mapData == null || mapData.Length < mapW * mapD)
+        if (terrainHeights == null || heightMaps == null || heightMaps.Count == 0)
         {
             return;
         }
 
-        int cellsX = _gridLayout.CellsX;
-        int cellsZ = _gridLayout.CellsZ;
-        float minX = _gridLayout.BoundsMinX;
-        float minZ = _gridLayout.BoundsMinZ;
+        for (int i = 0; i < heightMaps.Count; i++)
+        {
+            HeightMapSliceInput hm = heightMaps[i];
+            Transform3D toWorld = hm.ToWorldTransform();
+            SampleHeightMapCore(terrainHeights, in layout, hm.MapWidth, hm.MapDepth, hm.MapData, in toWorld);
+        }
+    }
 
+    private void SampleHeightMapGrid(
+        CollisionShape3D shapeNode,
+        HeightMapShape3D heightMap)
+    {
         Transform3D toWorld = shapeNode.GlobalTransform;
+        SampleHeightMapCore(
+            _terrainHeights,
+            in _gridLayout,
+            heightMap.MapWidth,
+            heightMap.MapDepth,
+            heightMap.MapData,
+            in toWorld);
+    }
+
+    private static void SampleHeightMapCore(
+        float[] terrainHeights,
+        in FogGridLayout layout,
+        int mapW,
+        int mapD,
+        float[] mapData,
+        in Transform3D toWorld)
+    {
+        if (terrainHeights == null ||
+            mapW < 2 ||
+            mapD < 2 ||
+            mapData == null ||
+            mapData.Length < mapW * mapD ||
+            terrainHeights.Length < layout.TotalCells)
+        {
+            return;
+        }
+
+        int cellsX = layout.CellsX;
+        int cellsZ = layout.CellsZ;
+        float cellWidth = layout.CellWidth;
+        float cellDepth = layout.CellDepth;
+        float minX = layout.BoundsMinX;
+        float minZ = layout.BoundsMinZ;
+
         Transform3D toLocal = toWorld.AffineInverse();
         float halfW = (mapW - 1) * 0.5f;
         float halfD = (mapD - 1) * 0.5f;
+        const float FootprintEpsilon = 1e-3f;
 
         for (int gz = 0; gz < cellsZ; gz++)
         {
@@ -292,8 +365,18 @@ public partial class FogOfWarRenderer
             {
                 float worldX = minX + (gx + 0.5f) * cellWidth;
                 Vector3 local = toLocal * new Vector3(worldX, 0.0f, worldZ);
-                float fx = Mathf.Clamp(local.X + halfW, 0.0f, mapW - 1.0001f);
-                float fz = Mathf.Clamp(local.Z + halfD, 0.0f, mapD - 1.0001f);
+                float rawFx = local.X + halfW;
+                float rawFz = local.Z + halfD;
+                if (rawFx < -FootprintEpsilon ||
+                    rawFx > (mapW - 1) + FootprintEpsilon ||
+                    rawFz < -FootprintEpsilon ||
+                    rawFz > (mapD - 1) + FootprintEpsilon)
+                {
+                    continue;
+                }
+
+                float fx = Mathf.Clamp(rawFx, 0.0f, mapW - 1.0001f);
+                float fz = Mathf.Clamp(rawFz, 0.0f, mapD - 1.0001f);
 
                 int x0 = (int)fx;
                 int z0 = (int)fz;
@@ -310,15 +393,14 @@ public partial class FogOfWarRenderer
                 float h1 = h01 + (h11 - h01) * tx;
                 float localY = h0 + (h1 - h0) * tz;
 
-                _terrainHeights[rowOffset + gx] = (toWorld * new Vector3(local.X, localY, local.Z)).Y;
+                terrainHeights[rowOffset + gx] = (toWorld * new Vector3(local.X, localY, local.Z)).Y;
             }
         }
     }
 
     private static void CollectStaticCollidersRecursive(
         Node node,
-        ref CollisionShape3D heightMapNode,
-        ref HeightMapShape3D heightMapShape,
+        List<(CollisionShape3D Node, HeightMapShape3D Shape)> heightMaps,
         bool[] terrainOverrideMask,
         bool[] obstacleCoverMask,
         ref int expectedObstacleOrCoverCells,
@@ -329,8 +411,7 @@ public partial class FogOfWarRenderer
             uint layer = body.CollisionLayer;
             if ((layer & SpatialSensorService.TerrainLayer) != 0 && cs.Shape is HeightMapShape3D hm)
             {
-                heightMapNode = cs;
-                heightMapShape = hm;
+                heightMaps.Add((cs, hm));
             }
             else
             {
@@ -379,8 +460,7 @@ public partial class FogOfWarRenderer
         {
             CollectStaticCollidersRecursive(
                 child,
-                ref heightMapNode,
-                ref heightMapShape,
+                heightMaps,
                 terrainOverrideMask,
                 obstacleCoverMask,
                 ref expectedObstacleOrCoverCells,
