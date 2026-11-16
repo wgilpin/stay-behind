@@ -26,10 +26,10 @@ Updated: 2026-11-16
   - [x] epic-02-dynamic-bounds-sensor-fog-split — merged 2026-11-16
   - [x] epic-03-nav-stitch-spike-and-raidhost — merged 2026-11-16
 
-- [ ] 02-woodland-base-extraction — in progress
+- [x] 02-woodland-base-extraction — done
   - [x] epic-01-woodland-extraction-and-exposure — merged 2026-11-16
   - [x] epic-02-operation-split-and-site-manifest — merged 2026-11-16
-  - [x] epic-03-raidhost-base-roundtrip-flow — reviewed 2026-11-16
+  - [x] epic-03-raidhost-base-roundtrip-flow — merged 2026-11-16
 
 - [ ] 03-stitched-rural-routes — in progress
   - [ ] epic-01-presenter-input-split — pending
