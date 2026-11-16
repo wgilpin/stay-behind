@@ -81,3 +81,30 @@ None.
 ### Tooling / Invariant candidates
 
 - GDScript `--script` verification cannot call C# methods on autoloads (`OperationSession`) whose return types are non-`Variant` C# DTOs/F# types (e.g. `StartNewOperation()`, `QueueRaid()`); drive campaign roundtrips in headless Godot via UI button `pressed` signals on `HideoutScreen.tscn` and `Variant`-returning methods on `CommandController` / `TacticalHud`.
+
+---
+
+## Review — 2026-11-16
+
+**Verdict:** pass
+
+### Acceptance criteria
+
+| AC | Met | Proved by |
+|---|---|---|
+| AC-1 | yes | `RaidHostBaseRoundtripTests.RaidHost_tscn_wires_BaseEntrancePresenter_LootInteractablePresenter_zero_BoxMesh_and_OperationSession_recipe_boot` |
+| AC-2 | yes | `RaidHostBaseRoundtripTests.RaidHost_tscn_wires_BaseEntrancePresenter_LootInteractablePresenter_zero_BoxMesh_and_OperationSession_recipe_boot` |
+| AC-3 | yes | `RaidHostBaseRoundtripTests.OperationSession_WoodlandApproach_roundtrip_carries_over_loot_forfeiture_and_exposure_compromise_to_next_hideout_day` |
+| AC-4 | yes | `RaidHostBaseRoundtripTests.Standalone_RaidHost_Farmstead_and_RoadsideRelay_fallbacks_remain_green` |
+
+### Drift
+
+None.
+
+### Findings
+
+None.
+
+### Follow-ups
+
+None.
