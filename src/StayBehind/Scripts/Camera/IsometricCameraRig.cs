@@ -210,7 +210,57 @@ public partial class IsometricCameraRig : Node3D
                IsFullscreenDisplayMode(DisplayServer.WindowGetMode());
     }
 
-    private MapBounds GetMapBounds()
+    public static MapBounds InsetMapBounds(MapBounds bounds, float edgeInsetMeters = 2.0f)
+    {
+        float loX = MathF.Min(bounds.MinX, bounds.MaxX);
+        float hiX = MathF.Max(bounds.MinX, bounds.MaxX);
+        float loZ = MathF.Min(bounds.MinZ, bounds.MaxZ);
+        float hiZ = MathF.Max(bounds.MinZ, bounds.MaxZ);
+        float inset = MathF.Max(0.0f, edgeInsetMeters);
+
+        float minX = loX + inset;
+        float maxX = hiX - inset;
+        if (minX > maxX)
+        {
+            float midX = (loX + hiX) * 0.5f;
+            minX = midX;
+            maxX = midX;
+        }
+
+        float minZ = loZ + inset;
+        float maxZ = hiZ - inset;
+        if (minZ > maxZ)
+        {
+            float midZ = (loZ + hiZ) * 0.5f;
+            minZ = midZ;
+            maxZ = midZ;
+        }
+
+        return new MapBounds(minX, maxX, minZ, maxZ);
+    }
+
+    public void ConfigureMapBounds(MapBounds bounds, float edgeInsetMeters = 2.0f)
+    {
+        var insetBounds = InsetMapBounds(bounds, edgeInsetMeters);
+        BoundsMinX = insetBounds.MinX;
+        BoundsMaxX = insetBounds.MaxX;
+        BoundsMinZ = insetBounds.MinZ;
+        BoundsMaxZ = insetBounds.MaxZ;
+
+        if (_camera != null)
+        {
+            var clampedTarget = Interop.CameraMath.StepPan(
+                ToVec3(_targetPosition),
+                new Vec2(0.0f, 0.0f),
+                YawDegrees,
+                PanSpeed,
+                0.0f,
+                insetBounds);
+            _targetPosition = ToVector3(clampedTarget);
+        }
+    }
+
+    public MapBounds GetMapBounds()
     {
         return new MapBounds(
             MathF.Min(BoundsMinX, BoundsMaxX),

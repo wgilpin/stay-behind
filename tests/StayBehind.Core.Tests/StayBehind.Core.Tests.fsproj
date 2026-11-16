@@ -67,6 +67,7 @@
     <Compile Include="BuildingOcclusionTests.fs" />
     <Compile Include="ContainerPropsTests.fs" />
     <Compile Include="RaidMapContractsTests.fs" />
+    <Compile Include="DynamicMapBoundsTests.fs" />
   </ItemGroup>
 
   <ItemGroup>

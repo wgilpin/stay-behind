@@ -23,7 +23,7 @@ Updated: 2026-11-16
 
 - [ ] 01-nav-stitch-spike — in progress
   - [x] epic-01-raid-map-contracts-and-recipe — merged 2026-11-16
-  - [ ] epic-02-dynamic-bounds-sensor-fog-split — pending
+  - [x] epic-02-dynamic-bounds-sensor-fog-split — reviewed 2026-11-16
   - [ ] epic-03-nav-stitch-spike-and-raidhost — pending
 
 - [ ] 02-woodland-base-extraction — pending
