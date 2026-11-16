@@ -360,4 +360,22 @@ public partial class TacticalHud
             _stashLootLabel.Text = FormatStashLootText(snapshot);
         }
     }
+
+    private void UpdateWoodlandExtractionStatus(SimulationSnapshotDto snapshot)
+    {
+        if (_bergenStatusLabel != null && snapshot != null)
+        {
+            _bergenStatusLabel.Text = FormatSquadExtractionStatusText(snapshot);
+        }
+    }
+
+    private void UpdateMissionCompleteBanner(SimulationSnapshotDto snapshot)
+    {
+        bool visible = snapshot != null && snapshot.Outcome == MissionOutcomeKind.Victory;
+        UpdateBanner(_missionCompleteBanner, visible);
+        if (visible && _extractionSummaryLabel != null)
+        {
+            _extractionSummaryLabel.Text = FormatVictoryExtractionSummaryText(snapshot);
+        }
+    }
 }

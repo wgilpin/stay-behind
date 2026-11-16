@@ -33,75 +33,53 @@ type SimulationSnapshotDto
         hasCommsRelay: bool,
         isRelayRigged: bool,
         canRigRelay: bool,
-        mapBounds: MapBounds
+        mapBounds: MapBounds,
+        hasBaseEntrance: bool,
+        baseEntranceZone: BaseEntranceZone,
+        canRetreatMapEdge: bool,
+        hasBaseExposure: bool,
+        baseExposure: BaseExposureSummary
     ) =
-    new
-        (
-            elapsedSeconds: float32,
-            soldiers: SoldierSnapshotDto[],
-            patrol: PatrolMemberSnapshotDto[],
-            isPatrolRouted: bool,
-            outcome: MissionOutcomeKind,
-            patrolRetreatExit: Vec3,
-            hasBergenCache: bool,
-            bergenCachePosition: Vec3,
-            firstAidKits: int,
-            extractedSoldierIds: string[],
-            lostSoldierIds: string[],
-            drone: DroneSnapshotDto,
-            weather: WeatherCondition,
-            effectiveSightRange: float32,
-            roe: SquadRoe,
-            patrolGoal: PatrolGoalKind,
-            hasCampfire: bool,
-            campfirePosition: Vec3,
-            patrolFallbackState: PatrolFallbackState,
-            canExtract: bool,
-            lootNodes: LootNodeSnapshotDto[],
-            cachedBergenLoot: SupplyBundleDto[],
-            trackAmmo: bool,
-            enablePatrolRunners: bool,
-            escapedRunnerIds: string[],
-            isQrfEnabled: bool,
-            hasQrfTimer: bool,
-            qrfRemainingSeconds: float32,
-            hasCommsRelay: bool,
-            isRelayRigged: bool,
-            canRigRelay: bool
-        ) =
+    new(
+        elapsedSeconds: float32, soldiers: SoldierSnapshotDto[], patrol: PatrolMemberSnapshotDto[],
+        isPatrolRouted: bool, outcome: MissionOutcomeKind, patrolRetreatExit: Vec3,
+        hasBergenCache: bool, bergenCachePosition: Vec3, firstAidKits: int,
+        extractedSoldierIds: string[], lostSoldierIds: string[], drone: DroneSnapshotDto,
+        weather: WeatherCondition, effectiveSightRange: float32, roe: SquadRoe,
+        patrolGoal: PatrolGoalKind, hasCampfire: bool, campfirePosition: Vec3,
+        patrolFallbackState: PatrolFallbackState, canExtract: bool, lootNodes: LootNodeSnapshotDto[],
+        cachedBergenLoot: SupplyBundleDto[], trackAmmo: bool, enablePatrolRunners: bool,
+        escapedRunnerIds: string[], isQrfEnabled: bool, hasQrfTimer: bool,
+        qrfRemainingSeconds: float32, hasCommsRelay: bool, isRelayRigged: bool,
+        canRigRelay: bool, mapBounds: MapBounds) =
         SimulationSnapshotDto(
-            elapsedSeconds,
-            soldiers,
-            patrol,
-            isPatrolRouted,
-            outcome,
-            patrolRetreatExit,
-            hasBergenCache,
-            bergenCachePosition,
-            firstAidKits,
-            extractedSoldierIds,
-            lostSoldierIds,
-            drone,
-            weather,
-            effectiveSightRange,
-            roe,
-            patrolGoal,
-            hasCampfire,
-            campfirePosition,
-            patrolFallbackState,
-            canExtract,
-            lootNodes,
-            cachedBergenLoot,
-            trackAmmo,
-            enablePatrolRunners,
-            escapedRunnerIds,
-            isQrfEnabled,
-            hasQrfTimer,
-            qrfRemainingSeconds,
-            hasCommsRelay,
-            isRelayRigged,
-            canRigRelay,
-            MapBounds.create -30.0f 30.0f -30.0f 30.0f)
+            elapsedSeconds, soldiers, patrol, isPatrolRouted, outcome, patrolRetreatExit,
+            hasBergenCache, bergenCachePosition, firstAidKits, extractedSoldierIds, lostSoldierIds, drone,
+            weather, effectiveSightRange, roe, patrolGoal, hasCampfire, campfirePosition,
+            patrolFallbackState, canExtract, lootNodes, cachedBergenLoot, trackAmmo, enablePatrolRunners,
+            escapedRunnerIds, isQrfEnabled, hasQrfTimer, qrfRemainingSeconds, hasCommsRelay, isRelayRigged,
+            canRigRelay, mapBounds, false, { Center = Vec3.zero; Radius = 3.0f; IsWoodland = false },
+            false, false, BaseExposureSummary.Empty)
+
+    new(
+        elapsedSeconds: float32, soldiers: SoldierSnapshotDto[], patrol: PatrolMemberSnapshotDto[],
+        isPatrolRouted: bool, outcome: MissionOutcomeKind, patrolRetreatExit: Vec3,
+        hasBergenCache: bool, bergenCachePosition: Vec3, firstAidKits: int,
+        extractedSoldierIds: string[], lostSoldierIds: string[], drone: DroneSnapshotDto,
+        weather: WeatherCondition, effectiveSightRange: float32, roe: SquadRoe,
+        patrolGoal: PatrolGoalKind, hasCampfire: bool, campfirePosition: Vec3,
+        patrolFallbackState: PatrolFallbackState, canExtract: bool, lootNodes: LootNodeSnapshotDto[],
+        cachedBergenLoot: SupplyBundleDto[], trackAmmo: bool, enablePatrolRunners: bool,
+        escapedRunnerIds: string[], isQrfEnabled: bool, hasQrfTimer: bool,
+        qrfRemainingSeconds: float32, hasCommsRelay: bool, isRelayRigged: bool,
+        canRigRelay: bool) =
+        SimulationSnapshotDto(
+            elapsedSeconds, soldiers, patrol, isPatrolRouted, outcome, patrolRetreatExit,
+            hasBergenCache, bergenCachePosition, firstAidKits, extractedSoldierIds, lostSoldierIds, drone,
+            weather, effectiveSightRange, roe, patrolGoal, hasCampfire, campfirePosition,
+            patrolFallbackState, canExtract, lootNodes, cachedBergenLoot, trackAmmo, enablePatrolRunners,
+            escapedRunnerIds, isQrfEnabled, hasQrfTimer, qrfRemainingSeconds, hasCommsRelay, isRelayRigged,
+            canRigRelay, MapBounds.create -30.0f 30.0f -30.0f 30.0f)
 
     new
         (
@@ -728,6 +706,11 @@ type SimulationSnapshotDto
     member _.IsRelayRigged = isRelayRigged
     member _.CanRigRelay = canRigRelay
     member _.MapBounds = mapBounds
+    member _.HasBaseEntrance = hasBaseEntrance
+    member _.BaseEntranceZone = baseEntranceZone
+    member _.CanRetreatMapEdge = canRetreatMapEdge
+    member _.HasBaseExposure = hasBaseExposure
+    member _.BaseExposure = baseExposure
 
 type StepResultDto(state: SimulationState, snapshot: SimulationSnapshotDto, events: SimEventDto[]) =
     member _.State = state

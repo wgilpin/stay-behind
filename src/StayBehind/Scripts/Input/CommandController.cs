@@ -622,7 +622,7 @@ public partial class CommandController : Node
     public bool HandleRetreatSquad()
     {
         if (_simulationHost == null ||
-            !CanTriggerRetreatSquad(_simulationHost.AllowOpenExtraction, _simulationHost.MissionOutcome))
+            !CanTriggerRetreatSquadForSnapshot(_simulationHost.CurrentSnapshot))
         {
             return false;
         }
@@ -696,6 +696,18 @@ public partial class CommandController : Node
             string lootNodeId,
             string actorId,
             Vec3 groundPoint)
+            : this(collisionLayer, hasBergenCache, hasLootNodeId, lootNodeId, actorId, groundPoint, hasBaseEntrance: false)
+        {
+        }
+
+        public RightClickHitCandidate(
+            uint collisionLayer,
+            bool hasBergenCache,
+            bool hasLootNodeId,
+            string lootNodeId,
+            string actorId,
+            Vec3 groundPoint,
+            bool hasBaseEntrance)
         {
             CollisionLayer = collisionLayer;
             HasBergenCache = hasBergenCache;
@@ -703,6 +715,7 @@ public partial class CommandController : Node
             LootNodeId = lootNodeId;
             ActorId = actorId;
             GroundPoint = groundPoint;
+            HasBaseEntrance = hasBaseEntrance;
         }
 
         public uint CollisionLayer { get; }
@@ -711,6 +724,7 @@ public partial class CommandController : Node
         public string LootNodeId { get; }
         public string ActorId { get; }
         public Vec3 GroundPoint { get; }
+        public bool HasBaseEntrance { get; }
     }
 
     public bool HandleRightClickAt(Vector2 screenPosition)
@@ -776,7 +790,13 @@ public partial class CommandController : Node
                 collider.HasMeta("bergen_cache") &&
                 collider.GetMeta("bergen_cache").AsBool())
             {
-                if (_simulationHost.CanExtract)
+                if (TryResolveBergenCacheRightClick(snapshot, _selectedSoldierId, out var bergenCommand))
+                {
+                    _simulationHost.EnqueueCommand(bergenCommand);
+                    return true;
+                }
+
+                if (_simulationHost.CanExtract && !snapshot.HasBaseEntrance)
                 {
                     _simulationHost.EnqueueCommand(PlayerCommandDto.Extract(_selectedSoldierId));
                     return true;
@@ -790,6 +810,10 @@ public partial class CommandController : Node
                 ? ProjectOntoNavMesh(hitPos)
                 : hitPos;
 
+            bool hasBaseEntrance =
+                (collider.CollisionLayer & InteractablesCollisionLayer) != 0 &&
+                collider.HasMeta("base_entrance") &&
+                collider.GetMeta("base_entrance").AsBool();
             bool hasLootNodeId = collider.HasMeta("loot_node_id");
             string lootNodeId = hasLootNodeId ? collider.GetMeta("loot_node_id").AsString() : null;
             string actorId = (collider.CollisionLayer & (SoldierCollisionLayer | PatrolCollisionLayer)) != 0
@@ -802,7 +826,8 @@ public partial class CommandController : Node
                 hasLootNodeId: hasLootNodeId,
                 lootNodeId: lootNodeId,
                 actorId: actorId,
-                groundPoint: new Vec3(destination.X, 0.0f, destination.Z));
+                groundPoint: new Vec3(destination.X, 0.0f, destination.Z),
+                hasBaseEntrance: hasBaseEntrance);
 
             var outcome = ResolveRightClickStep(
                 snapshot,
@@ -1061,8 +1086,22 @@ public partial class CommandController : Node
 
         if ((hit.CollisionLayer & InteractablesCollisionLayer) != 0)
         {
+            if (hit.HasBaseEntrance)
+            {
+                return TryResolveBaseEntranceRightClick(snapshot, selectedSoldierId, out command)
+                    ? RightClickStepOutcome.IssueCommand
+                    : RightClickStepOutcome.Reject;
+            }
+
             if (hit.HasBergenCache)
             {
+                if (snapshot.HasBaseEntrance)
+                {
+                    return TryResolveBergenCacheRightClick(snapshot, selectedSoldierId, out command)
+                        ? RightClickStepOutcome.IssueCommand
+                        : RightClickStepOutcome.Reject;
+                }
+
                 if (snapshot.CanExtract)
                 {
                     command = PlayerCommandDto.Extract(selectedSoldierId);

@@ -278,4 +278,58 @@ public partial class TacticalHud
 
         return hasBergenCache ? "BERGEN: CACHED" : "BERGEN: CARRIED";
     }
+
+    public static string FormatSquadExtractionStatusText(SimulationSnapshotDto snapshot)
+    {
+        if (snapshot == null)
+        {
+            return "BERGEN: CARRIED";
+        }
+
+        if (!snapshot.HasBaseEntrance)
+        {
+            return FormatSquadBergenStatusText(snapshot.HasBergenCache, snapshot.CanExtract, snapshot.Outcome);
+        }
+
+        if (snapshot.Outcome == MissionOutcomeKind.Scattered)
+        {
+            return "BERGEN: FORFEITED";
+        }
+
+        if (snapshot.CanExtract)
+        {
+            return snapshot.HasBergenCache
+                ? "BASE: WOODLAND [EXTRACT E — BERGEN CACHED]"
+                : "BASE: WOODLAND [EXTRACT E]";
+        }
+
+        return snapshot.HasBergenCache
+            ? "BASE: WOODLAND [CACHED]"
+            : "BASE: WOODLAND [LOCKED]";
+    }
+
+    public static string FormatVictoryExtractionSummaryText(SimulationSnapshotDto snapshot)
+    {
+        if (snapshot == null)
+        {
+            return "EXTRACTED: 0 | LOST: 0";
+        }
+
+        int extractedCount = snapshot.ExtractedSoldierIds != null ? snapshot.ExtractedSoldierIds.Length : 0;
+        int lostCount = snapshot.LostSoldierIds != null ? snapshot.LostSoldierIds.Length : 0;
+        string baseSummary = $"EXTRACTED: {extractedCount} | LOST: {lostCount}";
+        if (!snapshot.HasBaseExposure)
+        {
+            return baseSummary;
+        }
+
+        var exposure = snapshot.BaseExposure;
+        if (exposure.CompromiseDelta <= 0)
+        {
+            return $"{baseSummary} | EXPOSURE: CLEAN (+0%)";
+        }
+
+        string reason = exposure.AnySquadmateInEnemyLos ? "SPOTTED" : "PROXIMITY";
+        return $"{baseSummary} | EXPOSURE: {reason} (+{exposure.CompromiseDelta}%, NEAREST {exposure.NearestEnemyDistance:F0}m)";
+    }
 }
