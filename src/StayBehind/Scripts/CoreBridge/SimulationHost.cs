@@ -466,6 +466,11 @@ public partial class SimulationHost : Node
         EnqueueCommand(PlayerCommandDto.Move(actorId, new Vec3(destination.X, destination.Y, destination.Z)));
     }
 
+    public void EnqueueThrowGrenadeCommand(string actorId, Vector3 targetPosition)
+    {
+        EnqueueCommand(PlayerCommandDto.ThrowGrenade(actorId, new Vec3(targetPosition.X, targetPosition.Y, targetPosition.Z)));
+    }
+
     public Vector3 GetSoldierPosition(string actorId)
     {
         var snapshot = CurrentSnapshot;
@@ -536,6 +541,12 @@ public partial class SimulationHost : Node
 
     public int GetSoldierAmmoRounds(string actorId) =>
         TryGetSoldier(actorId, out var s) ? s.AmmoRounds : -1;
+
+    public int GetSoldierGrenades(string actorId) =>
+        TryGetSoldier(actorId, out var s) ? s.Grenades : -1;
+
+    public int GetActiveGrenadeCount() =>
+        _state != null && CurrentSnapshot.ActiveGrenades != null ? CurrentSnapshot.ActiveGrenades.Length : 0;
 
     public StayBehind.Core.RifleCalibre GetSoldierEquippedCalibre(string actorId) =>
         TryGetSoldier(actorId, out var s) ? s.EquippedCalibre : StayBehind.Core.RifleCalibre.Nato556;

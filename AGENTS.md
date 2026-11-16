@@ -10,4 +10,5 @@
 - **No ambiguous reflection overloads:** Avoid overloading public C# methods tested via `Type.GetMethod(name, flags)` without parameter types, which throws `AmbiguousMatchException`.
 - **Headless GDScript ↔ C# Interop:** GDScript `--script` tests cannot call C# autoload methods returning non-`Variant` DTO/F# types; drive UI/campaign flows via button `pressed` signals or `Variant`-returning methods.
 - **Headless Godot .NET Execution:** Run `Godot_mono.app --headless --script` outside the sandbox (`HOME=/tmp/godot_home`) when C# scene scripts or `NavigationRegion3D` baking must execute, because sandboxed .NET initialization skips C# scripts.
+- **Headless Audio Import:** Newly added `.wav` files under `src/StayBehind/Assets/Audio/` require a `Godot --headless --path src/StayBehind --import` pass before `ResourceLoader.Load<AudioStream>` can open them in headless `--script` checks.
 - **POI Patrol Anchor IDs:** In POI `.tscn` chunks with both `BivouacPatrolSpawn` (`patrol-1..N`) and `SweepPatrolSpawn` anchors, give sweep spawns distinct `sweep-1..N` `AnchorId`s so `RaidLayoutPlanner.CountPatrolIds` does not rename campfire warmers (`patrol-1..3`).

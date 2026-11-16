@@ -80,6 +80,8 @@ public partial class CombatAudioPresenter : Node3D
 
     public IReadOnlyList<string> PlayedCueHistory => _playedCueHistory;
 
+    public string[] GetPlayedCueHistory() => _playedCueHistory.ToArray();
+
     private static readonly (string Key, string Path)[] AudioCuePaths =
     {
         ("sfx_rifle_uk", "res://Assets/Audio/sfx_rifle_uk.wav"),
@@ -97,7 +99,8 @@ public partial class CombatAudioPresenter : Node3D
         ("sfx_bergen_cache", "res://Assets/Audio/sfx_bergen_cache.wav"),
         ("sting_patrol_routed", "res://Assets/Audio/sting_patrol_routed.wav"),
         ("sting_mission_victory", "res://Assets/Audio/sting_mission_victory.wav"),
-        ("sting_mission_defeat", "res://Assets/Audio/sting_mission_defeat.wav")
+        ("sting_mission_defeat", "res://Assets/Audio/sting_mission_defeat.wav"),
+        ("sfx_grenade_explode", "res://Assets/Audio/sfx_grenade_explode.wav")
     };
 
     private static readonly string[] GruntCueVariants =
@@ -226,6 +229,11 @@ public partial class CombatAudioPresenter : Node3D
         {
             case SimEventKind.BergensCached:
                 cueKey = "sfx_bergen_cache";
+                is2DSting = false;
+                return true;
+
+            case SimEventKind.GrenadeDetonated:
+                cueKey = "sfx_grenade_explode";
                 is2DSting = false;
                 return true;
 
@@ -405,6 +413,7 @@ public partial class CombatAudioPresenter : Node3D
                     HandleAllyRevived(snapshot, events, ev);
                     break;
                 case SimEventKind.BergensCached:
+                case SimEventKind.GrenadeDetonated:
                 case SimEventKind.PatrolRouted:
                 case SimEventKind.SquadExtracted:
                 case SimEventKind.SquadDefeated:

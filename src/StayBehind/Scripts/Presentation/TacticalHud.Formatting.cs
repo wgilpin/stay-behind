@@ -272,6 +272,24 @@ public partial class TacticalHud
         return $"AMMO: {cal} x {rounds}";
     }
 
+    public static string FormatSelectedGrenadesText(SoldierSnapshotDto soldier, bool isGrenadeTargetingMode)
+    {
+        int count = Math.Max(0, soldier.Grenades);
+        if (count <= 0)
+        {
+            return "GRENADES: 0";
+        }
+
+        return isGrenadeTargetingMode
+            ? $"GRENADES: {count} [RMB: THROW <= 16m | G: CANCEL]"
+            : $"GRENADES: {count} [G: AIM GRENADE]";
+    }
+
+    public static string FormatFirstAidAndGrenadesText(int kits, SoldierSnapshotDto soldier, bool isGrenadeTargetingMode)
+    {
+        return $"FIRST AID: {Math.Max(0, kits)} | {FormatSelectedGrenadesText(soldier, isGrenadeTargetingMode)}";
+    }
+
     public static string FormatSupplyKindLabel(SupplyKind kind)
     {
         return kind switch
@@ -285,6 +303,7 @@ public partial class TacticalHud
             SupplyKind.Rifle545 => "5.45 Rifle",
             SupplyKind.RelayCodes => "Codes",
             SupplyKind.DemoParts => "Demo",
+            SupplyKind.Grenades => "Grenades",
             _ => kind.ToString()
         };
     }

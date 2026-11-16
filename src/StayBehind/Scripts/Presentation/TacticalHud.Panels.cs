@@ -290,7 +290,7 @@ public partial class TacticalHud
 
         if (_selectedFirstAidLabel != null)
         {
-            _selectedFirstAidLabel.Text = $"FIRST AID: {snapshot.FirstAidKits}";
+            _selectedFirstAidLabel.Text = FormatFirstAidAndGrenadesText(snapshot.FirstAidKits, soldier, _isGrenadeTargetingMode);
         }
 
         if (_selectedPocketLabel != null)

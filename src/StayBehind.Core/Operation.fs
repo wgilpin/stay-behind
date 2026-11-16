@@ -36,6 +36,7 @@ module Operation =
           HasRadioWeatherIntel = true
           HasRadioPatrolIntel = true
           WasForcedBugOut = false
+          Grenades = Logistics.DefaultStartingGrenades
           Outcome = OperationOutcome.OperationActive }
 
     let createNew () : OperationState =

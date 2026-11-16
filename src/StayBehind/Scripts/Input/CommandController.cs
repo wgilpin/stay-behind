@@ -17,6 +17,9 @@ public partial class CommandController : Node
     [Signal]
     public delegate void DroneControlModeChangedEventHandler(bool enabled);
 
+    [Signal]
+    public delegate void GrenadeTargetingModeChangedEventHandler(bool enabled);
+
     public const uint TerrainCollisionLayer = 1u;
     public const uint SoldierCollisionLayer = 2u;
     public const uint ObstacleCollisionLayer = 4u;
@@ -48,6 +51,7 @@ public partial class CommandController : Node
     private NavigationRegion3D _navigationRegion;
     private string _selectedSoldierId;
     private bool _isDroneControlMode;
+    private bool _isGrenadeTargetingMode;
 
     public string SelectedSoldierId => _selectedSoldierId;
     public bool IsDroneControlMode => _isDroneControlMode;
@@ -76,6 +80,8 @@ public partial class CommandController : Node
                 SetDroneControlMode(false);
             }
         }
+
+        SyncGrenadeTargetingState();
     }
 
     public override void _UnhandledInput(InputEvent @event)
@@ -118,8 +124,12 @@ public partial class CommandController : Node
             return;
         }
 
-        if (IsActionOrKeyPressed(@event, "ground_drone", Key.G) &&
-            (HandleRetrieveBergens() || HandleGroundDrone()))
+        if ((IsActionOrKeyPressed(@event, "throw_grenade", Key.G) ||
+             IsActionOrKeyPressed(@event, "ground_drone", Key.G)) &&
+            ((_isDroneControlMode && HandleGroundDrone()) ||
+             HandleRetrieveBergens() ||
+             HandleToggleGrenadeTargeting() ||
+             HandleGroundDrone()))
         {
             GetViewport()?.SetInputAsHandled();
             return;
@@ -217,6 +227,11 @@ public partial class CommandController : Node
             snapshot.Weather == WeatherCondition.Fog)
         {
             return false;
+        }
+
+        if (_isGrenadeTargetingMode)
+        {
+            SetGrenadeTargetingMode(false);
         }
 
         SetDroneControlMode(true);
@@ -540,6 +555,11 @@ public partial class CommandController : Node
         if (_isDroneControlMode)
         {
             return TryHandleDroneRightClick(screenPosition, snapshot);
+        }
+
+        if (_isGrenadeTargetingMode)
+        {
+            return TryHandleGrenadeRightClick(screenPosition, snapshot);
         }
 
         var exclude = new Godot.Collections.Array<Rid>();

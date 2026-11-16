@@ -16,6 +16,7 @@ type SupplyKind =
     | Rifle545 = 6
     | DemoParts = 7
     | RelayCodes = 8
+    | Grenades = 9
 
 type SupplyWeightClass =
     | Light = 0
@@ -115,7 +116,8 @@ type SoldierState =
       ActiveOrder: ActiveOrder
       Cover: CoverSlot option
       WeaponCooldown: float32
-      Suppression: float32 }
+      Suppression: float32
+      Grenades: int }
 
 type PatrolGoalKind =
     | WaypointPatrol = 0
@@ -218,6 +220,14 @@ type BaseExposureSummary =
           NearestEnemyDistance = 999.0f
           CompromiseDelta = 0 }
 
+type ActiveGrenade =
+    { Id: int
+      ThrowerId: ActorId
+      Origin: Vec3
+      Target: Vec3
+      RemainingSeconds: float32
+      TotalSeconds: float32 }
+
 type SimulationState =
     { ElapsedSeconds: float32
       BaseMoveSpeed: float32
@@ -273,6 +283,9 @@ type SimulationState =
       StagedDemolitionParts: int
       StagedRelayCodes: int
       IsRelayRigged: bool
+      ActiveGrenades: ActiveGrenade list
+      NextGrenadeId: int
+      AllocatedGrenades: int
       Outcome: MissionOutcome }
 
 type PlayerCommand =
@@ -292,6 +305,7 @@ type PlayerCommand =
     | OrderExtractSquad
     | OrderRetreatMapEdge of actorId: ActorId
     | OrderRetreatSquad
+    | ThrowGrenade of actorId: ActorId * targetPos: Vec3
 
 type SensorSnapshot =
     { NavSteer: Map<ActorId, Vec3>
@@ -322,6 +336,8 @@ type SimEvent =
     | QrfWaveSpawned of waveIndex: int * spawnedCount: int * entryPosition: Vec3
     | SquadScatteredByQrf of scattered: ActorId list * lost: ActorId list
     | RelayRigged of actorId: ActorId * nodeId: NodeId
+    | GrenadeThrown of grenadeId: int * throwerId: ActorId * origin: Vec3 * target: Vec3
+    | GrenadeDetonated of grenadeId: int * throwerId: ActorId * position: Vec3
 
 type SoldierSpawnConfig =
     { Id: ActorId
@@ -406,6 +422,7 @@ type OperationState =
       HasRadioWeatherIntel: bool
       HasRadioPatrolIntel: bool
       WasForcedBugOut: bool
+      Grenades: int
       Outcome: OperationOutcome }
     member this.FirstAidKits = this.Supplies.Meds
     member this.TargetSiteId =

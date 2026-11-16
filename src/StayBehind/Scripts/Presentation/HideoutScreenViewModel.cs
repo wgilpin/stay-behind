@@ -25,7 +25,8 @@ public sealed class HideoutViewModel
     public string SitePressureText { get; init; } = "PATROL: 6 (BIVOUAC, 60 HP) | QRF: ~120s";
     public bool HasRadioWeatherIntel { get; init; } = true;
     public bool HasRadioPatrolIntel { get; init; } = true;
-    public string StockpileSummaryText { get; init; } = "RATIONS: 0 | FUEL: 0 | MEDS: 2 | BATTERIES: 0\n5.56MM: 120 | 5.45MM: 0 | 5.45 RIFLES: 0/0";
+    public string StockpileSummaryText { get; init; } = "RATIONS: 0 | FUEL: 0 | MEDS: 2 | BATTERIES: 0\n5.56MM: 120 | 5.45MM: 0 | 5.45 RIFLES: 0/0 | GRENADES: 4";
+    public string GrenadesText { get; init; } = "GRENADES: 4";
     public string DroneChargeText { get; init; } = "DRONE CHARGE: 100%";
     public string SignaturePreviewText { get; init; } = "PLAN COST: 0 FUEL, 0 RATIONS, 0 MEDS | SIG: +0% (TOTAL 0%)";
     public bool CookHotMealChecked { get; init; }

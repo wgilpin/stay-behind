@@ -14,6 +14,7 @@ public partial class ActorPresenter
         _currentAnimStates.Clear();
         _shotFireTimers.Clear();
         _shotTargetPositions.Clear();
+        ResetGrenadePresentationCaches();
     }
 
     private void HideEscapedPatrolNode(string patrolId)

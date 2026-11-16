@@ -14,6 +14,7 @@
     <Compile Include="Logistics.fs" />
     <Compile Include="Combat.fs" />
     <Compile Include="Suppression.fs" />
+    <Compile Include="Grenades.fs" />
     <Compile Include="Ai.fs" />
     <Compile Include="SimulationPresets.fs" />
     <Compile Include="SimulationCommands.fs" />

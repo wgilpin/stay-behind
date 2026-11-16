@@ -15,6 +15,8 @@ module Logistics =
     let DefaultStartingRations = 2
     let DefaultStartingFuel = 2
     let DefaultStartingDroneBatteries = 1
+    let DefaultStartingGrenades = 4
+    let MaxGrenadesPerSoldier = 2
 
     let emptySupplyStock : SupplyStock =
         { Rations = 0
@@ -82,7 +84,8 @@ module Logistics =
         | SupplyKind.Batteries
         | SupplyKind.Ammo556
         | SupplyKind.Ammo545
-        | SupplyKind.RelayCodes -> true
+        | SupplyKind.RelayCodes
+        | SupplyKind.Grenades -> true
         | _ -> false
 
     let isHeavy (kind: SupplyKind) : bool =
@@ -281,7 +284,8 @@ module Logistics =
                 Contents =
                   [ { Kind = SupplyKind.Fuel; Quantity = qty r3 1 }
                     { Kind = SupplyKind.DemoParts; Quantity = 1 }
-                    { Kind = SupplyKind.Batteries; Quantity = qty r2 1 } ]
+                    { Kind = SupplyKind.Batteries; Quantity = qty r2 1 }
+                    { Kind = SupplyKind.Grenades; Quantity = 1 } ]
                 SearchDurationSeconds = DefaultContainerSearchSeconds } ]
 
         nodes |> List.map (fun n -> n.Id, n) |> Map.ofList
@@ -310,7 +314,8 @@ module Logistics =
                 Label = "Pharmacy Backroom"
                 Contents =
                   [ { Kind = SupplyKind.Meds; Quantity = qty r1 1 }
-                    { Kind = SupplyKind.Batteries; Quantity = qty r2 1 } ]
+                    { Kind = SupplyKind.Batteries; Quantity = qty r2 1 }
+                    { Kind = SupplyKind.Grenades; Quantity = 1 } ]
                 SearchDurationSeconds = DefaultContainerSearchSeconds }
               { Id = NodeId "loot-roadside-van"
                 Kind = LootNodeKind.Container
@@ -330,15 +335,30 @@ module Logistics =
 
         nodes |> List.map (fun n -> n.Id, n) |> Map.ofList
 
-    let createCorpseLootNode (patrolId: ActorId) (position: Vec3) : LootNode =
+    let createCorpseLootNodeForMember (isQrfMember: bool) (patrolId: ActorId) (position: Vec3) : LootNode =
+        let contents =
+            if isQrfMember then
+                [ { Kind = SupplyKind.Ammo545; Quantity = 15 }
+                  { Kind = SupplyKind.Rifle545; Quantity = 1 }
+                  { Kind = SupplyKind.Grenades; Quantity = 1 } ]
+            else
+                [ { Kind = SupplyKind.Ammo545; Quantity = 15 }
+                  { Kind = SupplyKind.Rifle545; Quantity = 1 } ]
         { Id = NodeId $"corpse-{ActorId.value patrolId}"
           Kind = LootNodeKind.Corpse
           Position = position
           Label = $"Corpse ({ActorId.value patrolId})"
-          Contents =
-            [ { Kind = SupplyKind.Ammo545; Quantity = 15 }
-              { Kind = SupplyKind.Rifle545; Quantity = 1 } ]
+          Contents = contents
           SearchDurationSeconds = DefaultCorpseSearchSeconds }
+
+    let createCorpseLootNode (patrolId: ActorId) (position: Vec3) : LootNode =
+        createCorpseLootNodeForMember false patrolId position
+
+    let trimGrenadesForRelocation (livingSoldierCount: int) (grenades: int) : int =
+        min (max 0 grenades) (max 0 livingSoldierCount * MaxGrenadesPerSoldier)
+
+    let trimGrenadesForForcedBugOut (livingSoldierCount: int) (grenades: int) : int =
+        min (max 0 grenades) (max 0 livingSoldierCount)
 
     let createCommsRelayNode () : LootNode =
         { Id = CommsRelayNodeId

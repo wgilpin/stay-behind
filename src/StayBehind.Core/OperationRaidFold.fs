@@ -178,6 +178,12 @@ module OperationRaidFold =
             (List.zip natoIds natoAllocs) @ (List.zip ruIds ruAllocs)
             |> Map.ofList
 
+        let livingSoldierIds = livingSlots |> List.map (fun (_, ps) -> ps.Id)
+        let grenadeAllocs, allocatedGrenades =
+            Logistics.allocateAmmoEvenly (max 0 op.Grenades) livingSoldierIds.Length Logistics.MaxGrenadesPerSoldier
+        let grenadesBySoldier =
+            List.zip livingSoldierIds grenadeAllocs |> Map.ofList
+
         let allocatedMeds = max 0 op.Supplies.Meds
         let freeBatteries = max 0 (op.Supplies.DroneBatteries - carriedInPocket.DroneBatteries)
         let clampedDroneCharge = Math.Clamp(op.DroneCharge, 0.0f, 1.0f)
@@ -227,6 +233,7 @@ module OperationRaidFold =
                     let cap = Math.Clamp(ps.RevivedCap, 1, 100)
                     let hp = Math.Clamp(ps.Hp, 1, cap)
                     let ammo = Map.tryFind id ammoBySoldier |> Option.defaultValue 0
+                    let grenades = Map.tryFind id grenadesBySoldier |> Option.defaultValue 0
                     { soldier with
                         Hp = hp
                         RevivedCap = cap
@@ -234,7 +241,8 @@ module OperationRaidFold =
                         AmmoRounds = ammo
                         Readiness = ps.Readiness
                         Stamina = Readiness.maxStamina ps.Readiness
-                        PocketItem = ps.PocketItem }
+                        PocketItem = ps.PocketItem
+                        Grenades = grenades }
                 | None -> soldier)
 
         let tunedPatrol =
@@ -278,6 +286,7 @@ module OperationRaidFold =
             StagedDemolitionParts = max 0 op.Supplies.DemolitionParts
             StagedRelayCodes = max 0 (op.Supplies.RelayCodes - carriedInPocket.RelayCodes)
             IsRelayRigged = false
+            AllocatedGrenades = allocatedGrenades
             ParishAlert = Math.Clamp(op.ParishAlert, 0, 100) }
 
     let beginRaid (op: OperationState) : SimulationState =
@@ -375,10 +384,11 @@ module OperationRaidFold =
         (survivors: ActorId list)
         (lost: ActorId list)
         (isVictory: bool)
-        : SupplyStock =
+        : SupplyStock * int =
         let unallocatedAmmo556 = max 0 (op.Supplies.Ammo556 - raid.AllocatedAmmo556 - raid.CarriedInPocketSupplies.Ammo556)
         let unallocatedAmmo545 = max 0 (op.Supplies.Ammo545 - raid.AllocatedAmmo545 - raid.CarriedInPocketSupplies.Ammo545)
         let unallocatedMeds = max 0 (op.Supplies.Meds - raid.AllocatedMeds)
+        let unallocatedGrenades = max 0 (op.Grenades - raid.AllocatedGrenades)
         let baseBatteries =
             max 0 (op.Supplies.DroneBatteries - raid.AllocatedDroneBatteries - raid.CarriedInPocketSupplies.DroneBatteries)
         let baseRelayCodes = max 0 (op.Supplies.RelayCodes - raid.CarriedInPocketSupplies.RelayCodes)
@@ -402,6 +412,9 @@ module OperationRaidFold =
                     | _ -> a556, a545)
                 (0, 0)
 
+        let survivorGrenades =
+            survivorSoldiers |> List.sumBy (fun s -> max 0 s.Grenades)
+
         let recoveredBundles =
             if isVictory then
                 let carriedAndPockets =
@@ -411,6 +424,10 @@ module OperationRaidFold =
             else
                 survivorSoldiers
                 |> List.collect (fun s -> Option.toList s.PocketItem)
+
+        let scavengedGrenades =
+            recoveredBundles
+            |> List.sumBy (fun b -> if b.Kind = SupplyKind.Grenades then max 0 b.Quantity else 0)
 
         let recoveredStock = Logistics.sumBundlesToStock recoveredBundles
         let lostRu545 = countLostRu545Rifles op raid lost
@@ -424,15 +441,17 @@ module OperationRaidFold =
                 let excessRevives = max 0 (revivesUsed - raid.AllocatedMeds)
                 max 0 (unallocatedMeds + recoveredStock.Meds - excessRevives)
 
-        { Rations = op.Supplies.Rations + recoveredStock.Rations
-          Fuel = op.Supplies.Fuel + recoveredStock.Fuel
-          Meds = finalMeds
-          DroneBatteries = baseBatteries + recoveredStock.DroneBatteries
-          Ammo556 = unallocatedAmmo556 + recoveredStock.Ammo556 + survivorAmmo556
-          Ammo545 = unallocatedAmmo545 + recoveredStock.Ammo545 + survivorAmmo545
-          Rifles545 = max 0 (op.Supplies.Rifles545 + recoveredStock.Rifles545 - lostRu545)
-          DemolitionParts = op.Supplies.DemolitionParts + recoveredStock.DemolitionParts
-          RelayCodes = baseRelayCodes + recoveredStock.RelayCodes }
+        let stock =
+            { Rations = op.Supplies.Rations + recoveredStock.Rations
+              Fuel = op.Supplies.Fuel + recoveredStock.Fuel
+              Meds = finalMeds
+              DroneBatteries = baseBatteries + recoveredStock.DroneBatteries
+              Ammo556 = unallocatedAmmo556 + recoveredStock.Ammo556 + survivorAmmo556
+              Ammo545 = unallocatedAmmo545 + recoveredStock.Ammo545 + survivorAmmo545
+              Rifles545 = max 0 (op.Supplies.Rifles545 + recoveredStock.Rifles545 - lostRu545)
+              DemolitionParts = op.Supplies.DemolitionParts + recoveredStock.DemolitionParts
+              RelayCodes = baseRelayCodes + recoveredStock.RelayCodes }
+        stock, unallocatedGrenades + survivorGrenades + scavengedGrenades
 
     let private resolveRosterWithSurvivors
         (op: OperationState)
@@ -458,13 +477,17 @@ module OperationRaidFold =
                             if hp = 100 && cap = 100 then 0
                             elif cap < persistent.RevivedCap then 0
                             else persistent.MedicalRestDays
+                        let keptPocket =
+                            match rs.PocketItem with
+                            | Some item when item.Kind = SupplyKind.Grenades -> None
+                            | other -> other
                         { persistent with
                             Hp = hp
                             RevivedCap = cap
                             IsDead = false
                             EquippedCalibre = rs.EquippedCalibre
                             Readiness = Readiness.applyWeatherExposure raid.Weather rs.Readiness
-                            PocketItem = rs.PocketItem
+                            PocketItem = keptPocket
                             MedicalRestDays = nextRestDays }
                     | _ -> markSoldierDead persistent
                 else
@@ -490,7 +513,7 @@ module OperationRaidFold =
                 OperationOutcome.OperationDefeat
             else
                 OperationOutcome.OperationActive
-        let foldedSupplies = foldSuppliesAfterRaid op raid survivors lost isVictory
+        let foldedSupplies, foldedGrenades = foldSuppliesAfterRaid op raid survivors lost isVictory
         let finalSupplies =
             if wonOperation then
                 { foldedSupplies with
@@ -501,6 +524,7 @@ module OperationRaidFold =
         { op with
             Day = if wonOperation then op.Day else nextDay
             Supplies = finalSupplies
+            Grenades = foldedGrenades
             Weather = OperationHideout.forecastWeather op.Seed nextDay
             HasRadioWeatherIntel = false
             HasRadioPatrolIntel = false
@@ -577,6 +601,7 @@ module OperationRaidFold =
                             match Map.tryFind id raid.Soldiers with
                             | Some _ -> markSoldierDead persistent
                             | None -> persistent)
+                let foldedSupplies, foldedGrenades = foldSuppliesAfterRaid op raid [] lostIds false
                 { op with
                     Day = nextDay
                     HideoutCompromise = nextCompromise
@@ -584,7 +609,8 @@ module OperationRaidFold =
                     DroneCharge = 0.0f
                     WasForcedBugOut = false
                     Sites = nextSites
-                    Supplies = foldSuppliesAfterRaid op raid [] lostIds false
+                    Supplies = foldedSupplies
+                    Grenades = foldedGrenades
                     Weather = OperationHideout.forecastWeather op.Seed nextDay
                     HasRadioWeatherIntel = false
                     HasRadioPatrolIntel = false

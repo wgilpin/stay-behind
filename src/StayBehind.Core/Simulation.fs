@@ -92,7 +92,7 @@ module Simulation =
 
     let private stepInProgress (state: SimulationState) (input: StepInput) : SimulationState * SimEvent list =
         let hasWoodlandBase = hasWoodlandBaseEntrance state.BaseEntrance
-        let rawSoldiersWithCommands, droneAfterCommands, bergenCacheAfterCommands, cachedLootAfterCommands, weatherAfterCommands, roeAfterCommands, revCommandEvents =
+        let rawSoldiersWithCommands, droneAfterCommands, bergenCacheAfterCommands, cachedLootAfterCommands, weatherAfterCommands, roeAfterCommands, activeGrenadesAfterCommands, nextGrenadeIdAfterCommands, revCommandEvents =
             input.Commands
             |> List.fold
                 (applyCommand
@@ -106,7 +106,7 @@ module Simulation =
                     state.StagedDemolitionParts
                     state.StagedRelayCodes
                     state.IsRelayRigged)
-                (state.Soldiers, state.Drone, state.BergenCache, state.CachedBergenLoot, state.Weather, state.Roe, [])
+                (state.Soldiers, state.Drone, state.BergenCache, state.CachedBergenLoot, state.Weather, state.Roe, state.ActiveGrenades, state.NextGrenadeId, [])
 
         let soldiersWithCommands =
             rawSoldiersWithCommands |> Map.map (fun _ s -> normalizeSoldierPostCommand s)
@@ -118,7 +118,9 @@ module Simulation =
                 Soldiers = soldiersWithCommands
                 Drone = droneAfterCommands
                 BergenCache = bergenCacheAfterCommands
-                CachedBergenLoot = cachedLootAfterCommands },
+                CachedBergenLoot = cachedLootAfterCommands
+                ActiveGrenades = activeGrenadesAfterCommands
+                NextGrenadeId = nextGrenadeIdAfterCommands },
             []
         else
             let soldiersBeforeStep =
@@ -272,13 +274,22 @@ module Simulation =
                 patrolAfterSoldierFireRaw
                 |> Suppression.applySoldierShotsToPatrol input.Sensors.Sightlines newSoldierShots
 
-            let patrolAfterSoldierFire, rngAfterSoldierFire =
+            let patrolAfterSoldierFireRaw2, rngAfterSoldierFire =
                 if Ai.usesTacticalAwareness stateAfterCommands.PatrolGoal then
                     let shockShots =
                         newSoldierShots |> List.map (fun (sid, tid, spos, _, hit) -> sid, tid, spos, hit)
                     applyAmbushContactShock shockShots patrolAfterSoldierSuppression rngAfterSoldierFireRaw
                 else
                     patrolAfterSoldierSuppression, rngAfterSoldierFireRaw
+
+            let activeGrenadesAfterStep, patrolAfterSoldierFire, lootNodesAfterGrenades, revEventsAfterGrenades =
+                Grenades.stepActiveGrenades
+                    input.DeltaSeconds
+                    input.Sensors.Sightlines
+                    activeGrenadesAfterCommands
+                    patrolAfterSoldierFireRaw2
+                    lootNodesAfterShots
+                    revAfterSoldierFire
 
             let soldiersAfterAttackClear =
                 firedSoldiers
@@ -476,7 +487,7 @@ module Simulation =
 
             let revEventsAfterRunnerEscapes =
                 newlyEscapedRunners
-                |> List.fold (fun acc (id, pos) -> RunnerEscaped(id, pos) :: acc) revAfterSoldierFire
+                |> List.fold (fun acc (id, pos) -> RunnerEscaped(id, pos) :: acc) revEventsAfterGrenades
 
             let activePatrolRemaining =
                 steppedPatrol
@@ -678,10 +689,12 @@ module Simulation =
                 Drone = finalDrone
                 BergenCache = qrfStep.BergenCache
                 CachedBergenLoot = qrfStep.CachedBergenLoot
-                LootNodes = lootNodesAfterShots
+                LootNodes = lootNodesAfterGrenades
                 FirstAidKits = kitsAfterLoot
                 LootedMedsIntoKits = lootedMedsAfterLoot
                 IsRelayRigged = isRelayRiggedAfterLoot
+                ActiveGrenades = activeGrenadesAfterStep
+                NextGrenadeId = nextGrenadeIdAfterCommands
                 BaseExposure = baseExposureAfterOutcome
                 Outcome = qrfStep.Outcome },
             List.rev qrfStep.ReversedEvents

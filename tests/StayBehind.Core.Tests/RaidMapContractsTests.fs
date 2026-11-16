@@ -393,4 +393,4 @@ let ``Core_remains_engine_free_and_PlayerCommandKind_stays_at_14_cases`` () =
         Assert.DoesNotContain("Godot", source, StringComparison.OrdinalIgnoreCase)
 
     let commandCases = Enum.GetValues(typeof<PlayerCommandKind>)
-    Assert.Equal(14, commandCases.Length)
+    Assert.Equal(15, commandCases.Length)

@@ -539,7 +539,8 @@ module QrfWave =
                 let shotFiredThisStep =
                     revEventsAfterPatrolFire
                     |> List.exists (function
-                        | ShotFired _ -> true
+                        | ShotFired _
+                        | GrenadeDetonated _ -> true
                         | _ -> false)
                 let patrolConfirmedThisStep =
                     patrol

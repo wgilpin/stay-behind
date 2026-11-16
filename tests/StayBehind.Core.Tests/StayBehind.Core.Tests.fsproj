@@ -80,6 +80,7 @@
     <Compile Include="CorridorQrfVerificationTests.fs" />
     <Compile Include="AmbienceAudioSplitTests.fs" />
     <Compile Include="SuppressionAndPinningTests.fs" />
+    <Compile Include="GrenadesAndFinaleTests.fs" />
   </ItemGroup>
 
   <ItemGroup>

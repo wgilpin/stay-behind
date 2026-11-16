@@ -184,7 +184,17 @@ type SoldierSnapshotDto =
       EquippedCalibre: RifleCalibre
       AmmoRounds: int
       Suppression: float32
-      IsPinned: bool }
+      IsPinned: bool
+      Grenades: int }
+
+[<Struct>]
+type ActiveGrenadeDto =
+    { Id: int
+      ThrowerId: string
+      Origin: Vec3
+      Target: Vec3
+      RemainingSeconds: float32
+      TotalSeconds: float32 }
 
 [<Struct>]
 type DroneSnapshotDto =
@@ -308,6 +318,7 @@ type PlayerCommandKind =
     | Interact = 11
     | RetrieveBergens = 12
     | RetreatMapEdge = 13
+    | ThrowGrenade = 14
 
 [<Struct>]
 type PlayerCommandDto =
@@ -315,6 +326,12 @@ type PlayerCommandDto =
       ActorId: string
       Destination: Vec3
       TargetId: string }
+    static member ThrowGrenade(actorId: string, targetPosition: Vec3) : PlayerCommandDto =
+        { Kind = PlayerCommandKind.ThrowGrenade
+          ActorId = actorId
+          Destination = targetPosition
+          TargetId = "" }
+
     static member Move(actorId: string, destination: Vec3) : PlayerCommandDto =
         { Kind = PlayerCommandKind.MoveSoldier
           ActorId = actorId
@@ -435,6 +452,8 @@ type SimEventKind =
     | SquadScatteredByQrf = 14
     | RelayRigged = 15
     | QrfWaveSpawned = 16
+    | GrenadeThrown = 17
+    | GrenadeDetonated = 18
 
 [<Struct>]
 type SimEventDto =
