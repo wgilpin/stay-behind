@@ -72,6 +72,7 @@
     <Compile Include="WoodlandBaseExtractionTests.fs" />
     <Compile Include="OperationSiteManifestTests.fs" />
     <Compile Include="RaidHostBaseRoundtripTests.fs" />
+    <Compile Include="PresenterInputSplitTests.fs" />
   </ItemGroup>
 
   <ItemGroup>
