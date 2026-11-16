@@ -136,7 +136,7 @@ module internal SimulationCommands =
             state.StagedRelayCodes
             state.IsRelayRigged
 
-    let applyCommand
+    let private applyStandardCommand
         (arrivalRadius: float32)
         (patrol: Map<ActorId, PatrolMemberState>)
         (firstAidKits: int)
@@ -519,6 +519,45 @@ module internal SimulationCommands =
                 nextSoldiers, nextDrone, bergenCache, cachedLoot, weather, roe, revEvents
             else
                 soldiers, droneOpt, bergenCache, cachedLoot, weather, roe, revEvents
+        | ThrowGrenade _ ->
+            soldiers, droneOpt, bergenCache, cachedLoot, weather, roe, revEvents
+
+    let applyCommand
+        (arrivalRadius: float32)
+        (patrol: Map<ActorId, PatrolMemberState>)
+        (firstAidKits: int)
+        (allowExtractGate: bool)
+        (allowMapEdgeRetreat: bool)
+        (hasWoodlandBase: bool)
+        (lootNodes: Map<NodeId, LootNode>)
+        (stagedDemoParts: int)
+        (stagedRelayCodes: int)
+        (isRelayRigged: bool)
+        ((soldiers, droneOpt, bergenCache, cachedLoot, weather, roe, activeGrenades, nextGrenadeId, revEvents):
+            Map<ActorId, SoldierState> * DroneState option * BergenCacheState * SupplyBundle list * WeatherCondition * SquadRoe * ActiveGrenade list * int * SimEvent list)
+        (command: PlayerCommand)
+        : Map<ActorId, SoldierState> * DroneState option * BergenCacheState * SupplyBundle list * WeatherCondition * SquadRoe * ActiveGrenade list * int * SimEvent list =
+        match command with
+        | ThrowGrenade(actorId, targetPos) ->
+            let nextSoldiers, nextGrenades, nextId, nextEvents =
+                Grenades.tryThrow actorId targetPos soldiers activeGrenades nextGrenadeId revEvents
+            nextSoldiers, hoverLockIfPilotedBy actorId droneOpt, bergenCache, cachedLoot, weather, roe, nextGrenades, nextId, nextEvents
+        | _ ->
+            let nextSoldiers, nextDrone, nextCache, nextLoot, nextWeather, nextRoe, nextEvents =
+                applyStandardCommand
+                    arrivalRadius
+                    patrol
+                    firstAidKits
+                    allowExtractGate
+                    allowMapEdgeRetreat
+                    hasWoodlandBase
+                    lootNodes
+                    stagedDemoParts
+                    stagedRelayCodes
+                    isRelayRigged
+                    (soldiers, droneOpt, bergenCache, cachedLoot, weather, roe, revEvents)
+                    command
+            nextSoldiers, nextDrone, nextCache, nextLoot, nextWeather, nextRoe, activeGrenades, nextGrenadeId, nextEvents
 
     let normalizeSoldierPostCommand (soldier: SoldierState) : SoldierState =
         let maxStam = Readiness.maxStamina soldier.Readiness

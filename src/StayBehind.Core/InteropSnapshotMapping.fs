@@ -90,7 +90,8 @@ module internal InteropSnapshotMapping =
                   EquippedCalibre = soldier.EquippedCalibre
                   AmmoRounds = soldier.AmmoRounds
                   Suppression = soldier.Suppression
-                  IsPinned = Suppression.isPinned soldier.Suppression })
+                  IsPinned = Suppression.isPinned soldier.Suppression
+                  Grenades = soldier.Grenades })
             |> Seq.toArray
 
         let patrol =
@@ -248,6 +249,17 @@ module internal InteropSnapshotMapping =
 
         let canRigRelay = Simulation.canRigRelay state
 
+        let activeGrenadeDtos =
+            state.ActiveGrenades
+            |> List.map (fun g ->
+                { Id = g.Id
+                  ThrowerId = ActorId.value g.ThrowerId
+                  Origin = g.Origin
+                  Target = g.Target
+                  RemainingSeconds = g.RemainingSeconds
+                  TotalSeconds = g.TotalSeconds })
+            |> List.toArray
+
         SimulationSnapshotDto(
             state.ElapsedSeconds,
             soldiers,
@@ -288,7 +300,8 @@ module internal InteropSnapshotMapping =
             baseExposure,
             qrfPhase,
             state.QrfWaveCount,
-            isQrfWaveActive)
+            isQrfWaveActive,
+            activeGrenadeDtos)
 
     let private toCommandList (commands: IReadOnlyList<PlayerCommandDto>) : PlayerCommand list =
         if isNull commands then
@@ -297,6 +310,8 @@ module internal InteropSnapshotMapping =
             [ for i in 0 .. commands.Count - 1 do
                   let c = commands.[i]
                   match c.Kind with
+                  | PlayerCommandKind.ThrowGrenade when not (String.IsNullOrWhiteSpace c.ActorId) ->
+                      yield ThrowGrenade(ActorId c.ActorId, c.Destination)
                   | PlayerCommandKind.MoveSoldier ->
                       yield MoveSoldier(ActorId c.ActorId, c.Destination)
                   | PlayerCommandKind.AttackTarget when not (String.IsNullOrWhiteSpace c.TargetId) ->
@@ -596,6 +611,24 @@ module internal InteropSnapshotMapping =
                       TargetPosition = pos
                       Hit = true
                       Damage = 0
+                      RemainingHp = 0 }
+                | GrenadeThrown(grenadeId, throwerId, origin, target) ->
+                    { Kind = SimEventKind.GrenadeThrown
+                      ActorId = ActorId.value throwerId
+                      TargetId = grenadeId.ToString()
+                      Position = origin
+                      TargetPosition = target
+                      Hit = true
+                      Damage = grenadeId
+                      RemainingHp = 0 }
+                | GrenadeDetonated(grenadeId, throwerId, pos) ->
+                    { Kind = SimEventKind.GrenadeDetonated
+                      ActorId = ActorId.value throwerId
+                      TargetId = grenadeId.ToString()
+                      Position = pos
+                      TargetPosition = pos
+                      Hit = true
+                      Damage = grenadeId
                       RemainingHp = 0 })
             |> List.toArray
 

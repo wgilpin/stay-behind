@@ -72,8 +72,44 @@ type OperationSnapshotDto
         targetSite: RaidSiteKind,
         targetSiteContainers: LootNodeSnapshotDto[],
         targetSiteId: string,
-        targetRecipePath: string
+        targetRecipePath: string,
+        grenades: int
     ) =
+    new
+        (
+            day: int,
+            maxDays: int,
+            firstAidKits: int,
+            weather: WeatherCondition,
+            targetSiteName: string,
+            outcome: OperationOutcomeKind,
+            roster: PersistentSoldierSnapshotDto[],
+            supplies: SupplyStock,
+            availableRifles545: int,
+            parishAlert: int,
+            hideoutCompromise: int,
+            expectedPatrolCount: int,
+            expectedQrfSeconds: int,
+            droneCharge: float32,
+            hasRadioWeatherIntel: bool,
+            hasRadioPatrolIntel: bool,
+            expectedPatrolGoal: PatrolGoalKind,
+            expectedPatrolHp: int,
+            relocationCarryCap: int,
+            currentBulkSupplyUnits: int,
+            wasForcedBugOut: bool,
+            targetSite: RaidSiteKind,
+            targetSiteContainers: LootNodeSnapshotDto[],
+            targetSiteId: string,
+            targetRecipePath: string
+        ) =
+        OperationSnapshotDto(
+            day, maxDays, firstAidKits, weather, targetSiteName, outcome, roster, supplies,
+            availableRifles545, parishAlert, hideoutCompromise, expectedPatrolCount, expectedQrfSeconds,
+            droneCharge, hasRadioWeatherIntel, hasRadioPatrolIntel, expectedPatrolGoal, expectedPatrolHp,
+            relocationCarryCap, currentBulkSupplyUnits, wasForcedBugOut, targetSite, targetSiteContainers,
+            targetSiteId, targetRecipePath, Logistics.DefaultStartingGrenades)
+
     new
         (
             day: int,
@@ -498,3 +534,4 @@ type OperationSnapshotDto
                 if not (isNull (box c.Contents)) && c.Contents.Length > 0 then 1 else 0)
     member _.TargetSiteTotalContainerCount =
         if isNull (box targetSiteContainers) then 0 else targetSiteContainers.Length
+    member _.Grenades = max 0 grenades

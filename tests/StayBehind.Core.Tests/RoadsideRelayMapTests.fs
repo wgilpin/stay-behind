@@ -738,7 +738,7 @@ let ``Standalone_RoadsideRelay_and_Farmstead_fallback_preserve_Slice1_and_ADR_00
     let fsprojText = File.ReadAllText(Path.Combine(coreDir, "StayBehind.Core.fsproj"))
     Assert.False(fsprojText.Contains("Godot", StringComparison.OrdinalIgnoreCase), "StayBehind.Core.fsproj must remain Godot-free")
 
-    Assert.Equal(14, Enum.GetValues(typeof<PlayerCommandKind>).Length)
+    Assert.Equal(15, Enum.GetValues(typeof<PlayerCommandKind>).Length)
 
     // Zero BoxMesh in map/UI .tscn scenes and Scripts/*.cs
     for relTscn in

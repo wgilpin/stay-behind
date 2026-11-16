@@ -72,6 +72,11 @@ public partial class CommandController
             SetDroneControlMode(false);
         }
 
+        if (_selectedSoldierId != nextSelected && _isGrenadeTargetingMode)
+        {
+            SetGrenadeTargetingMode(false);
+        }
+
         _selectedSoldierId = nextSelected;
         _actorPresenter?.SetSelectedSoldier(_selectedSoldierId);
         EmitSignal(SignalName.SelectionChanged, _selectedSoldierId ?? "");
@@ -82,6 +87,11 @@ public partial class CommandController
         if (_isDroneControlMode)
         {
             SetDroneControlMode(false);
+        }
+
+        if (_isGrenadeTargetingMode)
+        {
+            SetGrenadeTargetingMode(false);
         }
 
         _selectedSoldierId = null;

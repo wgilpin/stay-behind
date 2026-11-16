@@ -226,6 +226,7 @@ public partial class TacticalHud : CanvasLayer
     private Label _selectedSearchLabel;
     private ProgressBar _selectedSearchBar;
     private string _selectedSoldierId;
+    private bool _isGrenadeTargetingMode;
 
     public bool IsQrfCountdownBannerVisible => _qrfCountdownBanner != null && _qrfCountdownBanner.Visible;
     public string QrfCountdownHeaderText => _qrfCountdownHeaderLabel != null ? _qrfCountdownHeaderLabel.Text : "";
@@ -337,7 +338,9 @@ public partial class TacticalHud : CanvasLayer
         if (_commandController != null)
         {
             _commandController.SelectionChanged += OnSelectionChanged;
+            _commandController.GrenadeTargetingModeChanged += OnGrenadeTargetingModeChanged;
             _selectedSoldierId = _commandController.SelectedSoldierId;
+            _isGrenadeTargetingMode = _commandController.IsGrenadeTargetingMode;
         }
 
         if (_simulationHost != null)
@@ -373,6 +376,7 @@ public partial class TacticalHud : CanvasLayer
         if (_commandController != null)
         {
             _commandController.SelectionChanged -= OnSelectionChanged;
+            _commandController.GrenadeTargetingModeChanged -= OnGrenadeTargetingModeChanged;
         }
 
         if (_simulationHost != null)

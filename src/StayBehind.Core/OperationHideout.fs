@@ -60,6 +60,7 @@ module OperationHideout =
                 HideoutCompromise = 15
                 DroneCharge = 0.0f
                 WasForcedBugOut = true
+                Grenades = Logistics.trimGrenadesForForcedBugOut livingCount op.Grenades
                 Supplies = bugOutSupplies
                 Roster = bugOutRoster }
 
@@ -272,6 +273,7 @@ module OperationHideout =
                 HideoutCompromise = 0
                 ParishAlert = Math.Clamp(op.ParishAlert - 5, 0, 100)
                 WasForcedBugOut = false
+                Grenades = Logistics.trimGrenadesForRelocation livingCount op.Grenades
                 Supplies = trimmedSupplies
                 Weather = forecastWeather op.Seed nextDay
                 HasRadioWeatherIntel = false

@@ -41,3 +41,4 @@ All `.wav` files in `src/StayBehind/Assets/Audio/` are 16-bit signed PCM, 44,100
 | `sfx_ui_roe.wav` | Squad ROE change (`1`/`2`/`3` or HUD buttons -> `SetSquadRoe`, `UiSfx` bus) | PCM16, 44.1 kHz, Mono | 0.12s | Procedurally synthesized rotary selector switch detent snap |
 | `sfx_ui_pause_on.wav` | Tactical pause engage pip (`Space` -> `PauseChanged(true)`, `UiSfx` bus) | PCM16, 44.1 kHz, Mono | 0.18s | Procedurally synthesized descending two-tone pause-engage pip (980 Hz → 660 Hz) |
 | `sfx_ui_pause_off.wav` | Tactical pause resume pip (`Space` -> `PauseChanged(false)`, `UiSfx` bus) | PCM16, 44.1 kHz, Mono | 0.18s | Procedurally synthesized ascending two-tone pause-resume pip (660 Hz → 1.04 kHz) |
+| `sfx_grenade_explode.wav` | Fragmentation grenade 3D detonation (`GrenadeDetonated`, `CombatSfx` bus) | PCM16, 44.1 kHz, Mono | 1.35s | Procedurally synthesized detonation transient crack + low-end concussive thump (96 → 30 Hz) + shrapnel debris & outdoor air tail |

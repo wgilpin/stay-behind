@@ -56,11 +56,11 @@ public partial class HideoutScreenController
     {
         if (snapshot == null)
         {
-            return "RATIONS: 0 | FUEL: 0 | MEDS: 0 | BATTERIES: 0\n5.56MM: 0 | 5.45MM: 0 | 5.45 RIFLES: 0/0";
+            return "RATIONS: 0 | FUEL: 0 | MEDS: 0 | BATTERIES: 0\n5.56MM: 0 | 5.45MM: 0 | 5.45 RIFLES: 0/0 | GRENADES: 0";
         }
 
         return $"RATIONS: {Math.Max(0, snapshot.Rations)} | FUEL: {Math.Max(0, snapshot.Fuel)} | MEDS: {Math.Max(0, snapshot.Meds)} | BATTERIES: {Math.Max(0, snapshot.DroneBatteries)}\n"
-            + $"5.56MM: {Math.Max(0, snapshot.Ammo556)} | 5.45MM: {Math.Max(0, snapshot.Ammo545)} | 5.45 RIFLES: {Math.Max(0, snapshot.AvailableRifles545)}/{Math.Max(0, snapshot.Rifles545)}";
+            + $"5.56MM: {Math.Max(0, snapshot.Ammo556)} | 5.45MM: {Math.Max(0, snapshot.Ammo545)} | 5.45 RIFLES: {Math.Max(0, snapshot.AvailableRifles545)}/{Math.Max(0, snapshot.Rifles545)} | GRENADES: {Math.Max(0, snapshot.Grenades)}";
     }
 
     public static string FormatDemolitionStatusText(int demolitionParts, int relayCodes)
@@ -112,6 +112,7 @@ public partial class HideoutScreenController
         AppendSupplyIntelPart(parts, totals, SupplyKind.Batteries, "BATTERIES");
         AppendSupplyIntelPart(parts, totals, SupplyKind.DemoParts, "DEMO PARTS");
         AppendSupplyIntelPart(parts, totals, SupplyKind.RelayCodes, "RELAY CODES");
+        AppendSupplyIntelPart(parts, totals, SupplyKind.Grenades, "GRENADES");
 
         return $"SITE LOOT: {remaining}/{total} CONTAINERS | {string.Join(", ", parts)}";
     }
@@ -322,6 +323,7 @@ public partial class HideoutScreenController
             HasRadioWeatherIntel = snapshot.HasRadioWeatherIntel,
             HasRadioPatrolIntel = snapshot.HasRadioPatrolIntel,
             StockpileSummaryText = FormatStockpileSummaryText(snapshot),
+            GrenadesText = $"GRENADES: {Math.Max(0, snapshot.Grenades)}",
             DroneChargeText = FormatDroneChargeText(snapshot.DroneCharge),
             SignaturePreviewText = FormatSignaturePreviewText(snapshot, preview),
             CookHotMealChecked = safePlan.CookHotMeal && preview.CanCookHotMeal,

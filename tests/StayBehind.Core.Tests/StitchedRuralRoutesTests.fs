@@ -541,7 +541,7 @@ let ``Standalone_FarmsteadSlice1_RoadsideRelay_and_WoodlandApproach_contracts_re
         Assert.True(lines.Length < 750, $"Expected {Path.GetFileName(fsFile)} < 750 lines, found {lines.Length}")
         Assert.DoesNotContain("Godot", File.ReadAllText(fsFile), StringComparison.OrdinalIgnoreCase)
 
-    Assert.Equal(14, Enum.GetValues(typeof<PlayerCommandKind>).Length)
+    Assert.Equal(15, Enum.GetValues(typeof<PlayerCommandKind>).Length)
 
     for relPath in
         [ Path.Combine("Scenes", "Maps", "FarmsteadSlice1.tscn")

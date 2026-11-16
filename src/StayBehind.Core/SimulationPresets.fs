@@ -285,7 +285,8 @@ module internal SimulationPresets =
                   ActiveOrder = Hold
                   Cover = None
                   WeaponCooldown = 0.0f
-                  Suppression = 0.0f })
+                  Suppression = 0.0f
+                  Grenades = 1 })
             |> Map.ofList
 
         let initialDrone =
@@ -426,6 +427,9 @@ module internal SimulationPresets =
           StagedDemolitionParts = 0
           StagedRelayCodes = 0
           IsRelayRigged = false
+          ActiveGrenades = []
+          NextGrenadeId = 1
+          AllocatedGrenades = 0
           Outcome = InProgress }
 
     let tunePatrolForGoal

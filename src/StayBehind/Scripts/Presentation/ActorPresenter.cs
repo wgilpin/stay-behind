@@ -112,6 +112,7 @@ public partial class ActorPresenter : Node3D
         }
 
         UpdateCampfireVisibility();
+        UpdateExplosionEffects(dt);
     }
 
     public void SetSelectedSoldier(string selectedSoldierId)
@@ -186,6 +187,7 @@ public partial class ActorPresenter : Node3D
         PresentCampfire(snapshot);
         PresentBergenStash(snapshot);
         PresentDrone(snapshot);
+        PresentGrenades(snapshot, events);
 
         var firedThisTick = new HashSet<string>();
         var pendingShotTracers = new List<SimEventDto>();

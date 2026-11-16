@@ -167,6 +167,15 @@ public partial class TacticalHud
         }
     }
 
+    private void OnGrenadeTargetingModeChanged(bool enabled)
+    {
+        _isGrenadeTargetingMode = enabled;
+        if (_simulationHost != null)
+        {
+            UpdateSelectedSoldierCard(_simulationHost.CurrentSnapshot);
+        }
+    }
+
     private void OnSnapshotChanged()
     {
         if (_simulationHost != null)

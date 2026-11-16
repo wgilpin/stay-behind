@@ -263,4 +263,5 @@ module internal InteropOperation =
             targetSiteKind,
             targetSiteContainers,
             targetSiteId,
-            targetRecipePath)
+            targetRecipePath,
+            op.Grenades)

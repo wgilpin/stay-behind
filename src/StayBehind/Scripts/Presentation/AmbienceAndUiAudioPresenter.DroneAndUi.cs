@@ -74,6 +74,7 @@ public partial class AmbienceAndUiAudioPresenter
             PlayerCommandKind.Interact => UiOrderMoveCueKey,
             PlayerCommandKind.RetrieveBergens => UiOrderMoveCueKey,
             PlayerCommandKind.AttackTarget => UiOrderAttackCueKey,
+            PlayerCommandKind.ThrowGrenade => UiOrderAttackCueKey,
             PlayerCommandKind.SetStance => UiStanceCueKey,
             PlayerCommandKind.SetSquadRoe => UiRoeCueKey,
             PlayerCommandKind.SetWeather => "",

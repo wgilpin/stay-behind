@@ -1025,12 +1025,13 @@ let ``SimulationHost_CommandEnqueued_and_AmbienceAndUiAudioPresenter_route_unpau
         Assert.Equal("sfx_ui_order_move", resolveCmd (PlayerCommandDto.Interact("soldier-1", "loot-barn")))
         Assert.Equal("sfx_ui_order_move", resolveCmd (PlayerCommandDto.RetrieveBergens("soldier-1")))
         Assert.Equal("sfx_ui_order_attack", resolveCmd (PlayerCommandDto.Attack("soldier-1", "patrol-1")))
+        Assert.Equal("sfx_ui_order_attack", resolveCmd (PlayerCommandDto.ThrowGrenade("soldier-1", Vec3.zero)))
         Assert.Equal("sfx_ui_stance", resolveCmd (PlayerCommandDto.SetStance("soldier-1", SoldierStance.Kneeling)))
         Assert.Equal("sfx_ui_roe", resolveCmd (PlayerCommandDto.SetSquadRoe(SquadRoe.WeaponsFree)))
         Assert.Equal<string>("", resolveCmd (PlayerCommandDto.SetWeather(WeatherCondition.Rain)))
 
         let allCommandKinds = Enum.GetValues(typeof<PlayerCommandKind>) :?> PlayerCommandKind[]
-        Assert.Equal(14, allCommandKinds.Length)
+        Assert.Equal(15, allCommandKinds.Length)
 
         // Selection cue mapping against real Interop snapshot + 0-HP downed auto-deselect guard
         let snap = Interop.ToSnapshot(Interop.CreateSlice1Scenario(Interop.DefaultSlice1Config()))
