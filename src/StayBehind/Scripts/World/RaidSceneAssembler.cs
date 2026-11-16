@@ -42,6 +42,9 @@ public partial class RaidSceneAssembler : Node
         {
             ["woodland_base"] = "res://Scenes/Chunks/WoodlandBaseChunk.tscn",
             ["rural_approach"] = "res://Scenes/Chunks/RuralApproachChunk.tscn",
+            ["hedgerow_lane"] = "res://Scenes/Chunks/HedgerowLaneChunk.tscn",
+            ["farmstead_poi"] = "res://Scenes/Chunks/FarmsteadPoiChunk.tscn",
+            ["roadside_relay_poi"] = "res://Scenes/Chunks/RoadsideRelayPoiChunk.tscn",
         };
     }
 

@@ -281,11 +281,13 @@ let ``ISS_12_OperationSession_owns_scene_transitions_and_HideoutScreenController
         let expectedHideoutPath = "res://Scenes/Ui/HideoutScreen.tscn"
         let expectedFarmsteadPath = "res://Scenes/Maps/FarmsteadSlice1.tscn"
         let expectedRelayPath = "res://Scenes/Maps/RoadsideRelay.tscn"
+        let expectedRaidHostPath = "res://Scenes/Maps/RaidHost.tscn"
 
         for targetType in [ coordType; sessionType ] do
             Assert.Equal(expectedHideoutPath, targetType.GetField("HideoutScenePath", BindingFlags.Public ||| BindingFlags.Static).GetValue(null) :?> string)
             Assert.Equal(expectedFarmsteadPath, targetType.GetField("FarmsteadScenePath", BindingFlags.Public ||| BindingFlags.Static).GetValue(null) :?> string)
             Assert.Equal(expectedRelayPath, targetType.GetField("RoadsideRelayScenePath", BindingFlags.Public ||| BindingFlags.Static).GetValue(null) :?> string)
+            Assert.Equal(expectedRaidHostPath, targetType.GetField("RaidHostScenePath", BindingFlags.Public ||| BindingFlags.Static).GetValue(null) :?> string)
 
             let resolveBySite = targetType.GetMethod("ResolveRaidScenePath", BindingFlags.Public ||| BindingFlags.Static, null, [| typeof<RaidSiteKind> |], null)
             Assert.NotNull(resolveBySite)
@@ -298,8 +300,8 @@ let ``ISS_12_OperationSession_owns_scene_transitions_and_HideoutScreenController
 
             let farmSnap = Interop.ToOperationSnapshot(Interop.CreateNewOperation())
             let relaySnap = Interop.ToOperationSnapshot(Operation.selectTargetSite RoadsideRelay (Operation.createNew ()))
-            Assert.Equal(expectedFarmsteadPath, resolveBySnapshot.Invoke(null, [| box farmSnap |]) :?> string)
-            Assert.Equal(expectedRelayPath, resolveBySnapshot.Invoke(null, [| box relaySnap |]) :?> string)
+            Assert.Equal(expectedRaidHostPath, resolveBySnapshot.Invoke(null, [| box farmSnap |]) :?> string)
+            Assert.Equal(expectedRaidHostPath, resolveBySnapshot.Invoke(null, [| box relaySnap |]) :?> string)
 
         // Pure C# coordinator TryQueueRaidScenePath queues raid and resolves active target scene path
         let ctor = coordType.GetConstructor([| typeof<OperationState> |])
@@ -312,15 +314,15 @@ let ``ISS_12_OperationSession_owns_scene_transitions_and_HideoutScreenController
         let consumeMethod = coordType.GetMethod("ConsumePendingRaid", Type.EmptyTypes)
         let hasPendingProp = coordType.GetProperty("HasPendingRaid", BindingFlags.Public ||| BindingFlags.Instance)
 
-        Assert.Equal(expectedFarmsteadPath, resolveTargetMethod.Invoke(coord, Array.empty) :?> string)
-        Assert.Equal(expectedFarmsteadPath, tryQueueSceneMethod.Invoke(coord, Array.empty) :?> string)
+        Assert.Equal(expectedRaidHostPath, resolveTargetMethod.Invoke(coord, Array.empty) :?> string)
+        Assert.Equal(expectedRaidHostPath, tryQueueSceneMethod.Invoke(coord, Array.empty) :?> string)
         Assert.True(hasPendingProp.GetValue(coord) :?> bool)
         Assert.NotNull(consumeMethod.Invoke(coord, Array.empty))
         Assert.False(hasPendingProp.GetValue(coord) :?> bool)
 
         ignore (selectSiteMethod.Invoke(coord, [| box RaidSiteKind.RoadsideRelay |]))
-        Assert.Equal(expectedRelayPath, resolveTargetMethod.Invoke(coord, Array.empty) :?> string)
-        Assert.Equal(expectedRelayPath, tryQueueSceneMethod.Invoke(coord, Array.empty) :?> string)
+        Assert.Equal(expectedRaidHostPath, resolveTargetMethod.Invoke(coord, Array.empty) :?> string)
+        Assert.Equal(expectedRaidHostPath, tryQueueSceneMethod.Invoke(coord, Array.empty) :?> string)
         Assert.True(hasPendingProp.GetValue(coord) :?> bool)
         Assert.NotNull(consumeMethod.Invoke(coord, Array.empty))
 

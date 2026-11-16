@@ -74,6 +74,7 @@
     <Compile Include="RaidHostBaseRoundtripTests.fs" />
     <Compile Include="PresenterInputSplitTests.fs" />
     <Compile Include="MultiChunkOcclusionAndPlannerTests.fs" />
+    <Compile Include="StitchedRuralRoutesTests.fs" />
   </ItemGroup>
 
   <ItemGroup>
