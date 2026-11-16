@@ -68,6 +68,7 @@
     <Compile Include="ContainerPropsTests.fs" />
     <Compile Include="RaidMapContractsTests.fs" />
     <Compile Include="DynamicMapBoundsTests.fs" />
+    <Compile Include="NavStitchSpikeTests.fs" />
   </ItemGroup>
 
   <ItemGroup>

@@ -2,6 +2,7 @@ using Godot;
 using StayBehind.Core;
 using StayBehind.Presentation;
 using StayBehind.Sensors;
+using StayBehind.World;
 using System.Collections.Generic;
 
 namespace StayBehind.CoreBridge;
@@ -51,10 +52,14 @@ public partial class SimulationHost : Node
     [Export]
     public NodePath ActorPresenterPath { get; set; } = new("../ActorPresenter");
 
+    [Export]
+    public NodePath AssemblerPath { get; set; } = new("../RaidSceneAssembler");
+
     private readonly List<PlayerCommandDto> _pendingCommands = new();
     private SimulationState _state;
     private SpatialSensorService _sensorService;
     private ActorPresenter _actorPresenter;
+    private RaidMapDefinitionDto? _assembledMapDefinition;
     private bool _isPaused;
     private bool _campaignRaidResolved;
 
@@ -197,6 +202,27 @@ public partial class SimulationHost : Node
             isCampaignRaid: false);
     }
 
+    public static RaidBootSelection ResolveBootScenarioFromMapDefinition(
+        OperationSessionCoordinator coordinator,
+        RaidSiteKind fallbackSite,
+        RaidMapDefinitionDto? mapDefinition)
+    {
+        var queuedRaid = coordinator?.ConsumePendingRaid();
+        if (queuedRaid != null)
+        {
+            return new RaidBootSelection(queuedRaid, isCampaignRaid: true);
+        }
+
+        if (mapDefinition.HasValue)
+        {
+            return new RaidBootSelection(
+                Interop.CreateScenarioFromMapDefinition(mapDefinition.Value),
+                isCampaignRaid: false);
+        }
+
+        return ResolveBootScenarioForSite(null, fallbackSite);
+    }
+
     private OperationSession ResolveOperationSession()
     {
         if (IsInsideTree())
@@ -217,8 +243,17 @@ public partial class SimulationHost : Node
             : SceneFilePath;
         _fallbackSite = ResolveFallbackSiteForScenePath(scenePath);
 
+        var assembler = GetNodeOrNull<RaidSceneAssembler>(AssemblerPath);
+        if (assembler != null && !assembler.AssembledMapDefinition.HasValue)
+        {
+            assembler.AssembleFromRecipe();
+        }
+
+        _assembledMapDefinition = assembler?.AssembledMapDefinition;
         var session = ResolveOperationSession();
-        var boot = ResolveBootScenarioForSite(session?.Coordinator, _fallbackSite);
+        var boot = _assembledMapDefinition.HasValue
+            ? ResolveBootScenarioFromMapDefinition(session?.Coordinator, _fallbackSite, _assembledMapDefinition)
+            : ResolveBootScenarioForSite(session?.Coordinator, _fallbackSite);
         _state = boot.State;
         IsCampaignRaid = boot.IsCampaignRaid;
         _campaignRaidResolved = false;
@@ -377,7 +412,7 @@ public partial class SimulationHost : Node
 
     public PatrolGoalKind CyclePatrolGoal()
     {
-        if (IsCampaignRaid)
+        if (IsCampaignRaid || _assembledMapDefinition.HasValue)
         {
             return CurrentPatrolGoal;
         }
@@ -413,283 +448,115 @@ public partial class SimulationHost : Node
         CommandEnqueued?.Invoke(command);
     }
 
-    public bool IsSoldierCarryingBergen(string actorId)
+    public void EnqueueMoveCommand(string actorId, Vector3 destination)
+    {
+        EnqueueCommand(PlayerCommandDto.Move(actorId, new Vec3(destination.X, destination.Y, destination.Z)));
+    }
+
+    public Vector3 GetSoldierPosition(string actorId)
     {
         var snapshot = CurrentSnapshot;
         for (int i = 0; i < snapshot.Soldiers.Length; i++)
         {
             if (snapshot.Soldiers[i].Id == actorId)
             {
-                return snapshot.Soldiers[i].CarryingBergen;
+                var p = snapshot.Soldiers[i].Position;
+                return new Vector3(p.X, p.Y, p.Z);
             }
         }
 
+        return Vector3.Zero;
+    }
+
+    private bool TryGetSoldier(string actorId, out SoldierSnapshotDto soldier)
+    {
+        var snapshot = CurrentSnapshot;
+        for (int i = 0; i < snapshot.Soldiers.Length; i++)
+        {
+            if (snapshot.Soldiers[i].Id == actorId)
+            {
+                soldier = snapshot.Soldiers[i];
+                return true;
+            }
+        }
+
+        soldier = default;
         return false;
     }
 
-    public int GetSoldierOrderKind(string actorId)
-    {
-        var snapshot = CurrentSnapshot;
-        for (int i = 0; i < snapshot.Soldiers.Length; i++)
-        {
-            if (snapshot.Soldiers[i].Id == actorId)
-            {
-                return (int)snapshot.Soldiers[i].OrderKind;
-            }
-        }
-
-        return -1;
-    }
-
-    public int GetSoldierStance(string actorId)
-    {
-        var snapshot = CurrentSnapshot;
-        for (int i = 0; i < snapshot.Soldiers.Length; i++)
-        {
-            if (snapshot.Soldiers[i].Id == actorId)
-            {
-                return (int)snapshot.Soldiers[i].Stance;
-            }
-        }
-
-        return -1;
-    }
-
-    public int GetSoldierCoverGrade(string actorId)
-    {
-        var snapshot = CurrentSnapshot;
-        for (int i = 0; i < snapshot.Soldiers.Length; i++)
-        {
-            if (snapshot.Soldiers[i].Id == actorId)
-            {
-                return (int)snapshot.Soldiers[i].CoverGrade;
-            }
-        }
-
-        return -1;
-    }
-
-    public string GetSoldierAttackTargetId(string actorId)
-    {
-        var snapshot = CurrentSnapshot;
-        for (int i = 0; i < snapshot.Soldiers.Length; i++)
-        {
-            if (snapshot.Soldiers[i].Id == actorId)
-            {
-                return snapshot.Soldiers[i].AttackTargetId ?? "";
-            }
-        }
-
-        return "";
-    }
-
-    public int GetSoldierHp(string actorId)
-    {
-        var snapshot = CurrentSnapshot;
-        for (int i = 0; i < snapshot.Soldiers.Length; i++)
-        {
-            if (snapshot.Soldiers[i].Id == actorId)
-            {
-                return snapshot.Soldiers[i].Hp;
-            }
-        }
-
-        return -1;
-    }
-
-    public int GetSoldierRevivedCap(string actorId)
-    {
-        var snapshot = CurrentSnapshot;
-        for (int i = 0; i < snapshot.Soldiers.Length; i++)
-        {
-            if (snapshot.Soldiers[i].Id == actorId)
-            {
-                return snapshot.Soldiers[i].RevivedCap;
-            }
-        }
-
-        return -1;
-    }
-
-    public int GetSoldierAmmoRounds(string actorId)
-    {
-        var snapshot = CurrentSnapshot;
-        for (int i = 0; i < snapshot.Soldiers.Length; i++)
-        {
-            if (snapshot.Soldiers[i].Id == actorId)
-            {
-                return snapshot.Soldiers[i].AmmoRounds;
-            }
-        }
-
-        return -1;
-    }
-
-    public StayBehind.Core.RifleCalibre GetSoldierEquippedCalibre(string actorId)
-    {
-        var snapshot = CurrentSnapshot;
-        for (int i = 0; i < snapshot.Soldiers.Length; i++)
-        {
-            if (snapshot.Soldiers[i].Id == actorId)
-            {
-                return snapshot.Soldiers[i].EquippedCalibre;
-            }
-        }
-
-        return StayBehind.Core.RifleCalibre.Nato556;
-    }
-
-    public float GetSoldierHpRatio(string actorId)
-    {
-        var snapshot = CurrentSnapshot;
-        for (int i = 0; i < snapshot.Soldiers.Length; i++)
-        {
-            if (snapshot.Soldiers[i].Id == actorId)
-            {
-                return snapshot.Soldiers[i].HpRatio;
-            }
-        }
-
-        return -1.0f;
-    }
-
-    public float GetSoldierStamina(string actorId)
-    {
-        var snapshot = CurrentSnapshot;
-        for (int i = 0; i < snapshot.Soldiers.Length; i++)
-        {
-            if (snapshot.Soldiers[i].Id == actorId)
-            {
-                return snapshot.Soldiers[i].Stamina;
-            }
-        }
-
-        return -1.0f;
-    }
-
-    public float GetSoldierMaxStamina(string actorId)
-    {
-        var snapshot = CurrentSnapshot;
-        for (int i = 0; i < snapshot.Soldiers.Length; i++)
-        {
-            if (snapshot.Soldiers[i].Id == actorId)
-            {
-                return snapshot.Soldiers[i].MaxStamina;
-            }
-        }
-
-        return -1.0f;
-    }
-
-    public bool IsSoldierSprinting(string actorId)
-    {
-        var snapshot = CurrentSnapshot;
-        for (int i = 0; i < snapshot.Soldiers.Length; i++)
-        {
-            if (snapshot.Soldiers[i].Id == actorId)
-            {
-                return snapshot.Soldiers[i].IsSprinting;
-            }
-        }
-
-        return false;
-    }
-
-    public float GetSoldierAccuracyMultiplier(string actorId)
-    {
-        var snapshot = CurrentSnapshot;
-        for (int i = 0; i < snapshot.Soldiers.Length; i++)
-        {
-            if (snapshot.Soldiers[i].Id == actorId)
-            {
-                return snapshot.Soldiers[i].AccuracyMultiplier;
-            }
-        }
-
-        return -1.0f;
-    }
-
-    public float GetSoldierFood(string actorId)
-    {
-        var snapshot = CurrentSnapshot;
-        for (int i = 0; i < snapshot.Soldiers.Length; i++)
-        {
-            if (snapshot.Soldiers[i].Id == actorId)
-            {
-                return snapshot.Soldiers[i].Food;
-            }
-        }
-
-        return -1.0f;
-    }
-
-    public float GetSoldierHydration(string actorId)
-    {
-        var snapshot = CurrentSnapshot;
-        for (int i = 0; i < snapshot.Soldiers.Length; i++)
-        {
-            if (snapshot.Soldiers[i].Id == actorId)
-            {
-                return snapshot.Soldiers[i].Hydration;
-            }
-        }
-
-        return -1.0f;
-    }
-
-    public float GetSoldierWarmth(string actorId)
-    {
-        var snapshot = CurrentSnapshot;
-        for (int i = 0; i < snapshot.Soldiers.Length; i++)
-        {
-            if (snapshot.Soldiers[i].Id == actorId)
-            {
-                return snapshot.Soldiers[i].Warmth;
-            }
-        }
-
-        return -1.0f;
-    }
-
-    public float GetSoldierDryness(string actorId)
-    {
-        var snapshot = CurrentSnapshot;
-        for (int i = 0; i < snapshot.Soldiers.Length; i++)
-        {
-            if (snapshot.Soldiers[i].Id == actorId)
-            {
-                return snapshot.Soldiers[i].Dryness;
-            }
-        }
-
-        return -1.0f;
-    }
-
-    public int GetPatrolHp(string patrolId)
+    private bool TryGetPatrolMember(string patrolId, out PatrolMemberSnapshotDto member)
     {
         var snapshot = CurrentSnapshot;
         for (int i = 0; i < snapshot.Patrol.Length; i++)
         {
             if (snapshot.Patrol[i].Id == patrolId)
             {
-                return snapshot.Patrol[i].Hp;
+                member = snapshot.Patrol[i];
+                return true;
             }
         }
 
-        return -1;
+        member = default;
+        return false;
     }
 
-    public int GetPatrolPosture(string patrolId)
-    {
-        var snapshot = CurrentSnapshot;
-        for (int i = 0; i < snapshot.Patrol.Length; i++)
-        {
-            if (snapshot.Patrol[i].Id == patrolId)
-            {
-                return (int)snapshot.Patrol[i].Posture;
-            }
-        }
+    public bool IsSoldierCarryingBergen(string actorId) =>
+        TryGetSoldier(actorId, out var s) && s.CarryingBergen;
 
-        return -1;
-    }
+    public int GetSoldierOrderKind(string actorId) =>
+        TryGetSoldier(actorId, out var s) ? (int)s.OrderKind : -1;
+
+    public int GetSoldierStance(string actorId) =>
+        TryGetSoldier(actorId, out var s) ? (int)s.Stance : -1;
+
+    public int GetSoldierCoverGrade(string actorId) =>
+        TryGetSoldier(actorId, out var s) ? (int)s.CoverGrade : -1;
+
+    public string GetSoldierAttackTargetId(string actorId) =>
+        TryGetSoldier(actorId, out var s) ? (s.AttackTargetId ?? "") : "";
+
+    public int GetSoldierHp(string actorId) =>
+        TryGetSoldier(actorId, out var s) ? s.Hp : -1;
+
+    public int GetSoldierRevivedCap(string actorId) =>
+        TryGetSoldier(actorId, out var s) ? s.RevivedCap : -1;
+
+    public int GetSoldierAmmoRounds(string actorId) =>
+        TryGetSoldier(actorId, out var s) ? s.AmmoRounds : -1;
+
+    public StayBehind.Core.RifleCalibre GetSoldierEquippedCalibre(string actorId) =>
+        TryGetSoldier(actorId, out var s) ? s.EquippedCalibre : StayBehind.Core.RifleCalibre.Nato556;
+
+    public float GetSoldierHpRatio(string actorId) =>
+        TryGetSoldier(actorId, out var s) ? s.HpRatio : -1.0f;
+
+    public float GetSoldierStamina(string actorId) =>
+        TryGetSoldier(actorId, out var s) ? s.Stamina : -1.0f;
+
+    public float GetSoldierMaxStamina(string actorId) =>
+        TryGetSoldier(actorId, out var s) ? s.MaxStamina : -1.0f;
+
+    public bool IsSoldierSprinting(string actorId) =>
+        TryGetSoldier(actorId, out var s) && s.IsSprinting;
+
+    public float GetSoldierAccuracyMultiplier(string actorId) =>
+        TryGetSoldier(actorId, out var s) ? s.AccuracyMultiplier : -1.0f;
+
+    public float GetSoldierFood(string actorId) =>
+        TryGetSoldier(actorId, out var s) ? s.Food : -1.0f;
+
+    public float GetSoldierHydration(string actorId) =>
+        TryGetSoldier(actorId, out var s) ? s.Hydration : -1.0f;
+
+    public float GetSoldierWarmth(string actorId) =>
+        TryGetSoldier(actorId, out var s) ? s.Warmth : -1.0f;
+
+    public float GetSoldierDryness(string actorId) =>
+        TryGetSoldier(actorId, out var s) ? s.Dryness : -1.0f;
+
+    public int GetPatrolHp(string patrolId) =>
+        TryGetPatrolMember(patrolId, out var p) ? p.Hp : -1;
+
+    public int GetPatrolPosture(string patrolId) =>
+        TryGetPatrolMember(patrolId, out var p) ? (int)p.Posture : -1;
 }
