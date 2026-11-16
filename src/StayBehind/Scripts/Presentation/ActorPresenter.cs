@@ -49,89 +49,14 @@ public partial class ActorPresenter : Node3D
     private string _selectedSoldierId;
     private float _lastPresentedElapsedSeconds = -1.0f;
 
-    public readonly struct TracerSegment
-    {
-        public Vector3 Start { get; }
-        public Vector3 End { get; }
-        public Vector3 Center { get; }
-        public float Length { get; }
-
-        public TracerSegment(Vector3 start, Vector3 end, Vector3 center, float length)
-        {
-            Start = start;
-            End = end;
-            Center = center;
-            Length = length;
-        }
-    }
-
-    private sealed class ActiveTracer
-    {
-        public MeshInstance3D Mesh;
-        public Vector3 From;
-        public Vector3 To;
-        public float ElapsedSeconds;
-        public float DurationSeconds;
-    }
-
     public string SelectedSoldierId => _selectedSoldierId;
     public int ActiveTracerCount => _activeTracers.Count;
 
-    private static readonly Color[] SquadColors =
-    {
-        new Color(0.24f, 0.56f, 0.34f),
-        new Color(0.25f, 0.45f, 0.72f),
-        new Color(0.72f, 0.55f, 0.24f),
-        new Color(0.62f, 0.31f, 0.42f)
-    };
-
-    private static readonly Color PatrolColor = new(0.68f, 0.22f, 0.20f);
-    private static readonly Color DownedColor = new(0.28f, 0.25f, 0.25f);
     public static readonly Color PatrolDownedTorsoColor = new(0.78f, 0.15f, 0.15f);
-    private static readonly string[] PatrolTorsoBoneNames = { "Spine", "Chest", "UpperChest" };
-    public const float TracerDurationSeconds = 0.18f;
-    public const float MinTracerDurationSeconds = 0.06f;
-    public const float TracerSpeedMetersPerSecond = 110.0f;
     public const float TracerRadius = 0.009f;
-    public const float TracerMaxStreakLength = 1.6f;
-    private const float ShotFireWindowSeconds = 0.35f;
-    private const float MoveStateHoldSeconds = 0.15f;
-    private const float MinMoveSpeedScale = 0.25f;
-    private const float MaxMoveSpeedScale = 1.0f;
     private const float SprintSpeedMultiplier = 1.45f;
-    private const float CrouchRigOffsetY = -0.34f;
-    private const int SoldierMaxHp = 100;
-    private const float HealthBarHeight = 2.24f;
-    private static readonly Vector2 HealthBarSize = new(0.95f, 0.12f);
-    private const string HealthBarShaderCode = @"
-shader_type spatial;
-render_mode unshaded, depth_test_disabled, cull_disabled;
-
-uniform float fill_ratio : hint_range(0.0, 1.0) = 1.0;
-
-void vertex() {
-    MODELVIEW_MATRIX = VIEW_MATRIX * mat4(
-        INV_VIEW_MATRIX[0],
-        INV_VIEW_MATRIX[1],
-        INV_VIEW_MATRIX[2],
-        MODEL_MATRIX[3]
-    );
-    MODELVIEW_NORMAL_MATRIX = mat3(MODELVIEW_MATRIX);
-}
-
-void fragment() {
-    float bx = 0.025;
-    float by = 0.16;
-    if (UV.x < bx || UV.x > 1.0 - bx || UV.y < by || UV.y > 1.0 - by) {
-        ALBEDO = vec3(0.03, 0.03, 0.03);
-    } else {
-        float inner_x = (UV.x - bx) / (1.0 - 2.0 * bx);
-        ALBEDO = inner_x <= fill_ratio
-            ? vec3(0.92, 0.18, 0.16)
-            : vec3(0.12, 0.08, 0.08);
-    }
-}
-";
+    private const string CharacterRigNodeName = "CharacterRig";
+    private const string CampfireNodeName = "BivouacCampfire";
 
     public override void _Ready()
     {
@@ -248,12 +173,7 @@ void fragment() {
         bool hasPriorSnapshot = _lastPresentedElapsedSeconds >= 0.0f;
         if (hasPriorSnapshot && snapshot.ElapsedSeconds < _lastPresentedElapsedSeconds - 1e-4f)
         {
-            _previousPositions.Clear();
-            _actorMovingStates.Clear();
-            _moveStateHoldTimers.Clear();
-            _currentAnimStates.Clear();
-            _shotFireTimers.Clear();
-            _shotTargetPositions.Clear();
+            ResetPresentationCachesOnRewind();
             hasPriorSnapshot = false;
         }
 
@@ -358,19 +278,7 @@ void fragment() {
             var patrol = snapshot.Patrol[i];
             if (patrol.Posture == PatrolPostureKind.EscapedOffMap)
             {
-                _shotFireTimers.Remove(patrol.Id);
-                if (_patrolNodes.TryGetValue(patrol.Id, out var escapedNode))
-                {
-                    escapedNode.Visible = false;
-                    if (escapedNode.GetNodeOrNull<CollisionShape3D>("SelectionBody/CollisionShape3D") is CollisionShape3D escapedShape)
-                    {
-                        escapedShape.Disabled = true;
-                    }
-                    if (escapedNode.GetNodeOrNull<CollisionShape3D>("PresenceArea/PresenceShape") is CollisionShape3D escapedPresence)
-                    {
-                        escapedPresence.Disabled = true;
-                    }
-                }
+                HideEscapedPatrolNode(patrol.Id);
                 continue;
             }
 
@@ -449,27 +357,10 @@ void fragment() {
         }
         else
         {
-            for (int i = 0; i < snapshot.Patrol.Length; i++)
-            {
-                var patrol = snapshot.Patrol[i];
-                if (_patrolNodes.TryGetValue(patrol.Id, out var node))
-                {
-                    bool isEscaped = patrol.Posture == PatrolPostureKind.EscapedOffMap;
-                    node.Visible = !isEscaped && patrol.IsSpotted;
-                    if (node.GetNodeOrNull<CollisionShape3D>("SelectionBody/CollisionShape3D") is CollisionShape3D shape)
-                    {
-                        shape.Disabled = isEscaped || !patrol.IsSpotted || patrol.Hp <= 0;
-                    }
-                    if (node.GetNodeOrNull<CollisionShape3D>("PresenceArea/PresenceShape") is CollisionShape3D presenceShape)
-                    {
-                        presenceShape.Disabled = isEscaped || patrol.Hp <= 0;
-                    }
-                }
-            }
+            ApplyPatrolFogVisibilityFallback(snapshot);
         }
 
         UpdateCampfireVisibility();
-
         UpdateSelectionRings(snapshot);
         UpdateFocusReticles(snapshot);
 
@@ -478,53 +369,6 @@ void fragment() {
             var ev = pendingShotTracers[i];
             SpawnShotTracer(ev.ActorId, ev.TargetId, ev.Position, ev.TargetPosition, ev.Hit);
         }
-    }
-
-    private Vector3? ResolveSoldierFireTarget(SimulationSnapshotDto snapshot, SoldierSnapshotDto soldier)
-    {
-        if (_shotTargetPositions.TryGetValue(soldier.Id, out var recordedTarget))
-        {
-            return recordedTarget;
-        }
-
-        if (!string.IsNullOrEmpty(soldier.AttackTargetId))
-        {
-            for (int i = 0; i < snapshot.Patrol.Length; i++)
-            {
-                var patrol = snapshot.Patrol[i];
-                if (patrol.Id == soldier.AttackTargetId)
-                {
-                    return new Vector3(patrol.Position.X, 0.0f, patrol.Position.Z);
-                }
-            }
-        }
-
-        return ResolveNearestSpottedPatrolPos(snapshot, new Vector3(soldier.Position.X, 0.0f, soldier.Position.Z));
-    }
-
-    private static Vector3? ResolveNearestSpottedPatrolPos(SimulationSnapshotDto snapshot, Vector3 fromPos)
-    {
-        float bestDistSq = float.MaxValue;
-        Vector3? bestPos = null;
-        for (int i = 0; i < snapshot.Patrol.Length; i++)
-        {
-            var patrol = snapshot.Patrol[i];
-            if (patrol.Hp <= 0 || patrol.Posture == PatrolPostureKind.EscapedOffMap || !patrol.IsSpotted)
-            {
-                continue;
-            }
-
-            float dx = patrol.Position.X - fromPos.X;
-            float dz = patrol.Position.Z - fromPos.Z;
-            float distSq = dx * dx + dz * dz;
-            if (distSq < bestDistSq)
-            {
-                bestDistSq = distSq;
-                bestPos = new Vector3(patrol.Position.X, 0.0f, patrol.Position.Z);
-            }
-        }
-
-        return bestPos;
     }
 
     public static string FormatPatrolStatusSuffix(PatrolMemberSnapshotDto patrol)
@@ -555,84 +399,6 @@ void fragment() {
         }
 
         return "";
-    }
-
-    private Vector3? ResolvePatrolFireTarget(SimulationSnapshotDto snapshot, PatrolMemberSnapshotDto patrol, Vector3 fromPos)
-    {
-        if (_shotTargetPositions.TryGetValue(patrol.Id, out var recordedTarget))
-        {
-            return recordedTarget;
-        }
-
-        if (patrol.HasKnownThreat)
-        {
-            return new Vector3(patrol.KnownThreatPosition.X, 0.0f, patrol.KnownThreatPosition.Z);
-        }
-
-        float bestDistSq = float.MaxValue;
-        Vector3? bestPos = null;
-        for (int i = 0; i < snapshot.Soldiers.Length; i++)
-        {
-            var soldier = snapshot.Soldiers[i];
-            if (soldier.Hp <= 0)
-            {
-                continue;
-            }
-
-            float dx = soldier.Position.X - fromPos.X;
-            float dz = soldier.Position.Z - fromPos.Z;
-            float distSq = dx * dx + dz * dz;
-            if (distSq < bestDistSq)
-            {
-                bestDistSq = distSq;
-                bestPos = new Vector3(soldier.Position.X, 0.0f, soldier.Position.Z);
-            }
-        }
-
-        return bestPos;
-    }
-
-    private void PresentDrone(SimulationSnapshotDto snapshot)
-    {
-        if (snapshot == null || !snapshot.HasDrone)
-        {
-            if (_droneNode != null)
-            {
-                _droneNode.Visible = false;
-            }
-            return;
-        }
-
-        if (_droneNode == null)
-        {
-            var scene = DroneScene ?? ResourceLoader.Load<PackedScene>("res://Scenes/Actors/DroneActor.tscn");
-            _droneNode = scene != null ? scene.Instantiate<Node3D>() : new Node3D();
-            _droneNode.Name = "DroneActor";
-            AddChild(_droneNode);
-        }
-
-        var drone = snapshot.Drone;
-        if (drone.FlightMode == DroneFlightMode.Grounded)
-        {
-            float droneGroundY = SampleGroundY(drone.Position.X, drone.Position.Z);
-            _droneNode.GlobalPosition = new Vector3(drone.Position.X, droneGroundY + 0.8f, drone.Position.Z);
-            _droneNode.Visible = false;
-            if (_droneNode.GetNodeOrNull<Label3D>("Label3D") is Label3D groundedLabel)
-            {
-                groundedLabel.Text = "DRONE [GROUNDED]";
-            }
-            return;
-        }
-
-        _droneNode.GlobalPosition = new Vector3(drone.Position.X, SpatialSensorService.DroneAltitude, drone.Position.Z);
-        _droneNode.Visible = true;
-
-        if (_droneNode.GetNodeOrNull<Label3D>("Label3D") is Label3D droneLabel)
-        {
-            string modeLabel = drone.FlightMode == DroneFlightMode.Piloted ? "PILOTED" : "HOVER-LOCKED";
-            int batteryPct = Mathf.RoundToInt(Mathf.Clamp(drone.Battery, 0.0f, 1.0f) * 100.0f);
-            droneLabel.Text = $"DRONE [{modeLabel}] {batteryPct}%";
-        }
     }
 
     public static bool ShouldCampfireBeVisible(bool hasCampfire, bool isFogVisible)
@@ -677,7 +443,7 @@ void fragment() {
 
         if (_campfireNode == null)
         {
-            _campfireNode = BuildCampfireNode();
+            _campfireNode = BuildCampfireNode(CampfireNodeName);
             AddChild(_campfireNode);
         }
 
@@ -688,76 +454,6 @@ void fragment() {
             SampleGroundY(firePos.X, firePos.Z),
             firePos.Z);
         UpdateCampfireVisibility();
-    }
-
-    private static Node3D BuildCampfireNode()
-    {
-        var root = new Node3D { Name = "BivouacCampfire" };
-
-        var stoneMat = new StandardMaterial3D
-        {
-            AlbedoColor = new Color(0.36f, 0.35f, 0.33f),
-            Roughness = 0.9f
-        };
-        for (int i = 0; i < 8; i++)
-        {
-            float angle = i * Mathf.Tau / 8.0f;
-            var stone = new MeshInstance3D
-            {
-                Name = $"RingStone_{i}",
-                Mesh = new SphereMesh { Radius = 0.13f, Height = 0.16f },
-                MaterialOverride = stoneMat,
-                Position = new Vector3(Mathf.Cos(angle) * 0.42f, 0.06f, Mathf.Sin(angle) * 0.42f)
-            };
-            root.AddChild(stone);
-        }
-
-        var logMat = new StandardMaterial3D
-        {
-            AlbedoColor = new Color(0.24f, 0.15f, 0.09f),
-            Roughness = 0.92f
-        };
-        for (int i = 0; i < 3; i++)
-        {
-            var log = new MeshInstance3D
-            {
-                Name = $"FireLog_{i}",
-                Mesh = new CylinderMesh { TopRadius = 0.06f, BottomRadius = 0.07f, Height = 0.65f },
-                MaterialOverride = logMat,
-                Position = new Vector3(0.0f, 0.08f, 0.0f),
-                Rotation = new Vector3(Mathf.DegToRad(82.0f), i * Mathf.DegToRad(60.0f), 0.0f)
-            };
-            root.AddChild(log);
-        }
-
-        var flameOuter = new MeshInstance3D
-        {
-            Name = "CampfireFlameOuter",
-            Mesh = new CylinderMesh { TopRadius = 0.02f, BottomRadius = 0.20f, Height = 0.46f },
-            MaterialOverride = new StandardMaterial3D
-            {
-                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
-                AlbedoColor = new Color(1.0f, 0.46f, 0.12f, 0.92f),
-                EmissionEnabled = true,
-                Emission = new Color(1.0f, 0.48f, 0.12f),
-                EmissionEnergyMultiplier = 2.2f
-            },
-            Position = new Vector3(0.0f, 0.25f, 0.0f)
-        };
-        root.AddChild(flameOuter);
-
-        var fireLight = new OmniLight3D
-        {
-            Name = "CampfireLight",
-            Position = new Vector3(0.0f, 0.48f, 0.0f),
-            LightColor = new Color(1.0f, 0.58f, 0.24f),
-            LightEnergy = 2.6f,
-            OmniRange = 9.0f,
-            ShadowEnabled = false
-        };
-        root.AddChild(fireLight);
-
-        return root;
     }
 
     private void PresentBergenStash(SimulationSnapshotDto snapshot)
@@ -828,102 +524,25 @@ void fragment() {
         return bundleCount > 0 ? $"BERGENS [CACHED: {bundleCount}]" : "BERGENS [CACHED]";
     }
 
-    public static bool ShouldHighlightPatrolDownedTorso(int hp)
+    private static void BindBoneAttachment(Node3D rig, Skeleton3D skeleton, string attachmentName, string defaultBoneName)
     {
-        return hp <= 0;
+        if (rig.GetNodeOrNull<BoneAttachment3D>(attachmentName) is not BoneAttachment3D attachment)
+        {
+            return;
+        }
+
+        attachment.UseExternalSkeleton = true;
+        attachment.ExternalSkeleton = attachment.GetPathTo(skeleton);
+        if (string.IsNullOrEmpty(attachment.BoneName))
+        {
+            attachment.BoneName = defaultBoneName;
+        }
     }
 
-    public static bool IsPatrolTorsoBoneName(string boneName)
+    private static void BindRigBoneAttachments(Node3D rig, Skeleton3D skeleton)
     {
-        for (int i = 0; i < PatrolTorsoBoneNames.Length; i++)
-        {
-            if (string.Equals(PatrolTorsoBoneNames[i], boneName, System.StringComparison.Ordinal))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private Node3D SpawnActorNode(
-        PackedScene scene,
-        string id,
-        Color color,
-        bool initiallyVisible,
-        bool applySquadAccentOverride,
-        float initialYaw,
-        bool enableHealthBar = false,
-        bool preparePatrolDownedTorso = false)
-    {
-        var node = scene != null
-            ? scene.Instantiate<Node3D>()
-            : new Node3D();
-
-        node.Name = id;
-        node.Visible = initiallyVisible;
-        AddChild(node);
-
-        _actorBaseColors[id] = color;
-        _actorMoveSpeedScales[id] = 1.0f;
-
-        if (node.GetNodeOrNull<StaticBody3D>("SelectionBody") is StaticBody3D selectionBody)
-        {
-            selectionBody.SetMeta("actor_id", id);
-        }
-
-        if (node.GetNodeOrNull<Label3D>("Label3D") is Label3D label)
-        {
-            label.Text = id;
-        }
-
-        if (enableHealthBar)
-        {
-            EnsureHealthBar(node, id);
-        }
-
-        if (node.GetNodeOrNull<Node3D>("CharacterRig") is Node3D rig)
-        {
-            rig.Position = Vector3.Zero;
-            rig.Scale = Vector3.One;
-            rig.Rotation = new Vector3(0.0f, initialYaw, 0.0f);
-
-            if (applySquadAccentOverride && FindFirstMeshInstance(rig) is MeshInstance3D rigMesh)
-            {
-                var accentMat = new StandardMaterial3D
-                {
-                    AlbedoColor = color,
-                    Roughness = 0.78f
-                };
-                int accentSurface = rigMesh.Mesh != null && rigMesh.Mesh.GetSurfaceCount() > 1 ? 1 : 0;
-                rigMesh.SetSurfaceOverrideMaterial(accentSurface, accentMat);
-                _actorAccentMaterials[id] = accentMat;
-            }
-
-            if (rig.GetNodeOrNull<AnimationTree>("AnimationTree") is AnimationTree animTree)
-            {
-                animTree.Active = true;
-                animTree.Set("parameters/move/move_speed_scale/scale", 1.0f);
-                animTree.Set("parameters/crawl/crawl_speed_scale/scale", 1.0f);
-                var playback = animTree.Get("parameters/playback").As<AnimationNodeStateMachinePlayback>();
-                playback?.Start("idle");
-                animTree.Advance(0.0);
-                _currentAnimStates[id] = "idle";
-            }
-
-            if (FindSkeleton3D(rig) is Skeleton3D skeleton)
-            {
-                BindBoneAttachment(rig, skeleton, "RifleAttachment", "RightHand");
-                BindBoneAttachment(rig, skeleton, "BergenAttachment", "UpperChest");
-            }
-
-            if (preparePatrolDownedTorso)
-            {
-                PreparePatrolDownedTorsoTarget(id, rig);
-            }
-        }
-
-        return node;
+        BindBoneAttachment(rig, skeleton, "RifleAttachment", "RightHand");
+        BindBoneAttachment(rig, skeleton, "BergenAttachment", "UpperChest");
     }
 
     private void PreparePatrolDownedTorsoTarget(string id, Node3D rig)
@@ -951,267 +570,81 @@ void fragment() {
         _patrolTorsoTargets[id] = (rigMesh, cached.TorsoSurfaceIndex);
     }
 
-    private static bool TryBuildPatrolTorsoSplitMesh(
-        ArrayMesh origMesh,
-        Skeleton3D skeleton,
-        out ArrayMesh splitMesh,
-        out int torsoSurfaceIndex)
+    private void UpdatePatrolDownedTorsoMaterial(string id, int hp)
     {
-        splitMesh = null;
-        torsoSurfaceIndex = -1;
-
-        var torsoBoneIndices = new HashSet<int>();
-        for (int i = 0; i < PatrolTorsoBoneNames.Length; i++)
-        {
-            int boneIndex = skeleton.FindBone(PatrolTorsoBoneNames[i]);
-            if (boneIndex >= 0)
-            {
-                torsoBoneIndices.Add(boneIndex);
-            }
-        }
-
-        if (torsoBoneIndices.Count == 0)
-        {
-            return false;
-        }
-
-        var s0Arrays = origMesh.SurfaceGetArrays(0);
-        var verts = s0Arrays[(int)Mesh.ArrayType.Vertex].AsVector3Array();
-        var bones = s0Arrays[(int)Mesh.ArrayType.Bones].AsInt32Array();
-        var weights = s0Arrays[(int)Mesh.ArrayType.Weights].AsFloat32Array();
-        var indices = s0Arrays[(int)Mesh.ArrayType.Index].AsInt32Array();
-        if (verts == null || verts.Length == 0 || bones == null || weights == null || indices == null || indices.Length < 3)
-        {
-            return false;
-        }
-
-        int stride = bones.Length / verts.Length;
-        if (stride <= 0 || bones.Length != verts.Length * stride || weights.Length != verts.Length * stride)
-        {
-            return false;
-        }
-
-        var isTorsoVertex = new bool[verts.Length];
-        for (int v = 0; v < verts.Length; v++)
-        {
-            int bestBone = -1;
-            float bestWeight = -1.0f;
-            int offset = v * stride;
-            for (int k = 0; k < stride; k++)
-            {
-                float w = weights[offset + k];
-                if (w > bestWeight)
-                {
-                    bestWeight = w;
-                    bestBone = bones[offset + k];
-                }
-            }
-
-            isTorsoVertex[v] = torsoBoneIndices.Contains(bestBone);
-        }
-
-        var bodyIndices = new List<int>(indices.Length);
-        var torsoIndices = new List<int>(indices.Length / 4);
-        for (int t = 0; t + 2 < indices.Length; t += 3)
-        {
-            int a = indices[t];
-            int b = indices[t + 1];
-            int c = indices[t + 2];
-            if (isTorsoVertex[a] && isTorsoVertex[b] && isTorsoVertex[c])
-            {
-                torsoIndices.Add(a);
-                torsoIndices.Add(b);
-                torsoIndices.Add(c);
-            }
-            else
-            {
-                bodyIndices.Add(a);
-                bodyIndices.Add(b);
-                bodyIndices.Add(c);
-            }
-        }
-
-        if (torsoIndices.Count == 0 || bodyIndices.Count == 0)
-        {
-            return false;
-        }
-
-        var origFormat = origMesh.SurfaceGetFormat(0);
-        var origUniformMat = origMesh.SurfaceGetMaterial(0);
-        var mesh = new ArrayMesh();
-
-        var bodyArrays = s0Arrays.Duplicate();
-        bodyArrays[(int)Mesh.ArrayType.Index] = Variant.From(bodyIndices.ToArray());
-        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, bodyArrays, null, null, origFormat);
-        mesh.SurfaceSetMaterial(0, origUniformMat);
-
-        int origSurfaceCount = origMesh.GetSurfaceCount();
-        for (int s = 1; s < origSurfaceCount; s++)
-        {
-            mesh.AddSurfaceFromArrays(
-                Mesh.PrimitiveType.Triangles,
-                origMesh.SurfaceGetArrays(s),
-                null,
-                null,
-                origMesh.SurfaceGetFormat(s));
-            mesh.SurfaceSetMaterial(s, origMesh.SurfaceGetMaterial(s));
-        }
-
-        var torsoArrays = s0Arrays.Duplicate();
-        torsoArrays[(int)Mesh.ArrayType.Index] = Variant.From(torsoIndices.ToArray());
-        torsoSurfaceIndex = origSurfaceCount;
-        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, torsoArrays, null, null, origFormat);
-        mesh.SurfaceSetMaterial(torsoSurfaceIndex, origUniformMat);
-
-        splitMesh = mesh;
-        return true;
-    }
-
-    private static void BindBoneAttachment(Node3D rig, Skeleton3D skeleton, string attachmentName, string defaultBoneName)
-    {
-        if (rig.GetNodeOrNull<BoneAttachment3D>(attachmentName) is not BoneAttachment3D attachment)
+        if (!_patrolTorsoTargets.TryGetValue(id, out var torsoTarget))
         {
             return;
         }
 
-        attachment.UseExternalSkeleton = true;
-        attachment.ExternalSkeleton = attachment.GetPathTo(skeleton);
-        if (string.IsNullOrEmpty(attachment.BoneName))
+        if (ShouldHighlightPatrolDownedTorso(hp))
         {
-            attachment.BoneName = defaultBoneName;
-        }
-    }
-
-    private static Skeleton3D FindSkeleton3D(Node root)
-    {
-        if (root is Skeleton3D skeleton)
-        {
-            return skeleton;
-        }
-
-        foreach (var child in root.GetChildren())
-        {
-            if (FindSkeleton3D(child) is Skeleton3D found)
+            _patrolDownedTorsoMaterial ??= new StandardMaterial3D
             {
-                return found;
-            }
+                AlbedoColor = PatrolDownedTorsoColor,
+                Roughness = 0.72f
+            };
+            torsoTarget.MeshNode.SetSurfaceOverrideMaterial(torsoTarget.TorsoSurfaceIndex, _patrolDownedTorsoMaterial);
         }
-
-        return null;
+        else
+        {
+            torsoTarget.MeshNode.SetSurfaceOverrideMaterial(torsoTarget.TorsoSurfaceIndex, null);
+        }
     }
 
-    private static MeshInstance3D FindFirstMeshInstance(Node root)
-    {
-        if (root is MeshInstance3D meshInstance)
-        {
-            return meshInstance;
-        }
-
-        foreach (var child in root.GetChildren())
-        {
-            if (FindFirstMeshInstance(child) is MeshInstance3D found)
-            {
-                return found;
-            }
-        }
-
-        return null;
-    }
-
-    private bool UpdateLocomotionAndYaw(
-        Node3D node,
+    private void UpdateRigAnimationTree(
+        Node3D rig,
         string id,
-        Vector3 nextPos,
-        bool canMove,
-        bool isDowned,
-        bool isZeroTimePreview,
-        float snapshotDt)
+        float moveSpeedScale,
+        string targetAnim,
+        bool firedThisTick)
     {
-        if (!_previousPositions.TryGetValue(id, out var prevPos))
-        {
-            _previousPositions[id] = nextPos;
-            _actorMovingStates[id] = false;
-            _moveStateHoldTimers[id] = 0.0f;
-            return false;
-        }
-
-        if (isDowned || !canMove)
-        {
-            _previousPositions[id] = nextPos;
-            _actorMovingStates[id] = false;
-            _moveStateHoldTimers[id] = 0.0f;
-            return false;
-        }
-
-        float dx = nextPos.X - prevPos.X;
-        float dz = nextPos.Z - prevPos.Z;
-        float distSq = dx * dx + dz * dz;
-
-        if (distSq > 1e-7f)
-        {
-            _previousPositions[id] = nextPos;
-            _actorMovingStates[id] = true;
-            _moveStateHoldTimers[id] = MoveStateHoldSeconds;
-
-            if (node.GetNodeOrNull<Node3D>("CharacterRig") is Node3D rig)
-            {
-                float desiredYaw = Mathf.Atan2(dx, dz);
-                float smoothedYaw = Mathf.LerpAngle(rig.Rotation.Y, desiredYaw, 0.35f);
-                rig.Rotation = new Vector3(0.0f, smoothedYaw, 0.0f);
-            }
-
-            return true;
-        }
-
-        if (isZeroTimePreview)
-        {
-            return _actorMovingStates.TryGetValue(id, out bool previewMoving) && previewMoving;
-        }
-
-        _previousPositions[id] = nextPos;
-
-        if (_actorMovingStates.TryGetValue(id, out bool wasMoving) && wasMoving)
-        {
-            float remainingHold = (_moveStateHoldTimers.TryGetValue(id, out float hold) ? hold : 0.0f) -
-                                  (snapshotDt > 0.0f ? snapshotDt : MoveStateHoldSeconds);
-            if (remainingHold > 0.0f)
-            {
-                _moveStateHoldTimers[id] = remainingHold;
-                return true;
-            }
-        }
-
-        _actorMovingStates[id] = false;
-        _moveStateHoldTimers[id] = 0.0f;
-        return false;
-    }
-
-    private static void OrientRigTowardDirection(Node3D rig, float dx, float dz, float blend = 0.45f)
-    {
-        if (dx * dx + dz * dz <= 1e-6f)
+        if (rig.GetNodeOrNull<AnimationTree>("AnimationTree") is not AnimationTree animTree)
         {
             return;
         }
 
-        float desiredYaw = Mathf.Atan2(dx, dz);
-        float smoothedYaw = Mathf.LerpAngle(rig.Rotation.Y, desiredYaw, blend);
-        rig.Rotation = new Vector3(0.0f, smoothedYaw, 0.0f);
+        if (!animTree.Active)
+        {
+            animTree.Active = true;
+        }
+
+        animTree.Set("parameters/move/move_speed_scale/scale", moveSpeedScale);
+        animTree.Set("parameters/crawl/crawl_speed_scale/scale", moveSpeedScale);
+
+        if (!_currentAnimStates.TryGetValue(id, out var currentAnim) || currentAnim != targetAnim)
+        {
+            var playback = animTree.Get("parameters/playback").As<AnimationNodeStateMachinePlayback>();
+            playback?.Travel(targetAnim);
+            if (firedThisTick && targetAnim == "fire")
+            {
+                animTree.Advance(0.1);
+            }
+            _currentAnimStates[id] = targetAnim;
+        }
     }
 
-    public static float ComputeMoveSpeedScale(float hpRatio, bool isSprinting, SoldierStance stance)
+    private void UpdateActorHealthBar(Node3D node, string id, int hp, int maxHp, bool showHealthBarWhenInjured)
     {
-        float stanceMultiplier = stance switch
+        if (node.GetNodeOrNull<MeshInstance3D>("HealthBar") is not MeshInstance3D healthBar)
         {
-            SoldierStance.Prone => Simulation.ProneMoveSpeedMultiplier,
-            SoldierStance.Kneeling => Simulation.KneelingMoveSpeedMultiplier,
-            _ => 1.0f,
-        };
-        float sprintMultiplier = isSprinting && stance == SoldierStance.Standing
-            ? SprintSpeedMultiplier
-            : 1.0f;
-        return Mathf.Clamp(hpRatio, MinMoveSpeedScale, MaxMoveSpeedScale) *
-               sprintMultiplier *
-               stanceMultiplier;
+            return;
+        }
+
+        bool showBar = showHealthBarWhenInjured && ShouldShowHealthBar(hp, maxHp);
+        healthBar.Visible = showBar;
+        if (showBar)
+        {
+            float fillRatio = ComputeHealthBarFillRatio(hp, maxHp);
+            if (_soldierHealthBarMaterials.TryGetValue(id, out var barMat))
+            {
+                barMat.SetShaderParameter("fill_ratio", fillRatio);
+            }
+            else if (healthBar.MaterialOverride is ShaderMaterial overrideMat)
+            {
+                overrideMat.SetShaderParameter("fill_ratio", fillRatio);
+            }
+        }
     }
 
     public static string ResolveTargetAnimState(
@@ -1242,284 +675,6 @@ void fragment() {
             return "cover";
         }
         return "idle";
-    }
-
-    public static float ComputeRigOffsetY(SoldierStance stance, string animState)
-    {
-        if (stance == SoldierStance.Kneeling && animState != "cover" && animState != "downed")
-        {
-            return CrouchRigOffsetY;
-        }
-        return 0.0f;
-    }
-
-    private void ApplyActorStateVisuals(
-        Node3D node,
-        string id,
-        int hp,
-        float hpRatio,
-        bool isSprinting,
-        float weaponCooldown,
-        bool inCover,
-        Vec3 coverNormal,
-        string statusSuffix = "",
-        int revivedCap = 100,
-        bool disableColliderWhenDowned = true,
-        SoldierStance stance = SoldierStance.Standing,
-        bool isMoving = false,
-        bool firedThisTick = false,
-        Vector3? fireTargetPosition = null,
-        Vector3? fallbackThreatPosition = null,
-        bool carryingBergen = false,
-        bool showHealthBarWhenInjured = false,
-        int maxHp = SoldierMaxHp,
-        Vec3? explicitFacing = null,
-        bool preferExplicitFacing = false)
-    {
-        bool isDowned = hp <= 0;
-        var baseColor = _actorBaseColors.TryGetValue(id, out var color) ? color : Colors.White;
-
-        float moveSpeedScale = ComputeMoveSpeedScale(hpRatio, isSprinting, stance);
-        _actorMoveSpeedScales[id] = moveSpeedScale;
-
-        bool hasShotTimer = _shotFireTimers.TryGetValue(id, out float shotTimer) && shotTimer > 0.0f;
-        bool isFiring = !isDowned && !isMoving && (firedThisTick || hasShotTimer || weaponCooldown > 0.25f);
-        string targetAnim = ResolveTargetAnimState(isDowned, isFiring, isMoving, inCover, stance);
-        if (isDowned)
-        {
-            _shotFireTimers.Remove(id);
-        }
-
-        if (node.GetNodeOrNull<Node3D>("CharacterRig") is Node3D rig)
-        {
-            rig.Position = new Vector3(0.0f, ComputeRigOffsetY(stance, targetAnim), 0.0f);
-            rig.Scale = Vector3.One;
-
-            if ((targetAnim == "fire" || (targetAnim == "prone" && isFiring)) && fireTargetPosition.HasValue)
-            {
-                var tp = fireTargetPosition.Value;
-                OrientRigTowardDirection(rig, tp.X - node.GlobalPosition.X, tp.Z - node.GlobalPosition.Z, 0.7f);
-            }
-            else if (preferExplicitFacing && !isDowned && !isMoving && explicitFacing.HasValue)
-            {
-                var ef = explicitFacing.Value;
-                OrientRigTowardDirection(rig, ef.X, ef.Z, 0.65f);
-            }
-            else if (inCover && (coverNormal.X * coverNormal.X + coverNormal.Z * coverNormal.Z) > 1e-6f)
-            {
-                OrientRigTowardDirection(rig, coverNormal.X, coverNormal.Z, 0.45f);
-            }
-            else if (!isDowned && !isMoving && explicitFacing.HasValue)
-            {
-                var ef = explicitFacing.Value;
-                OrientRigTowardDirection(rig, ef.X, ef.Z, 0.65f);
-            }
-            else if (targetAnim == "cover" && fallbackThreatPosition.HasValue)
-            {
-                var tp = fallbackThreatPosition.Value;
-                OrientRigTowardDirection(rig, tp.X - node.GlobalPosition.X, tp.Z - node.GlobalPosition.Z, 0.35f);
-            }
-
-            rig.Rotation = new Vector3(0.0f, rig.Rotation.Y, 0.0f);
-
-            if (_actorAccentMaterials.TryGetValue(id, out var accentMat))
-            {
-                accentMat.AlbedoColor = isDowned ? DownedColor : baseColor;
-            }
-
-            if (_patrolTorsoTargets.TryGetValue(id, out var torsoTarget))
-            {
-                if (ShouldHighlightPatrolDownedTorso(hp))
-                {
-                    _patrolDownedTorsoMaterial ??= new StandardMaterial3D
-                    {
-                        AlbedoColor = PatrolDownedTorsoColor,
-                        Roughness = 0.72f
-                    };
-                    torsoTarget.MeshNode.SetSurfaceOverrideMaterial(torsoTarget.TorsoSurfaceIndex, _patrolDownedTorsoMaterial);
-                }
-                else
-                {
-                    torsoTarget.MeshNode.SetSurfaceOverrideMaterial(torsoTarget.TorsoSurfaceIndex, null);
-                }
-            }
-
-            if (rig.GetNodeOrNull<BoneAttachment3D>("BergenAttachment") is BoneAttachment3D bergenAttachment)
-            {
-                bergenAttachment.Visible = carryingBergen;
-            }
-
-            if (rig.GetNodeOrNull<AnimationTree>("AnimationTree") is AnimationTree animTree)
-            {
-                if (!animTree.Active)
-                {
-                    animTree.Active = true;
-                }
-
-                animTree.Set("parameters/move/move_speed_scale/scale", moveSpeedScale);
-                animTree.Set("parameters/crawl/crawl_speed_scale/scale", moveSpeedScale);
-
-                if (!_currentAnimStates.TryGetValue(id, out var currentAnim) || currentAnim != targetAnim)
-                {
-                    var playback = animTree.Get("parameters/playback").As<AnimationNodeStateMachinePlayback>();
-                    playback?.Travel(targetAnim);
-                    if (firedThisTick && targetAnim == "fire")
-                    {
-                        animTree.Advance(0.1);
-                    }
-                    _currentAnimStates[id] = targetAnim;
-                }
-            }
-        }
-
-        if (node.GetNodeOrNull<Node3D>("CoverIndicator") is Node3D coverIndicator)
-        {
-            bool showCover = !isDowned && inCover;
-            coverIndicator.Visible = showCover;
-            if (showCover)
-            {
-                var dir = new Vector3(coverNormal.X, 0.0f, coverNormal.Z);
-                if (dir.LengthSquared() > 1e-6f)
-                {
-                    dir = dir.Normalized();
-                    coverIndicator.Position = new Vector3(dir.X * 0.48f, 0.55f, dir.Z * 0.48f);
-                    coverIndicator.Rotation = new Vector3(0.0f, Mathf.Atan2(dir.X, dir.Z), 0.0f);
-                }
-                else
-                {
-                    coverIndicator.Position = new Vector3(0.0f, 0.55f, -0.48f);
-                    coverIndicator.Rotation = Vector3.Zero;
-                }
-            }
-        }
-
-        if (node.GetNodeOrNull<CollisionShape3D>("SelectionBody/CollisionShape3D") is CollisionShape3D shape)
-        {
-            shape.Disabled = disableColliderWhenDowned && isDowned;
-        }
-
-        if (node.GetNodeOrNull<CollisionShape3D>("PresenceArea/PresenceShape") is CollisionShape3D presenceShape)
-        {
-            presenceShape.Disabled = isDowned;
-        }
-
-        if (node.GetNodeOrNull<Label3D>("Label3D") is Label3D label)
-        {
-            if (isDowned)
-            {
-                label.Text = $"{id} [DOWN]";
-            }
-            else if (revivedCap < 100)
-            {
-                label.Text = $"{id} ({hp}/{revivedCap}){statusSuffix}";
-            }
-            else if (hp < 100)
-            {
-                label.Text = $"{id} ({hp}){statusSuffix}";
-            }
-            else
-            {
-                label.Text = $"{id}{statusSuffix}";
-            }
-        }
-
-        if (node.GetNodeOrNull<MeshInstance3D>("HealthBar") is MeshInstance3D healthBar)
-        {
-            bool showBar = showHealthBarWhenInjured && ShouldShowHealthBar(hp, maxHp);
-            healthBar.Visible = showBar;
-            if (showBar)
-            {
-                float fillRatio = ComputeHealthBarFillRatio(hp, maxHp);
-                if (_soldierHealthBarMaterials.TryGetValue(id, out var barMat))
-                {
-                    barMat.SetShaderParameter("fill_ratio", fillRatio);
-                }
-                else if (healthBar.MaterialOverride is ShaderMaterial overrideMat)
-                {
-                    overrideMat.SetShaderParameter("fill_ratio", fillRatio);
-                }
-            }
-        }
-    }
-
-    public static bool ShouldShowHealthBar(int hp, int maxHp)
-    {
-        return maxHp > 0 && hp < maxHp;
-    }
-
-    public static float ComputeHealthBarFillRatio(int hp, int maxHp)
-    {
-        if (maxHp <= 0)
-        {
-            return 0.0f;
-        }
-
-        return Mathf.Clamp((float)hp / maxHp, 0.0f, 1.0f);
-    }
-
-    private void EnsureHealthBar(Node3D actorNode, string id)
-    {
-        if (actorNode.GetNodeOrNull<MeshInstance3D>("HealthBar") is MeshInstance3D existing)
-        {
-            if (existing.MaterialOverride is ShaderMaterial existingMat)
-            {
-                _soldierHealthBarMaterials[id] = existingMat;
-            }
-            return;
-        }
-
-        _healthBarShader ??= new Shader { Code = HealthBarShaderCode };
-        var barMat = new ShaderMaterial
-        {
-            Shader = _healthBarShader,
-            RenderPriority = 10
-        };
-        barMat.SetShaderParameter("fill_ratio", 1.0f);
-
-        var healthBar = new MeshInstance3D
-        {
-            Name = "HealthBar",
-            Position = new Vector3(0.0f, HealthBarHeight, 0.0f),
-            Mesh = new QuadMesh { Size = HealthBarSize },
-            MaterialOverride = barMat,
-            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-            Visible = false
-        };
-
-        actorNode.AddChild(healthBar);
-        _soldierHealthBarMaterials[id] = barMat;
-    }
-
-    public static TracerSegment ComputeTracerSegment(Vector3 from, Vector3 to, float progress, float maxStreakLength)
-    {
-        Vector3 delta = to - from;
-        float totalLength = delta.Length();
-        if (totalLength <= 1e-5f)
-        {
-            return new TracerSegment(from, from, from, 0.0f);
-        }
-
-        Vector3 dir = delta / totalLength;
-        float streakLength = Mathf.Min(totalLength, Mathf.Max(0.0f, maxStreakLength));
-        float clampedProgress = Mathf.Clamp(progress, 0.0f, 1.0f);
-        float travelSpan = totalLength - streakLength;
-        float startDist = clampedProgress * travelSpan;
-        float endDist = startDist + streakLength;
-
-        Vector3 start = from + dir * startDist;
-        Vector3 end = from + dir * endDist;
-        Vector3 center = (start + end) * 0.5f;
-        return new TracerSegment(start, end, center, streakLength);
-    }
-
-    public static float ComputeTracerDuration(float distance)
-    {
-        if (distance <= 0.0f)
-        {
-            return MinTracerDurationSeconds;
-        }
-
-        return Mathf.Clamp(distance / TracerSpeedMetersPerSecond, MinTracerDurationSeconds, TracerDurationSeconds);
     }
 
     private void SpawnShotTracer(string shooterId, string targetId, Vec3 shooterPos, Vec3 targetPos, bool hit)
@@ -1576,71 +731,5 @@ void fragment() {
             ElapsedSeconds = 0.0f,
             DurationSeconds = duration
         });
-    }
-
-    private void UpdateSelectionRings(SimulationSnapshotDto snapshot = null)
-    {
-        foreach (var (id, node) in _soldierNodes)
-        {
-            if (node.GetNodeOrNull<Node3D>("SelectionRing") is Node3D ring)
-            {
-                bool isAlive = true;
-                if (snapshot != null)
-                {
-                    for (int i = 0; i < snapshot.Soldiers.Length; i++)
-                    {
-                        if (snapshot.Soldiers[i].Id == id)
-                        {
-                            isAlive = snapshot.Soldiers[i].Hp > 0;
-                            break;
-                        }
-                    }
-                }
-
-                ring.Visible = isAlive && id == _selectedSoldierId;
-            }
-        }
-    }
-
-    private void UpdateFocusReticles(SimulationSnapshotDto snapshot)
-    {
-        var focusedTargets = new HashSet<string>();
-        if (snapshot != null)
-        {
-            for (int i = 0; i < snapshot.Soldiers.Length; i++)
-            {
-                var soldier = snapshot.Soldiers[i];
-                if (soldier.Hp > 0 &&
-                    soldier.OrderKind == OrderKind.AttackTarget &&
-                    !string.IsNullOrEmpty(soldier.AttackTargetId))
-                {
-                    focusedTargets.Add(soldier.AttackTargetId);
-                }
-            }
-        }
-
-        foreach (var (patrolId, node) in _patrolNodes)
-        {
-            if (node.GetNodeOrNull<Node3D>("FocusReticle") is not Node3D reticle)
-            {
-                continue;
-            }
-
-            bool isVisibleTarget = false;
-            if (snapshot != null && focusedTargets.Contains(patrolId))
-            {
-                for (int i = 0; i < snapshot.Patrol.Length; i++)
-                {
-                    var patrol = snapshot.Patrol[i];
-                    if (patrol.Id == patrolId)
-                    {
-                        isVisibleTarget = patrol.Hp > 0 && patrol.Posture != PatrolPostureKind.EscapedOffMap && patrol.IsSpotted;
-                        break;
-                    }
-                }
-            }
-
-            reticle.Visible = isVisibleTarget;
-        }
     }
 }

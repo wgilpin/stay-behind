@@ -4,6 +4,35 @@ namespace StayBehind.PlayerInput;
 
 public partial class CommandController
 {
+    public bool HandleCacheBergens()
+    {
+        if (string.IsNullOrEmpty(_selectedSoldierId) ||
+            _simulationHost == null ||
+            _simulationHost.MissionOutcome != (int)MissionOutcomeKind.InProgress)
+        {
+            return false;
+        }
+
+        if (!IsSoldierAlive(_selectedSoldierId))
+        {
+            ClearSelection();
+            return false;
+        }
+
+        if (_simulationHost.HasBergenCache)
+        {
+            return false;
+        }
+
+        _simulationHost.EnqueueCommand(PlayerCommandDto.CacheBergens(_selectedSoldierId));
+        return true;
+    }
+
+    public static bool CanTriggerRetreatSquad(bool allowOpenExtraction, int missionOutcome)
+    {
+        return allowOpenExtraction && missionOutcome == (int)MissionOutcomeKind.InProgress;
+    }
+
     public static bool CanTriggerRetreatSquadForSnapshot(SimulationSnapshotDto snapshot)
     {
         return snapshot != null && snapshot.CanRetreatMapEdge;
