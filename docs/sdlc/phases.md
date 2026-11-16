@@ -1,53 +1,53 @@
-# Phases — Stay-Behind UK (Slice 2A)
+# Phases — Stay-Behind UK (Slice 2B)
 
-Slice 2A builds vertically from an end-to-end campaign tracer connecting the 2D `HideoutScreen` to `FarmsteadSlice1` with open bergen extraction and persistent squad carryover (Phase 01), into tactical scavenging, bergen bulk hauling, and `5.56mm` → `5.45mm` calibre scarcity (Phase 02), then adds broken-patrol runners, `ParishAlert` escalation, and the `QRF = 0:00` Fighting-Order scatter timer (Phase 03), layers the full "Survival vs. Signature" covert hideout prep and compromise/relocation loop (Phase 04), and closes the 5–7 day operation with the hand-authored `RoadsideRelay` pharmacy/relay map and demolition finale (Phase 05).
+Slice 2B starts with a vertical navigation/flat-seam spike and dynamic `MapBounds` tracer (Phase 01), wires `SiteManifest`, `Operation.fs` sub-modules, and woodland `BaseEntranceZone` extraction with enemy LOS/proximity compromise (Phase 02), converts `Farmstead` and `RoadsideRelay` into config-stitched POI routes while splitting oversized C# presenters/controllers (Phase 03), replaces `QRF = 0:00` teleport-scatter with spawned QRF combat waves (Phase 04), and finishes with suppression and grenades (Phase 05).
 
-## Phase 01 — Campaign Loop and Open Extraction Tracer
+## Phase 01 — Navigation Stitching Spike & Chunk Tracer
 
-**Goal:** Prove the `OperationState` ↔ `OperationSession` ↔ `HideoutScreen` ↔ `FarmsteadSlice1` seam end-to-end with always-open bergen extraction and persistent day/HP/permadeath carryover.
+**Goal:** Settle Godot 4.7 multi-chunk navigation (`NavigationLink3D` vs. runtime `BakeNavigationMesh`) across flat-collar chunk seams and wire `MapRecipe` → `RaidHost.tscn` → `RaidMapDefinition` with dynamic `MapBounds`.
 
-**Works after this phase:** Boot into the 2D `HideoutScreen` on Day 1 of 7, launch a raid on `FarmsteadSlice1`, extract at cached bergens at any time without requiring a full patrol wipe, and return to Day 2 with persistent HP, `25%` revived caps, and permanent death for unrevived `0`-HP casualties—while direct `FarmsteadSlice1` standalone runs keep working.
+**Works after this phase:** Boot a stitched two-chunk woodland route from a `MapRecipe`, pan the camera and render undistorted `~0.5m/cell` fog of war across multi-chunk `MapBounds` (with `SpatialSensorService.cs` and `FogOfWarRenderer.cs` split `< 750` lines), and pathfind across the seam.
 
-**Not in this phase:** Container/corpse looting, calibre ammo tracking, map-edge retreats, patrol runners, QRF timers, hideout signature tasks, or `RoadsideRelay.tscn`.
+**Not in this phase:** Woodland base extraction/exposure rules, `SiteManifest`, full POI chunks, QRF waves, suppression, or grenades.
 
 **Depends on:** nothing
 
-## Phase 02 — Scavenging, Bergens, and Calibre Scarcity
+## Phase 02 — Woodland Base Extraction & Hideout Exposure
 
-**Goal:** Add timed container and corpse looting, Fighting-Order 1-pocket vs. bergen bulk hauling, map-edge emergency retreats, and finite `5.56mm` → captured `5.45mm` rifle/ammo logistics.
+**Goal:** Split `Operation.fs` (`< 750` lines), introduce `SiteManifest` (keeping `RaidSiteKind` shims), and replace instant `BergenCache`/`RetreatMapEdge` extraction with physical woodland `BaseEntranceZone` extraction and enemy LOS/proximity `HideoutCompromise`.
 
-**Works after this phase:** Search `FarmsteadSlice1` containers (temporarily seeded with mixed `Rations`, `Fuel`, `Meds`, and `Batteries`) and downed Russian bodies on timed bars, pack bulk haul into worn or cached bergens (or 1 light item in Fighting Order), retreat off the map edge in Fighting Order at the cost of cached bergens, and swap squadmates onto captured `5.45mm` rifles on `HideoutScreen` as `5.56mm` runs dry.
+**Works after this phase:** Preview site intel on `HideoutScreen` via `SiteManifest`, deploy from and extract only at the woodland `BaseEntranceZone` (living `Hp > 0` squadmates rally; field `0`-HP casualties KIA; unrecovered bergens forfeited), and spike compromise when spotted or pursued home.
 
-**Not in this phase:** Broken-patrol off-map runners, `ParishAlert`, `QRF` countdown scatter, hideout stove/charger/medical/radio tasks, or `RoadsideRelay.tscn`.
+**Not in this phase:** Stitched `Farmstead`/`RoadsideRelay` POI chunk conversions, spawned QRF waves, suppression, or grenades.
 
 **Depends on:** Phase 01
 
-## Phase 03 — Patrol Runners, Parish Alert, and QRF Scatter
+## Phase 03 — Stitched Rural Routes
 
-**Goal:** Escalate campaign pressure on loud or messy raids with broken-patrol off-map runners, `ParishAlert` patrol scaling, and a visible `QRF` timer that scatters slow squads in Fighting Order at `0:00`.
+**Goal:** Split `ActorPresenter.cs`, `CommandController.cs`, `TacticalHud.cs`, and `HideoutScreenController.cs` (`< 750` lines) and convert `Farmstead` and `RoadsideRelay` into flat-collared POI chunks stitched from `WoodlandBase` via `MapRecipe` configs.
 
-**Works after this phase:** Trigger a `~90–120s` QRF HUD countdown on loud contact, stop broken patrol survivors before they flee off-map via `PatrolRetreatExit` (`RunnerEscaped`) to spike `ParishAlert` and `HideoutCompromise`, face tougher patrols at higher `ParishAlert`, and suffer immediate Fighting-Order scatter (forfeiting cached bergens, bulk loot, and `0`-HP downed teammates) when `QRF` hits `0:00`.
+**Works after this phase:** Run full scavenging, cutaway building occlusion, runner escape, and comms-relay demolition operations across config-composed `WoodlandBase → Connector → POI` routes while keeping standalone Slice 1/2A fallback scenes green.
 
-**Not in this phase:** Hideout stove, battery charger, medical healing, radio forecasts, voluntary relocation, `100%` bug-outs, or `RoadsideRelay.tscn`.
+**Not in this phase:** Spawned QRF combat waves (retains existing QRF timer until Phase 04), suppression, or grenades.
 
 **Depends on:** Phase 01, Phase 02
 
-## Phase 04 — Covert Hideout Signature and Relocation
+## Phase 04 — Spawned QRF Combat Waves
 
-**Goal:** Deliver the "Survival vs. Signature" shelter loop with cold-and-dark rest, fuel-burning stove and charger tasks, 1–2 day medical healing, radio forecasts, relocation, and `100%`-compromise bug-outs.
+**Goal:** Split `ThreatAudioPresenter.cs` (`< 750` lines) and replace `QRF = 0:00` teleport-scatter with spawned Russian QRF combat waves entering at `QrfEntryAnchor`s and sweeping back toward the woodland withdrawal corridor.
 
-**Works after this phase:** Spend scavenged `Fuel`, `Rations`, and `Meds` between raids to cook hot stamina buffs, dry soaked kit for accuracy, recharge drone batteries, heal wounded fighters past `25%` HP over 1–2 days, and preview weather/patrols—relocating within carry limits before rising `HideoutCompromise` hits `100%` and forces an exhausting midnight bug-out.
+**Works after this phase:** Trigger loud contact or relay rigging to start the QRF arrival countdown, fight or break contact against real rapid-reaction waves (plus follow-up escalation waves) across stitched chunks, and extract physically at `BaseEntranceZone`.
 
-**Not in this phase:** `RoadsideRelay.tscn` map authoring, split site loot tables, demolition parts/codes, or comms relay rigging and operation victory.
+**Not in this phase:** Firefight suppression mechanics or thrown grenades.
 
 **Depends on:** Phase 01, Phase 02, Phase 03
 
-## Phase 05 — Roadside Pharmacy and Comms Relay Finale
+## Phase 05 — Suppression & Grenades
 
-**Goal:** Author `RoadsideRelay.tscn`, split site loot pools across both maps, and wire demolition parts/codes plus comms relay rigging to complete the 5–7 day operation win/loss arc.
+**Goal:** Split `AmbienceAndUiAudioPresenter.cs` (`< 750` lines), add pure-F# `Suppression.fs` and `Grenades.fs`, and widen `PlayerCommandKind` (`14 → 15` for `ThrowGrenade`) with HUD, VFX, and audio cues.
 
-**Works after this phase:** Raid either `FarmsteadSlice1` (food/fuel/codes) or `RoadsideRelay.tscn` (cutaway pharmacy meds/batteries and fenced comms relay with `>= 2.35m` navmesh-safe doorways), collect demolition parts and recognition codes across raids, rig the comms relay (starting the QRF timer immediately), and extract at cached bergens before `0:00` to win Slice 2A.
+**Works after this phase:** Pin enemies (and suffer suppression under heavy fire/blasts), throw finite fuse-timed grenades to break contact or clear cover, and play the complete Slice 2B operation end-to-end.
 
-**Not in this phase:** Stitched terrain chunks, regional OS map, cell seeding, civilian stealth, EW jammers, night/thermals, grenades, or disk save files.
+**Not in this phase:** Slice 3 regional OS map/cells/caches/national war, Slice 4 grey-man towns/psych profiles, 3D walkable hideouts, enemy drones, EW jammers, night/thermals, or disk saves.
 
 **Depends on:** Phase 01, Phase 02, Phase 03, Phase 04

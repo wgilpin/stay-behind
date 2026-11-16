@@ -1,0 +1,35 @@
+# Phase 01 — Navigation Stitching Spike & Chunk Tracer
+
+**Goal:** Settle Godot 4.7 multi-chunk navigation (`NavigationLink3D` vs. runtime `BakeNavigationMesh`) across flat-collar chunk seams and wire `MapRecipe` → `RaidHost.tscn` → `RaidMapDefinition` with dynamic `MapBounds`.
+
+## Scope
+
+Introduces generic map contracts (`BaseEntranceZone`, `RaidMapDefinition`, `RaidMapDefinitionDto`, `Interop.CreateScenarioFromMapDefinition`) in `StayBehind.Core` and declarative recipe/transform planning (`MapRecipeLoader.cs`, `RaidLayoutPlanner.cs`) under `Scripts/World/`; splits `SpatialSensorService.cs` (`1,225` lines) and `FogOfWarRenderer.cs` (`990` lines) below `750` lines via `partial` classes while adding sightline distance culling, non-square `0.5m/cell` `(CellsX, CellsZ)` fog textures + `map_min`/`map_size` shader uniform updates, and dynamic `IsometricCameraRig` pan bounds; and executes the Godot 4.7 navigation stitching spike on two flat-collared `60m × 60m` chunks (`WoodlandBaseChunk.tscn` + `RuralApproachChunk.tscn`) inside `RaidHost.tscn` via `RaidSceneAssembler.cs`, recording the winning navigation strategy in `docs/adr/0003-multi-chunk-navigation-stitching.md`.
+
+## Done criteria
+
+1. **DC-1** — Constructing a `RaidMapDefinition` (carrying `SiteId`, `Bounds`, woodland `BaseEntranceZone`, squad/patrol spawns, `CampfirePosition`, `QrfEntryAnchors`, `RetreatExits`, `LootAnchors`, and `CommsRelayAnchor`) and calling `Interop.CreateScenarioFromMapDefinition` initializes a deterministic `SimulationState` whose soldier spawns, patrol waypoints, retreat exit, and `MapBounds` match the definition without referencing hardcoded `Farmstead` or `RoadsideRelay` coordinates. *(Epic 01)*
+2. **DC-2** — Loading a JSON `MapRecipe` via `MapRecipeLoader` and resolving chunk transforms via `RaidLayoutPlanner` snaps multi-chunk placements (offsets and 90° rotations) into a merged `MapBounds` (`[-30..30] × [-90..30]` for a two-chunk `60m × 120m` route) and transforms local chunk anchors into a world-space `RaidMapDefinitionDto`, rejecting unknown chunk IDs, mismatched socket pairs, or missing/non-woodland `BaseEntranceZone` definitions with explicit errors. *(Epic 01)*
+3. **DC-3** — `SpatialSensorService.cs` and each of its `partial` files stay below `750` lines while preserving all `.tscn` bindings and test contracts, and `SampleSightlines` skips Jolt `IntersectRay` queries when horizontal actor separation exceeds the observer's maximum effective detection envelope (preserving `30m` bergen-carrier patrol detection and airborne drone `ReconRadius`). *(Epic 02)*
+4. **DC-4** — `FogOfWarRenderer.cs` and each of its `partial` files stay below `750` lines, `ConfigureMapBounds(MapBounds)` allocates non-square `(CellsX, CellsZ)` grids at `0.5m/cell` (`120 × 240` on `60m × 120m` bounds) and updates `FogMaterial` `map_min`/`map_size` shader parameters, and `IsometricCameraRig.ConfigureMapBounds` expands camera pan bounds across the stitched `MapBounds` while unconfigured scenes retain legacy `60m × 60m` (`[-30..30]` fog / `[-28..28]` camera) defaults. *(Epic 02)*
+5. **DC-5** — `WoodlandBaseChunk.tscn` and `RuralApproachChunk.tscn` author two `60m × 60m` chunks with flat `Y = 0.0m` socket seam collars (zero perimeter berms on connected sockets, zero `BoxMesh`) and woodland concealment around `BaseEntranceZone`, and the Godot 4.7 navigation spike (`NavigationLink3D` across pre-baked chunk navmeshes vs. single runtime `RaidHost` `BakeNavigationMesh`) records its winning strategy in `docs/adr/0003-multi-chunk-navigation-stitching.md` and proves uninterrupted `NavigationServer3D` pathfinding and `TerrainLayer` height continuity (`|Y| <= 0.05m`) across the `Z = -30.0m` chunk seam. *(Epic 03)*
+6. **DC-6** — Launching `RaidHost.tscn` with `Data/MapRecipes/spike_woodland_approach.json` stitches both chunks via `RaidSceneAssembler`, configures `IsometricCameraRig` and `FogOfWarRenderer` over `60m × 120m` bounds, initializes `SimulationHost` from `RaidMapDefinitionDto`, and lets the player pan and move squadmates smoothly from the woodland base (`Z > 0`) across the `Z = -30.0m` seam into `RuralApproachChunk` (`Z < -35.0m`) with circular, undistorted `0.5m/cell` fog-of-war clearing. *(Epic 03)*
+7. **DC-7** — Standalone launches of `FarmsteadSlice1.tscn` and `RoadsideRelay.tscn`, `StayBehind.Core` engine-free purity (`zero` `"Godot"` substrings across `src/StayBehind.Core/*.fs`), and `PlayerCommandKind = 14` remain green across the full existing `StayBehind.Core.Tests` suite. *(Epic 01, Epic 02, Epic 03)*
+
+## Not in this phase
+
+Woodland base extraction and LOS/proximity `HideoutCompromise` rules (`Phase 02`), `SiteManifest` and `HideoutScreen` route selection (`Phase 02`), stitched `Farmstead` and `RoadsideRelay` POI chunk conversions (`Phase 03`), spawned QRF combat waves (`Phase 04`), suppression and grenades (`Phase 05`).
+
+## Epics
+
+1. `epic-01-raid-map-contracts-and-recipe.md` — Add `BaseEntranceZone` + `RaidMapDefinition` in `StayBehind.Core`, `Interop.CreateScenarioFromMapDefinition`, and pure C# `MapRecipeLoader` + `RaidLayoutPlanner` socket/anchor transform math (`DC-1`, `DC-2`, `DC-7`).
+2. `epic-02-dynamic-bounds-sensor-fog-split.md` — Split `SpatialSensorService.cs` and `FogOfWarRenderer.cs` (`< 750` lines), add sightline distance culling, and wire dynamic `MapBounds` across `IsometricCameraRig` and non-square `0.5m/cell` `FogOfWarRenderer` grids (`DC-3`, `DC-4`, `DC-7`).
+3. `epic-03-nav-stitch-spike-and-raidhost.md` — Author flat-collared `WoodlandBaseChunk.tscn` and `RuralApproachChunk.tscn`, run the Godot 4.7 navigation stitching spike (`ADR 0003`), and wire `RaidSceneAssembler` + `RaidHost.tscn` end-to-end (`DC-5`, `DC-6`, `DC-7`).
+
+Independence: `epic-01` and `epic-02` are independent (touching disjoint files on top of existing `Primitives.MapBounds`) and can run in either order; `epic-03` depends on both `epic-01` and `epic-02`.
+
+## Risks
+
+- **Source-text substring assertions in existing tests:** `ShadersAtmosphereTests`, `MovementNavigationRegressionTests`, `PatrolAwarenessShockTests`, `PatrolCoverSeekingTests`, `PatrolFallbackWipeTests`, `PatrolGoalsTests`, `PatrolRunnersTests`, `ScavengingLogisticsTests`, `LeopardCrawlTests`, and `CrouchWalkPresentationTests` read `SpatialSensorService.cs` and `FogOfWarRenderer.cs` directly from disk and assert specific method/token names. When splitting into `partial` files in `epic-02`, keep those scanned entrypoints/tokens in the primary `.cs` files.
+- **Bergen detection range vs. sightline culling:** Patrols detect bergen-carrying soldiers beyond `28.0m` (`30.0m` verified in `MovementNavigationRegressionTests`). Sightline distance culling in `epic-02` must cull against the maximum effective observer detection radius (`EffectiveSightRange * BergenDetectionRangeMultiplier + margin` and `Drone.ReconRadius`), never raw `28.0m`.
+- **`NavigationRegion3D` SceneTree requirement:** Headless Godot 4.7 navmesh baking and `NavigationServer3D` queries in `epic-03` must attach `RaidHost` to the live `SceneTree` (`get_root().add_child(...)`) and await physics/navigation map synchronization before querying paths.
