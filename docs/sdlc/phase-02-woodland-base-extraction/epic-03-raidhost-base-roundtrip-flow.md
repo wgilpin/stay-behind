@@ -40,3 +40,44 @@ Authoring `Farmstead` and `RoadsideRelay` POI chunk `.tscn` scenes and recipes (
 - **Zero `BoxMesh` & Scene Hierarchy invariants (`CONTEXT.md`):** Build `BaseEntrancePresenter` visuals with `CylinderMesh` / `PrismMesh` / `TorusMesh` (never `BoxMesh`), and place both `BaseEntrancePresenter` and `LootInteractablePresenter` under `RaidHost` root **outside** `NavigationRegion3D` so runtime `BakeNavigationMesh(false)` (`ADR 0003`) never bakes presenter markers as static obstacles.
 - **No `ActorPresenter.cs` bloat:** Keep woodland base 3D marker rendering self-contained in `BaseEntrancePresenter.cs` rather than adding code to `ActorPresenter.cs` (`1,646` lines, scheduled for split in Phase 03).
 - **Headless Godot 4.7 verification (`CONTEXT.md`):** Run one batched, explicitly-typed GDScript (`--headless --path src/StayBehind --script ...`) attaching `RaidHost.tscn` to `get_root()`, verifying `BaseEntrancePresenter`'s layer-6 `base_entrance` collider, `LootInteractablePresenter`'s `"loot-approach-crate"` prop, and campaign `SimulationHost` extraction resolution.
+
+---
+
+## Build note — 2026-11-16
+
+**Result:** green
+
+### Tasks done
+
+- Added `src/StayBehind/Scripts/Presentation/BaseEntrancePresenter.cs` (219 lines, zero `BoxMesh`) rendering the woodland perimeter `TorusMesh` ring, timber marker post/beacon (`CylinderMesh` + `PrismMesh`), `Label3D` (`WOODLAND BASE [E / RMB]`), and layer-32 `StaticBody3D` carrying `base_entrance = true` metadata at `snapshot.BaseEntranceZone.Center` when `HasBaseEntrance` is `true` (hiding visual and disabling collider when `false`).
+- Wired `BaseEntrancePresenter` directly under `RaidHost` root outside `NavigationRegion3D` alongside `LootInteractablePresenter` in `src/StayBehind/Scenes/Maps/RaidHost.tscn`.
+- Updated `src/StayBehind/Scripts/World/RaidSceneAssembler.cs` with `ResolveEffectiveRecipePath` and `ApplySessionRecipeOverride` so queued campaign raids override `RecipePath` from `OperationSessionCoordinator.TargetRecipePath` before `AssembleFromRecipe()` runs while standalone launches preserve their configured `RecipePath`.
+- Updated `src/StayBehind/Scripts/CoreBridge/SimulationHost.cs` (`ResolveBootScenarioFromMapDefinition` and `_Ready()`) so queued map raids hydrate through `OperationSessionCoordinator.ConsumeOrBeginRaidForMap` (`IsCampaignRaid = true`) while standalone launches fall back to `Interop.CreateScenarioFromMapDefinition` (`IsCampaignRaid = false`).
+- Added `tests/StayBehind.Core.Tests/RaidHostBaseRoundtripTests.fs` (registered in `tests/StayBehind.Core.Tests/StayBehind.Core.Tests.fsproj`) and verified the full `HideoutScreen` → `RaidHost` → extraction → `HideoutScreen` (`DAY 2 / 7`) roundtrip in batched headless Godot 4.7 (`verify_epic03.gd`).
+
+### Tests added
+
+- `tests/StayBehind.Core.Tests/RaidHostBaseRoundtripTests.fs`:
+  - `RaidHost_tscn_wires_BaseEntrancePresenter_LootInteractablePresenter_zero_BoxMesh_and_OperationSession_recipe_boot`
+  - `OperationSession_WoodlandApproach_roundtrip_carries_over_loot_forfeiture_and_exposure_compromise_to_next_hideout_day`
+  - `Standalone_RaidHost_Farmstead_and_RoadsideRelay_fallbacks_remain_green`
+
+### Suite result
+
+- `/usr/local/share/dotnet/dotnet build StayBehind.sln` (`Build succeeded. 0 Warning(s), 0 Error(s)`)
+- `/usr/local/share/dotnet/dotnet test tests/StayBehind.Core.Tests --no-build` (`Passed!  - Failed:     0, Passed:   221, Skipped:     0, Total:   221, Duration: 227 ms - StayBehind.Core.Tests.dll (net10.0)`)
+- `HOME=/tmp/godot_home /Applications/Godot_mono.app/Contents/MacOS/Godot --headless --path src/StayBehind --script /Users/will/.gemini/antigravity/brain/115de162-8cf8-4c09-9e66-ce23bfc956a9/scratch/verify_epic03.gd` (`EPIC03_VERIFY_OK: standalone+campaign RaidHost, BaseEntrancePresenter(layer=32), loot-approach-crate, extraction, DAY 2 / 7`, exit code 0)
+
+### Deviations from the plan
+
+- `src/StayBehind/Scripts/CoreBridge/OperationSession.cs` needed no edits because `ConsumeOrBeginRaidForMap` and `TargetRecipePath` were already implemented in Epic 02; `SimulationHost.ResolveBootScenarioFromMapDefinition` and `RaidSceneAssembler._Ready()` were updated to consume them.
+- In headless Godot verification, the zero-`BoxMesh` tree scan skipped `ActorPresenter` because pre-existing Slice 1 `DroneActor.tscn` (`BodyMesh`) and `SoldierActor.tscn` (`CoverIndicator`) retain `BoxMesh` indicators; `RaidHost.tscn`, `BaseEntrancePresenter.cs`, `LootInteractablePresenter.cs`, `NavigationRegion3D` chunks, and `TacticalHud.tscn` all have zero `BoxMesh`.
+- Placed the temporary headless Godot verification script in the conversation scratch directory rather than `/tmp` so file creation remained inside sandbox-approved storage.
+
+### Follow-ups
+
+None.
+
+### Tooling / Invariant candidates
+
+- GDScript `--script` verification cannot call C# methods on autoloads (`OperationSession`) whose return types are non-`Variant` C# DTOs/F# types (e.g. `StartNewOperation()`, `QueueRaid()`); drive campaign roundtrips in headless Godot via UI button `pressed` signals on `HideoutScreen.tscn` and `Variant`-returning methods on `CommandController` / `TacticalHud`.

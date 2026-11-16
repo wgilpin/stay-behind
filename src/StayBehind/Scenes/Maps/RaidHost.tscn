@@ -1,4 +1,4 @@
-[gd_scene load_steps=20 format=3 uid="uid://c8raidhost01"]
+[gd_scene load_steps=21 format=3 uid="uid://c8raidhost01"]
 
 [ext_resource type="Script" path="res://Scripts/CoreBridge/SimulationHost.cs" id="1_simhost"]
 [ext_resource type="Script" path="res://Scripts/Sensors/SpatialSensorService.cs" id="2_sensors"]
@@ -19,6 +19,7 @@
 [ext_resource type="Script" path="res://Scripts/Presentation/BuildingOcclusionController.cs" id="17_building_occ"]
 [ext_resource type="Shader" path="res://Shaders/weather_particle.gdshader" id="18_weather_shader"]
 [ext_resource type="Script" path="res://Scripts/World/RaidSceneAssembler.cs" id="19_assembler"]
+[ext_resource type="Script" path="res://Scripts/Presentation/BaseEntrancePresenter.cs" id="20_base_entrance"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_uk"]
 sky_top_color = Color(0.46, 0.52, 0.58, 1)
@@ -206,6 +207,9 @@ FogOfWarRendererPath = NodePath("../FogOfWarRenderer")
 
 [node name="LootInteractablePresenter" type="Node3D" parent="."]
 script = ExtResource("16_loot_presenter")
+
+[node name="BaseEntrancePresenter" type="Node3D" parent="."]
+script = ExtResource("20_base_entrance")
 
 [node name="SimulationHost" type="Node" parent="."]
 script = ExtResource("1_simhost")

@@ -207,20 +207,20 @@ public partial class SimulationHost : Node
         RaidSiteKind fallbackSite,
         RaidMapDefinitionDto? mapDefinition)
     {
-        var queuedRaid = coordinator?.ConsumePendingRaid();
-        if (queuedRaid != null)
-        {
-            return new RaidBootSelection(queuedRaid, isCampaignRaid: true);
-        }
-
         if (mapDefinition.HasValue)
         {
+            var queuedMapRaid = coordinator?.ConsumeOrBeginRaidForMap(mapDefinition.Value);
+            if (queuedMapRaid != null)
+            {
+                return new RaidBootSelection(queuedMapRaid, isCampaignRaid: true);
+            }
+
             return new RaidBootSelection(
                 Interop.CreateScenarioFromMapDefinition(mapDefinition.Value),
                 isCampaignRaid: false);
         }
 
-        return ResolveBootScenarioForSite(null, fallbackSite);
+        return ResolveBootScenarioForSite(coordinator, fallbackSite);
     }
 
     private OperationSession ResolveOperationSession()
@@ -243,14 +243,15 @@ public partial class SimulationHost : Node
             : SceneFilePath;
         _fallbackSite = ResolveFallbackSiteForScenePath(scenePath);
 
+        var session = ResolveOperationSession();
         var assembler = GetNodeOrNull<RaidSceneAssembler>(AssemblerPath);
         if (assembler != null && !assembler.AssembledMapDefinition.HasValue)
         {
+            assembler.ApplySessionRecipeOverride(session?.Coordinator);
             assembler.AssembleFromRecipe();
         }
 
         _assembledMapDefinition = assembler?.AssembledMapDefinition;
-        var session = ResolveOperationSession();
         var boot = _assembledMapDefinition.HasValue
             ? ResolveBootScenarioFromMapDefinition(session?.Coordinator, _fallbackSite, _assembledMapDefinition)
             : ResolveBootScenarioForSite(session?.Coordinator, _fallbackSite);

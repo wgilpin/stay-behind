@@ -71,6 +71,7 @@
     <Compile Include="NavStitchSpikeTests.fs" />
     <Compile Include="WoodlandBaseExtractionTests.fs" />
     <Compile Include="OperationSiteManifestTests.fs" />
+    <Compile Include="RaidHostBaseRoundtripTests.fs" />
   </ItemGroup>
 
   <ItemGroup>
