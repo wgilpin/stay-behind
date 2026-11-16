@@ -17,6 +17,7 @@
     <Compile Include="SimulationPresets.fs" />
     <Compile Include="SimulationCommands.fs" />
     <Compile Include="SimulationSoldiers.fs" />
+    <Compile Include="QrfWave.fs" />
     <Compile Include="SimulationPatrol.fs" />
     <Compile Include="Simulation.fs" />
     <Compile Include="SiteManifest.fs" />

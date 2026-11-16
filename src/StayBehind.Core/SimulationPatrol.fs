@@ -224,7 +224,7 @@ module internal SimulationPatrol =
             let isTactical = Ai.usesTacticalAwareness state.PatrolGoal
             let adjacentCoverOpt = Map.tryFind memberState.Id sensors.AdjacentCover
 
-            if memberState.Posture = RunningOffMap then
+            if memberState.Posture = RunningOffMap && not memberState.IsQrfMember then
                 let runnerStepDistance = stepDistance * Ai.RunnerSpeedMultiplier
                 let nextPos, _ =
                     advanceTowardDestination
@@ -268,7 +268,7 @@ module internal SimulationPatrol =
                         ShockRemainingSeconds = 0.0f
                         ShockFlinchRemainingSeconds = 0.0f
                         FallbackTarget = None }
-            elif isPatrolRouted then
+            elif isPatrolRouted && not memberState.IsQrfMember then
                 let nextPos, _ =
                     advanceTowardDestination
                         memberState.Position
@@ -295,7 +295,7 @@ module internal SimulationPatrol =
                     ShockRemainingSeconds = 0.0f
                     ShockFlinchRemainingSeconds = 0.0f
                     FallbackTarget = None }
-            elif fallbackState = PatrolFallbackState.FallingBack then
+            elif fallbackState = PatrolFallbackState.FallingBack && not memberState.IsQrfMember then
                 let target = memberState.FallbackTarget |> Option.defaultValue state.PatrolRetreatExit
                 let fallbackStepDistance = stepDistance * Ai.FallbackSpeedMultiplier
                 let nextPos, arrived =
@@ -345,6 +345,9 @@ module internal SimulationPatrol =
             else
                 let visibleTargetOpt =
                     selectPatrolVisibleTarget state effectiveSightRange sensors.Sightlines soldiers memberState
+                match QrfWave.stepQrfPursuer state dt sensors soldiers memberState visibleTargetOpt with
+                | Some qrfStepped -> qrfStepped
+                | None ->
                 let threatPosOpt =
                     match visibleTargetOpt with
                     | Some(target, _) -> Some target.Position

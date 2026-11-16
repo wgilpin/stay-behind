@@ -277,7 +277,8 @@ module OperationRaidFold =
             RetreatExits = retreatExits
             StagedDemolitionParts = max 0 op.Supplies.DemolitionParts
             StagedRelayCodes = max 0 (op.Supplies.RelayCodes - carriedInPocket.RelayCodes)
-            IsRelayRigged = false }
+            IsRelayRigged = false
+            ParishAlert = Math.Clamp(op.ParishAlert, 0, 100) }
 
     let beginRaid (op: OperationState) : SimulationState =
         let profile = raidProfileForAlert op.TargetSite op.ParishAlert
@@ -512,7 +513,7 @@ module OperationRaidFold =
             raid.Patrol
             |> Map.toSeq
             |> Seq.sumBy (fun (_, m) -> if m.Hp <= 0 then 1 else 0)
-        let qrfTriggered = raid.QrfRemainingSeconds.IsSome
+        let qrfTriggered = raid.QrfRemainingSeconds.IsSome || raid.QrfWaveState <> Dormant || raid.QrfWaveCount > 0
         let isScattered =
             match raid.Outcome with
             | ScatteredByQrf _ -> true
@@ -530,6 +531,8 @@ module OperationRaidFold =
         let scatterAlertBonus, scatterCompromiseBonus =
             if isScattered then 15, 20 else 0, 0
 
+        let waveAlertBonus = QrfWave.BaseWaveAlertDelta * max 0 raid.QrfWaveCount
+
         let exposureAlertDelta, exposureCompromiseDelta =
             match raid.BaseExposure with
             | Some summary ->
@@ -538,7 +541,7 @@ module OperationRaidFold =
             | None -> 0, 0
 
         let nextAlert =
-            Math.Clamp(op.ParishAlert + baseAlertDelta + scatterAlertBonus + exposureAlertDelta, 0, 100)
+            Math.Clamp(op.ParishAlert + baseAlertDelta + scatterAlertBonus + waveAlertBonus + exposureAlertDelta, 0, 100)
         let nextCompromise =
             Math.Clamp(op.HideoutCompromise + baseCompromiseDelta + scatterCompromiseBonus + exposureCompromiseDelta, 0, 100)
         nextAlert, nextCompromise

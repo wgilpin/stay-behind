@@ -227,7 +227,13 @@ type PatrolMemberSnapshotDto =
       Awareness: float32
       ShockRemainingSeconds: float32
       HasKnownThreat: bool
-      KnownThreatPosition: Vec3 }
+      KnownThreatPosition: Vec3
+      IsQrfMember: bool }
+
+type QrfPhaseKind =
+    | Dormant = 0
+    | Countdown = 1
+    | WaveActive = 2
 
 [<Struct>]
 type NavSteerEntryDto =
@@ -424,6 +430,7 @@ type SimEventKind =
     | QrfTriggered = 13
     | SquadScatteredByQrf = 14
     | RelayRigged = 15
+    | QrfWaveSpawned = 16
 
 [<Struct>]
 type SimEventDto =

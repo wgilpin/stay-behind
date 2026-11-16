@@ -326,7 +326,8 @@ module internal SimulationPresets =
                   ShockRemainingSeconds = 0.0f
                   ShockFlinchRemainingSeconds = 0.0f
                   KnownThreatPosition = None
-                  FallbackTarget = None })
+                  FallbackTarget = None
+                  IsQrfMember = false })
             |> Map.ofList
 
         { ElapsedSeconds = 0.0f
@@ -387,6 +388,9 @@ module internal SimulationPresets =
             else
                 clampQrfDuration config.QrfTriggerDurationSeconds
           QrfRemainingSeconds = None
+          QrfWaveState = Dormant
+          QrfWaveCount = 0
+          ParishAlert = 0
           EscapedRunnerIds = []
           PatrolFallbackState = PatrolFallbackState.NotTriggered
           FallbackElapsedSeconds = 0.0f

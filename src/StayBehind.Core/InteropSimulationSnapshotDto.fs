@@ -38,8 +38,36 @@ type SimulationSnapshotDto
         baseEntranceZone: BaseEntranceZone,
         canRetreatMapEdge: bool,
         hasBaseExposure: bool,
-        baseExposure: BaseExposureSummary
+        baseExposure: BaseExposureSummary,
+        qrfPhase: QrfPhaseKind,
+        qrfWaveCount: int,
+        isQrfWaveActive: bool
     ) =
+    new(
+        elapsedSeconds: float32, soldiers: SoldierSnapshotDto[], patrol: PatrolMemberSnapshotDto[],
+        isPatrolRouted: bool, outcome: MissionOutcomeKind, patrolRetreatExit: Vec3,
+        hasBergenCache: bool, bergenCachePosition: Vec3, firstAidKits: int,
+        extractedSoldierIds: string[], lostSoldierIds: string[], drone: DroneSnapshotDto,
+        weather: WeatherCondition, effectiveSightRange: float32, roe: SquadRoe,
+        patrolGoal: PatrolGoalKind, hasCampfire: bool, campfirePosition: Vec3,
+        patrolFallbackState: PatrolFallbackState, canExtract: bool, lootNodes: LootNodeSnapshotDto[],
+        cachedBergenLoot: SupplyBundleDto[], trackAmmo: bool, enablePatrolRunners: bool,
+        escapedRunnerIds: string[], isQrfEnabled: bool, hasQrfTimer: bool,
+        qrfRemainingSeconds: float32, hasCommsRelay: bool, isRelayRigged: bool,
+        canRigRelay: bool, mapBounds: MapBounds, hasBaseEntrance: bool,
+        baseEntranceZone: BaseEntranceZone, canRetreatMapEdge: bool, hasBaseExposure: bool,
+        baseExposure: BaseExposureSummary) =
+        let inferredPhase =
+            if hasQrfTimer then QrfPhaseKind.Countdown else QrfPhaseKind.Dormant
+        SimulationSnapshotDto(
+            elapsedSeconds, soldiers, patrol, isPatrolRouted, outcome, patrolRetreatExit,
+            hasBergenCache, bergenCachePosition, firstAidKits, extractedSoldierIds, lostSoldierIds, drone,
+            weather, effectiveSightRange, roe, patrolGoal, hasCampfire, campfirePosition,
+            patrolFallbackState, canExtract, lootNodes, cachedBergenLoot, trackAmmo, enablePatrolRunners,
+            escapedRunnerIds, isQrfEnabled, hasQrfTimer, qrfRemainingSeconds, hasCommsRelay, isRelayRigged,
+            canRigRelay, mapBounds, hasBaseEntrance, baseEntranceZone, canRetreatMapEdge,
+            hasBaseExposure, baseExposure, inferredPhase, 0, false)
+
     new(
         elapsedSeconds: float32, soldiers: SoldierSnapshotDto[], patrol: PatrolMemberSnapshotDto[],
         isPatrolRouted: bool, outcome: MissionOutcomeKind, patrolRetreatExit: Vec3,
@@ -81,606 +109,199 @@ type SimulationSnapshotDto
             escapedRunnerIds, isQrfEnabled, hasQrfTimer, qrfRemainingSeconds, hasCommsRelay, isRelayRigged,
             canRigRelay, MapBounds.create -30.0f 30.0f -30.0f 30.0f)
 
-    new
-        (
-            elapsedSeconds: float32,
-            soldiers: SoldierSnapshotDto[],
-            patrol: PatrolMemberSnapshotDto[],
-            isPatrolRouted: bool,
-            outcome: MissionOutcomeKind,
-            patrolRetreatExit: Vec3,
-            hasBergenCache: bool,
-            bergenCachePosition: Vec3,
-            firstAidKits: int,
-            extractedSoldierIds: string[],
-            lostSoldierIds: string[],
-            drone: DroneSnapshotDto,
-            weather: WeatherCondition,
-            effectiveSightRange: float32,
-            roe: SquadRoe,
-            patrolGoal: PatrolGoalKind,
-            hasCampfire: bool,
-            campfirePosition: Vec3,
-            patrolFallbackState: PatrolFallbackState,
-            canExtract: bool,
-            lootNodes: LootNodeSnapshotDto[],
-            cachedBergenLoot: SupplyBundleDto[],
-            trackAmmo: bool,
-            enablePatrolRunners: bool,
-            escapedRunnerIds: string[],
-            isQrfEnabled: bool,
-            hasQrfTimer: bool,
-            qrfRemainingSeconds: float32
-        ) =
+    new(
+        elapsedSeconds: float32, soldiers: SoldierSnapshotDto[], patrol: PatrolMemberSnapshotDto[],
+        isPatrolRouted: bool, outcome: MissionOutcomeKind, patrolRetreatExit: Vec3,
+        hasBergenCache: bool, bergenCachePosition: Vec3, firstAidKits: int,
+        extractedSoldierIds: string[], lostSoldierIds: string[], drone: DroneSnapshotDto,
+        weather: WeatherCondition, effectiveSightRange: float32, roe: SquadRoe,
+        patrolGoal: PatrolGoalKind, hasCampfire: bool, campfirePosition: Vec3,
+        patrolFallbackState: PatrolFallbackState, canExtract: bool, lootNodes: LootNodeSnapshotDto[],
+        cachedBergenLoot: SupplyBundleDto[], trackAmmo: bool, enablePatrolRunners: bool,
+        escapedRunnerIds: string[], isQrfEnabled: bool, hasQrfTimer: bool,
+        qrfRemainingSeconds: float32) =
         SimulationSnapshotDto(
-            elapsedSeconds,
-            soldiers,
-            patrol,
-            isPatrolRouted,
-            outcome,
-            patrolRetreatExit,
-            hasBergenCache,
-            bergenCachePosition,
-            firstAidKits,
-            extractedSoldierIds,
-            lostSoldierIds,
-            drone,
-            weather,
-            effectiveSightRange,
-            roe,
-            patrolGoal,
-            hasCampfire,
-            campfirePosition,
-            patrolFallbackState,
-            canExtract,
-            lootNodes,
-            cachedBergenLoot,
-            trackAmmo,
-            enablePatrolRunners,
-            escapedRunnerIds,
-            isQrfEnabled,
-            hasQrfTimer,
-            qrfRemainingSeconds,
-            false,
-            false,
-            false)
-    new
-        (
-            elapsedSeconds: float32,
-            soldiers: SoldierSnapshotDto[],
-            patrol: PatrolMemberSnapshotDto[],
-            isPatrolRouted: bool,
-            outcome: MissionOutcomeKind,
-            patrolRetreatExit: Vec3,
-            hasBergenCache: bool,
-            bergenCachePosition: Vec3,
-            firstAidKits: int,
-            extractedSoldierIds: string[],
-            lostSoldierIds: string[],
-            drone: DroneSnapshotDto,
-            weather: WeatherCondition,
-            effectiveSightRange: float32,
-            roe: SquadRoe,
-            patrolGoal: PatrolGoalKind,
-            hasCampfire: bool,
-            campfirePosition: Vec3,
-            patrolFallbackState: PatrolFallbackState,
-            canExtract: bool,
-            lootNodes: LootNodeSnapshotDto[],
-            cachedBergenLoot: SupplyBundleDto[],
-            trackAmmo: bool,
-            enablePatrolRunners: bool,
-            escapedRunnerIds: string[]
-        ) =
-        SimulationSnapshotDto(
-            elapsedSeconds,
-            soldiers,
-            patrol,
-            isPatrolRouted,
-            outcome,
-            patrolRetreatExit,
-            hasBergenCache,
-            bergenCachePosition,
-            firstAidKits,
-            extractedSoldierIds,
-            lostSoldierIds,
-            drone,
-            weather,
-            effectiveSightRange,
-            roe,
-            patrolGoal,
-            hasCampfire,
-            campfirePosition,
-            patrolFallbackState,
-            canExtract,
-            lootNodes,
-            cachedBergenLoot,
-            trackAmmo,
-            enablePatrolRunners,
-            escapedRunnerIds,
-            false,
-            false,
-            0.0f)
-    new
-        (
-            elapsedSeconds: float32,
-            soldiers: SoldierSnapshotDto[],
-            patrol: PatrolMemberSnapshotDto[],
-            isPatrolRouted: bool,
-            outcome: MissionOutcomeKind,
-            patrolRetreatExit: Vec3,
-            hasBergenCache: bool,
-            bergenCachePosition: Vec3,
-            firstAidKits: int,
-            extractedSoldierIds: string[],
-            lostSoldierIds: string[],
-            drone: DroneSnapshotDto,
-            weather: WeatherCondition,
-            effectiveSightRange: float32,
-            roe: SquadRoe,
-            patrolGoal: PatrolGoalKind,
-            hasCampfire: bool,
-            campfirePosition: Vec3,
-            patrolFallbackState: PatrolFallbackState,
-            canExtract: bool,
-            lootNodes: LootNodeSnapshotDto[],
-            cachedBergenLoot: SupplyBundleDto[],
-            trackAmmo: bool
-        ) =
-        SimulationSnapshotDto(
-            elapsedSeconds,
-            soldiers,
-            patrol,
-            isPatrolRouted,
-            outcome,
-            patrolRetreatExit,
-            hasBergenCache,
-            bergenCachePosition,
-            firstAidKits,
-            extractedSoldierIds,
-            lostSoldierIds,
-            drone,
-            weather,
-            effectiveSightRange,
-            roe,
-            patrolGoal,
-            hasCampfire,
-            campfirePosition,
-            patrolFallbackState,
-            canExtract,
-            lootNodes,
-            cachedBergenLoot,
-            trackAmmo,
-            false,
-            Array.empty)
+            elapsedSeconds, soldiers, patrol, isPatrolRouted, outcome, patrolRetreatExit,
+            hasBergenCache, bergenCachePosition, firstAidKits, extractedSoldierIds, lostSoldierIds, drone,
+            weather, effectiveSightRange, roe, patrolGoal, hasCampfire, campfirePosition,
+            patrolFallbackState, canExtract, lootNodes, cachedBergenLoot, trackAmmo, enablePatrolRunners,
+            escapedRunnerIds, isQrfEnabled, hasQrfTimer, qrfRemainingSeconds, false, false, false)
 
-    new
-        (
-            elapsedSeconds: float32,
-            soldiers: SoldierSnapshotDto[],
-            patrol: PatrolMemberSnapshotDto[],
-            isPatrolRouted: bool,
-            outcome: MissionOutcomeKind,
-            patrolRetreatExit: Vec3,
-            hasBergenCache: bool,
-            bergenCachePosition: Vec3,
-            firstAidKits: int,
-            extractedSoldierIds: string[],
-            lostSoldierIds: string[],
-            drone: DroneSnapshotDto,
-            weather: WeatherCondition,
-            effectiveSightRange: float32,
-            roe: SquadRoe,
-            patrolGoal: PatrolGoalKind,
-            hasCampfire: bool,
-            campfirePosition: Vec3,
-            patrolFallbackState: PatrolFallbackState,
-            canExtract: bool,
-            lootNodes: LootNodeSnapshotDto[],
-            cachedBergenLoot: SupplyBundleDto[]
-        ) =
+    new(
+        elapsedSeconds: float32, soldiers: SoldierSnapshotDto[], patrol: PatrolMemberSnapshotDto[],
+        isPatrolRouted: bool, outcome: MissionOutcomeKind, patrolRetreatExit: Vec3,
+        hasBergenCache: bool, bergenCachePosition: Vec3, firstAidKits: int,
+        extractedSoldierIds: string[], lostSoldierIds: string[], drone: DroneSnapshotDto,
+        weather: WeatherCondition, effectiveSightRange: float32, roe: SquadRoe,
+        patrolGoal: PatrolGoalKind, hasCampfire: bool, campfirePosition: Vec3,
+        patrolFallbackState: PatrolFallbackState, canExtract: bool, lootNodes: LootNodeSnapshotDto[],
+        cachedBergenLoot: SupplyBundleDto[], trackAmmo: bool, enablePatrolRunners: bool,
+        escapedRunnerIds: string[]) =
         SimulationSnapshotDto(
-            elapsedSeconds,
-            soldiers,
-            patrol,
-            isPatrolRouted,
-            outcome,
-            patrolRetreatExit,
-            hasBergenCache,
-            bergenCachePosition,
-            firstAidKits,
-            extractedSoldierIds,
-            lostSoldierIds,
-            drone,
-            weather,
-            effectiveSightRange,
-            roe,
-            patrolGoal,
-            hasCampfire,
-            campfirePosition,
-            patrolFallbackState,
-            canExtract,
-            lootNodes,
-            cachedBergenLoot,
-            false)
+            elapsedSeconds, soldiers, patrol, isPatrolRouted, outcome, patrolRetreatExit,
+            hasBergenCache, bergenCachePosition, firstAidKits, extractedSoldierIds, lostSoldierIds, drone,
+            weather, effectiveSightRange, roe, patrolGoal, hasCampfire, campfirePosition,
+            patrolFallbackState, canExtract, lootNodes, cachedBergenLoot, trackAmmo, enablePatrolRunners,
+            escapedRunnerIds, false, false, 0.0f)
 
-    new
-        (
-            elapsedSeconds: float32,
-            soldiers: SoldierSnapshotDto[],
-            patrol: PatrolMemberSnapshotDto[],
-            isPatrolRouted: bool,
-            outcome: MissionOutcomeKind,
-            patrolRetreatExit: Vec3,
-            hasBergenCache: bool,
-            bergenCachePosition: Vec3,
-            firstAidKits: int,
-            extractedSoldierIds: string[],
-            lostSoldierIds: string[],
-            drone: DroneSnapshotDto,
-            weather: WeatherCondition,
-            effectiveSightRange: float32,
-            roe: SquadRoe,
-            patrolGoal: PatrolGoalKind,
-            hasCampfire: bool,
-            campfirePosition: Vec3,
-            patrolFallbackState: PatrolFallbackState,
-            canExtract: bool
-        ) =
+    new(
+        elapsedSeconds: float32, soldiers: SoldierSnapshotDto[], patrol: PatrolMemberSnapshotDto[],
+        isPatrolRouted: bool, outcome: MissionOutcomeKind, patrolRetreatExit: Vec3,
+        hasBergenCache: bool, bergenCachePosition: Vec3, firstAidKits: int,
+        extractedSoldierIds: string[], lostSoldierIds: string[], drone: DroneSnapshotDto,
+        weather: WeatherCondition, effectiveSightRange: float32, roe: SquadRoe,
+        patrolGoal: PatrolGoalKind, hasCampfire: bool, campfirePosition: Vec3,
+        patrolFallbackState: PatrolFallbackState, canExtract: bool, lootNodes: LootNodeSnapshotDto[],
+        cachedBergenLoot: SupplyBundleDto[], trackAmmo: bool) =
         SimulationSnapshotDto(
-            elapsedSeconds,
-            soldiers,
-            patrol,
-            isPatrolRouted,
-            outcome,
-            patrolRetreatExit,
-            hasBergenCache,
-            bergenCachePosition,
-            firstAidKits,
-            extractedSoldierIds,
-            lostSoldierIds,
-            drone,
-            weather,
-            effectiveSightRange,
-            roe,
-            patrolGoal,
-            hasCampfire,
-            campfirePosition,
-            patrolFallbackState,
-            canExtract,
-            Array.empty,
-            Array.empty)
+            elapsedSeconds, soldiers, patrol, isPatrolRouted, outcome, patrolRetreatExit,
+            hasBergenCache, bergenCachePosition, firstAidKits, extractedSoldierIds, lostSoldierIds, drone,
+            weather, effectiveSightRange, roe, patrolGoal, hasCampfire, campfirePosition,
+            patrolFallbackState, canExtract, lootNodes, cachedBergenLoot, trackAmmo, false, Array.empty)
 
-    new
-        (
-            elapsedSeconds: float32,
-            soldiers: SoldierSnapshotDto[],
-            patrol: PatrolMemberSnapshotDto[],
-            isPatrolRouted: bool,
-            outcome: MissionOutcomeKind,
-            patrolRetreatExit: Vec3,
-            hasBergenCache: bool,
-            bergenCachePosition: Vec3,
-            firstAidKits: int,
-            extractedSoldierIds: string[],
-            lostSoldierIds: string[],
-            drone: DroneSnapshotDto,
-            weather: WeatherCondition,
-            effectiveSightRange: float32,
-            roe: SquadRoe,
-            patrolGoal: PatrolGoalKind,
-            hasCampfire: bool,
-            campfirePosition: Vec3,
-            patrolFallbackState: PatrolFallbackState
-        ) =
+    new(
+        elapsedSeconds: float32, soldiers: SoldierSnapshotDto[], patrol: PatrolMemberSnapshotDto[],
+        isPatrolRouted: bool, outcome: MissionOutcomeKind, patrolRetreatExit: Vec3,
+        hasBergenCache: bool, bergenCachePosition: Vec3, firstAidKits: int,
+        extractedSoldierIds: string[], lostSoldierIds: string[], drone: DroneSnapshotDto,
+        weather: WeatherCondition, effectiveSightRange: float32, roe: SquadRoe,
+        patrolGoal: PatrolGoalKind, hasCampfire: bool, campfirePosition: Vec3,
+        patrolFallbackState: PatrolFallbackState, canExtract: bool, lootNodes: LootNodeSnapshotDto[],
+        cachedBergenLoot: SupplyBundleDto[]) =
         SimulationSnapshotDto(
-            elapsedSeconds,
-            soldiers,
-            patrol,
-            isPatrolRouted,
-            outcome,
-            patrolRetreatExit,
-            hasBergenCache,
-            bergenCachePosition,
-            firstAidKits,
-            extractedSoldierIds,
-            lostSoldierIds,
-            drone,
-            weather,
-            effectiveSightRange,
-            roe,
-            patrolGoal,
-            hasCampfire,
-            campfirePosition,
-            patrolFallbackState,
-            hasBergenCache && isPatrolRouted && outcome = MissionOutcomeKind.InProgress)
+            elapsedSeconds, soldiers, patrol, isPatrolRouted, outcome, patrolRetreatExit,
+            hasBergenCache, bergenCachePosition, firstAidKits, extractedSoldierIds, lostSoldierIds, drone,
+            weather, effectiveSightRange, roe, patrolGoal, hasCampfire, campfirePosition,
+            patrolFallbackState, canExtract, lootNodes, cachedBergenLoot, false)
 
-    new
-        (
-            elapsedSeconds: float32,
-            soldiers: SoldierSnapshotDto[],
-            patrol: PatrolMemberSnapshotDto[],
-            isPatrolRouted: bool,
-            outcome: MissionOutcomeKind,
-            patrolRetreatExit: Vec3,
-            hasBergenCache: bool,
-            bergenCachePosition: Vec3,
-            firstAidKits: int,
-            extractedSoldierIds: string[],
-            lostSoldierIds: string[],
-            drone: DroneSnapshotDto,
-            weather: WeatherCondition,
-            effectiveSightRange: float32,
-            roe: SquadRoe,
-            patrolGoal: PatrolGoalKind,
-            hasCampfire: bool,
-            campfirePosition: Vec3
-        ) =
+    new(
+        elapsedSeconds: float32, soldiers: SoldierSnapshotDto[], patrol: PatrolMemberSnapshotDto[],
+        isPatrolRouted: bool, outcome: MissionOutcomeKind, patrolRetreatExit: Vec3,
+        hasBergenCache: bool, bergenCachePosition: Vec3, firstAidKits: int,
+        extractedSoldierIds: string[], lostSoldierIds: string[], drone: DroneSnapshotDto,
+        weather: WeatherCondition, effectiveSightRange: float32, roe: SquadRoe,
+        patrolGoal: PatrolGoalKind, hasCampfire: bool, campfirePosition: Vec3,
+        patrolFallbackState: PatrolFallbackState, canExtract: bool) =
         SimulationSnapshotDto(
-            elapsedSeconds,
-            soldiers,
-            patrol,
-            isPatrolRouted,
-            outcome,
-            patrolRetreatExit,
-            hasBergenCache,
-            bergenCachePosition,
-            firstAidKits,
-            extractedSoldierIds,
-            lostSoldierIds,
-            drone,
-            weather,
-            effectiveSightRange,
-            roe,
-            patrolGoal,
-            hasCampfire,
-            campfirePosition,
+            elapsedSeconds, soldiers, patrol, isPatrolRouted, outcome, patrolRetreatExit,
+            hasBergenCache, bergenCachePosition, firstAidKits, extractedSoldierIds, lostSoldierIds, drone,
+            weather, effectiveSightRange, roe, patrolGoal, hasCampfire, campfirePosition,
+            patrolFallbackState, canExtract, Array.empty, Array.empty)
+
+    new(
+        elapsedSeconds: float32, soldiers: SoldierSnapshotDto[], patrol: PatrolMemberSnapshotDto[],
+        isPatrolRouted: bool, outcome: MissionOutcomeKind, patrolRetreatExit: Vec3,
+        hasBergenCache: bool, bergenCachePosition: Vec3, firstAidKits: int,
+        extractedSoldierIds: string[], lostSoldierIds: string[], drone: DroneSnapshotDto,
+        weather: WeatherCondition, effectiveSightRange: float32, roe: SquadRoe,
+        patrolGoal: PatrolGoalKind, hasCampfire: bool, campfirePosition: Vec3,
+        patrolFallbackState: PatrolFallbackState) =
+        SimulationSnapshotDto(
+            elapsedSeconds, soldiers, patrol, isPatrolRouted, outcome, patrolRetreatExit,
+            hasBergenCache, bergenCachePosition, firstAidKits, extractedSoldierIds, lostSoldierIds, drone,
+            weather, effectiveSightRange, roe, patrolGoal, hasCampfire, campfirePosition,
+            patrolFallbackState, hasBergenCache && isPatrolRouted && outcome = MissionOutcomeKind.InProgress)
+
+    new(
+        elapsedSeconds: float32, soldiers: SoldierSnapshotDto[], patrol: PatrolMemberSnapshotDto[],
+        isPatrolRouted: bool, outcome: MissionOutcomeKind, patrolRetreatExit: Vec3,
+        hasBergenCache: bool, bergenCachePosition: Vec3, firstAidKits: int,
+        extractedSoldierIds: string[], lostSoldierIds: string[], drone: DroneSnapshotDto,
+        weather: WeatherCondition, effectiveSightRange: float32, roe: SquadRoe,
+        patrolGoal: PatrolGoalKind, hasCampfire: bool, campfirePosition: Vec3) =
+        SimulationSnapshotDto(
+            elapsedSeconds, soldiers, patrol, isPatrolRouted, outcome, patrolRetreatExit,
+            hasBergenCache, bergenCachePosition, firstAidKits, extractedSoldierIds, lostSoldierIds, drone,
+            weather, effectiveSightRange, roe, patrolGoal, hasCampfire, campfirePosition,
             PatrolFallbackState.NotTriggered)
 
-    new
-        (
-            elapsedSeconds: float32,
-            soldiers: SoldierSnapshotDto[],
-            patrol: PatrolMemberSnapshotDto[],
-            isPatrolRouted: bool,
-            outcome: MissionOutcomeKind,
-            patrolRetreatExit: Vec3,
-            hasBergenCache: bool,
-            bergenCachePosition: Vec3,
-            firstAidKits: int,
-            extractedSoldierIds: string[],
-            lostSoldierIds: string[],
-            drone: DroneSnapshotDto,
-            weather: WeatherCondition,
-            effectiveSightRange: float32,
-            roe: SquadRoe
-        ) =
+    new(
+        elapsedSeconds: float32, soldiers: SoldierSnapshotDto[], patrol: PatrolMemberSnapshotDto[],
+        isPatrolRouted: bool, outcome: MissionOutcomeKind, patrolRetreatExit: Vec3,
+        hasBergenCache: bool, bergenCachePosition: Vec3, firstAidKits: int,
+        extractedSoldierIds: string[], lostSoldierIds: string[], drone: DroneSnapshotDto,
+        weather: WeatherCondition, effectiveSightRange: float32, roe: SquadRoe) =
         SimulationSnapshotDto(
-            elapsedSeconds,
-            soldiers,
-            patrol,
-            isPatrolRouted,
-            outcome,
-            patrolRetreatExit,
-            hasBergenCache,
-            bergenCachePosition,
-            firstAidKits,
-            extractedSoldierIds,
-            lostSoldierIds,
-            drone,
-            weather,
-            effectiveSightRange,
-            roe,
-            PatrolGoalKind.WaypointPatrol,
-            false,
-            Vec3.zero)
+            elapsedSeconds, soldiers, patrol, isPatrolRouted, outcome, patrolRetreatExit,
+            hasBergenCache, bergenCachePosition, firstAidKits, extractedSoldierIds, lostSoldierIds, drone,
+            weather, effectiveSightRange, roe, PatrolGoalKind.WaypointPatrol, false, Vec3.zero)
 
-    new
-        (
-            elapsedSeconds: float32,
-            soldiers: SoldierSnapshotDto[],
-            patrol: PatrolMemberSnapshotDto[],
-            isPatrolRouted: bool,
-            outcome: MissionOutcomeKind,
-            patrolRetreatExit: Vec3,
-            hasBergenCache: bool,
-            bergenCachePosition: Vec3,
-            firstAidKits: int,
-            extractedSoldierIds: string[],
-            lostSoldierIds: string[],
-            drone: DroneSnapshotDto,
-            weather: WeatherCondition,
-            effectiveSightRange: float32
-        ) =
+    new(
+        elapsedSeconds: float32, soldiers: SoldierSnapshotDto[], patrol: PatrolMemberSnapshotDto[],
+        isPatrolRouted: bool, outcome: MissionOutcomeKind, patrolRetreatExit: Vec3,
+        hasBergenCache: bool, bergenCachePosition: Vec3, firstAidKits: int,
+        extractedSoldierIds: string[], lostSoldierIds: string[], drone: DroneSnapshotDto,
+        weather: WeatherCondition, effectiveSightRange: float32) =
         SimulationSnapshotDto(
-            elapsedSeconds,
-            soldiers,
-            patrol,
-            isPatrolRouted,
-            outcome,
-            patrolRetreatExit,
-            hasBergenCache,
-            bergenCachePosition,
-            firstAidKits,
-            extractedSoldierIds,
-            lostSoldierIds,
-            drone,
-            weather,
-            effectiveSightRange,
-            SquadRoe.WeaponsFree)
+            elapsedSeconds, soldiers, patrol, isPatrolRouted, outcome, patrolRetreatExit,
+            hasBergenCache, bergenCachePosition, firstAidKits, extractedSoldierIds, lostSoldierIds, drone,
+            weather, effectiveSightRange, SquadRoe.WeaponsFree)
 
-    new
-        (
-            elapsedSeconds: float32,
-            soldiers: SoldierSnapshotDto[],
-            patrol: PatrolMemberSnapshotDto[],
-            isPatrolRouted: bool,
-            outcome: MissionOutcomeKind,
-            patrolRetreatExit: Vec3,
-            hasBergenCache: bool,
-            bergenCachePosition: Vec3,
-            firstAidKits: int,
-            extractedSoldierIds: string[],
-            lostSoldierIds: string[],
-            drone: DroneSnapshotDto
-        ) =
+    new(
+        elapsedSeconds: float32, soldiers: SoldierSnapshotDto[], patrol: PatrolMemberSnapshotDto[],
+        isPatrolRouted: bool, outcome: MissionOutcomeKind, patrolRetreatExit: Vec3,
+        hasBergenCache: bool, bergenCachePosition: Vec3, firstAidKits: int,
+        extractedSoldierIds: string[], lostSoldierIds: string[], drone: DroneSnapshotDto) =
         SimulationSnapshotDto(
-            elapsedSeconds,
-            soldiers,
-            patrol,
-            isPatrolRouted,
-            outcome,
-            patrolRetreatExit,
-            hasBergenCache,
-            bergenCachePosition,
-            firstAidKits,
-            extractedSoldierIds,
-            lostSoldierIds,
-            drone,
-            WeatherCondition.Clear,
-            Simulation.DefaultMaxSightRange)
+            elapsedSeconds, soldiers, patrol, isPatrolRouted, outcome, patrolRetreatExit,
+            hasBergenCache, bergenCachePosition, firstAidKits, extractedSoldierIds, lostSoldierIds, drone,
+            WeatherCondition.Clear, Simulation.DefaultMaxSightRange)
 
-    new
-        (
-            elapsedSeconds: float32,
-            soldiers: SoldierSnapshotDto[],
-            patrol: PatrolMemberSnapshotDto[],
-            isPatrolRouted: bool,
-            outcome: MissionOutcomeKind,
-            patrolRetreatExit: Vec3,
-            hasBergenCache: bool,
-            bergenCachePosition: Vec3,
-            firstAidKits: int,
-            extractedSoldierIds: string[],
-            lostSoldierIds: string[]
-        ) =
+    new(
+        elapsedSeconds: float32, soldiers: SoldierSnapshotDto[], patrol: PatrolMemberSnapshotDto[],
+        isPatrolRouted: bool, outcome: MissionOutcomeKind, patrolRetreatExit: Vec3,
+        hasBergenCache: bool, bergenCachePosition: Vec3, firstAidKits: int,
+        extractedSoldierIds: string[], lostSoldierIds: string[]) =
         SimulationSnapshotDto(
-            elapsedSeconds,
-            soldiers,
-            patrol,
-            isPatrolRouted,
-            outcome,
-            patrolRetreatExit,
-            hasBergenCache,
-            bergenCachePosition,
-            firstAidKits,
-            extractedSoldierIds,
-            lostSoldierIds,
+            elapsedSeconds, soldiers, patrol, isPatrolRouted, outcome, patrolRetreatExit,
+            hasBergenCache, bergenCachePosition, firstAidKits, extractedSoldierIds, lostSoldierIds,
             DroneSnapshotDto.Empty)
 
-    new
-        (
-            elapsedSeconds: float32,
-            soldiers: SoldierSnapshotDto[],
-            patrol: PatrolMemberSnapshotDto[],
-            isPatrolRouted: bool,
-            outcome: MissionOutcomeKind,
-            patrolRetreatExit: Vec3,
-            hasBergenCache: bool,
-            bergenCachePosition: Vec3,
-            firstAidKits: int
-        ) =
+    new(
+        elapsedSeconds: float32, soldiers: SoldierSnapshotDto[], patrol: PatrolMemberSnapshotDto[],
+        isPatrolRouted: bool, outcome: MissionOutcomeKind, patrolRetreatExit: Vec3,
+        hasBergenCache: bool, bergenCachePosition: Vec3, firstAidKits: int) =
         SimulationSnapshotDto(
-            elapsedSeconds,
-            soldiers,
-            patrol,
-            isPatrolRouted,
-            outcome,
-            patrolRetreatExit,
-            hasBergenCache,
-            bergenCachePosition,
-            firstAidKits,
-            Array.empty,
-            Array.empty,
+            elapsedSeconds, soldiers, patrol, isPatrolRouted, outcome, patrolRetreatExit,
+            hasBergenCache, bergenCachePosition, firstAidKits, Array.empty, Array.empty,
             DroneSnapshotDto.Empty)
 
-    new
-        (
-            elapsedSeconds: float32,
-            soldiers: SoldierSnapshotDto[],
-            patrol: PatrolMemberSnapshotDto[],
-            isPatrolRouted: bool,
-            outcome: MissionOutcomeKind,
-            patrolRetreatExit: Vec3,
-            hasBergenCache: bool,
-            bergenCachePosition: Vec3
-        ) =
+    new(
+        elapsedSeconds: float32, soldiers: SoldierSnapshotDto[], patrol: PatrolMemberSnapshotDto[],
+        isPatrolRouted: bool, outcome: MissionOutcomeKind, patrolRetreatExit: Vec3,
+        hasBergenCache: bool, bergenCachePosition: Vec3) =
         SimulationSnapshotDto(
-            elapsedSeconds,
-            soldiers,
-            patrol,
-            isPatrolRouted,
-            outcome,
-            patrolRetreatExit,
-            hasBergenCache,
-            bergenCachePosition,
-            Combat.DefaultFirstAidKits,
-            Array.empty,
-            Array.empty)
+            elapsedSeconds, soldiers, patrol, isPatrolRouted, outcome, patrolRetreatExit,
+            hasBergenCache, bergenCachePosition, Combat.DefaultFirstAidKits, Array.empty, Array.empty)
 
-    new
-        (
-            elapsedSeconds: float32,
-            soldiers: SoldierSnapshotDto[],
-            patrol: PatrolMemberSnapshotDto[],
-            isPatrolRouted: bool,
-            outcome: MissionOutcomeKind,
-            patrolRetreatExit: Vec3
-        ) =
+    new(
+        elapsedSeconds: float32, soldiers: SoldierSnapshotDto[], patrol: PatrolMemberSnapshotDto[],
+        isPatrolRouted: bool, outcome: MissionOutcomeKind, patrolRetreatExit: Vec3) =
         SimulationSnapshotDto(
-            elapsedSeconds,
-            soldiers,
-            patrol,
-            isPatrolRouted,
-            outcome,
-            patrolRetreatExit,
-            false,
-            Vec3.zero,
-            Combat.DefaultFirstAidKits)
+            elapsedSeconds, soldiers, patrol, isPatrolRouted, outcome, patrolRetreatExit,
+            false, Vec3.zero, Combat.DefaultFirstAidKits)
 
     new(elapsedSeconds: float32, soldiers: SoldierSnapshotDto[], patrol: PatrolMemberSnapshotDto[]) =
         SimulationSnapshotDto(
-            elapsedSeconds,
-            soldiers,
-            patrol,
-            false,
-            MissionOutcomeKind.InProgress,
-            Vec3.zero,
-            false,
-            Vec3.zero,
-            Combat.DefaultFirstAidKits)
+            elapsedSeconds, soldiers, patrol, false, MissionOutcomeKind.InProgress, Vec3.zero,
+            false, Vec3.zero, Combat.DefaultFirstAidKits)
 
     new(elapsedSeconds: float32, soldiers: SoldierSnapshotDto[]) =
         SimulationSnapshotDto(
-            elapsedSeconds,
-            soldiers,
-            Array.empty,
-            false,
-            MissionOutcomeKind.InProgress,
-            Vec3.zero,
-            false,
-            Vec3.zero,
-            Combat.DefaultFirstAidKits)
+            elapsedSeconds, soldiers, Array.empty, false, MissionOutcomeKind.InProgress, Vec3.zero,
+            false, Vec3.zero, Combat.DefaultFirstAidKits)
 
     member _.ElapsedSeconds = elapsedSeconds
     member _.Soldiers = soldiers
-
-    member _.Patrol =
-        if isNull (box patrol) then Array.empty else patrol
-
+    member _.Patrol = if isNull (box patrol) then Array.empty else patrol
     member _.IsPatrolRouted = isPatrolRouted
     member _.Outcome = outcome
     member _.PatrolRetreatExit = patrolRetreatExit
     member _.HasBergenCache = hasBergenCache
     member _.BergenCachePosition = bergenCachePosition
     member _.FirstAidKits = firstAidKits
-
-    member _.ExtractedSoldierIds =
-        if isNull (box extractedSoldierIds) then Array.empty else extractedSoldierIds
-
-    member _.LostSoldierIds =
-        if isNull (box lostSoldierIds) then Array.empty else lostSoldierIds
-
+    member _.ExtractedSoldierIds = if isNull (box extractedSoldierIds) then Array.empty else extractedSoldierIds
+    member _.LostSoldierIds = if isNull (box lostSoldierIds) then Array.empty else lostSoldierIds
     member _.Drone = drone
     member _.HasDrone = drone.HasDrone
     member _.Weather = weather
@@ -695,10 +316,7 @@ type SimulationSnapshotDto
     member _.CachedBergenLoot = if isNull (box cachedBergenLoot) then Array.empty else cachedBergenLoot
     member _.TrackAmmo = trackAmmo
     member _.EnablePatrolRunners = enablePatrolRunners
-
-    member _.EscapedRunnerIds =
-        if isNull (box escapedRunnerIds) then Array.empty else escapedRunnerIds
-
+    member _.EscapedRunnerIds = if isNull (box escapedRunnerIds) then Array.empty else escapedRunnerIds
     member _.IsQrfEnabled = isQrfEnabled
     member _.HasQrfTimer = hasQrfTimer
     member _.QrfRemainingSeconds = qrfRemainingSeconds
@@ -711,6 +329,9 @@ type SimulationSnapshotDto
     member _.CanRetreatMapEdge = canRetreatMapEdge
     member _.HasBaseExposure = hasBaseExposure
     member _.BaseExposure = baseExposure
+    member _.QrfPhase = qrfPhase
+    member _.QrfWaveCount = qrfWaveCount
+    member _.IsQrfWaveActive = isQrfWaveActive
 
 type StepResultDto(state: SimulationState, snapshot: SimulationSnapshotDto, events: SimEventDto[]) =
     member _.State = state
