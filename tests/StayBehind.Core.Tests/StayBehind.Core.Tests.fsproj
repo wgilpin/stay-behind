@@ -78,6 +78,7 @@
     <Compile Include="QrfWaveSpawningTests.fs" />
     <Compile Include="ThreatAudioAndQrfHudTests.fs" />
     <Compile Include="CorridorQrfVerificationTests.fs" />
+    <Compile Include="AmbienceAudioSplitTests.fs" />
   </ItemGroup>
 
   <ItemGroup>
