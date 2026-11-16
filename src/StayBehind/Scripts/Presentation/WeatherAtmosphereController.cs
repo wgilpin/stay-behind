@@ -2,15 +2,36 @@ using Godot;
 using StayBehind.Camera;
 using StayBehind.Core;
 using StayBehind.CoreBridge;
+using System;
+using System.Collections.Generic;
 
 namespace StayBehind.Presentation;
 
 /// <summary>
 /// Coordinates UK weather atmosphere across WorldEnvironment, DirectionalLight3D,
-/// and camera-tracking GPUParticles3D emitters for Clear, Rain, Fog, and Snow.
+/// and camera-tracking GPUParticles3D emitters for Clear, Rain, Fog, and Snow,
+/// clearing weather particles within a local radius around living player soldiers.
 /// </summary>
 public partial class WeatherAtmosphereController : Node3D
 {
+    public const int MaxClearedSoldiers = 4;
+    public const float DefaultClearInnerRadius = 2.2f;
+    public const float DefaultClearOuterRadius = 5.8f;
+    public const string WeatherFogOverlayNodeName = "WeatherFogOverlay";
+    public const string WeatherFogOverlayShaderPath = "res://Shaders/weather_fog_overlay.gdshader";
+    public const string PlayerCountShaderParam = "player_count";
+    public const string PlayerPositionsShaderParam = "player_positions";
+    public const string ClearInnerRadiusShaderParam = "clear_inner_radius";
+    public const string ClearOuterRadiusShaderParam = "clear_outer_radius";
+    public const string FogColorShaderParam = "fog_color";
+    public const string MaxFogAlphaShaderParam = "max_fog_alpha";
+
+    [Export]
+    public float ClearInnerRadius { get; set; } = DefaultClearInnerRadius;
+
+    [Export]
+    public float ClearOuterRadius { get; set; } = DefaultClearOuterRadius;
+
     [Export]
     public NodePath SimulationHostPath { get; set; } = new("../SimulationHost");
 
@@ -92,9 +113,57 @@ public partial class WeatherAtmosphereController : Node3D
     private GpuParticles3D _rainParticles;
     private GpuParticles3D _fogParticles;
     private GpuParticles3D _snowParticles;
+    private MeshInstance3D _fogOverlayMesh;
+    private ShaderMaterial _fogOverlayMaterial;
+    private readonly List<ShaderMaterial> _weatherMaterials = new(4);
+    private readonly Vector3[] _playerPositionsBuffer = new Vector3[MaxClearedSoldiers];
     private WeatherCondition? _currentWeather;
 
     public WeatherCondition CurrentWeather => _currentWeather ?? WeatherCondition.Clear;
+
+    public static float ResolveAtmosphereFogOverlayAlpha(WeatherCondition weather)
+    {
+        return weather switch
+        {
+            WeatherCondition.Rain => 0.14f,
+            WeatherCondition.Fog => 0.34f,
+            WeatherCondition.Snow => 0.10f,
+            _ => 0.0f,
+        };
+    }
+
+    public static Vec3[] ExtractLivingSoldierClearingPositions(
+        SimulationSnapshotDto snapshot,
+        int maxCount = MaxClearedSoldiers)
+    {
+        if (snapshot?.Soldiers == null || maxCount <= 0)
+        {
+            return Array.Empty<Vec3>();
+        }
+
+        int cap = Math.Min(maxCount, MaxClearedSoldiers);
+        var positions = new List<Vec3>(cap);
+        var soldiers = snapshot.Soldiers;
+        for (int i = 0; i < soldiers.Length && positions.Count < cap; i++)
+        {
+            if (soldiers[i].Hp > 0)
+            {
+                positions.Add(soldiers[i].Position);
+            }
+        }
+
+        return positions.ToArray();
+    }
+
+    public static void ResolveClearingRadii(
+        float innerRadius,
+        float outerRadius,
+        out float clampedInner,
+        out float clampedOuter)
+    {
+        clampedInner = MathF.Max(0.1f, innerRadius);
+        clampedOuter = MathF.Max(clampedInner + 0.25f, outerRadius);
+    }
 
     public override void _Ready()
     {
@@ -107,6 +176,7 @@ public partial class WeatherAtmosphereController : Node3D
         _snowParticles = GetNodeOrNull<GpuParticles3D>(SnowParticlesPath);
 
         DuplicateRuntimeEnvironment();
+        BindRuntimeWeatherMaterials();
 
         if (_simulationHost != null)
         {
@@ -119,6 +189,7 @@ public partial class WeatherAtmosphereController : Node3D
             ? _simulationHost.CurrentSnapshot.Weather
             : WeatherCondition.Clear;
         ApplyWeather(initialWeather);
+        SyncPlayerClearingUniforms();
     }
 
     public override void _ExitTree()
@@ -132,6 +203,7 @@ public partial class WeatherAtmosphereController : Node3D
     public override void _Process(double delta)
     {
         SyncCameraPositionXZ();
+        SyncPlayerClearingUniforms();
     }
 
     public void ApplyWeather(WeatherCondition weather)
@@ -170,6 +242,14 @@ public partial class WeatherAtmosphereController : Node3D
             _directionalLight.LightColor = preset.LightColor;
             _directionalLight.LightEnergy = preset.LightEnergy;
         }
+
+        float overlayAlpha = ResolveAtmosphereFogOverlayAlpha(weather);
+        if (_fogOverlayMesh != null && _fogOverlayMaterial != null)
+        {
+            _fogOverlayMesh.Visible = overlayAlpha > 0.001f;
+            _fogOverlayMaterial.SetShaderParameter(FogColorShaderParam, preset.FogLightColor);
+            _fogOverlayMaterial.SetShaderParameter(MaxFogAlphaShaderParam, overlayAlpha);
+        }
     }
 
     private void OnSnapshotChanged()
@@ -180,6 +260,7 @@ public partial class WeatherAtmosphereController : Node3D
         }
 
         ApplyWeather(_simulationHost.CurrentSnapshot.Weather);
+        SyncPlayerClearingUniforms();
     }
 
     private void SyncCameraPositionXZ()
@@ -191,6 +272,113 @@ public partial class WeatherAtmosphereController : Node3D
 
         var camPos = _cameraRig.GlobalPosition;
         GlobalPosition = new Vector3(camPos.X, 0.0f, camPos.Z);
+    }
+
+    private void BindRuntimeWeatherMaterials()
+    {
+        _weatherMaterials.Clear();
+        RegisterEmitterMaterial(_rainParticles);
+        RegisterEmitterMaterial(_fogParticles);
+        RegisterEmitterMaterial(_snowParticles);
+        EnsureWeatherFogOverlay();
+    }
+
+    private void EnsureWeatherFogOverlay()
+    {
+        _fogOverlayMesh = GetNodeOrNull<MeshInstance3D>(WeatherFogOverlayNodeName);
+        if (_fogOverlayMesh == null)
+        {
+            var shader = ResourceLoader.Load<Shader>(WeatherFogOverlayShaderPath);
+            if (shader == null)
+            {
+                return;
+            }
+
+            _fogOverlayMaterial = new ShaderMaterial
+            {
+                Shader = shader,
+                RenderPriority = -5,
+            };
+
+            _fogOverlayMesh = new MeshInstance3D
+            {
+                Name = WeatherFogOverlayNodeName,
+                Mesh = new QuadMesh { Size = new Vector2(2.0f, 2.0f) },
+                ExtraCullMargin = 16384.0f,
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                MaterialOverride = _fogOverlayMaterial,
+                Visible = false,
+            };
+            AddChild(_fogOverlayMesh);
+        }
+        else
+        {
+            _fogOverlayMaterial = _fogOverlayMesh.MaterialOverride as ShaderMaterial;
+        }
+
+        if (_fogOverlayMaterial != null && !_weatherMaterials.Contains(_fogOverlayMaterial))
+        {
+            _weatherMaterials.Add(_fogOverlayMaterial);
+        }
+    }
+
+    private void RegisterEmitterMaterial(GpuParticles3D emitter)
+    {
+        if (emitter == null)
+        {
+            return;
+        }
+
+        ShaderMaterial sourceMat = emitter.MaterialOverride as ShaderMaterial
+            ?? (emitter.DrawPass1 as PrimitiveMesh)?.Material as ShaderMaterial;
+        if (sourceMat == null)
+        {
+            return;
+        }
+
+        if (sourceMat.Duplicate() is ShaderMaterial runtimeMat)
+        {
+            emitter.MaterialOverride = runtimeMat;
+            _weatherMaterials.Add(runtimeMat);
+        }
+        else
+        {
+            _weatherMaterials.Add(sourceMat);
+        }
+    }
+
+    private void SyncPlayerClearingUniforms()
+    {
+        if (_weatherMaterials.Count == 0)
+        {
+            return;
+        }
+
+        var positions = ExtractLivingSoldierClearingPositions(_simulationHost?.CurrentSnapshot, MaxClearedSoldiers);
+        int count = positions.Length;
+        for (int i = 0; i < MaxClearedSoldiers; i++)
+        {
+            if (i < count)
+            {
+                var p = positions[i];
+                _playerPositionsBuffer[i] = new Vector3(p.X, p.Y, p.Z);
+            }
+            else
+            {
+                _playerPositionsBuffer[i] = Vector3.Zero;
+            }
+        }
+
+        ResolveClearingRadii(ClearInnerRadius, ClearOuterRadius, out float innerR, out float outerR);
+
+        for (int i = 0; i < _weatherMaterials.Count; i++)
+        {
+            var mat = _weatherMaterials[i];
+            mat.SetShaderParameter(PlayerCountShaderParam, count);
+            mat.SetShaderParameter(PlayerPositionsShaderParam, _playerPositionsBuffer);
+            mat.SetShaderParameter(ClearInnerRadiusShaderParam, innerR);
+            mat.SetShaderParameter(ClearOuterRadiusShaderParam, outerR);
+        }
     }
 
     private void DuplicateRuntimeEnvironment()
@@ -255,8 +443,8 @@ public partial class WeatherAtmosphereController : Node3D
                 emitRain: true,
                 emitFog: false,
                 emitSnow: false,
-                fogEnabled: true,
-                fogDensity: 0.0065f,
+                fogEnabled: false,
+                fogDensity: 0.0f,
                 fogLightColor: new Color(0.38f, 0.45f, 0.53f),
                 fogSkyAffect: 0.45f,
                 ambientLightColor: new Color(0.46f, 0.53f, 0.62f),
@@ -271,8 +459,8 @@ public partial class WeatherAtmosphereController : Node3D
                 emitRain: false,
                 emitFog: true,
                 emitSnow: false,
-                fogEnabled: true,
-                fogDensity: 0.0135f,
+                fogEnabled: false,
+                fogDensity: 0.0f,
                 fogLightColor: new Color(0.73f, 0.77f, 0.79f),
                 fogSkyAffect: 0.85f,
                 ambientLightColor: new Color(0.69f, 0.73f, 0.75f),
@@ -287,8 +475,8 @@ public partial class WeatherAtmosphereController : Node3D
                 emitRain: false,
                 emitFog: false,
                 emitSnow: true,
-                fogEnabled: true,
-                fogDensity: 0.0040f,
+                fogEnabled: false,
+                fogDensity: 0.0f,
                 fogLightColor: new Color(0.83f, 0.88f, 0.94f),
                 fogSkyAffect: 0.40f,
                 ambientLightColor: new Color(0.80f, 0.86f, 0.95f),

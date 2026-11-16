@@ -1,4 +1,4 @@
-[gd_scene load_steps=27 format=3]
+[gd_scene load_steps=28 format=3]
 
 [ext_resource type="Script" path="res://Scripts/CoreBridge/SimulationHost.cs" id="1_simhost"]
 [ext_resource type="Script" path="res://Scripts/Sensors/SpatialSensorService.cs" id="2_sensors"]
@@ -27,6 +27,7 @@
 [ext_resource type="Script" path="res://Scripts/Presentation/AmbienceAndUiAudioPresenter.cs" id="25_ambience_audio"]
 [ext_resource type="Script" path="res://Scripts/Presentation/LootInteractablePresenter.cs" id="26_loot_presenter"]
 [ext_resource type="Script" path="res://Scripts/Presentation/BuildingOcclusionController.cs" id="27_building_occ"]
+[ext_resource type="Shader" path="res://Shaders/weather_particle.gdshader" id="28_weather_shader"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_uk"]
 sky_top_color = Color(0.46, 0.52, 0.58, 1)
@@ -116,16 +117,19 @@ colors = PackedColorArray(1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0)
 [sub_resource type="GradientTexture1D" id="GradientTexture1D_particle_fade"]
 gradient = SubResource("Gradient_particle_fade")
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_rain"]
-transparency = 1
-cull_mode = 2
-shading_mode = 0
-vertex_color_use_as_albedo = true
-albedo_color = Color(0.76, 0.85, 0.96, 0.62)
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_rain"]
+render_priority = 0
+shader = ExtResource("28_weather_shader")
+shader_parameter/albedo_color = Color(0.76, 0.85, 0.96, 0.72)
+shader_parameter/has_albedo_texture = false
+shader_parameter/billboard_enabled = false
+shader_parameter/clear_inner_radius = 2.2
+shader_parameter/clear_outer_radius = 5.8
+shader_parameter/cleared_min_alpha = 0.22
 
 [sub_resource type="QuadMesh" id="QuadMesh_rain"]
-material = SubResource("StandardMaterial3D_rain")
-size = Vector2(0.05, 1.35)
+material = SubResource("ShaderMaterial_rain")
+size = Vector2(0.06, 1.55)
 
 [sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_rain"]
 particle_flag_align_y = true
@@ -137,18 +141,19 @@ initial_velocity_min = 20.0
 initial_velocity_max = 26.0
 gravity = Vector3(-7.5, -20, 3.5)
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_fog"]
-transparency = 1
-depth_draw_mode = 2
-shading_mode = 0
-vertex_color_use_as_albedo = true
-albedo_color = Color(0.86, 0.9, 0.92, 0.34)
-albedo_texture = SubResource("GradientTexture2D_soft_particle")
-billboard_mode = 3
-billboard_keep_scale = true
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_fog"]
+render_priority = 0
+shader = ExtResource("28_weather_shader")
+shader_parameter/albedo_color = Color(0.86, 0.9, 0.92, 0.36)
+shader_parameter/albedo_texture = SubResource("GradientTexture2D_soft_particle")
+shader_parameter/has_albedo_texture = true
+shader_parameter/billboard_enabled = true
+shader_parameter/clear_inner_radius = 2.2
+shader_parameter/clear_outer_radius = 5.8
+shader_parameter/cleared_min_alpha = 0.18
 
 [sub_resource type="QuadMesh" id="QuadMesh_fog"]
-material = SubResource("StandardMaterial3D_fog")
+material = SubResource("ShaderMaterial_fog")
 size = Vector2(10.5, 5.2)
 
 [sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_fog"]
@@ -164,18 +169,19 @@ scale_max = 1.6
 color = Color(0.9, 0.93, 0.95, 0.42)
 color_ramp = SubResource("GradientTexture1D_particle_fade")
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_snow"]
-transparency = 1
-depth_draw_mode = 2
-shading_mode = 0
-vertex_color_use_as_albedo = true
-albedo_color = Color(0.95, 0.97, 1, 0.92)
-albedo_texture = SubResource("GradientTexture2D_soft_particle")
-billboard_mode = 3
-billboard_keep_scale = true
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_snow"]
+render_priority = 0
+shader = ExtResource("28_weather_shader")
+shader_parameter/albedo_color = Color(0.95, 0.97, 1, 0.95)
+shader_parameter/albedo_texture = SubResource("GradientTexture2D_soft_particle")
+shader_parameter/has_albedo_texture = true
+shader_parameter/billboard_enabled = true
+shader_parameter/clear_inner_radius = 2.2
+shader_parameter/clear_outer_radius = 5.8
+shader_parameter/cleared_min_alpha = 0.25
 
 [sub_resource type="QuadMesh" id="QuadMesh_snow"]
-material = SubResource("StandardMaterial3D_snow")
+material = SubResource("ShaderMaterial_snow")
 size = Vector2(0.24, 0.24)
 
 [sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_snow"]
@@ -400,7 +406,7 @@ script = ExtResource("22_weather_ctrl")
 [node name="RainParticles" type="GPUParticles3D" parent="WeatherAtmosphere"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 11, 0)
 emitting = false
-amount = 650
+amount = 1200
 lifetime = 0.9
 preprocess = 0.5
 visibility_aabb = AABB(-35, -14, -35, 70, 28, 70)
@@ -410,7 +416,7 @@ draw_pass_1 = SubResource("QuadMesh_rain")
 [node name="FogParticles" type="GPUParticles3D" parent="WeatherAtmosphere"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.6, 0)
 emitting = false
-amount = 140
+amount = 200
 lifetime = 4.5
 preprocess = 2.0
 visibility_aabb = AABB(-35, -8, -35, 70, 20, 70)
@@ -420,7 +426,7 @@ draw_pass_1 = SubResource("QuadMesh_fog")
 [node name="SnowParticles" type="GPUParticles3D" parent="WeatherAtmosphere"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 9, 0)
 emitting = false
-amount = 420
+amount = 720
 lifetime = 3.2
 preprocess = 1.5
 visibility_aabb = AABB(-35, -14, -35, 70, 28, 70)
