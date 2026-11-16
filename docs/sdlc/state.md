@@ -41,10 +41,10 @@ Updated: 2026-11-16
   - [x] epic-02-threat-audio-split-and-qrf-hud — merged 2026-11-16
   - [x] epic-03-corridor-qrf-anchors-and-verification — merged 2026-11-16
 
-- [ ] 05-suppression-and-grenades — in progress
+- [x] 05-suppression-and-grenades — done
   - [x] epic-01-ambience-audio-split — merged 2026-11-16
   - [x] epic-02-pure-suppression-and-pinning — merged 2026-11-16
-  - [x] epic-03-grenades-command-vfx-and-finale — reviewed 2026-11-16
+  - [x] epic-03-grenades-command-vfx-and-finale — merged 2026-11-16
 
 ## Notes for a fresh session
 

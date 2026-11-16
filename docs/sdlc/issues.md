@@ -10,3 +10,11 @@ or `dropped`. This file records issues. It never records stage status.
 **Lands in:** epic-02-multi-chunk-occlusion-and-planner
 
 `CollectStaticCollidersRecursive` in `src/StayBehind/Scripts/Presentation/FogOfWarRenderer.StaticBake.cs` tracks only a single `HeightMapShape3D` (`epic-02-dynamic-bounds-sensor-fog-split`). If multiple stitched chunks use `HeightMapShape3D` terrain colliders, only the last heightmap is sampled across the whole fog grid.
+
+## ISS-2 — Grounding a HoverLocked drone via G loses priority when selected soldier holds grenades
+
+**Raised:** 2026-11-16
+**Status:** open
+**Lands in:** unplanned
+
+`CommandController.cs` (`epic-03-grenades-command-vfx-and-finale`) routes `G` (`throw_grenade` / `ground_drone`) through `HandleToggleGrenadeTargeting()` before the fallback `HandleGroundDrone()`, so a `HoverLocked` drone (`_isDroneControlMode == false`) cannot be grounded with `G` while the selected soldier has grenades.
