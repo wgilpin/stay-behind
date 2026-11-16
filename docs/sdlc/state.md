@@ -42,7 +42,7 @@ Updated: 2026-11-16
   - [x] epic-03-corridor-qrf-anchors-and-verification — merged 2026-11-16
 
 - [ ] 05-suppression-and-grenades — in progress
-  - [x] epic-01-ambience-audio-split — reviewed 2026-11-16
+  - [x] epic-01-ambience-audio-split — merged 2026-11-16
   - [ ] epic-02-pure-suppression-and-pinning — pending
   - [ ] epic-03-grenades-command-vfx-and-finale — pending
 
