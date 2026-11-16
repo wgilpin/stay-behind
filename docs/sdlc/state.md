@@ -38,11 +38,11 @@ Updated: 2026-11-16
   - [x] epic-01-stove-charger-signature — merged 2026-11-15
   - [x] epic-02-medical-healing-and-radio — merged 2026-11-15
   - [x] epic-03-relocation-and-bugout — merged 2026-11-15
-- [ ] 05-roadside-relay-finale — in progress
+- [x] 05-roadside-relay-finale — done
   - [x] epic-01-roadside-relay-map — merged 2026-11-15
   - [x] epic-02-site-loot-and-demolition-prep — merged 2026-11-15
   - [x] epic-03-comms-relay-rigging-finale — merged 2026-11-15
-  - [x] epic-04-player-weather-clearing — reviewed 2026-11-16
+  - [x] epic-04-player-weather-clearing — merged 2026-11-16
 
 ## Notes for a fresh session
 

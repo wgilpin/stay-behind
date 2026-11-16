@@ -176,10 +176,10 @@ Closed on 2026-11-15 per user direction after verifying Beats 1–3 in Godot 4.7
 ## ISS-31 — Clear rain, fog, and snow weather visuals within a small radius around each player soldier.
 
 **Raised:** 2026-11-15
-**Status:** scheduled
-**Lands in:** epic-04-player-weather-clearing
+**Status:** fixed 2026-11-16
+**Lands in:** fixed on main
 
-`WeatherAtmosphereController.cs` only tracks the camera XZ position (`SyncCameraPositionXZ`) and sets uniform `WorldEnvironment` `FogDensity` (`0.0065` Rain, `0.0135` Fog, `0.0040` Snow), while `RainParticles`, `FogParticles`, and `SnowParticles` in `FarmsteadSlice1.tscn` and `RoadsideRelay.tscn` use uniform `StandardMaterial3D` materials with no player-position attenuation. Routed as `epic-04-player-weather-clearing` under `phase-05-roadside-relay-finale`.
+`WeatherAtmosphereController.cs` only tracks the camera XZ position (`SyncCameraPositionXZ`) and sets uniform `WorldEnvironment` `FogDensity` (`0.0065` Rain, `0.0135` Fog, `0.0040` Snow), while `RainParticles`, `FogParticles`, and `SnowParticles` in `FarmsteadSlice1.tscn` and `RoadsideRelay.tscn` use uniform `StandardMaterial3D` materials with no player-position attenuation. Implemented via `weather_particle.gdshader`, `weather_fog_overlay.gdshader` (`render_priority = -5`), and `WeatherAtmosphereController.cs` (camera-sightline + 3D radius clearing `2.2m`–`5.8m`, `cleared_min_alpha = 0.18`–`0.25`, leaving `FogOfWarRenderer` and `StayBehind.Core` untouched) in `epic-04-player-weather-clearing`; verified by `ShadersAtmosphereTests` (`200 passed`), headless Godot (`HEADLESS_WEATHER_TUNED_OK`), and user visual check.
 
 ## ISS-32 — Keep the floor of a transparent cutaway building opaque with its floor material when walls and roof fade.
 
