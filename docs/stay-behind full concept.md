@@ -1,7 +1,7 @@
 # Stay-Behind (Working Title) — Full Game Concept
 
 ## 1. High Concept
-A solo, two-layer survival and small-unit tactics game set in Russian-occupied Britain. You are a British Army Reserve soldier who wakes alone in an abandoned hospital after the front line has rolled past. Pre-war Churchillian stay-behind plans seeded the countryside with buried caches and sabotage cells, but your link to the network is gone. Scavenge to stay warm and combat-ready, fight asymmetric skirmishes, vet and recruit survivors, and seed four-person resistance cells across a UK region until liberation.
+A solo, two-layer survival and small-unit tactics game set in Russian-occupied Britain. You are a British Army Reserve soldier who wakes alone in an abandoned hospital after the front line has rolled past. Pre-war stay-behind plans trained 6-week Auxiliary cadres and seeded the countryside with tiered caches and subterranean Operational Bases (OBs), but your link to the network is gone. Scavenge to stay warm and combat-ready, progress from desperate rifle skirmishes to covert sabotage and directional ambushes, vet and recruit survivors, and seed four-person resistance cells across a UK region until liberation.
 
 ### Reference Touchstones
 - **Valheim**: Survival items (hot food, warmth, dry kit) act as combat readiness buffs rather than *Rust*-style starvation timers.
@@ -14,10 +14,11 @@ A solo, two-layer survival and small-unit tactics game set in Russian-occupied B
 
 ## 2. Design Pillars
 - **Readiness Over Plate-Spinning**: Food, water, heat, and dry clothing determine stamina, weapon handling, and morale resilience in contact. Entering an ambush soaked and freezing gets people killed.
-- **Unbroken Tactical Clock**: Isometric real-time with spacebar pause keeps scavenging, covert movement, and combat on one continuous timeline without *XCOM*-style pod transitions.
-- **Survival vs. Signature**: Shelter is clandestine, never fortified. Stoves, generators, and radio transmissions restore readiness and charge batteries, but emit smoke, heat, and RF signatures that compromise the hideout.
+- **Sabotage Over Stand-Up Attrition**: Against mechanised occupation forces, pre-packaged explosives, silent incendiaries, and emplaced mines are the primary offensive weapons; firearms and smoke exist to eliminate isolated sentries, win brief ambushes, and break contact cleanly.
+- **Unbroken Tactical Clock**: Isometric real-time with spacebar pause keeps scavenging, covert movement, sabotage, and combat on one continuous timeline without *XCOM*-style pod transitions.
+- **Survival vs. Signature**: Shelter is clandestine, never fortified. Stoves, generators, and radio transmissions restore readiness and charge lithium batteries, but emit smoke, heat, and RF signatures that compromise the hideout.
 - **Seed and Move On**: Your active travelling squad is capped at four. Surplus recruits, weapons, and supplies are invested into local stay-behind cells to flip districts from Red to Amber, preventing late-game hoarding and micromanagement bloat.
-- **Contested Modern Spectrum & UK Weather**: Drones, radios, EW jamming, rain, fog, and snow dynamically reshape reconnaissance and stealth from mission to mission.
+- **Contested Modern Spectrum & UK Weather**: Drones, radios, EW jamming, thermal optics, rain, fog, and snow dynamically reshape reconnaissance and stealth from mission to mission.
 
 ---
 
@@ -43,13 +44,13 @@ A solo, two-layer survival and small-unit tactics game set in Russian-occupied B
 - **Network Management**: Track faction activity, decode intercepted comms, rescue hunted British regulars before sweeps catch them, and hand over surplus recruits and gear to establish Amber cells.
 
 ### Layer 2: Isometric Tactical Layer
-- Discrete rural, suburban, and urban UK maps built from hand-authored scenes and stitched POI chunks.
-- **Real-Time with Spacebar Pause**: Issue simultaneous movement, stance, fire, drone, and inventory orders at any time; dialogue pauses the world clock.
+- Discrete rural, suburban, and urban UK maps built from hand-authored scenes and stitched POI chunks linking a concealed woodland base to target sites.
+- **Real-Time with Spacebar Pause**: Issue simultaneous movement, stance, fire, sabotage, drone, and inventory orders at any time; dialogue pauses the world clock.
 - **Strict Fog of War**: Terrain geometry you have seen remains visible, but NPCs and vehicles render only inside squad vision cones or active drone feeds. Off-screen threats generate directional audio cues (diesel engines, boot steps, rotor whine, radio chatter).
 - **Three Seamless Tactical Modes**:
-  1. **Grey-Man Stealth**: Walk into occupied towns wearing civilian coats over concealed pistols. Avoid checkpoints, informants, and prolonged scrutiny while trading, scouting, or meeting contacts.
-  2. **Covert Scavenging & Prep**: Cache heavy bergens outside the target area, loot pharmacies or buried stay-behind bunkers, rig demolition charges, and set fields of fire.
-  3. **Small-Unit Combat**: Execute short, violent ambushes and break contact before Russian rapid-reaction forces, armoured patrols, or mortar fire lock down the map. Mauled patrols fall back to cover to regroup and keep fighting, while lone or broken survivors try to bolt off-map as runners—eliminating the whole patrol leaves no witnesses, whereas any runner who escapes compromises the area, spikes hideout/district suspicion, and triggers post-fight QRF sweeps.
+  1. **Grey-Man Stealth**: Walk into occupied towns wearing civilian coats over concealed suppressed pistols or daggers. Avoid checkpoints, informants, and prolonged scrutiny while trading, scouting, or meeting contacts.
+  2. **Covert Infiltration & Sabotage**: Cache heavy bergens outside the target area, slip through wire or outbuildings with quiet entry tools, eliminate isolated sentries, guard dogs, floodlights, or cameras before bodies are spotted, loot supplies or stay-behind caches, and either ghost out on digital delay fuzes / silent thermite or set directional mines and fields of fire.
+  3. **Small-Unit Ambush & Break-Contact**: Execute short, violent ambushes, pop multispectral smoke to sever visual and thermal lock, and break contact back to your woodland base without leading pursuers to your door before Russian rapid-reaction forces, armoured patrols, or mortar fire lock down the map. Mauled patrols fall back to cover to regroup and keep fighting, while lone or broken survivors try to bolt off-map as runners—eliminating the whole patrol leaves no witnesses, whereas any runner who escapes compromises the area, spikes hideout/district suspicion, and triggers post-fight QRF sweeps.
 
 ---
 
@@ -58,33 +59,45 @@ A solo, two-layer survival and small-unit tactics game set in Russian-occupied B
 ### Survival, Wounds & Shelter
 - **Food & Water**: Maintain physical stamina, carry capacity, and wound recovery rate; hot rations cooked at shelter grant temporary cold-weather resilience.
 - **Heat & Dry Kit**: Wet British weather drains core warmth, slowing aim, reload speed, and movement. Drying kit requires shelter time and heat sources.
-- **Wounds & Healing**: Gunfire and shrapnel cause bleeding, mobility penalties, and shock in combat. Post-combat recovery is accelerated relative to real life (days rather than months) but non-zero, consuming scarce antibiotics and keeping injured fighters off the line.
-- **Covert Hideouts**: Barn lofts, derelict cottages, culverts, and concealed stay-behind bunkers. Lighting fires (smoke/thermal), running generators (noise/heat), or transmitting on radios (RF) pushes up a district suspicion/triangulation meter until the squad must relocate.
+- **Wounds & Prolonged Field Care**: With zero medical evacuation behind enemy lines, gunfire and shrapnel cause bleeding, mobility penalties, and shock in combat. Post-combat recovery in the hideout is accelerated relative to real life (days rather than months) but non-zero, consuming scarce trauma supplies/antibiotics and keeping injured fighters off the line.
+- **Covert Hideouts**: Barn lofts, derelict cottages, culverts, and thermally baffled stay-behind Operational Bases. Lighting fires (smoke/thermal), running generators (noise/heat), transmitting on radios (RF), or retreating into your base under enemy observation pushes up local compromise until the squad must relocate.
 
 ### Loadout Tiers & Bergen Caching
-- **Grey-Man**: Civilian clothing, concealed handgun or knife, pocket medical items, handheld radio. Blends into civilian areas; minimal firepower.
-- **Fighting Order**: Chest rig/webbing, assault rifle, spare magazines, grenades, trauma kit, compact drone. Full tactical mobility; immediately hostile on sight.
-- **Marching Order**: Fighting order plus heavy bergen carrying rations, water, sleeping bags, spare ammo crates, explosives, and batteries. Severe combat mobility and stealth penalties; bergens must be physically stashed in ditches, barns, or car boots before an engagement, risking loss if patrols cut off your withdrawal route.
+- **Grey-Man**: Civilian clothing, concealed suppressed 9mm handgun or F-S dagger, pocket medical items, offline map handset/radio. Blends into civilian areas; minimal firepower.
+- **Fighting Order**: Chest rig/webbing, rifle, spare magazines, grenades/smoke, fast-raid unit charges, trauma kit, compact drone. Full tactical mobility; immediately hostile on sight.
+- **Marching Order**: Fighting order plus heavy bergen carrying rations, water, sleeping bags, spare ammo crates, bulk explosives, directional mines, and lithium batteries. Severe combat mobility and stealth penalties; bergens are cached forward before an engagement and forfeited (along with bulk haul) if the squad is forced to slip back to base in Fighting Order.
 
-### Drones, Comms & Electronic Warfare (EW)
-- **Recon & Payload Drones**: Portable quadcopters extend line-of-sight over hedgerows and rooftops, at the cost of battery life, rotor noise, and occupying one operator.
-- **Noisy EW Spectrum**: Russian EW degrades drone video range and radio comms—especially when regular Russian brigades occupy adjacent districts. Active transmissions emit RF signatures that Russian direction-finding teams can pinpoint.
-- **Scavenged & DIY EW Gear**: Steal, salvage, or assemble spectrum scanners, directional antennas, and short-range jammers from telecom vans, council depots, or downed Russian drones to blind enemy quadcopters or delay QRF calls.
+### Acoustic Stealth & Silent Elimination
+- **Three-Tier Weapon Acoustics**: Unsuppressed rifles (5.45mm/5.56mm) broadcast loud gunfire across the map and immediately start QRF escalation; suppressed 5.56mm carbines (L403A1) mask muzzle flash and muddy shooter origin while still producing a supersonic crack; true quiet elimination relies on subsonic and bladed tools—a gamekeeper's suppressed .22 LR bolt-action (for floodlights, CCTV cameras, guard dogs, and unarmoured sentries within 75m, ineffective against body armour), suppressed subsonic 9mm sidearms, and close-quarters F-S dagger takedowns.
+- **Quiet Entry & Discovery Windows**: Insulated mini bolt cutters and pry bars open silent flanking routes through wire fences and locked outbuildings. Unspotted silent kills buy a tactical window until a patrolmate discovers the body or missed check-in, raising site alert without instantly pinpointing your squad.
+
+### Demolitions, Incendiaries & Ambush Ordnance
+- **Delay-Fuze vs. Silent Sabotage**: Plant PE8 plastic charges on solid-state delay timers (initiated via EW-immune Nonel shock tube) to infiltrate, rig infrastructure, and extract back to the woods *before* detonation—or use AN-M14 thermite grenades to silently destroy engine blocks, radar arrays, and comms servers without triggering a blast alarm across the parish.
+- **"Two-Speed" Sabotage**: Under time pressure or without specialist training, squads burn heavy pre-moulded PE8 unit charges ("slap and run"); trained cadre operatives, quarrymen, and engineers take longer to rig calculated DPX9 linear cutting charges, severing heavy infrastructure for a fraction of the bergen weight.
+- **Emplaced Traps & Anti-Armour**: Command or tripwire/IR directional mines (Claymores) initiate devastating patrol ambushes or mine woodland withdrawal corridors against pursuing QRF waves, while ultra-scarce disposable NLAWs and magnetic limpet charges counter Russian armour.
+
+### Drones, Optics, Electronic Warfare & Counter-ISR
+- **Recon Drones & RF Risk**: Portable micro-quadcopters extend line-of-sight (and low-light/thermal spotting) over hedgerows and rooftops at the cost of battery life, rotor noise, occupying one operator, and risking Russian RF direction-finding if flown too long.
+- **Noisy EW Spectrum & DIY Counter-ISR**: Russian EW degrades drone video range and radio comms—especially when regular brigades occupy adjacent districts. Players can salvage or assemble jammers and directional antennas, or carry **passive RF drone detectors** that vibrate silently when an enemy drone controller powers up nearby without emitting any signal.
+- **Night Vision, Thermals & Multispectral Masking**: PVS-14 monoculars and handheld thermal spotters share a finite **lithium battery reserve** with the squad drone. Stationary **multispectral thermal ponchos** mask operator heat from overhead UAVs, while **IR-blocking smoke grenades** throw up an instantaneous wall opaque to both visible light and thermal optics to break lock during withdrawal.
 
 ### Weather & Seasons
 - **Rain & Fog**: Grounds light drones on both sides, compresses visual sightlines, muffles footsteps, and accelerates wet/cold penalties.
 - **Frost & Snow**: Exposes footprints for patrols to track, increases hideout fuel consumption, and makes thermal signatures stand out starkly against cold ground.
-- **Day / Night**: Night aids infiltration and travel on the OS map, but exposes careless movement to Russian thermal optics.
+- **Day / Night**: Night aids infiltration and travel on the OS map, but demands battery-fed night vision and exposes careless movement to Russian thermal optics.
 
 ### Characters, Psych Profiles & Recruitment
-- **Skills & Backgrounds**: Reserve soldiers, hunted regular infantry, signallers, paramedics, gamekeepers, mechanics, telecom engineers, and local youths.
+- **Skills & Backgrounds**: Reserve soldiers, hunted regular infantry, 6-week Auxiliary cadre operatives, signallers, paramedics, gamekeepers, quarrymen, mechanics, telecom/utility engineers, and local youths. Technical and rural backgrounds directly govern fieldcraft, prolonged trauma care, and low-weight calculated demolitions.
 - **Simple Psychological Profiles**: Each NPC carries compact traits (e.g., Resolve under fire, Caution/Discipline, Motive/Loyalty) read during paused dialogue and tested under stress:
   - In combat, traits govern how quickly a character becomes suppressed, pinned, or breaks cover.
   - On the regional map, traits determine whether a recruit anchors an Amber cell reliably, panics during sweeps, or leaks intel to Russian Administration.
 
-### Logistics & Gear
-- **Ammunition Economy**: Pre-war British 5.56mm NATO and stay-behind demolition stores are finite unless buried caches are unlocked; prolonged fighting pushes cells toward scavenged Russian 5.45mm/7.62mm rifles, rigs, and ammo.
-- **Churchillian Caches**: Hidden underground Operational Bases holding pristine weapons, explosives, rations, and encrypted radios—accessible only by finding or recruiting surviving stay-behind saboteurs who hold grid references and recognition codes.
+### Logistics & Three-Tiered Churchillian Caches
+- **Ammunition & Battery Economy**: Pre-war British 5.56mm NATO, subsonic 9mm/.22 LR, lithium batteries, and stay-behind ordnance are finite unless caches are unlocked; early isolation pushes squads toward noisy scavenged Russian 5.45mm/7.62mm rifles and loud firefights until Auxiliary stores are found.
+- **Three-Tiered Stay-Behind Caches**: Pre-war Auxiliary patrols distributed kit across three tiers—accessible only by uncovering clues or recruiting surviving stay-behind operatives holding grid references and recognition codes:
+  1. **Tier 1 — Personal Hides** (residences): Suppressed 9mm pistol, F-S dagger, thermal poncho, IFAK, offline OS handset *(immediate mobilisation & grey-man kit)*.
+  2. **Tier 2 — Patrol Lockups** (concealed farm outbuildings): Suppressed L403A1 carbines, suppressed .22 LR varmint rifle, PVS-14 NVGs, thermal spotters, micro-drone, passive RF detector, spare lithium batteries *(rapid ambush/raid kit)*.
+  3. **Tier 3 — Subterranean Operational Bases (OBs)**: Camouflaged underground bunkers holding bulk PE8/DPX9 explosives, digital delay timers, tripwire switches, thermite and IR-blocking smoke crates, Claymores, scarce NLAWs, trauma packs, and 14-day rations *(sustained stay-behind stockpile)*.
 
 ---
 
@@ -93,7 +106,7 @@ A solo, two-layer survival and small-unit tactics game set in Russian-occupied B
 - **Russian Administration**: Occupation police, checkpoints, ration authorities, comms relays, fuel convoys, and collaborator handlers. Primary sabotage and ambush targets to weaken district control and starve military logistics.
 - **British Military Remnants**:
   - **Hunted Regulars**: Cut-off squads under active Russian pursuit; high-value rescues that bring military skills and weapons if reached in time.
-  - **Lone Saboteurs**: Fellow stay-behind operatives holding cache locations, EW parts, and local intelligence.
+  - **Lone Saboteurs**: Surviving 6-week cadre stay-behind operatives holding Tier 1–3 cache grid references, demolition training, EW parts, and local intelligence.
 - **British Civilians**:
   - **Passive Civilians**: Everyday townsfolk trying to get by; provide crowd cover in towns, barter opportunities, or accidental sightings near hideouts.
   - **Disorganised Anti-Russian**: Eager but untrained locals who make willing recruits or couriers, or get wiped out if left unguided.
@@ -104,6 +117,9 @@ A solo, two-layer survival and small-unit tactics game set in Russian-occupied B
 
 ## 7. Incremental Build Roadmap
 1. **Slice 1 — Tactical Combat Sandbox**: One hand-authored rural UK map, four-person RTwP squad control, pre-set readiness buffs, physical bergen caching, LOS fog of war, weather shifts, drone + EW noise, and Russian patrol AI.
-2. **Slice 2 — Hideout Loop & Stitched POIs**: Persistent squad state across missions, post-fight runner escape consequences (escaped patrol survivors spiking local alert and hideout compromise), covert shelter management (heat, food, wounds, signature compromise), ammo calibre scarcity, and stitched UK terrain chunks.
-3. **Slice 3 — Regional OS Layer & Cell Seeding**: 8–12 district county map, Red-to-Amber cell handovers, buried Churchillian caches, Russian Administration vs Military escalation, and the autonomous national war simulation.
-4. **Slice 4 — Grey-Man Towns & Psych Profiles**: Occupied town maps, civilian disguise rules, paused recruitment/vetting dialogue, collaborator suspicion, and rival scavenger gangs.
+2. **Slice 2A — Hideout Loop & Calibre Scarcity**: Persistent multi-day squad state, covert 2D shelter management (heat, hot meals, dry kit, wounds, radio modes vs. hideout compromise), 5.56mm vs. scavenged 5.45mm ammo economy, patrol fallback/runner escape consequences, QRF countdown, and comms-relay raid finale.
+3. **Slice 2B — Woodland Base, Stitched POIs & Break-Contact Tactics**: Config-stitched UK terrain chunks (`WoodlandBase → Connector → POI`), physical woodland base deployment and extraction (spiking hideout compromise when spotted or pursued), spawned Russian QRF combat waves, suppression, and frag grenades.
+4. **Slice 2C — Covert Sabotage, Acoustics & Ambush Ordnance**: Three-tier weapon acoustics (loud unsuppressed vs. suppressed 5.56mm masked-origin vs. subsonic .22 LR / suppressed 9mm / F-S dagger silent sentry removal), corpse-discovery alert windows, quiet entry tools (bolt cutters/pry bar), delay-fuzed PE8 ("ghost" plant-and-extract raids), silent thermite sabotage, multispectral break-contact smoke grenades, and emplaced Claymore/tripwire ambush mines.
+5. **Slice 3 — Regional OS Layer, Cell Seeding & Three-Tiered Caches**: 8–12 district 1:50,000 county map, Red-to-Amber cell handovers, Tier 1–3 Churchillian cache progression (Personal Hides, Farm Lockups, Subterranean OBs), armoured/mounted Russian escalation (making scarce NLAWs and magnetic limpet charges vital), and the autonomous national war simulation.
+6. **Slice 4 — Grey-Man Towns, Recruitment & Specialist Skills**: Occupied town maps, civilian disguise rules (using Tier 1 concealed kit), paused recruitment/vetting dialogue, psychological profiles, background-driven "two-speed" demolitions (fast PE8 unit blocks vs. specialist-calculated DPX9 cuts), collaborator suspicion, and rival scavenger gangs.
+7. **Slice 5 — Night Operations, Thermal Spectrum & Counter-ISR**: Day/night tactical visibility, PVS-14 night vision and handheld thermal spotters, enemy recon/FPV drones and thermal optics, stationary thermal ponchos, passive RF drone detectors, EW jammers, and shared lithium battery management across drone and optics.
