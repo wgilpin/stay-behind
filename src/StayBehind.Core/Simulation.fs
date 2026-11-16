@@ -48,6 +48,7 @@ module Simulation =
     let clampQrfDuration (seconds: float32) : float32 = SimulationPresets.clampQrfDuration seconds
     let isInMapEdgeRetreatZone (position: Vec3) : bool = SimulationPresets.isInMapEdgeRetreatZone position
     let createScenario (config: ScenarioConfig) : SimulationState = SimulationPresets.createScenario config
+    let createFromMapDefinition (def: RaidMapDefinition) : SimulationState = SimulationPresets.createFromMapDefinition def
     let tunePatrolForGoal (arrivalRadius: float32) (patrolGoal: PatrolGoalKind) (campfirePosition: Vec3 option) (patrolHp: int) (patrol: Map<ActorId, PatrolMemberState>) : Map<ActorId, PatrolMemberState> =
         SimulationPresets.tunePatrolForGoal arrivalRadius patrolGoal campfirePosition patrolHp patrol
     let canRigRelay (state: SimulationState) : bool = SimulationCommands.canRigRelay state

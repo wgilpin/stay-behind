@@ -66,6 +66,7 @@
     <Compile Include="CommsRelayFinaleTests.fs" />
     <Compile Include="BuildingOcclusionTests.fs" />
     <Compile Include="ContainerPropsTests.fs" />
+    <Compile Include="RaidMapContractsTests.fs" />
   </ItemGroup>
 
   <ItemGroup>

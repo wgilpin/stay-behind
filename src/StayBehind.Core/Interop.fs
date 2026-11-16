@@ -95,6 +95,9 @@ module Interop =
     let CreateSlice1Scenario (config: Slice1ScenarioConfigDto) : SimulationState =
         InteropSimulationConfigs.CreateSlice1Scenario config
 
+    let CreateScenarioFromMapDefinition (definition: RaidMapDefinitionDto) : SimulationState =
+        InteropSimulationConfigs.CreateScenarioFromMapDefinition definition
+
     let Step
         (state: SimulationState)
         (deltaSeconds: float32)

@@ -193,6 +193,12 @@ type RaidSiteKind =
     | Farmstead = 0
     | RoadsideRelay = 1
 
+[<Struct>]
+type BaseEntranceZone =
+    { Center: Vec3
+      Radius: float32
+      IsWoodland: bool }
+
 type SimulationState =
     { ElapsedSeconds: float32
       BaseMoveSpeed: float32
@@ -236,6 +242,11 @@ type SimulationState =
       CarriedInPocketSupplies: SupplyStock
       StartingCalibres: Map<ActorId, RifleCalibre>
       RaidSite: RaidSiteId
+      SiteId: string
+      MapBounds: MapBounds
+      BaseEntrance: BaseEntranceZone option
+      QrfEntryAnchors: Vec3 list
+      RetreatExits: Vec3 list
       StagedDemolitionParts: int
       StagedRelayCodes: int
       IsRelayRigged: bool
@@ -296,6 +307,20 @@ type PatrolSpawnConfig =
     { Id: ActorId
       SpawnPosition: Vec3
       Waypoints: Vec3 list }
+
+type RaidMapDefinition =
+    { SiteId: string
+      Bounds: MapBounds
+      BaseEntrance: BaseEntranceZone
+      SquadSpawns: SoldierSpawnConfig list
+      BivouacPatrolSpawns: PatrolSpawnConfig list
+      SweepPatrolSpawns: PatrolSpawnConfig list
+      ReinforcementSpawns: PatrolSpawnConfig list
+      CampfirePosition: Vec3 option
+      QrfEntryAnchors: Vec3 list
+      RetreatExits: Vec3 list
+      LootAnchors: Map<NodeId, Vec3>
+      CommsRelayAnchor: Vec3 option }
 
 type ScenarioConfig =
     { BaseMoveSpeed: float32

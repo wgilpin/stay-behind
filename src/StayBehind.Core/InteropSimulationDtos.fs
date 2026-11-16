@@ -444,3 +444,40 @@ type CameraRigConfigDto =
       MinOrthoSize: float32
       MaxOrthoSize: float32
       Bounds: MapBounds }
+
+[<Struct>]
+type LootAnchorDto =
+    { NodeId: string
+      Position: Vec3 }
+
+[<Struct>]
+type RaidMapDefinitionDto =
+    { SiteId: string
+      Bounds: MapBounds
+      BaseEntranceZone: BaseEntranceZone
+      SquadSpawns: SoldierSpawnDto[]
+      BivouacPatrolSpawns: PatrolAiSpawnDto[]
+      SweepPatrolSpawns: PatrolAiSpawnDto[]
+      ReinforcementSpawns: PatrolAiSpawnDto[]
+      HasCampfire: bool
+      CampfirePosition: Vec3
+      QrfEntryAnchors: Vec3[]
+      RetreatExits: Vec3[]
+      LootAnchors: LootAnchorDto[]
+      HasCommsRelay: bool
+      CommsRelayAnchor: Vec3 }
+    static member Empty : RaidMapDefinitionDto =
+        { SiteId = ""
+          Bounds = MapBounds.create -30.0f 30.0f -30.0f 30.0f
+          BaseEntranceZone = { Center = Vec3.zero; Radius = 3.0f; IsWoodland = false }
+          SquadSpawns = Array.empty
+          BivouacPatrolSpawns = Array.empty
+          SweepPatrolSpawns = Array.empty
+          ReinforcementSpawns = Array.empty
+          HasCampfire = false
+          CampfirePosition = Vec3.zero
+          QrfEntryAnchors = Array.empty
+          RetreatExits = Array.empty
+          LootAnchors = Array.empty
+          HasCommsRelay = false
+          CommsRelayAnchor = Vec3.zero }

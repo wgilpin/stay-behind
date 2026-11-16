@@ -262,7 +262,8 @@ module internal InteropSnapshotMapping =
             qrfRemainingSeconds,
             hasCommsRelay,
             state.IsRelayRigged,
-            canRigRelay)
+            canRigRelay,
+            state.MapBounds)
 
     let private toCommandList (commands: IReadOnlyList<PlayerCommandDto>) : PlayerCommand list =
         if isNull commands then

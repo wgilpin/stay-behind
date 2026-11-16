@@ -406,6 +406,11 @@ module internal SimulationPresets =
           CarriedInPocketSupplies = Logistics.emptySupplyStock
           StartingCalibres = Map.empty
           RaidSite = Farmstead
+          SiteId = ""
+          MapBounds = MapBounds.create -30.0f 30.0f -30.0f 30.0f
+          BaseEntrance = None
+          QrfEntryAnchors = []
+          RetreatExits = []
           StagedDemolitionParts = 0
           StagedRelayCodes = 0
           IsRelayRigged = false
@@ -445,3 +450,88 @@ module internal SimulationPresets =
                     MoveTarget = None }
             else
                 { memberState with Hp = safeHp })
+
+    let createFromMapDefinition (def: RaidMapDefinition) : SimulationState =
+        let patrolSpawns, patrolGoal, campfirePos, dwellSeconds =
+            if not (List.isEmpty def.BivouacPatrolSpawns) then
+                let goal =
+                    if def.CampfirePosition.IsSome then
+                        PatrolGoalKind.Bivouac
+                    else
+                        PatrolGoalKind.WaypointPatrol
+                let dwell =
+                    if def.CampfirePosition.IsSome then
+                        DefaultWaypointDwellSeconds
+                    else
+                        0.0f
+                def.BivouacPatrolSpawns, goal, def.CampfirePosition, dwell
+            elif not (List.isEmpty def.SweepPatrolSpawns) then
+                def.SweepPatrolSpawns, PatrolGoalKind.VillageSweep, None, DefaultWaypointDwellSeconds
+            else
+                [], PatrolGoalKind.WaypointPatrol, None, 0.0f
+
+        let retreatExit = def.RetreatExits |> List.tryHead |> Option.defaultValue Vec3.zero
+        let droneOp =
+            def.SquadSpawns
+            |> List.tryFind (fun s -> s.Id = ActorId "soldier-1")
+            |> Option.orElse (List.tryHead def.SquadSpawns)
+            |> Option.map (fun s -> s.Id)
+
+        let baseState =
+            createScenario
+                { BaseMoveSpeed = DefaultBaseMoveSpeed
+                  ArrivalRadius = DefaultArrivalRadius
+                  MaxSightRange = DefaultMaxSightRange
+                  WeaponRange = Combat.DefaultWeaponRange
+                  WeaponCooldownSeconds = 1.15f
+                  WeaponDamage = 35
+                  Seed = DeterministicRng.DefaultSeed
+                  StartCarryingBergens = true
+                  SeedRaidLoot = false
+                  FirstAidKits = Combat.DefaultFirstAidKits
+                  DroneOperatorId = droneOp
+                  Spawns = def.SquadSpawns
+                  PatrolSpawns = patrolSpawns
+                  PatrolRetreatExit = retreatExit
+                  AllowOpenExtraction = false
+                  TrackAmmo = false
+                  EnablePatrolRunners = false
+                  EnableQrfTimer = false
+                  QrfTriggerDurationSeconds = DefaultQrfDurationSeconds }
+
+        let tunedPatrol =
+            tunePatrolForGoal
+                baseState.ArrivalRadius
+                patrolGoal
+                campfirePos
+                60
+                baseState.Patrol
+
+        let lootNodes =
+            match def.CommsRelayAnchor with
+            | Some relayPos ->
+                Map.ofList
+                    [ Logistics.CommsRelayNodeId,
+                      { Id = Logistics.CommsRelayNodeId
+                        Kind = LootNodeKind.CommsRelay
+                        Position = relayPos
+                        Label = "Comms Relay"
+                        Contents = []
+                        SearchDurationSeconds = Logistics.DefaultCommsRelayRigSeconds } ]
+            | None -> Map.empty
+
+        { baseState with
+            SiteId = def.SiteId
+            MapBounds = MapBounds.create def.Bounds.MinX def.Bounds.MaxX def.Bounds.MinZ def.Bounds.MaxZ
+            BaseEntrance = Some def.BaseEntrance
+            QrfEntryAnchors = def.QrfEntryAnchors
+            RetreatExits = def.RetreatExits
+            Weather = WeatherCondition.Clear
+            Roe = SquadRoe.WeaponsTight
+            SoldierWeaponCooldownSeconds = 0.55f
+            PatrolWeaponDamage = 10
+            PatrolGoal = patrolGoal
+            CampfirePosition = campfirePos
+            WaypointDwellSeconds = dwellSeconds
+            Patrol = tunedPatrol
+            LootNodes = lootNodes }
