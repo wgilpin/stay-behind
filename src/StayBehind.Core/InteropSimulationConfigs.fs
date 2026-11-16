@@ -454,3 +454,34 @@ module internal InteropSimulationConfigs =
             CampfirePosition = campfirePosition
             WaypointDwellSeconds = dwellSeconds
             Patrol = tunedPatrol }
+
+    let toRaidMapDefinition (dto: RaidMapDefinitionDto) : RaidMapDefinition =
+        let siteId =
+            if String.IsNullOrWhiteSpace dto.SiteId then "custom-site" else dto.SiteId
+        let qrfAnchors =
+            if isNull (box dto.QrfEntryAnchors) then [] else Array.toList dto.QrfEntryAnchors
+        let retreatExits =
+            if isNull (box dto.RetreatExits) then [] else Array.toList dto.RetreatExits
+        let lootAnchors =
+            if isNull (box dto.LootAnchors) then
+                Map.empty
+            else
+                dto.LootAnchors
+                |> Array.choose (fun a ->
+                    if String.IsNullOrWhiteSpace a.NodeId then None else Some(NodeId a.NodeId, a.Position))
+                |> Map.ofArray
+        { SiteId = siteId
+          Bounds = MapBounds.create dto.Bounds.MinX dto.Bounds.MaxX dto.Bounds.MinZ dto.Bounds.MaxZ
+          BaseEntrance = dto.BaseEntranceZone
+          SquadSpawns = toSoldierSpawns dto.SquadSpawns
+          BivouacPatrolSpawns = toPatrolAiSpawns dto.BivouacPatrolSpawns
+          SweepPatrolSpawns = toPatrolAiSpawns dto.SweepPatrolSpawns
+          ReinforcementSpawns = toPatrolAiSpawns dto.ReinforcementSpawns
+          CampfirePosition = if dto.HasCampfire then Some dto.CampfirePosition else None
+          QrfEntryAnchors = qrfAnchors
+          RetreatExits = retreatExits
+          LootAnchors = lootAnchors
+          CommsRelayAnchor = if dto.HasCommsRelay then Some dto.CommsRelayAnchor else None }
+
+    let CreateScenarioFromMapDefinition (definition: RaidMapDefinitionDto) : SimulationState =
+        definition |> toRaidMapDefinition |> Simulation.createFromMapDefinition
