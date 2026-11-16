@@ -22,7 +22,7 @@ Updated: 2026-11-16
 ## Phases
 
 - [ ] 01-nav-stitch-spike — in progress
-  - [x] epic-01-raid-map-contracts-and-recipe — reviewed 2026-11-16
+  - [x] epic-01-raid-map-contracts-and-recipe — merged 2026-11-16
   - [ ] epic-02-dynamic-bounds-sensor-fog-split — pending
   - [ ] epic-03-nav-stitch-spike-and-raidhost — pending
 
