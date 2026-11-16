@@ -34,6 +34,9 @@ public partial class SimulationHost : Node
     public delegate void QrfTriggeredEventHandler(float durationSeconds);
 
     [Signal]
+    public delegate void QrfWaveSpawnedEventHandler(int waveIndex, int spawnedCount, Vector3 entryPosition);
+
+    [Signal]
     public delegate void SquadScatteredByQrfEventHandler(int scatteredCount, int lostCount);
 
     [Signal]
@@ -370,6 +373,15 @@ public partial class SimulationHost : Node
             else if (result.Events[i].Kind == SimEventKind.QrfTriggered)
             {
                 EmitSignal(SignalName.QrfTriggered, (float)result.Events[i].Damage);
+            }
+            else if (result.Events[i].Kind == SimEventKind.QrfWaveSpawned)
+            {
+                var entryPos = result.Events[i].Position;
+                EmitSignal(
+                    SignalName.QrfWaveSpawned,
+                    result.Events[i].Damage,
+                    result.Events[i].RemainingHp,
+                    new Vector3(entryPos.X, entryPos.Y, entryPos.Z));
             }
             else if (result.Events[i].Kind == SimEventKind.SquadScatteredByQrf)
             {

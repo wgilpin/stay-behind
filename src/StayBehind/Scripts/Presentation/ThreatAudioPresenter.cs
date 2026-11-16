@@ -9,8 +9,8 @@ namespace StayBehind.Presentation;
 
 /// <summary>
 /// Spatializes off-screen and unseen threat audio cues (Bivouac campfire loop,
-/// staggered patrol footsteps, and distant patrol gunfire) on the ThreatCues bus
-/// without ever altering PatrolActor visibility or colliders.
+/// staggered patrol footsteps, distant patrol gunfire, and QRF wave arrivals) on
+/// the ThreatCues bus without ever altering PatrolActor visibility or colliders.
 /// </summary>
 public partial class ThreatAudioPresenter : Node3D
 {
@@ -33,7 +33,13 @@ public partial class ThreatAudioPresenter : Node3D
     public const float DistantGunfireUnitSize = 13.0f;
     public const float DistantGunfireMaxDistance = 85.0f;
 
+    public const string QrfWaveArrivalCueKey = "sfx_qrf_wave_arrival";
+    public const float QrfWaveArrivalHeightOffsetY = 1.4f;
+    public const float QrfWaveArrivalUnitSize = 18.0f;
+    public const float QrfWaveArrivalMaxDistance = 120.0f;
+
     private const string CampfireWavPath = "res://Assets/Audio/sfx_campfire_crackle.wav";
+    private const string QrfWaveArrivalWavPath = "res://Assets/Audio/sfx_patrol_distant_fire.wav";
 
     private static readonly (string Key, string Path)[] FootstepCuePaths =
     {
@@ -87,6 +93,29 @@ public partial class ThreatAudioPresenter : Node3D
         public bool IsSprintCadence { get; }
     }
 
+    public readonly struct QrfWaveArrivalCue
+    {
+        public QrfWaveArrivalCue(
+            bool shouldPlay,
+            int waveIndex,
+            int spawnedCount,
+            string cueKey,
+            Vec3 position)
+        {
+            ShouldPlay = shouldPlay;
+            WaveIndex = waveIndex;
+            SpawnedCount = spawnedCount;
+            CueKey = cueKey;
+            Position = position;
+        }
+
+        public bool ShouldPlay { get; }
+        public int WaveIndex { get; }
+        public int SpawnedCount { get; }
+        public string CueKey { get; }
+        public Vec3 Position { get; }
+    }
+
     [Export]
     public NodePath SimulationHostPath { get; set; } = new("../SimulationHost");
 
@@ -102,11 +131,15 @@ public partial class ThreatAudioPresenter : Node3D
     [Export]
     public int DistantGunfirePoolSize { get; set; } = 8;
 
+    [Export]
+    public int QrfArrivalPoolSize { get; set; } = 3;
+
     private readonly List<string> _playedThreatCueHistory = new();
     private readonly List<AudioStreamPlayer3D> _footstepPool = new();
     private readonly Dictionary<string, AudioStream> _footstepStreams = new();
     private readonly List<AudioStreamPlayer3D> _distantGunfirePool = new();
     private readonly Dictionary<string, AudioStream> _distantGunfireStreams = new();
+    private readonly List<AudioStreamPlayer3D> _qrfArrivalPool = new();
     private readonly PatrolFootstepTrackerState _footstepTracker = new();
 
     private SimulationHost _simulationHost;
@@ -114,52 +147,27 @@ public partial class ThreatAudioPresenter : Node3D
     private Camera3D _camera;
     private AudioStreamPlayer3D _campfirePlayer;
     private AudioStream _campfireStream;
+    private AudioStream _qrfArrivalStream;
     private int _nextFootstepPoolIndex;
     private int _nextDistantGunfirePoolIndex;
+    private int _nextQrfArrivalPoolIndex;
     private bool _areStreamsPaused;
     private bool _shouldPlayCampfire;
 
     public bool IsCampfirePlaying =>
         _campfirePlayer != null && _campfirePlayer.Playing && !_campfirePlayer.StreamPaused;
 
-    public int ActiveFootstep3DPlayerCount
-    {
-        get
-        {
-            int count = 0;
-            for (int i = 0; i < _footstepPool.Count; i++)
-            {
-                if (_footstepPool[i].Playing)
-                {
-                    count++;
-                }
-            }
+    public int ActiveFootstep3DPlayerCount => CountPlayingPlayers(_footstepPool);
 
-            return count;
-        }
-    }
+    public int ActiveDistantGunfire3DPlayerCount => CountPlayingPlayers(_distantGunfirePool);
 
-    public int ActiveDistantGunfire3DPlayerCount
-    {
-        get
-        {
-            int count = 0;
-            for (int i = 0; i < _distantGunfirePool.Count; i++)
-            {
-                if (_distantGunfirePool[i].Playing)
-                {
-                    count++;
-                }
-            }
-
-            return count;
-        }
-    }
+    public int ActiveQrfArrival3DPlayerCount => CountPlayingPlayers(_qrfArrivalPool);
 
     public int ActiveThreat3DPlayerCount =>
         (_campfirePlayer != null && _campfirePlayer.Playing ? 1 : 0) +
         ActiveFootstep3DPlayerCount +
-        ActiveDistantGunfire3DPlayerCount;
+        ActiveDistantGunfire3DPlayerCount +
+        ActiveQrfArrival3DPlayerCount;
 
     public bool AreStreamsPaused => _areStreamsPaused;
 
@@ -170,6 +178,8 @@ public partial class ThreatAudioPresenter : Node3D
     public IReadOnlyList<AudioStreamPlayer3D> FootstepPlayers => _footstepPool;
 
     public IReadOnlyList<AudioStreamPlayer3D> DistantGunfirePlayers => _distantGunfirePool;
+
+    public IReadOnlyList<AudioStreamPlayer3D> QrfArrivalPlayers => _qrfArrivalPool;
 
     public override void _Ready()
     {
@@ -190,6 +200,7 @@ public partial class ThreatAudioPresenter : Node3D
 
         InitializeFootstepPool();
         InitializeDistantGunfirePool();
+        InitializeQrfArrivalPool();
         LoadStreams();
 
         if (_simulationHost != null)
@@ -312,6 +323,16 @@ public partial class ThreatAudioPresenter : Node3D
             : FootstepWalkIntervalSeconds;
     }
 
+    public static float ResolvePatrolMemberFootstepIntervalSeconds(PatrolMemberSnapshotDto patrol)
+    {
+        if (patrol.IsQrfMember && patrol.HasMoveTarget)
+        {
+            return FootstepSprintIntervalSeconds;
+        }
+
+        return ResolveFootstepIntervalSeconds(patrol.Posture);
+    }
+
     public static float ComputeInitialFootstepPhase(string actorId, float intervalSeconds)
     {
         if (intervalSeconds <= 0.0f)
@@ -380,7 +401,7 @@ public partial class ThreatAudioPresenter : Node3D
                 state.PreviousPositions[patrol.Id] = patrol.Position;
                 if (!state.PhaseAccumulators.ContainsKey(patrol.Id))
                 {
-                    float initialInterval = ResolveFootstepIntervalSeconds(patrol.Posture);
+                    float initialInterval = ResolvePatrolMemberFootstepIntervalSeconds(patrol);
                     state.PhaseAccumulators[patrol.Id] = ComputeInitialFootstepPhase(patrol.Id, initialInterval);
                 }
             }
@@ -399,7 +420,7 @@ public partial class ThreatAudioPresenter : Node3D
             if (!state.PreviousPositions.TryGetValue(patrol.Id, out Vec3 prevPos))
             {
                 state.PreviousPositions[patrol.Id] = patrol.Position;
-                float seedInterval = ResolveFootstepIntervalSeconds(patrol.Posture);
+                float seedInterval = ResolvePatrolMemberFootstepIntervalSeconds(patrol);
                 state.PhaseAccumulators[patrol.Id] = ComputeInitialFootstepPhase(patrol.Id, seedInterval);
                 continue;
             }
@@ -414,7 +435,7 @@ public partial class ThreatAudioPresenter : Node3D
                 continue;
             }
 
-            float interval = ResolveFootstepIntervalSeconds(patrol.Posture);
+            float interval = ResolvePatrolMemberFootstepIntervalSeconds(patrol);
             bool isSprint = interval < FootstepWalkIntervalSeconds - 1e-4f;
             float acc = state.PhaseAccumulators.TryGetValue(patrol.Id, out float existingAcc)
                 ? existingAcc
@@ -444,118 +465,18 @@ public partial class ThreatAudioPresenter : Node3D
         return cues;
     }
 
-    private void InitializeFootstepPool()
+    private static int CountPlayingPlayers(List<AudioStreamPlayer3D> pool)
     {
-        int count = Math.Max(1, FootstepPoolSize);
-        for (int i = 0; i < count; i++)
+        int count = 0;
+        for (int i = 0; i < pool.Count; i++)
         {
-            var player = new AudioStreamPlayer3D
+            if (pool[i].Playing)
             {
-                Name = $"PatrolFootstep3D_{i}",
-                Bus = ThreatCuesBusName,
-                UnitSize = FootstepUnitSize,
-                MaxDistance = FootstepMaxDistance,
-                AttenuationModel = AudioStreamPlayer3D.AttenuationModelEnum.InverseDistance
-            };
-            AddChild(player);
-            _footstepPool.Add(player);
-        }
-    }
-
-    private void InitializeDistantGunfirePool()
-    {
-        int count = Math.Max(1, DistantGunfirePoolSize);
-        for (int i = 0; i < count; i++)
-        {
-            var player = new AudioStreamPlayer3D
-            {
-                Name = $"PatrolDistantGunfire3D_{i}",
-                Bus = ThreatCuesBusName,
-                UnitSize = DistantGunfireUnitSize,
-                MaxDistance = DistantGunfireMaxDistance,
-                AttenuationModel = AudioStreamPlayer3D.AttenuationModelEnum.InverseDistance
-            };
-            AddChild(player);
-            _distantGunfirePool.Add(player);
-        }
-    }
-
-    private void LoadStreams()
-    {
-        if (ResourceLoader.Exists(CampfireWavPath))
-        {
-            _campfireStream = ResourceLoader.Load<AudioStream>(CampfireWavPath);
-            if (_campfireStream is AudioStreamWav wavStream)
-            {
-                wavStream.LoopMode = AudioStreamWav.LoopModeEnum.Forward;
-                wavStream.LoopBegin = 0;
-                if (wavStream.MixRate > 0 && wavStream.GetLength() > 0.0)
-                {
-                    wavStream.LoopEnd = (int)Math.Round(wavStream.GetLength() * wavStream.MixRate);
-                }
+                count++;
             }
         }
 
-        for (int i = 0; i < FootstepCuePaths.Length; i++)
-        {
-            var (key, path) = FootstepCuePaths[i];
-            if (ResourceLoader.Exists(path))
-            {
-                var stream = ResourceLoader.Load<AudioStream>(path);
-                if (stream != null)
-                {
-                    _footstepStreams[key] = stream;
-                }
-            }
-        }
-
-        for (int i = 0; i < DistantGunfireCuePaths.Length; i++)
-        {
-            var (key, path) = DistantGunfireCuePaths[i];
-            if (ResourceLoader.Exists(path))
-            {
-                var stream = ResourceLoader.Load<AudioStream>(path);
-                if (stream != null)
-                {
-                    _distantGunfireStreams[key] = stream;
-                }
-            }
-        }
-    }
-
-    private void OnPauseChanged(bool isPaused)
-    {
-        _areStreamsPaused = isPaused;
-
-        if (_campfirePlayer != null)
-        {
-            _campfirePlayer.StreamPaused = isPaused;
-            if (!isPaused && _shouldPlayCampfire && !_campfirePlayer.Playing && _campfireStream != null)
-            {
-                StartCampfirePlayback();
-            }
-        }
-
-        ApplyPauseStateToPools(isPaused);
-    }
-
-    private void ApplyPauseStateToPools(bool isPaused)
-    {
-        for (int i = 0; i < _footstepPool.Count; i++)
-        {
-            if (_footstepPool[i].StreamPaused != isPaused)
-            {
-                _footstepPool[i].StreamPaused = isPaused;
-            }
-        }
-
-        for (int i = 0; i < _distantGunfirePool.Count; i++)
-        {
-            if (_distantGunfirePool[i].StreamPaused != isPaused)
-            {
-                _distantGunfirePool[i].StreamPaused = isPaused;
-            }
-        }
+        return count;
     }
 
     private void OnSnapshotChanged()
@@ -569,6 +490,7 @@ public partial class ThreatAudioPresenter : Node3D
     private void OnStepEventsDispatched(SimulationSnapshotDto snapshot, SimEventDto[] events)
     {
         SyncFromSnapshot(snapshot);
+        SyncQrfWaveArrivalFromEvents(snapshot, events);
         SyncDistantGunfireFromEvents(snapshot, events);
     }
 
@@ -615,176 +537,6 @@ public partial class ThreatAudioPresenter : Node3D
         if (_campfireStream != null && !_campfirePlayer.Playing)
         {
             StartCampfirePlayback();
-        }
-    }
-
-    private void SyncFootstepsFromSnapshot(SimulationSnapshotDto snapshot)
-    {
-        if (snapshot == null)
-        {
-            return;
-        }
-
-        bool isScenarioReset =
-            _footstepTracker.LastElapsedSeconds >= 0.0f &&
-            snapshot.ElapsedSeconds < _footstepTracker.LastElapsedSeconds - 1e-4f;
-        if (isScenarioReset)
-        {
-            StopAllFootstepPlayers();
-            StopAllDistantGunfirePlayers();
-            _footstepTracker.Reset();
-        }
-
-        if (_areStreamsPaused)
-        {
-            return;
-        }
-
-        var cues = EvaluatePatrolFootsteps(_footstepTracker, snapshot, IsSimPositionOnScreen);
-        for (int i = 0; i < cues.Count; i++)
-        {
-            PlayFootstepCue(cues[i]);
-        }
-    }
-
-    private bool IsSimPositionOnScreen(Vec3 simPos)
-    {
-        if (_camera == null)
-        {
-            return false;
-        }
-
-        float groundY = SpatialSensorService.SampleTerrainHeight(
-            GetWorld3D()?.DirectSpaceState,
-            simPos.X,
-            simPos.Z);
-        return _camera.IsPositionInFrustum(new Vector3(simPos.X, groundY + 0.9f, simPos.Z));
-    }
-
-    private void PlayFootstepCue(PatrolFootstepCue cue)
-    {
-        _playedThreatCueHistory.Add(cue.CueKey);
-
-        if (_footstepPool.Count == 0 || !_footstepStreams.TryGetValue(cue.CueKey, out var stream))
-        {
-            return;
-        }
-
-        float groundY = SpatialSensorService.SampleTerrainHeight(
-            GetWorld3D()?.DirectSpaceState,
-            cue.Position.X,
-            cue.Position.Z);
-
-        var player = _footstepPool[_nextFootstepPoolIndex];
-        _nextFootstepPoolIndex = (_nextFootstepPoolIndex + 1) % _footstepPool.Count;
-
-        player.Stop();
-        player.Stream = stream;
-        player.GlobalPosition = new Vector3(cue.Position.X, groundY + FootstepHeightOffsetY, cue.Position.Z);
-        player.PitchScale = 0.94f + Random.Shared.NextSingle() * 0.12f;
-        player.Play();
-        player.StreamPaused = _areStreamsPaused;
-    }
-
-    private void SyncDistantGunfireFromEvents(SimulationSnapshotDto snapshot, SimEventDto[] events)
-    {
-        if (_areStreamsPaused || snapshot == null || events == null || events.Length == 0)
-        {
-            return;
-        }
-
-        for (int i = 0; i < events.Length; i++)
-        {
-            var ev = events[i];
-            if (ev.Kind != SimEventKind.ShotFired)
-            {
-                continue;
-            }
-
-            Vector3 shooterPos = ResolvePatrolShooterWorldPosition(ev);
-            bool isShooterOnScreen = IsWorldPositionOnScreen(shooterPos);
-            string[] cueKeys = ResolveDistantPatrolShotCueKeys(snapshot, ev, isShooterOnScreen);
-            for (int j = 0; j < cueKeys.Length; j++)
-            {
-                string variantKey = PickDistantGunfireVariant(cueKeys[j]);
-                PlayDistantGunfireCue(variantKey, shooterPos);
-            }
-        }
-    }
-
-    private Vector3 ResolvePatrolShooterWorldPosition(SimEventDto ev)
-    {
-        if (_actorPresenter != null && !string.IsNullOrEmpty(ev.ActorId))
-        {
-            Node3D patrolNode = _actorPresenter.GetPatrolNode(ev.ActorId);
-            if (patrolNode != null)
-            {
-                if (patrolNode.FindChild("MuzzlePoint", recursive: true, owned: false) is Node3D muzzle)
-                {
-                    return muzzle.GlobalPosition;
-                }
-
-                return patrolNode.GlobalPosition + new Vector3(0.0f, DistantGunfireHeightOffsetY, 0.0f);
-            }
-        }
-
-        float groundY = SpatialSensorService.SampleTerrainHeight(
-            GetWorld3D()?.DirectSpaceState,
-            ev.Position.X,
-            ev.Position.Z);
-        Vec3 pos = ResolveThreatShooterWorldPosition(ev, groundY);
-        return new Vector3(pos.X, pos.Y, pos.Z);
-    }
-
-    private bool IsWorldPositionOnScreen(Vector3 worldPos)
-    {
-        return _camera != null && _camera.IsPositionInFrustum(worldPos);
-    }
-
-    private void PlayDistantGunfireCue(string cueKey, Vector3 worldPos)
-    {
-        _playedThreatCueHistory.Add(cueKey);
-
-        if (_distantGunfirePool.Count == 0 || !_distantGunfireStreams.TryGetValue(cueKey, out var stream))
-        {
-            return;
-        }
-
-        var player = _distantGunfirePool[_nextDistantGunfirePoolIndex];
-        _nextDistantGunfirePoolIndex = (_nextDistantGunfirePoolIndex + 1) % _distantGunfirePool.Count;
-
-        player.Stop();
-        player.Stream = stream;
-        player.GlobalPosition = worldPos;
-        player.PitchScale = 0.94f + Random.Shared.NextSingle() * 0.12f;
-        player.StreamPaused = _areStreamsPaused;
-        player.Play();
-        player.StreamPaused = _areStreamsPaused;
-    }
-
-    private void StopAllDistantGunfirePlayers()
-    {
-        for (int i = 0; i < _distantGunfirePool.Count; i++)
-        {
-            if (_distantGunfirePool[i].Playing)
-            {
-                _distantGunfirePool[i].Stop();
-            }
-
-            _distantGunfirePool[i].StreamPaused = _areStreamsPaused;
-        }
-    }
-
-    private void StopAllFootstepPlayers()
-    {
-        for (int i = 0; i < _footstepPool.Count; i++)
-        {
-            if (_footstepPool[i].Playing)
-            {
-                _footstepPool[i].Stop();
-            }
-
-            _footstepPool[i].StreamPaused = _areStreamsPaused;
         }
     }
 

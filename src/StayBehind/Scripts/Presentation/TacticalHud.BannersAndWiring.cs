@@ -95,11 +95,11 @@ public partial class TacticalHud
             _qrfTriggerFlashRemainingSeconds = Mathf.Max(0.0f, _qrfTriggerFlashRemainingSeconds - dt);
         }
 
-        bool shouldPulse = _qrfTriggerFlashRemainingSeconds > 0.0f || IsQrfCountdownCritical(_qrfLastRemainingSeconds);
+        bool shouldPulse = _isQrfWaveActive || _qrfTriggerFlashRemainingSeconds > 0.0f || IsQrfCountdownCritical(_qrfLastRemainingSeconds);
         float pulseFactor = 0.0f;
         if (shouldPulse)
         {
-            float frequencyHz = _qrfLastRemainingSeconds <= QrfFinalUrgencyThresholdSeconds ? 3.2f : 1.8f;
+            float frequencyHz = (_isQrfWaveActive || _qrfLastRemainingSeconds <= QrfFinalUrgencyThresholdSeconds) ? 3.2f : 1.8f;
             _qrfPulsePhaseSeconds += dt * frequencyHz * Mathf.Tau;
             pulseFactor = 0.5f + (0.5f * Mathf.Sin(_qrfPulsePhaseSeconds));
         }
@@ -177,6 +177,8 @@ public partial class TacticalHud
 
     private void UpdateQrfStatus(SimulationSnapshotDto snapshot)
     {
+        bool isWaveActive = snapshot != null && (snapshot.IsQrfWaveActive || snapshot.QrfPhase == QrfPhaseKind.WaveActive);
+
         if (_qrfStatusLabel != null)
         {
             bool showLeft = snapshot != null && snapshot.IsQrfEnabled;
@@ -184,10 +186,10 @@ public partial class TacticalHud
             if (showLeft)
             {
                 _qrfStatusLabel.Text = FormatQrfStatusText(snapshot);
-                Color color = !snapshot.HasQrfTimer
-                    ? new Color(0.58f, 0.88f, 0.68f)
-                    : snapshot.QrfRemainingSeconds <= 20.0f
-                        ? new Color(0.98f, 0.38f, 0.34f)
+                Color color = isWaveActive || (snapshot.HasQrfTimer && snapshot.QrfRemainingSeconds <= 20.0f)
+                    ? new Color(0.98f, 0.38f, 0.34f)
+                    : !snapshot.HasQrfTimer
+                        ? new Color(0.58f, 0.88f, 0.68f)
                         : new Color(0.98f, 0.82f, 0.38f);
                 _qrfStatusLabel.AddThemeColorOverride("font_color", color);
             }
@@ -196,6 +198,7 @@ public partial class TacticalHud
         bool showTopBanner = ShouldShowQrfCountdownBanner(snapshot);
         if (!showTopBanner)
         {
+            _isQrfWaveActive = false;
             if (snapshot == null || !snapshot.HasQrfTimer)
             {
                 _qrfTotalDurationSeconds = 0.0f;
@@ -208,8 +211,14 @@ public partial class TacticalHud
             return;
         }
 
+        bool enteredWaveActive = isWaveActive && !_isQrfWaveActive;
+        _isQrfWaveActive = isWaveActive;
         _qrfLastRemainingSeconds = Mathf.Max(0.0f, snapshot.QrfRemainingSeconds);
-        if (_qrfTotalDurationSeconds <= 0.0f || _qrfLastRemainingSeconds > _qrfTotalDurationSeconds)
+        if (enteredWaveActive)
+        {
+            _qrfTotalDurationSeconds = Mathf.Max(1.0f, _qrfLastRemainingSeconds);
+        }
+        else if (_qrfTotalDurationSeconds <= 0.0f || _qrfLastRemainingSeconds > _qrfTotalDurationSeconds)
         {
             float sessionExpected = OperationSession.Instance != null ? OperationSession.Instance.ExpectedQrfSeconds : 0.0f;
             _qrfTotalDurationSeconds = Mathf.Max(1.0f, Mathf.Max(_qrfLastRemainingSeconds, sessionExpected));

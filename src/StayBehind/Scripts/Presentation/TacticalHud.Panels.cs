@@ -40,7 +40,7 @@ public partial class TacticalHud
     private void ApplyQrfCountdownBannerStyle(float remainingSeconds, float pulseFactor)
     {
         EnsureQrfCountdownStyles();
-        bool critical = IsQrfCountdownCritical(remainingSeconds);
+        bool critical = _isQrfWaveActive || IsQrfCountdownCritical(remainingSeconds);
 
         Color baseBg = critical
             ? new Color(0.22f, 0.05f, 0.05f, 0.95f)

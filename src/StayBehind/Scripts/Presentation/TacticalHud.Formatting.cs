@@ -43,6 +43,12 @@ public partial class TacticalHud
             return "QRF: OFF";
         }
 
+        if (snapshot.IsQrfWaveActive || snapshot.QrfPhase == QrfPhaseKind.WaveActive)
+        {
+            int waveIndex = Math.Max(1, snapshot.QrfWaveCount);
+            return $"QRF: WAVE {waveIndex} [NEXT {FormatQrfCountdownClockText(snapshot)}]";
+        }
+
         if (!snapshot.HasQrfTimer)
         {
             return "QRF: COVERT";
@@ -55,7 +61,7 @@ public partial class TacticalHud
     {
         return snapshot != null &&
                snapshot.IsQrfEnabled &&
-               snapshot.HasQrfTimer &&
+               (snapshot.HasQrfTimer || snapshot.IsQrfWaveActive || snapshot.QrfPhase == QrfPhaseKind.WaveActive) &&
                snapshot.Outcome == MissionOutcomeKind.InProgress;
     }
 
@@ -69,6 +75,12 @@ public partial class TacticalHud
         if (!ShouldShowQrfCountdownBanner(snapshot))
         {
             return "";
+        }
+
+        if (snapshot.IsQrfWaveActive || snapshot.QrfPhase == QrfPhaseKind.WaveActive)
+        {
+            int waveIndex = Math.Max(1, snapshot.QrfWaveCount);
+            return $"QRF WAVE {waveIndex} DEPLOYED — BREAK CONTACT TO WOODS!";
         }
 
         return IsQrfCountdownCritical(snapshot.QrfRemainingSeconds)

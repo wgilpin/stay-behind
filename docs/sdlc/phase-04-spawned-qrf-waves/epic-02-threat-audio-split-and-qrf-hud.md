@@ -38,3 +38,65 @@ Editing `TacticalHud.tscn`, authoring new `.wav` files if reusing existing proce
 
 - **Preserve exact scanned tokens in `ThreatAudioPresenter.cs` (`OffScreenThreatAudioTests.fs`):** Keep in `ThreatAudioPresenter.cs` itself: `StepEventsDispatched`, `SnapshotChanged`, `PauseChanged`, `StreamPaused`, `AudioStreamPlayer3D`, `ThreatCues`, `InverseDistance`, `IsCampfirePlaying`, `ActiveThreat3DPlayerCount`, `AreStreamsPaused`, `PlayedThreatCueHistory`, `ShouldPlayCampfireCrackle`, `ResolveCampfirePosition`, `FootstepUnitSize`, `FootstepMaxDistance`, `FootstepWalkIntervalSeconds`, `FootstepSprintIntervalSeconds`, `EvaluatePatrolFootsteps`, `PatrolFootstepTrackerState`, `PatrolFootstepCue`, `ComputeInitialFootstepPhase`, `ResolveFootstepIntervalSeconds`, `sfx_patrol_footstep_1`, `sfx_patrol_footstep_2`, `sfx_patrol_footstep_3`, `DistantGunfireUnitSize`, `DistantGunfireMaxDistance`, `DistantGunfireHeightOffsetY`, `ResolveDistantPatrolShotCueKeys`, `ResolveThreatShooterWorldPosition`, `ActiveDistantGunfire3DPlayerCount`, `DistantGunfirePlayers`, `sfx_patrol_distant_fire`, `sfx_patrol_distant_fire_2`, and `SimEventKind.ShotFired`—and never write `.Visible =` in any `ThreatAudioPresenter*.cs` file. Move pool initialization, playback node management, and QRF arrival cue helpers into `ThreatAudioPresenter.FootstepsAndGunfire.cs` so both files sit comfortably `< 750` lines.
 - **No ambiguous reflection overloads (`AGENTS.md`):** Do not add second overloads to `ShouldPlayCampfireCrackle`, `ResolveCampfirePosition`, `ResolveFootstepIntervalSeconds`, `ComputeInitialFootstepPhase`, `EvaluatePatrolFootsteps`, `ResolveDistantPatrolShotCueKeys`, or `ResolveThreatShooterWorldPosition`; give new QRF cue helpers distinct method names (e.g. `ResolveQrfWaveArrivalCue`).
+
+---
+
+## Build note — 2026-11-16
+
+**Result:** green
+
+### Tasks done
+
+- Split `ThreatAudioPresenter.cs` (`803` lines) into `ThreatAudioPresenter.cs` (`555` lines) and `ThreatAudioPresenter.FootstepsAndGunfire.cs` (`368` lines), keeping all `OffScreenThreatAudioTests` scanned tokens, nested types, `.Visible =` absence, and `BoxMesh` absence intact.
+- Wired `SimulationHost.QrfWaveSpawned(int waveIndex, int spawnedCount, Vector3 entryPosition)` for `SimEventKind.QrfWaveSpawned`, added `ThreatAudioPresenter.ResolveQrfWaveArrivalCue` + spatial 3D `ThreatCues` arrival pool playback/pause sync (`_qrfArrivalPool`, `PlayedThreatCueHistory`, `StreamPaused`), and added `ResolvePatrolMemberFootstepIntervalSeconds` so closing QRF pursuers emit sprint-cadence footsteps (`FootstepSprintIntervalSeconds`) without overloading `ResolveFootstepIntervalSeconds(PatrolPostureKind)`.
+- Updated `TacticalHud.Formatting.cs`, `TacticalHud.cs`, `TacticalHud.BannersAndWiring.cs`, and `TacticalHud.Panels.cs` so `WaveActive` renders `"QRF: WAVE <N> [NEXT MM:SS]"` on `QrfStatusLabel`, keeps `ShouldShowQrfCountdownBanner` visible while `InProgress` with `"QRF WAVE <N> DEPLOYED — BREAK CONTACT TO WOODS!"`, and flashes/pulses the banner on `SimulationHost.QrfWaveSpawned`.
+
+### Tests added
+
+- `tests/StayBehind.Core.Tests/ThreatAudioAndQrfHudTests.fs`:
+  - `ThreatAudioPresenter_partial_files_stay_under_750_lines_and_emit_QrfWaveSpawned_3D_cues_while_preserving_OffScreenThreatAudio_contracts`
+  - `SimulationHost_and_TacticalHud_surface_QrfWaveSpawned_signal_and_WaveActive_break_contact_banner`
+
+### Suite result
+
+- Command: `/usr/local/share/dotnet/dotnet build StayBehind.sln && /usr/local/share/dotnet/dotnet test tests/StayBehind.Core.Tests --no-build`
+- Summary: `Passed!  - Failed:     0, Passed:   234, Skipped:     0, Total:   234, Duration: 276 ms - StayBehind.Core.Tests.dll (net10.0)`
+
+### Deviations from the plan
+
+- Edited `src/StayBehind/Scripts/Presentation/TacticalHud.cs` (`_isQrfWaveActive` field and `QrfWaveSpawned` signal hookup) and `src/StayBehind/Scripts/Presentation/TacticalHud.Panels.cs` (critical red style during `_isQrfWaveActive`) in addition to `TacticalHud.Formatting.cs` and `TacticalHud.BannersAndWiring.cs` so `WaveActive` connects end-to-end to the Godot signal and urgent banner pulse; all files stay `< 750` lines.
+
+### Follow-ups
+
+- None.
+
+### Tooling / Invariant candidates
+
+- None.
+
+---
+
+## Review — 2026-11-16
+
+**Verdict:** pass
+
+### Acceptance criteria
+
+| AC | Met | Proved by |
+|---|---|---|
+| AC-1 | yes | `ThreatAudioAndQrfHudTests.ThreatAudioPresenter_partial_files_stay_under_750_lines_and_emit_QrfWaveSpawned_3D_cues_while_preserving_OffScreenThreatAudio_contracts` |
+| AC-2 | yes | `ThreatAudioAndQrfHudTests.ThreatAudioPresenter_partial_files_stay_under_750_lines_and_emit_QrfWaveSpawned_3D_cues_while_preserving_OffScreenThreatAudio_contracts` and `ThreatAudioAndQrfHudTests.SimulationHost_and_TacticalHud_surface_QrfWaveSpawned_signal_and_WaveActive_break_contact_banner` |
+| AC-3 | yes | `ThreatAudioAndQrfHudTests.SimulationHost_and_TacticalHud_surface_QrfWaveSpawned_signal_and_WaveActive_break_contact_banner` |
+| AC-4 | yes | `ThreatAudioAndQrfHudTests.ThreatAudioPresenter_partial_files_stay_under_750_lines_and_emit_QrfWaveSpawned_3D_cues_while_preserving_OffScreenThreatAudio_contracts` and `ThreatAudioAndQrfHudTests.SimulationHost_and_TacticalHud_surface_QrfWaveSpawned_signal_and_WaveActive_break_contact_banner` |
+
+### Drift
+
+None.
+
+### Findings
+
+None.
+
+### Follow-ups
+
+None.
