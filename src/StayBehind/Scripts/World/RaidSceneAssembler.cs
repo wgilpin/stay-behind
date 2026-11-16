@@ -1,6 +1,7 @@
 using Godot;
 using StayBehind.Camera;
 using StayBehind.Core;
+using StayBehind.CoreBridge;
 using StayBehind.Presentation;
 using System;
 using System.Collections.Generic;
@@ -51,11 +52,49 @@ public partial class RaidSceneAssembler : Node
         return RaidLayoutPlanner.Plan(recipe, descriptors);
     }
 
+    public static string ResolveEffectiveRecipePath(
+        OperationSessionCoordinator coordinator,
+        string configuredRecipePath)
+    {
+        if (coordinator != null &&
+            coordinator.HasPendingRaid &&
+            !string.IsNullOrWhiteSpace(coordinator.TargetRecipePath))
+        {
+            return coordinator.TargetRecipePath;
+        }
+
+        return configuredRecipePath;
+    }
+
+    private OperationSession ResolveOperationSession()
+    {
+        if (IsInsideTree())
+        {
+            return GetNodeOrNull<OperationSession>("/root/OperationSession") ?? OperationSession.Instance;
+        }
+
+        return OperationSession.Instance;
+    }
+
+    public void ApplySessionRecipeOverride(OperationSessionCoordinator coordinator)
+    {
+        string effective = ResolveEffectiveRecipePath(coordinator, RecipePath);
+        if (!string.IsNullOrWhiteSpace(effective))
+        {
+            RecipePath = effective;
+        }
+    }
+
     public override void _Ready()
     {
-        if (!AssembledMapDefinition.HasValue && !string.IsNullOrWhiteSpace(RecipePath))
+        if (!AssembledMapDefinition.HasValue)
         {
-            AssembleFromRecipe();
+            var session = ResolveOperationSession();
+            ApplySessionRecipeOverride(session?.Coordinator);
+            if (!string.IsNullOrWhiteSpace(RecipePath))
+            {
+                AssembleFromRecipe();
+            }
         }
     }
 

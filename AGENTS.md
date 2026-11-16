@@ -8,3 +8,4 @@
 - **Project Context & Invariants:** Read `CONTEXT.md` at the repo root before making code changes for exact `.NET 10` build/test commands, Godot-free `StayBehind.Core` rules, DTO/enum conventions, and headless Godot verification rules.
 - **F# Module/Type Name Collision in C#:** F# types in `StayBehind.Core` sharing a name with a companion module (`Vec3`, `MapBounds`) expose their module to C# as `<Name>Module`; construct structs directly via `new Vec3(...)` and `new MapBounds(...)`.
 - **No ambiguous reflection overloads:** Avoid overloading public C# methods tested via `Type.GetMethod(name, flags)` without parameter types, which throws `AmbiguousMatchException`.
+- **Headless GDScript ↔ C# Interop:** GDScript `--script` tests cannot call C# autoload methods returning non-`Variant` DTO/F# types; drive UI/campaign flows via button `pressed` signals or `Variant`-returning methods.
