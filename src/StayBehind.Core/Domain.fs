@@ -188,6 +188,7 @@ type MissionOutcome =
 type RaidSiteId =
     | Farmstead
     | RoadsideRelay
+    | CustomSite of siteId: string
 
 type RaidSiteKind =
     | Farmstead = 0
@@ -395,6 +396,11 @@ type OperationState =
       WasForcedBugOut: bool
       Outcome: OperationOutcome }
     member this.FirstAidKits = this.Supplies.Meds
+    member this.TargetSiteId =
+        match this.TargetSite with
+        | Farmstead -> "farmstead"
+        | RoadsideRelay -> "roadside-relay"
+        | CustomSite siteId -> siteId
 
 type HideoutDayPlan =
     { CookHotMeal: bool

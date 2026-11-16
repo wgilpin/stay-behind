@@ -310,6 +310,8 @@ public partial class HideoutScreenController
             TreatButtonChecked = treatChecked,
             TreatButtonEnabled = treatEnabled,
             FirstAidText = FormatFirstAidText(snapshot.FirstAidKits),
+            TargetSiteId = string.IsNullOrWhiteSpace(snapshot.TargetSiteId) ? "farmstead" : snapshot.TargetSiteId,
+            TargetRecipePath = snapshot.TargetRecipePath ?? string.Empty,
             TargetSiteText = FormatTargetSiteText(snapshot.TargetSiteName),
             WeatherText = FormatWeatherText(snapshot.Weather, snapshot.HasRadioWeatherIntel),
             ParishAlertText = FormatParishAlertText(snapshot.ParishAlert),

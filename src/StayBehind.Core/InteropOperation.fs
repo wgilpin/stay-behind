@@ -12,6 +12,11 @@ module internal InteropOperation =
     let BeginRaid (op: OperationState) : SimulationState =
         Operation.beginRaid op
 
+    let BeginRaidWithMap (op: OperationState) (definition: RaidMapDefinitionDto) : SimulationState =
+        definition
+        |> InteropSimulationConfigs.toRaidMapDefinition
+        |> Operation.beginRaidWithMap op
+
     let ResolveRaid (op: OperationState) (raid: SimulationState) : OperationState =
         Operation.resolveRaid op raid
 
@@ -175,28 +180,20 @@ module internal InteropOperation =
         else
             Operation.toggleSoldierCalibre (ActorId actorId) op
 
-    let private toRaidSiteKind (site: RaidSiteId) : RaidSiteKind =
-        match site with
-        | Farmstead -> RaidSiteKind.Farmstead
-        | RoadsideRelay -> RaidSiteKind.RoadsideRelay
-
-    let private toRaidSiteId (site: RaidSiteKind) : RaidSiteId =
-        match site with
-        | RaidSiteKind.RoadsideRelay -> RoadsideRelay
-        | _ -> Farmstead
-
     let TargetSiteKind (op: OperationState) : RaidSiteKind =
-        toRaidSiteKind op.TargetSite
+        SiteManifest.toRaidSiteKind op.TargetSite
+
+    let TargetSiteId (op: OperationState) : string =
+        op.TargetSiteId
 
     let SelectTargetSite (op: OperationState, site: RaidSiteKind) : OperationState =
-        Operation.selectTargetSite (toRaidSiteId site) op
+        Operation.selectTargetSite (SiteManifest.fromRaidSiteKind site) op
+
+    let SelectTargetSiteById (op: OperationState, siteId: string) : OperationState =
+        Operation.selectTargetSiteById siteId op
 
     let CycleTargetSite (op: OperationState) : OperationState =
-        let nextSite =
-            match op.TargetSite with
-            | Farmstead -> RoadsideRelay
-            | RoadsideRelay -> Farmstead
-        Operation.selectTargetSite nextSite op
+        Operation.cycleTargetSite op
 
     let ToOperationSnapshot (op: OperationState) : OperationSnapshotDto =
         let outcome =
@@ -205,12 +202,11 @@ module internal InteropOperation =
             | OperationOutcome.OperationVictory -> OperationOutcomeKind.Victory
             | OperationOutcome.OperationDefeat -> OperationOutcomeKind.Defeat
 
-        let targetSiteName =
-            match op.TargetSite with
-            | Farmstead -> "Farmstead"
-            | RoadsideRelay -> "Roadside Relay"
-
-        let targetSiteKind = toRaidSiteKind op.TargetSite
+        let targetSiteId = SiteManifest.toSiteId op.TargetSite
+        let manifest = SiteManifest.getOrDefault targetSiteId
+        let targetSiteName = manifest.DisplayName
+        let targetRecipePath = manifest.RecipePath
+        let targetSiteKind = SiteManifest.toRaidSiteKind op.TargetSite
 
         let roster =
             Simulation.FarmsteadSoldierSlots
@@ -236,7 +232,11 @@ module internal InteropOperation =
                 |> Map.toSeq
                 |> Seq.map (snd >> toLootNodeSnapshotDto)
                 |> Seq.toArray
-            | None -> Array.empty
+            | None ->
+                SiteManifest.seedContainersForSite op.Seed op.TargetSite
+                |> Map.toSeq
+                |> Seq.map (snd >> toLootNodeSnapshotDto)
+                |> Seq.toArray
 
         OperationSnapshotDto(
             op.Day,
@@ -261,4 +261,6 @@ module internal InteropOperation =
             Operation.currentBulkSupplyUnits op,
             op.WasForcedBugOut,
             targetSiteKind,
-            targetSiteContainers)
+            targetSiteContainers,
+            targetSiteId,
+            targetRecipePath)

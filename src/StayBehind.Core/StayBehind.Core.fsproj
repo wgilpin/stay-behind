@@ -19,6 +19,9 @@
     <Compile Include="SimulationSoldiers.fs" />
     <Compile Include="SimulationPatrol.fs" />
     <Compile Include="Simulation.fs" />
+    <Compile Include="SiteManifest.fs" />
+    <Compile Include="OperationHideout.fs" />
+    <Compile Include="OperationRaidFold.fs" />
     <Compile Include="Operation.fs" />
     <Compile Include="InteropSimulationDtos.fs" />
     <Compile Include="InteropSimulationSnapshotDto.fs" />
