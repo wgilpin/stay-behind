@@ -37,7 +37,7 @@ Updated: 2026-11-16
   - [x] epic-03-stitched-farmstead-and-relay-routes — merged 2026-11-16
 
 - [ ] 04-spawned-qrf-waves — in progress
-  - [x] epic-01-qrf-wave-spawning-and-pursuit — reviewed 2026-11-16
+  - [x] epic-01-qrf-wave-spawning-and-pursuit — merged 2026-11-16
   - [ ] epic-02-threat-audio-split-and-qrf-hud — pending
   - [ ] epic-03-corridor-qrf-anchors-and-verification — pending
 
