@@ -1,0 +1,258 @@
+[gd_scene load_steps=20 format=3 uid="uid://c8raidhost01"]
+
+[ext_resource type="Script" path="res://Scripts/CoreBridge/SimulationHost.cs" id="1_simhost"]
+[ext_resource type="Script" path="res://Scripts/Sensors/SpatialSensorService.cs" id="2_sensors"]
+[ext_resource type="Script" path="res://Scripts/Presentation/ActorPresenter.cs" id="3_presenter"]
+[ext_resource type="PackedScene" path="res://Scenes/Actors/SoldierActor.tscn" id="4_soldier"]
+[ext_resource type="Script" path="res://Scripts/Camera/IsometricCameraRig.cs" id="5_camrig"]
+[ext_resource type="Script" path="res://Scripts/Input/CommandController.cs" id="6_cmdctrl"]
+[ext_resource type="PackedScene" path="res://Scenes/Ui/TacticalHud.tscn" id="7_hud"]
+[ext_resource type="PackedScene" path="res://Scenes/Actors/PatrolActor.tscn" id="8_patrol"]
+[ext_resource type="Script" path="res://Scripts/Presentation/FogOfWarRenderer.cs" id="9_fog"]
+[ext_resource type="PackedScene" path="res://Scenes/Actors/DroneActor.tscn" id="10_drone"]
+[ext_resource type="Material" path="res://Shaders/mat_fog_of_war.tres" id="11_fog_mat"]
+[ext_resource type="Script" path="res://Scripts/Presentation/WeatherAtmosphereController.cs" id="12_weather_ctrl"]
+[ext_resource type="Script" path="res://Scripts/Presentation/CombatAudioPresenter.cs" id="13_combat_audio"]
+[ext_resource type="Script" path="res://Scripts/Presentation/ThreatAudioPresenter.cs" id="14_threat_audio"]
+[ext_resource type="Script" path="res://Scripts/Presentation/AmbienceAndUiAudioPresenter.cs" id="15_ambience_audio"]
+[ext_resource type="Script" path="res://Scripts/Presentation/LootInteractablePresenter.cs" id="16_loot_presenter"]
+[ext_resource type="Script" path="res://Scripts/Presentation/BuildingOcclusionController.cs" id="17_building_occ"]
+[ext_resource type="Shader" path="res://Shaders/weather_particle.gdshader" id="18_weather_shader"]
+[ext_resource type="Script" path="res://Scripts/World/RaidSceneAssembler.cs" id="19_assembler"]
+
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_uk"]
+sky_top_color = Color(0.46, 0.52, 0.58, 1)
+sky_horizon_color = Color(0.68, 0.72, 0.75, 1)
+sky_curve = 0.18
+ground_bottom_color = Color(0.2, 0.23, 0.19, 1)
+ground_horizon_color = Color(0.52, 0.56, 0.53, 1)
+
+[sub_resource type="Sky" id="Sky_uk"]
+sky_material = SubResource("ProceduralSkyMaterial_uk")
+
+[sub_resource type="Environment" id="Environment_uk"]
+background_mode = 2
+sky = SubResource("Sky_uk")
+ambient_light_source = 3
+ambient_light_color = Color(0.76, 0.81, 0.85, 1)
+ambient_light_energy = 1.05
+tonemap_mode = 2
+ssao_enabled = true
+ssao_radius = 1.2
+ssao_intensity = 1.25
+
+[sub_resource type="NavigationMesh" id="NavigationMesh_raid_host"]
+geometry_parsed_geometry_type = 1
+cell_size = 0.25
+cell_height = 0.25
+agent_height = 2.0
+agent_radius = 0.5
+agent_max_climb = 0.25
+
+[sub_resource type="Gradient" id="Gradient_soft_particle"]
+colors = PackedColorArray(1, 1, 1, 1, 1, 1, 1, 0)
+
+[sub_resource type="GradientTexture2D" id="GradientTexture2D_soft_particle"]
+gradient = SubResource("Gradient_soft_particle")
+width = 64
+height = 64
+fill = 1
+fill_from = Vector2(0.5, 0.5)
+fill_to = Vector2(0.5, 0)
+
+[sub_resource type="Gradient" id="Gradient_particle_fade"]
+offsets = PackedFloat32Array(0, 0.2, 0.8, 1)
+colors = PackedColorArray(1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0)
+
+[sub_resource type="GradientTexture1D" id="GradientTexture1D_particle_fade"]
+gradient = SubResource("Gradient_particle_fade")
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_rain"]
+render_priority = 0
+shader = ExtResource("18_weather_shader")
+shader_parameter/albedo_color = Color(0.76, 0.85, 0.96, 0.72)
+shader_parameter/has_albedo_texture = false
+shader_parameter/billboard_enabled = false
+shader_parameter/clear_inner_radius = 2.2
+shader_parameter/clear_outer_radius = 5.8
+shader_parameter/cleared_min_alpha = 0.22
+
+[sub_resource type="QuadMesh" id="QuadMesh_rain"]
+material = SubResource("ShaderMaterial_rain")
+size = Vector2(0.06, 1.55)
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_rain"]
+particle_flag_align_y = true
+emission_shape = 3
+emission_box_extents = Vector3(28, 8, 28)
+direction = Vector3(-0.42, -1, 0.2)
+spread = 4.0
+initial_velocity_min = 20.0
+initial_velocity_max = 26.0
+gravity = Vector3(-7.5, -20, 3.5)
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_fog"]
+render_priority = 0
+shader = ExtResource("18_weather_shader")
+shader_parameter/albedo_color = Color(0.86, 0.9, 0.92, 0.36)
+shader_parameter/albedo_texture = SubResource("GradientTexture2D_soft_particle")
+shader_parameter/has_albedo_texture = true
+shader_parameter/billboard_enabled = true
+shader_parameter/clear_inner_radius = 2.2
+shader_parameter/clear_outer_radius = 5.8
+shader_parameter/cleared_min_alpha = 0.18
+
+[sub_resource type="QuadMesh" id="QuadMesh_fog"]
+material = SubResource("ShaderMaterial_fog")
+size = Vector2(10.5, 5.2)
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_fog"]
+emission_shape = 3
+emission_box_extents = Vector3(26, 1.6, 26)
+direction = Vector3(1, 0.04, 0.35)
+spread = 18.0
+initial_velocity_min = 0.8
+initial_velocity_max = 1.6
+gravity = Vector3(0, 0, 0)
+scale_min = 0.9
+scale_max = 1.6
+color = Color(0.9, 0.93, 0.95, 0.42)
+color_ramp = SubResource("GradientTexture1D_particle_fade")
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_snow"]
+render_priority = 0
+shader = ExtResource("18_weather_shader")
+shader_parameter/albedo_color = Color(0.95, 0.97, 1, 0.95)
+shader_parameter/albedo_texture = SubResource("GradientTexture2D_soft_particle")
+shader_parameter/has_albedo_texture = true
+shader_parameter/billboard_enabled = true
+shader_parameter/clear_inner_radius = 2.2
+shader_parameter/clear_outer_radius = 5.8
+shader_parameter/cleared_min_alpha = 0.25
+
+[sub_resource type="QuadMesh" id="QuadMesh_snow"]
+material = SubResource("ShaderMaterial_snow")
+size = Vector2(0.24, 0.24)
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_snow"]
+emission_shape = 3
+emission_box_extents = Vector3(28, 8, 28)
+direction = Vector3(-0.25, -1, 0.15)
+spread = 24.0
+initial_velocity_min = 2.0
+initial_velocity_max = 3.5
+gravity = Vector3(-0.6, -2.5, 0.35)
+scale_min = 0.75
+scale_max = 1.45
+color_ramp = SubResource("GradientTexture1D_particle_fade")
+turbulence_enabled = true
+turbulence_noise_strength = 1.2
+turbulence_noise_scale = 2.5
+
+[node name="RaidHost" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_uk")
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866025, -0.353553, 0.353553, 0, 0.707107, 0.707107, -0.5, -0.612372, 0.612372, 12, 20, 12)
+light_color = Color(0.92, 0.94, 0.98, 1)
+light_energy = 1.15
+shadow_enabled = true
+shadow_opacity = 0.52
+shadow_blur = 2.0
+directional_shadow_mode = 2
+directional_shadow_max_distance = 140.0
+
+[node name="IsometricCameraRig" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 14)
+script = ExtResource("5_camrig")
+
+[node name="Camera3D" type="Camera3D" parent="IsometricCameraRig"]
+transform = Transform3D(0.707107, -0.408248, 0.57735, 0, 0.816497, 0.57735, -0.707107, -0.408248, 0.57735, 18, 18, 18)
+projection = 1
+current = true
+size = 24.0
+near = 0.1
+far = 150.0
+
+[node name="AudioListener3D" type="AudioListener3D" parent="IsometricCameraRig"]
+transform = Transform3D(0.707107, 0, 0.707107, 0, 1, 0, -0.707107, 0, 0.707107, 0, 6, 0)
+current = true
+
+[node name="NavigationRegion3D" type="NavigationRegion3D" parent="."]
+navigation_mesh = SubResource("NavigationMesh_raid_host")
+
+[node name="RaidSceneAssembler" type="Node" parent="."]
+script = ExtResource("19_assembler")
+RecipePath = "res://Data/MapRecipes/spike_woodland_approach.json"
+
+[node name="SpatialSensorService" type="Node" parent="."]
+script = ExtResource("2_sensors")
+
+[node name="FogOfWarRenderer" type="Node" parent="."]
+script = ExtResource("9_fog")
+FogMaterial = ExtResource("11_fog_mat")
+
+[node name="BuildingOcclusionController" type="Node" parent="."]
+script = ExtResource("17_building_occ")
+
+[node name="ActorPresenter" type="Node3D" parent="."]
+script = ExtResource("3_presenter")
+SoldierScene = ExtResource("4_soldier")
+PatrolScene = ExtResource("8_patrol")
+DroneScene = ExtResource("10_drone")
+FogOfWarRendererPath = NodePath("../FogOfWarRenderer")
+
+[node name="LootInteractablePresenter" type="Node3D" parent="."]
+script = ExtResource("16_loot_presenter")
+
+[node name="SimulationHost" type="Node" parent="."]
+script = ExtResource("1_simhost")
+
+[node name="CombatAudioPresenter" type="Node3D" parent="."]
+script = ExtResource("13_combat_audio")
+
+[node name="ThreatAudioPresenter" type="Node3D" parent="."]
+script = ExtResource("14_threat_audio")
+
+[node name="AmbienceAndUiAudioPresenter" type="Node3D" parent="."]
+script = ExtResource("15_ambience_audio")
+
+[node name="CommandController" type="Node" parent="."]
+script = ExtResource("6_cmdctrl")
+
+[node name="TacticalHud" parent="." instance=ExtResource("7_hud")]
+
+[node name="WeatherAtmosphere" type="Node3D" parent="."]
+script = ExtResource("12_weather_ctrl")
+
+[node name="RainParticles" type="GPUParticles3D" parent="WeatherAtmosphere"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 11, 0)
+emitting = false
+amount = 1200
+lifetime = 0.9
+preprocess = 0.5
+visibility_aabb = AABB(-35, -14, -35, 70, 28, 70)
+process_material = SubResource("ParticleProcessMaterial_rain")
+draw_pass_1 = SubResource("QuadMesh_rain")
+
+[node name="FogParticles" type="GPUParticles3D" parent="WeatherAtmosphere"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.6, 0)
+emitting = false
+amount = 200
+lifetime = 4.5
+preprocess = 2.0
+visibility_aabb = AABB(-35, -8, -35, 70, 20, 70)
+process_material = SubResource("ParticleProcessMaterial_fog")
+draw_pass_1 = SubResource("QuadMesh_fog")
+
+[node name="SnowParticles" type="GPUParticles3D" parent="WeatherAtmosphere"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 9, 0)
+emitting = false
+amount = 720
+lifetime = 3.2
+preprocess = 1.5
+visibility_aabb = AABB(-35, -14, -35, 70, 28, 70)
+process_material = SubResource("ParticleProcessMaterial_snow")
+draw_pass_1 = SubResource("QuadMesh_snow")

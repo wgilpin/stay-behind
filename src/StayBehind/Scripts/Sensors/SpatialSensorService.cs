@@ -557,6 +557,27 @@ public partial class SpatialSensorService : Node
         return new Vec3(0.0f, 0.0f, 0.0f);
     }
 
+    public Vector3 SampleNavSteerDirection(Vector3 fromPos, Vector3 toPos)
+    {
+        if (_navigationRegion == null)
+        {
+            return Vector3.Zero;
+        }
+
+        var mapRid = _navigationRegion.GetNavigationMap();
+        if (!mapRid.IsValid || NavigationServer3D.MapGetIterationId(mapRid) == 0)
+        {
+            return Vector3.Zero;
+        }
+
+        var steer = ComputeNavSteer(
+            mapRid,
+            GetSpaceState(),
+            new Vec3(fromPos.X, fromPos.Y, fromPos.Z),
+            new Vec3(toPos.X, toPos.Y, toPos.Z));
+        return new Vector3(steer.X, steer.Y, steer.Z);
+    }
+
     private static float ComputeSoldierDetectionRange(
         SimulationSnapshotDto snapshot,
         SoldierSnapshotDto soldier)

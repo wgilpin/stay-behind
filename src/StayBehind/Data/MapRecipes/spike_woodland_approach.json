@@ -1,0 +1,25 @@
+{
+  "siteId": "spike_woodland_approach",
+  "chunks": [
+    {
+      "instanceId": "woodland_base",
+      "chunkId": "woodland_base",
+      "origin": { "x": 0.0, "y": 0.0, "z": 0.0 },
+      "rotationDegrees": 0
+    },
+    {
+      "instanceId": "rural_approach",
+      "chunkId": "rural_approach",
+      "origin": { "x": 0.0, "y": 0.0, "z": -60.0 },
+      "rotationDegrees": 0
+    }
+  ],
+  "connections": [
+    {
+      "fromInstanceId": "woodland_base",
+      "fromSocket": "North",
+      "toInstanceId": "rural_approach",
+      "toSocket": "South"
+    }
+  ]
+}
