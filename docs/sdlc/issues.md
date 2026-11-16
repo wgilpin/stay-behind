@@ -1,4 +1,4 @@
-# Issues — Stay-Behind UK (Slice 2B)
+# Issues — Stay-Behind UK
 
 One line per issue, newest last. Status is `open`, `scheduled`, `fixed`,
 or `dropped`. This file records issues. It never records stage status.

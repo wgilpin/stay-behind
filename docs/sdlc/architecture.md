@@ -1,44 +1,48 @@
-# Architecture — Stay-Behind UK (Slice 2B)
+# Architecture — Stay-Behind UK (Slice 2C)
 
 ## Goals
 
-- Extend Slice 2A's pure F# `OperationState` → `SimulationState` architecture ([ADR 0001](file:///Users/will/projects/stay-behind/docs/adr/0001-fsharp-core-sensor-snapshot.md)) with a physical woodland base entrance, config-driven stitched POI chunks ([ADR 0002](file:///Users/will/projects/stay-behind/docs/adr/0002-config-driven-chunk-assembly.md)), hideout exposure on extraction, spawned QRF combat waves, suppression, and grenades.
-- Eliminate monolithic demo bottlenecks by separating static `SiteManifest` metadata + runtime `RaidMapDefinition` geometry from `StayBehind.Core` coordinate tables, and splitting >750-line F#/C# files in the first phase that touches each file.
-- Keep all campaign, exposure, suppression, grenade, and QRF wave logic deterministic and testable in milliseconds via `dotnet test` without launching Godot, while preserving existing Slice 1/2A standalone and reflection test contracts.
+- Extend Slice 2B's pure-F# `OperationState` → `SimulationState` core ([ADR 0001](file:///Users/will/projects/stay-behind/docs/adr/0001-fsharp-core-sensor-snapshot.md)) and config-stitched chunk host ([ADR 0002](file:///Users/will/projects/stay-behind/docs/adr/0002-config-driven-chunk-assembly.md), [ADR 0003](file:///Users/will/projects/stay-behind/docs/adr/0003-multi-chunk-navigation-stitching.md)) with explicit per-soldier loadouts, a selected-soldier kit UI, three-tier weapon acoustics, corpse-discovery alert windows, quiet entry breaches, two-mode sabotage (delayed exterior PE8 vs. silent interior thermite), visual smoke grenades, and command/tripwire Claymores.
+- Keep acoustic propagation, body-discovery and check-in windows, `.22 LR` vs. body-armour lethality, quiet breaching, timed/silent sabotage, smoke sightline severing, and directional Claymore arcs deterministic and testable in milliseconds via `dotnet test` without launching Godot.
+- Enforce the `< 750`-line file cap and existing reflection/partial-file test contracts by splitting near-cap F# modules and C# scripts on first touch and widening `PlayerCommandKind` once (`15 → 16` for `UseKitItem`).
 
 ## Constraints
 
-- Solo developer on macOS Arm64; keep `net10.0` (SDK `10.0.404`), Godot `4.7.2-stable` .NET, Jolt Physics 3D, zero `GodotSharp` in `StayBehind.Core`, and zero `BoxMesh` rules intact.
-- Preserve primary `.cs` script paths bound in `.tscn` scenes (using `partial` classes and collaborator types when splitting >750-line files), keep `RaidSiteKind` convenience shims for existing tests, and keep `PlayerCommandKind` at `14` cases until Phase 05 explicitly widens it (`14 → 15` for `ThrowGrenade`).
-- Author stitched chunk sockets with flat `Y = 0.0m` seam collars (no perimeter berms across open sockets) and doorway clearances `>= 2.35m` high × `>= 1.4m` wide (`agent_height = 2.0`). Local only, zero new NuGet packages.
+- Solo developer on macOS Arm64; keep `net10.0` (SDK `10.0.404` in `global.json`), Godot `4.7.2-stable` .NET, Jolt Physics 3D, zero `GodotSharp` in `StayBehind.Core`, zero `BoxMesh` across scenes/presenters, and zero new NuGet packages.
+- Keep every `.fs` and `.cs` file `< 750` lines: split `SimulationPatrol.fs` (`723L`), `Simulation.fs` (`706L`), and `SimulationSoldiers.fs` (`702L`) before adding covert logic, and place new C# UI/input/VFX code in partial files (`ActorPresenter.CovertOrdnance.cs`, `CommandController.KitActions.cs`, `TacticalHud.KitBar.cs`, `HideoutScreenController.Loadouts.cs`) without disturbing regex-scanned methods in base `.cs` files.
+- Preserve exact partial-file counts asserted by tests (`AmbienceAndUiAudioPresenter*.cs` = `3` files; `ThreatAudioPresenter*.cs` = `2` files), keep `SupplyStock` struct fields unchanged by storing covert stockpile counts in a companion `ArmouryStock` struct on `OperationState`, and keep non-button HUD controls at `mouse_filter = 2` (`Ignore`) with interactive kit buttons at `mouse_filter = 0` (`Stop`).
+- Widen `PlayerCommandKind` once (`15 → 16`, adding `UseKitItem = 15`), updating the 10 command-count test suites and `AmbienceAndUiAudioPresenter.ResolveCommandUiCueKey` together in Phase 01 rather than churning the enum across multiple phases.
 
 ## Approaches considered
 
-1. **Two-Tier `SiteManifest` + Scene-First Config-Driven Chunk Assembly (`MapRecipe` → `RaidMapDefinition`):** Lightweight `SiteManifest` definitions give `Operation.fs` and `HideoutScreen` pre-raid intel (patrol/QRF curves and persistent `LootNodeKind.Container` seeds) with no 3D scene loaded. At raid boot, `RaidSceneAssembler` reads a JSON/Resource `MapRecipe`, stitches flat-collared `.tscn` chunks inside `RaidHost.tscn`, bridges navigation seams, applies dynamic `MapBounds` to camera/fog/sensors, and extracts world-space anchors into `RaidMapDefinition` for `Operation.beginRaid`.
-   - *Trade-off:* Keeps Godot as single source of truth for 3D geometry while preserving pure-F# hideout operation on 2D screens and scaling to config-composed built-up towns; requires a Phase 01 spike to settle `NavigationLink3D` vs. runtime `NavigationRegion3D.BakeNavigationMesh`.
-2. **F#-Driven Grid Blueprint → Godot Tile Instancing:** `StayBehind.Core` holds a fixed-footprint (`40m × 40m`) chunk template registry with local-space coordinates and computes layouts purely in F#.
-   - *Trade-off:* Zero-Godot layout generation, *but* duplicates building doorways, rooms, and loot coordinates outside `.tscn` files and locks towns to rigid square tiles.
-3. **Pre-Stitched Composite `.tscn` Maps per Route:** Hand-assemble `WoodlandToFarmstead.tscn` and `WoodlandToRelay.tscn` in the editor with pre-baked navmeshes.
-   - *Trade-off:* Zero runtime navmesh risk, *but* causes N×M monolithic route scene bloat and blocks config-driven large maps.
+1. **Pure-F# Stealth/Smoke/Sabotage Core + Explicit `SoldierLoadout` + Single `UseKitItem` Command + Runtime Navmesh Re-Bake on Breach:**
+   Persist explicit per-operator `SoldierLoadout` on `PersistentSoldier` (seeded with Day-1 role presets and editable on `HideoutScreen`), add pure F# modules (`Loadout.fs`, `Acoustics.fs`, `Sabotage.fs`, `AmbushOrdnance.fs`), mask `SensorSnapshot.Sightlines` in F# against active smoke circles (plus clearing C#'s `4.0s` pursuit hold), disable `ObstacleLayer` wire/door colliders and re-run `RaidHost`'s `~12 ms` `NavigationRegion3D.BakeNavigationMesh(false)` on `BreachOpened`, and route kit-bar weapon/smoke/Claymore actions through `UseKitItem = 15` alongside `Interact = 11` for world fixtures.
+   - *Trade-off:* Updates the `15 → 16` command contract once and triggers a `~12 ms` navmesh re-bake on 1–3 breaches per raid, *but* keeps 100% of stealth, smoke LOS, sabotage, and Claymore rules deterministic in pure F# without Jolt smoke colliders or string-stuffed `Interact` hacks.
+2. **Jolt Physics Smoke Colliders + Pre-Cut `NavigationLink3D` Doors + Per-Action `PlayerCommandKind` Expansion (`15 → 22`):**
+   Spawn temporary Jolt collider volumes for smoke raycast blocking, pre-cut gaps in fence/door colliders bridged by runtime-toggled `NavigationLink3D` nodes, and add a new `PlayerCommandKind` enum value for each weapon/tool/ordnance action across phases.
+   - *Trade-off:* Uses Godot spatial nodes directly for smoke and doors, *but* prevents pure-F# unit tests from proving smoke sightline breaks, reintroduces ADR 0003's `NavigationLink3D` point-funneling and closed-door sightline leaks, and breaks 10 test files on every phase.
+3. **Auto-Distributed Role Loadouts + Unchanged `PlayerCommandKind = 15` String Packing:**
+   Keep `PersistentSoldier` limited to `EquippedCalibre`, auto-deal covert tools and ordnance across slots `0..3` at raid launch, and multiplex weapon switches, smoke, and Claymores into `ThrowGrenade`/`Interact` `TargetId` strings.
+   - *Trade-off:* Minimises `HideoutScreen` and `Interop` edits, *but* strips player control over who carries scarce `.22 LR`, entry tools, thermite, and Claymores and turns the C# ↔ F# bridge into brittle string parsing.
 
 ## Recommended approach
 
-**Approach 1 — Two-Tier `SiteManifest` + Config-Driven Chunk Assembly (`MapRecipe` → `RaidMapDefinition`), paired with QRF Timer = Wave Arrival ETA.** The deciding factor is keeping ADR 0001's pure-F# campaign/tactical boundary intact—so `HideoutScreen` runs with zero 3D scene loaded while stitched 3D chunks own all world coordinates—without breaking existing reflection tests.
+**Approach 1 — Pure-F# Stealth/Smoke/Sabotage Core + Explicit `SoldierLoadout` + `UseKitItem` (`15 → 16`) + Runtime Navmesh Re-Bake on Breach.** The deciding factor is keeping ADR 0001's millisecond pure-F# testability across every new tactical rule (smoke sightline severing, three-tier acoustics, corpse-discovery windows, timed vs. silent sabotage, and Claymore cones) while giving the player explicit Hideout-to-HUD control over each soldier's kit.
 
-- **Keep:** `Primitives.fs`, `Readiness.fs`, `Weather.fs`, `OperationSession` autoload contract, `SensorSnapshot` push boundary, `WeatherAtmosphereController` camera-XZ particle tracking (`ISS-31`), `BuildingOcclusionController` (`ISS-26`/`ISS-32`), and Slice 1/2A survival/calibre/healing rules.
-- **Refactor (Split-on-First-Touch, <=750 lines/file):**
-  - *Phase 01:* Split `SpatialSensorService.cs` (1,225 lines) and `FogOfWarRenderer.cs` (990 lines); replace fixed `[-30, 30]` / `120×120` fog arrays and `IsometricCameraRig` `[-28, 28]` clamps with dynamic `MapBounds` (`~0.5m/cell` `(CellsX, CellsZ)` fog texture + `map_min`/`map_size` shader uniforms) and `MaxSightRange` sensor distance culling.
-  - *Phase 02:* Split `Operation.fs` (837 lines) into `OperationTypes.fs`, `OperationHideout.fs`, and `OperationRaidFold.fs` behind the `Operation` façade; key `OperationState.Sites` by `SiteId` (`string`) while keeping `RaidSiteKind` (`Farmstead`, `RoadsideRelay`) `Interop` shims.
-  - *Phase 03:* Split `ActorPresenter.cs` (1,646 lines), `CommandController.cs` (1,208 lines), `TacticalHud.cs` (904 lines), and `HideoutScreenController.cs` (764 lines) via `partial` classes and collaborator helpers while converting `Farmstead` and `RoadsideRelay` to stitched POI chunks.
-  - *Phase 04–05:* Split `ThreatAudioPresenter.cs` (803 lines) and `AmbienceAndUiAudioPresenter.cs` (1,440 lines) when wiring QRF wave, suppression, and grenade audio/UI cues.
-- **Add:** `SiteManifest.fs`, `Suppression.fs`, `Grenades.fs`, `QrfWave.fs` in `StayBehind.Core`; `MapRecipeLoader`, `RaidSceneAssembler`, `ChunkDescriptor`, `RaidHost.tscn`, and flat-collared `.tscn` chunks (`WoodlandBaseChunk`, connectors, POI chunks) in `StayBehind`.
-- **Replace:** Campaign raids replace instant `BergenCache` / `RetreatMapEdge` extraction and `QRF = 0:00` teleport-scatter with physical extraction at the woodland `BaseEntranceZone` plus spawned QRF combat waves at `0:00` (standalone direct launches of `FarmsteadSlice1.tscn` / `RoadsideRelay.tscn` retain legacy fallback behaviour).
+- **Keep:** `OperationSession` autoload and `SensorSnapshot` push boundary ([ADR 0001](file:///Users/will/projects/stay-behind/docs/adr/0001-fsharp-core-sensor-snapshot.md)), `SiteManifest` + `MapRecipe` → `RaidMapDefinition` ([ADR 0002](file:///Users/will/projects/stay-behind/docs/adr/0002-config-driven-chunk-assembly.md)), unified runtime `NavigationRegion3D.BakeNavigationMesh(false)` ([ADR 0003](file:///Users/will/projects/stay-behind/docs/adr/0003-multi-chunk-navigation-stitching.md)), Slice 2A/2B readiness, suppression, frag grenades, QRF wave pursuit, woodland extraction exposure, and standalone Slice 1/2A fallback scenes.
+- **Change / Split (`< 750` lines):**
+  - Split `SimulationPatrol.fs` (`723L` → extract `SimulationPatrolAlert.fs`), `SimulationSoldiers.fs` (`702L` → extract `SimulationInteractions.fs`), and `Simulation.fs` (`706L` → extract covert step helpers) before adding new features.
+  - Extend `PersistentSoldier` and `SoldierState` with `SoldierLoadout` (seeded on Day 1 with 4 role presets: Point/Breacher, `.22 LR` Marksman, Saboteur, Overwatch) backed by `ArmouryStock` on `OperationState` and per-soldier loadout selectors on `HideoutScreen` (`HideoutScreenController.Loadouts.cs`).
+  - Add an interactive kit strip inside `SelectedSoldierCard` (`TacticalHud.tscn` / `TacticalHud.KitBar.cs`) and unified kit-slot dispatch/targeting in `CommandController.KitActions.cs`, resolving `ISS-2` (`G` key priority when a hover-locked drone is aloft).
+  - Update `SpatialSensorService.TryGetLootNodePosition` so `Interact(nodeId)` navigates soldiers to empty breach/sabotage fixtures within `2.2m`, and clear `_patrolPursuitExpiries` when an active smoke cloud occludes the pair.
+  - Upgrade `FarmsteadPoiChunk.tscn` and `RoadsideRelayPoiChunk.tscn` with wire-fence and locked-door breach anchors, mixed unarmoured lookouts vs. body-armoured regulars, locked-room covert resupply containers, and exterior PE8 vs. interior thermite sabotage fixtures.
+- **Replace:** Replace `Simulation.step`'s unconditional map-wide gunshot alert and `QrfWave.fs`'s unconditional `ShotFired` QRF trigger with `AcousticTier`-driven propagation (`LoudUnsuppressed | SuppressedSupersonic | SubsonicSilent | MeleeSilent`) and replace single-mode instant-QRF relay rigging with two-mode sabotage (`DelayPe8` ghost countdown vs. `SilentThermite` interior burn).
 
 ## Stack
 
 - Language: F# 9 + C# 14 on .NET 10 (`net10.0`, SDK `10.0.404` pinned via `global.json`)
 - Framework: Godot 4.7.2-stable (.NET edition, macOS Arm64, Jolt Physics 3D)
-- Database: None (in-memory immutable F# `OperationState` and `SimulationState`; static JSON/Resource `MapRecipe` files)
+- Database: None (in-memory immutable F# `OperationState` and `SimulationState`; static JSON `MapRecipe` files)
 - Tests: xUnit via .NET CLI, build with `/usr/local/share/dotnet/dotnet build StayBehind.sln` and run with `/usr/local/share/dotnet/dotnet test tests/StayBehind.Core.Tests --no-build`
 - Deploy: Local macOS Arm64 desktop run (`/Applications/Godot_mono.app/Contents/MacOS/Godot --path src/StayBehind`)
 
@@ -47,53 +51,64 @@
 ```text
 stay-behind/
 ├── src/
-│   ├── StayBehind.Core/                 # Pure F# (zero GodotSharp refs)
-│   │   ├── Primitives.fs, Domain.fs, SiteManifest.fs, Readiness.fs, Weather.fs, Logistics.fs
-│   │   ├── Combat.fs, Suppression.fs, Grenades.fs, Ai.fs, QrfWave.fs
-│   │   ├── SimulationCommands.fs, SimulationSoldiers.fs, SimulationPatrol.fs, Simulation.fs
-│   │   ├── OperationTypes.fs, OperationHideout.fs, OperationRaidFold.fs, Operation.fs
-│   │   └── Interop*.fs                  # Blittable DTOs, SiteId + RaidSiteKind shims
-│   └── StayBehind/                      # Godot 4.7.2 C# host
-│       ├── Data/MapRecipes/*.json       # Config-driven chunk layouts & socket placements
-│       ├── Scenes/Chunks/*.tscn         # Flat-collared WoodlandBase, connector, & POI chunks
-│       ├── Scenes/Maps/                 # RaidHost.tscn + standalone FarmsteadSlice1/RoadsideRelay
+│   ├── StayBehind.Core/                 # Pure F# (zero GodotSharp refs, <750L/file)
+│   │   ├── Primitives.fs, Domain.fs, Loadout.fs, SiteManifest.fs, Readiness.fs, Weather.fs
+│   │   ├── Logistics.fs, Combat.fs, Acoustics.fs, Suppression.fs
+│   │   ├── Grenades.fs, AmbushOrdnance.fs, Sabotage.fs, Ai.fs, QrfWave.fs
+│   │   ├── SimulationCommands.fs, SimulationSoldiers.fs, SimulationInteractions.fs
+│   │   ├── SimulationPatrolAlert.fs, SimulationPatrol.fs, Simulation.fs
+│   │   ├── OperationHideout.fs, OperationRaidFold.fs, Operation.fs
+│   │   └── Interop*.fs                  # Blittable DTOs + UseKitItem (16 PlayerCommandKinds)
+│   └── StayBehind/                      # Godot 4.7.2 C# host (<750L/file)
+│       ├── Scenes/Chunks/*.tscn         # Upgraded Farmstead & RoadsideRelay POI chunks
+│       ├── Scenes/Ui/                   # TacticalHud.tscn (kit strip) & HideoutScreen.tscn
 │       └── Scripts/
-│           ├── World/                   # MapRecipeLoader, RaidSceneAssembler, ChunkAnchors
-│           ├── CoreBridge/              # OperationSession, SimulationHost
-│           ├── Camera/                  # IsometricCameraRig (bound to RaidMapDefinition.Bounds)
-│           ├── Sensors/                 # SpatialSensorService (partial splits + sight culling)
-│           ├── Input/                   # CommandController (partial splits)
-│           └── Presentation/            # Actor, FogOfWar (dynamic grid), HUD, Audio (<=750 lines)
+│           ├── World/                   # ChunkAnchorNode (breach/sabotage anchors), RaidSceneAssembler
+│           ├── CoreBridge/              # OperationSession, SimulationHost (re-bake hook on BreachOpened)
+│           ├── Sensors/                 # SpatialSensorService (+ fixture nav lookup & smoke pursuit reset)
+│           ├── Input/                   # CommandController + .KitActions.cs (fixes ISS-2)
+│           └── Presentation/            # TacticalHud.KitBar.cs, HideoutScreenController.Loadouts.cs,
+│                                        # ActorPresenter.CovertOrdnance.cs, LootInteractablePresenter
 └── tests/
     └── StayBehind.Core.Tests/           # Pure F# unit tests + StayBehindAssemblyContext reflection tests
 ```
 
-- **Pre-raid vs. raid-boot seam (`SiteManifest` → `MapRecipe` → `RaidMapDefinition`):** `OperationState` initializes from `SiteManifest` entries so `HideoutScreen` displays patrol/QRF forecasts and persistent container counts without loading 3D scenes. Launching a raid loads `RaidHost.tscn`, where `RaidSceneAssembler` instantiates `MapRecipe` chunks, connects navigation, configures `IsometricCameraRig` and `FogOfWarRenderer` bounds, binds world-space `LootAnchor` transforms onto `SiteIntelState.Containers` by `NodeId`, and passes `RaidMapDefinition` to `Operation.beginRaid`.
-- **Woodland extraction, casualties & exposure seam:** Extraction in campaign raids requires all *living mobile (`Hp > 0`)* squadmates to be inside `BaseEntranceZone` (`IsWoodland = true`). Unrevived `0`-HP squadmates left outside the zone do not block survivors from extracting—they become permanent KIA (`lost`), and any unrecovered `BergenCache` + `CachedBergenLoot` left in the field is forfeited when extracting in Fighting Order. On the extraction tick, `Simulation.step` evaluates `SensorSnapshot` enemy-to-soldier LOS flags and minimum living-enemy distance to `BaseEntranceZone.Center`, emitting `BaseExposureSummary` for `OperationRaidFold` to apply `HideoutCompromise` (triggering midnight bug-out at `100%`).
-- **QRF wave, suppression & grenade seam:** `QrfRemainingSeconds = 0.0` transitions `QrfWaveState` to `WaveActive`, spawning rapid-reaction squads at `QrfEntryAnchors` (with escalating follow-up timers) that sweep last-known contact and the woodland withdrawal corridor. `Suppression` and `Grenades` resolve purely inside `Simulation.step` and emit `SimEvent` DTOs.
+- **Hideout armoury → raid kit UI seam (`Loadout.fs` → `TacticalHud.KitBar.cs` → `UseKitItem`):** `HideoutScreen` edits `PersistentSoldier.Loadout` against `OperationState.Armoury` (starting from 4 Day-1 role presets). `Operation.beginRaid` hydrates `SoldierState` weapon slots, ammo reserves (`5.56mm`, `5.45mm`, `.22 LR`, `9mm`), entry tool, and carried ordnance. Clicking a living squadmate populates `SelectedSoldierCard`'s kit strip with clickable buttons (`1..N` or mouse click): selecting a weapon dispatches `UseKitItem(actorId, "weapon:<slot>")`; selecting smoke or Claymore enters world-targeting mode in `CommandController.KitActions.cs`; selecting `Clacker` immediately dispatches `UseKitItem(actorId, "claymore:detonate")`; clicking a world breach/sabotage fixture dispatches `Interact(actorId, nodeId)` checked against the soldier's carried tool/charge.
+- **Acoustics & corpse-discovery seam (`Acoustics.fs` → `SimulationPatrolAlert.fs` → `QrfWave.fs`):** Every shot or melee strike emits an `AcousticEvent` with `AcousticTier`. `LoudUnsuppressed` alerts map-wide and triggers QRF countdown immediately. `SuppressedSupersonic` (`L403A1`) alerts patrols within `~32m` into `Investigating` around a `±12m` masked origin without starting QRF until a patrol gains visual LOS or suffers repeated casualties. `SubsonicSilent` (`.22 LR` up to `75m` vs. unarmoured sentries; `9mm` up to `12m`) and `MeleeSilent` (`F-S` dagger `<= 2.2m`) have `<= 4m` / `<= 1.5m` audio radii; silent kills leave an undiscovered `Corpse` node with a `~40s` missed-check-in timer. Patrol LOS on a corpse or check-in expiry triggers a local sector sweep and delayed QRF radio call without revealing the squad's position.
+- **Breach, two-mode sabotage & smoke/Claymore seam (`Sabotage.fs`, `AmbushOrdnance.fs`):**
+  - *Quiet breach:* Completing `Breaching` (`~2.0s` with `BoltCutters` on wire or `PryBar` on locked doors) marks the fixture open and emits `BreachOpened(actorId, nodeId)`; `RaidHost` disables the obstacle `CollisionShape3D` and calls `NavigationRegion3D.BakeNavigationMesh(false)` (`~12 ms`).
+  - *Sabotage:* Exterior structures (`relay-comms` mast) accept `DelayPe8` (`~60s` ghost timer: if the squad extracts at `BaseEntranceZone` before `0.0s`, `OperationRaidFold` resolves the blast off-map for victory/sabotage credit + post-blast Parish Alert without an in-raid QRF fight). Interior enclosed equipment (locked relay server rack, site generator, patrol vehicle) accepts `SilentThermite` (`~8s` silent burn: destroys target with zero blast alarm and zero automatic QRF unless a patrol gains LOS to the burning/wrecked fixture; destroying a site generator/vehicle degrades site QRF arrival speed).
+  - *Smoke & Claymores:* Active smoke clouds (`5.5m` radius, `14s`) mask `SensorSnapshot.Sightlines` in F# before combat, detection, drone spotting, and `BaseExposure` LOS checks run. Emplaced Claymores (`Command` or `Tripwire`, `60°` forward arc, `14m` shrapnel cone) detonate on tripwire crossing (`5m` after `1.5s` arming) or clacker command.
 
 ## Data
 
-- **`SiteManifest` & `RaidMapDefinition`:**
-  - `SiteManifest`: `{ SiteId: string; DisplayName: string; RecipePath: string; HasCommsRelay: bool; InitialContainers: SeededContainerSpec list; BaseQrfSeconds: float32 }`.
-  - `RaidMapDefinition`: `{ SiteId: string; Bounds: MapBounds; BaseEntrance: BaseEntranceZone; SquadSpawns: SoldierSpawnConfig list; BivouacPatrolSpawns: PatrolSpawnConfig list; SweepPatrolSpawns: PatrolSpawnConfig list; ReinforcementSpawns: PatrolSpawnConfig list; CampfirePosition: Vec3 option; QrfEntryAnchors: Vec3 list; RetreatExits: Vec3 list; LootAnchors: Map<NodeId, Vec3>; CommsRelayAnchor: Vec3 option }`.
-- **`BaseEntranceZone` & `BaseExposureSummary`:** `BaseEntranceZone = { Center: Vec3; Radius: float32; IsWoodland: bool }`; `BaseExposureSummary = { AnySquadmateInEnemyLos: bool; NearestEnemyDistance: float32; CompromiseDelta: int }`.
-- **`QrfWaveState`:** `Dormant | Countdown of remainingSeconds: float32 | WaveActive of waveIndex: int * nextWaveSeconds: float32`, spawning `PatrolMemberState` units tagged as QRF pursuers from `QrfEntryAnchors`.
-- **`Suppression` & `ActiveGrenade`:** `Suppression: float32` (`0.0..1.0`) on `SoldierState` and `PatrolMemberState` degrading aim/speed and pinning AI to cover; `ActiveGrenade = { Id: int; ThrowerId: ActorId; Origin: Vec3; Target: Vec3; RemainingSeconds: float32; TotalSeconds: float32 }` with finite grenade counts on `SoldierState` / `SupplyStock` and `PlayerCommand.ThrowGrenade(actorId, targetPos)` (`PlayerCommandKind` case `14`, total `15` cases in Phase 05).
+- **`ArmouryStock` & `SoldierLoadout`:**
+  - `PrimaryWeaponKind = Unsuppressed556 = 0 | Suppressed556 = 1 | Suppressed22Lr = 2 | Ru545 = 3`
+  - `ActiveWeaponSlot = Primary = 0 | Sidearm9mm = 1 | DaggerFs = 2`
+  - `EntryToolKind = None = 0 | BoltCutters = 1 | PryBar = 2`
+  - `ArmouryStock` (`[<Struct>]` on `OperationState`): `{ Suppressed556Rifles: int; Varmint22LrRifles: int; Ammo22Lr: int; Suppressed9mmPistols: int; Ammo9mm: int; FsDaggers: int; BoltCutters: int; PryBars: int; DelayPe8Charges: int; ThermiteCharges: int; SmokeGrenades: int; ClaymoreMines: int }`.
+  - `SoldierLoadout`: `{ PrimaryWeapon: PrimaryWeaponKind; HasSuppressed9mm: bool; HasFsDagger: bool; EntryTool: EntryToolKind; FragGrenades: int; SmokeGrenades: int; DelayPe8Charges: int; ThermiteCharges: int; ClaymoreMines: int }`.
+- **Acoustics, Armour & Corpse Discovery:**
+  - `AcousticTier = LoudUnsuppressed = 0 | SuppressedSupersonic = 1 | SubsonicSilent = 2 | MeleeSilent = 3`.
+  - `PatrolMemberState` adds `IsArmoured: bool`, `PostAnchor: Vec3`, and `InvestigateTarget: (Vec3 * float32) option` (`PatrolPosture.Investigating`); `.22 LR` deals full lethal damage (`100`) to unarmoured sentries inside `75m` but only `5` chip damage (plus immediate alert) against `IsArmoured = true` regulars.
+  - `LootNode` (`Corpse`) adds `IsCorpseDiscovered: bool` and `CheckInRemainingSeconds: float32 option`.
+- **Breach, Sabotage, Smoke & Claymore Entities:**
+  - `TacticalFixtureKind = WireFenceBreach = 0 | LockedDoorBreach = 1 | ExteriorPe8Target = 2 | InteriorThermiteTarget = 3` with `TacticalFixtureState` (`Locked | Open | Intact | DelayArmed of remainingSeconds: float32 | BurningThermite of remainingSeconds: float32 | DestroyedSilent | DestroyedBlast`).
+  - `ActiveSmokeCloud = { Id: int; Center: Vec3; Radius: float32; RemainingSeconds: float32 }`.
+  - `ClaymoreTriggerMode = Command = 0 | Tripwire = 1`; `EmplacedClaymore = { Id: int; OwnerId: ActorId; Position: Vec3; Facing: Vec3; Mode: ClaymoreTriggerMode; ArmingRemainingSeconds: float32 }`.
 
 ## Key decisions
 
-- **Split `SiteManifest` (2D hideout) from `RaidMapDefinition` (3D stitched scene):** Lets `HideoutScreen` and pure F# `Operation` tests run without instantiating Godot `.tscn` chunks while keeping all 3D coordinates inside Godot chunk prefabs.
-- **Flat-collar chunk sockets (`Y = 0.0m`) + dynamic `MapBounds` across camera, non-square fog grid, and sight-culled sensors:** Prevents terrain berm collisions, `3:1` fog texel stretching, and `±28m` camera lockouts on multi-chunk routes.
-- **Keep `RaidSiteKind` shims over string `SiteId`s and stage `PlayerCommandKind` (`14 → 15`) in Phase 05:** Avoids gratuitous breakage across 55 existing Slice 1/2A test suites.
-- **Split >750-line files on first touch using `partial` classes / sub-modules:** Satisfies `AGENTS.md` incrementally without breaking `.tscn` primary script bindings.
+- **Mask `SensorSnapshot.Sightlines` in pure F# for visual smoke (and drop C# pursuit hold):** Guarantees deterministic millisecond `dotnet test` coverage across soldier combat, patrol awareness, drone feeds, and woodland `BaseExposure` without spawning moving Jolt physics colliders.
+- **Disable obstacle collider + re-run `RaidHost`'s `~12 ms` runtime `BakeNavigationMesh(false)` on `BreachOpened`:** Reuses [ADR 0003](file:///Users/will/projects/stay-behind/docs/adr/0003-multi-chunk-navigation-stitching.md) so closed doors/fences genuinely block pathing and LOS before breaching and open cleanly afterward without `NavigationLink3D` funneling.
+- **Explicit per-soldier `SoldierLoadout` + Day-1 role presets + companion `ArmouryStock` struct:** Gives full Hideout-to-HUD kit ownership while keeping `SupplyStock` binary/source compatible with all Slice 2A/2B tests.
+- **Widen `PlayerCommandKind` once (`15 → 16` via `UseKitItem`) and fix `ISS-2`:** Prevents repeated test churn across 10 command-count suites while keeping kit-slot actions clean and decoupling drone grounding from grenade/ordnance targeting.
+- **Scale & failure handling:** Designed for 1 local player, 4 squadmates, `<= 14` active enemies, and `< 10` active smoke/mine/fixture records (`< 0.05 ms/tick`). If an operator carrying a breach tool or thermite is left KIA outside `BaseEntranceZone`, unrecovered kit is forfeited on raid fold without soft-locking the campaign (exterior PE8, loud assault, and withdrawal remain available).
 
 ## Risks and spikes
 
-- **Phase 01 Spike — Multi-Chunk Navigation & Flat-Collar Seam Continuity:**
-  - *Question:* Across two stitched flat-collar chunks (`Y = 0.0m` socket seam), does Godot 4.7 `NavigationServer3D` pathfind and raycast more reliably via per-chunk pre-baked `NavigationRegion3D`s bridged by `NavigationLink3D`, or via one runtime `NavigationRegion3D.BakeNavigationMesh()` pass in `RaidHost.tscn`?
-  - *Decision impact:* Locks down the chunk navigation contract in Phase 01 before authoring `Farmstead` and `RoadsideRelay` POI chunks in Phase 03.
-- **Cutaway & floor-split buildings inside instanced POI chunks:** Ensure `RoofCutawayController` and `BuildingOcclusionController` (`ISS-26`/`ISS-32`) discover tracked buildings across child chunk instances inside `RaidHost.tscn`, not just direct children of legacy map roots.
+- **No pre-phase spike required:** [ADR 0003](file:///Users/will/projects/stay-behind/docs/adr/0003-multi-chunk-navigation-stitching.md) already benchmarked synchronous `NavigationRegion3D.BakeNavigationMesh(false)` at `12.06 ms` inside `RaidHost.tscn`. Headless GDScript verification in the quiet-breach epic will assert that disabling a breach `CollisionShape3D` and re-baking opens a valid `NavigationServer3D.MapGetPath` route across the breached doorway/fence while preserving `>= 2.35m × >= 1.4m` doorway clearances (`ISS-4`).
+- **750-line ceiling on `SimulationPatrol.fs` (`723L`), `Simulation.fs` (`706L`), `SimulationSoldiers.fs` (`702L`), and `ActorPresenter.cs` (`738L`):** Mitigated by scheduling module/partial extraction in the very first epic that touches each subsystem.
 
 ## Open questions
 

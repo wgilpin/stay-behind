@@ -1,53 +1,53 @@
-# Phases — Stay-Behind UK (Slice 2B)
+# Phases — Stay-Behind UK (Slice 2C)
 
-Slice 2B starts with a vertical navigation/flat-seam spike and dynamic `MapBounds` tracer (Phase 01), wires `SiteManifest`, `Operation.fs` sub-modules, and woodland `BaseEntranceZone` extraction with enemy LOS/proximity compromise (Phase 02), converts `Farmstead` and `RoadsideRelay` into config-stitched POI routes while splitting oversized C# presenters/controllers (Phase 03), replaces `QRF = 0:00` teleport-scatter with spawned QRF combat waves (Phase 04), and finishes with suppression and grenades (Phase 05).
+Slice 2C starts with an end-to-end tracer from Hideout per-soldier loadouts and `UseKitItem` (`15 → 16`) to an interactive tactical kit bar (Phase 01), splits near-cap F# files and replaces global gunshot alerts with three-tier weapon acoustics, body armour, and corpse-discovery windows (Phase 02), adds `BoltCutters`/`PryBar` breaches and runtime navmesh re-baking on upgraded `Farmstead` and `RoadsideRelay` chunks (Phase 03), layers delayed exterior PE8 and silent interior thermite sabotage onto those routes (Phase 04), and finishes with visual break-contact smoke and directional Claymore mines (Phase 05).
 
-## Phase 01 — Navigation Stitching Spike & Chunk Tracer
+## Phase 01 — Explicit Loadouts & Selected-Soldier Kit Bar
 
-**Goal:** Settle Godot 4.7 multi-chunk navigation (`NavigationLink3D` vs. runtime `BakeNavigationMesh`) across flat-collar chunk seams and wire `MapRecipe` → `RaidHost.tscn` → `RaidMapDefinition` with dynamic `MapBounds`.
+**Goal:** Wire `ArmouryStock` and explicit per-soldier `SoldierLoadout` (with 4 Day-1 role presets) from `HideoutScreen` through `UseKitItem` (`PlayerCommandKind` `15 → 16`) to an interactive kit strip on `SelectedSoldierCard` for weapon switching, while fixing `ISS-2`.
 
-**Works after this phase:** Boot a stitched two-chunk woodland route from a `MapRecipe`, pan the camera and render undistorted `~0.5m/cell` fog of war across multi-chunk `MapBounds` (with `SpatialSensorService.cs` and `FogOfWarRenderer.cs` split `< 750` lines), and pathfind across the seam.
+**Works after this phase:** Assign each operator's primary rifle, `9mm` sidearm, F-S dagger, entry tool, and ordnance on `HideoutScreen`, click any living squadmate in-raid to view their carried kit strip, switch active weapons (`Primary`, `Sidearm9mm`, `DaggerFs`), and ground hover-locked drones cleanly without `G`-key collisions.
 
-**Not in this phase:** Woodland base extraction/exposure rules, `SiteManifest`, full POI chunks, QRF waves, suppression, or grenades.
+**Not in this phase:** Three-tier gunshot acoustics, body armour, corpse discovery, quiet entry breaches, timed PE8 or thermite sabotage, smoke grenades, or Claymore mines.
 
 **Depends on:** nothing
 
-## Phase 02 — Woodland Base Extraction & Hideout Exposure
+## Phase 02 — Three-Tier Acoustics, Armour & Corpse Discovery
 
-**Goal:** Split `Operation.fs` (`< 750` lines), introduce `SiteManifest` (keeping `RaidSiteKind` shims), and replace instant `BergenCache`/`RetreatMapEdge` extraction with physical woodland `BaseEntranceZone` extraction and enemy LOS/proximity `HideoutCompromise`.
+**Goal:** Split `SimulationPatrol.fs`, `SimulationSoldiers.fs`, and `Simulation.fs` (`< 750` lines) and replace map-wide gunshot alerts with three-tier weapon acoustics, `IsArmoured` regulars vs. unarmoured lookouts, and corpse-discovery / missed-check-in alert windows.
 
-**Works after this phase:** Preview site intel on `HideoutScreen` via `SiteManifest`, deploy from and extract only at the woodland `BaseEntranceZone` (living `Hp > 0` squadmates rally; field `0`-HP casualties KIA; unrecovered bergens forfeited), and spike compromise when spotted or pursued home.
+**Works after this phase:** Dispatch unarmoured sentries silently with `.22 LR` inside `75m`, suppressed `9mm` inside `12m`, or F-S daggers inside `2.2m` without starting QRF, watch `.22 LR` glance off armoured regulars, mask shooter origin with suppressed `5.56mm`, and race corpse-LOS and missed-check-in windows before patrols sweep the post.
 
-**Not in this phase:** Stitched `Farmstead`/`RoadsideRelay` POI chunk conversions, spawned QRF waves, suppression, or grenades.
+**Not in this phase:** Quiet fence/door breaching, POI chunk geometry upgrades, two-mode PE8/thermite sabotage, visual smoke grenades, or Claymore mines.
 
 **Depends on:** Phase 01
 
-## Phase 03 — Stitched Rural Routes
+## Phase 03 — Quiet Entry Breaches & Upgraded POI Routes
 
-**Goal:** Split `ActorPresenter.cs`, `CommandController.cs`, `TacticalHud.cs`, and `HideoutScreenController.cs` (`< 750` lines) and convert `Farmstead` and `RoadsideRelay` into flat-collared POI chunks stitched from `WoodlandBase` via `MapRecipe` configs.
+**Goal:** Add `BoltCutters` (wire fences) and `PryBar` (locked doors) quiet breaching with obstacle-collider disable and `~12 ms` runtime `BakeNavigationMesh(false)` across upgraded `Farmstead` and `RoadsideRelay` chunks containing flanking bypasses, unarmoured lookout posts, and locked covert stashes.
 
-**Works after this phase:** Run full scavenging, cutaway building occlusion, runner escape, and comms-relay demolition operations across config-composed `WoodlandBase → Connector → POI` routes while keeping standalone Slice 1/2A fallback scenes green.
+**Works after this phase:** Order an operator carrying `BoltCutters` or a `PryBar` to breach perimeter wire or locked outbuilding doors quietly, pathfind and see cleanly through the opened gap inside `RaidHost`, eliminate unarmoured lookouts along flanking lanes, and scavenge scarce covert resupply from locked rooms.
 
-**Not in this phase:** Spawned QRF combat waves (retains existing QRF timer until Phase 04), suppression, or grenades.
+**Not in this phase:** Delay-fuzed PE8 ghost timers, silent thermite equipment burns, visual smoke grenades, or Claymore mines.
 
 **Depends on:** Phase 01, Phase 02
 
-## Phase 04 — Spawned QRF Combat Waves
+## Phase 04 — Delay-Fuzed PE8 & Silent Thermite Sabotage
 
-**Goal:** Split `ThreatAudioPresenter.cs` (`< 750` lines) and replace `QRF = 0:00` teleport-scatter with spawned Russian QRF combat waves entering at `QrfEntryAnchor`s and sweeping back toward the woodland withdrawal corridor.
+**Goal:** Replace single-mode instant-QRF relay rigging with two-mode sabotage driven from soldier loadouts: exterior `DelayPe8` ghost timers and interior `SilentThermite` silent burns on breached relay cabinets, generators, and patrol vehicles.
 
-**Works after this phase:** Trigger loud contact or relay rigging to start the QRF arrival countdown, fight or break contact against real rapid-reaction waves (plus follow-up escalation waves) across stitched chunks, and extract physically at `BaseEntranceZone`.
+**Works after this phase:** Rig the exterior relay mast with `DelayPe8` and extract at the woodland base before detonation (resolving campaign victory and post-blast alert off-map without an in-raid QRF fight), or breach inside to burn relay racks, generators, and patrol vehicles with `SilentThermite` with zero blast alarm unless spotted.
 
-**Not in this phase:** Firefight suppression mechanics or thrown grenades.
+**Not in this phase:** Visual break-contact smoke grenades or emplaced command/tripwire Claymore mines.
 
 **Depends on:** Phase 01, Phase 02, Phase 03
 
-## Phase 05 — Suppression & Grenades
+## Phase 05 — Visual Smoke & Claymore Ambush Ordnance
 
-**Goal:** Split `AmbienceAndUiAudioPresenter.cs` (`< 750` lines), add pure-F# `Suppression.fs` and `Grenades.fs`, and widen `PlayerCommandKind` (`14 → 15` for `ThrowGrenade`) with HUD, VFX, and audio cues.
+**Goal:** Add visual break-contact smoke grenades (masking `SensorSnapshot.Sightlines` in F# and clearing C# pursuit holds) and emplaced command/tripwire Claymores (`60°` directional shrapnel/suppression cones) with VFX and audio cues.
 
-**Works after this phase:** Pin enemies (and suffer suppression under heavy fire/blasts), throw finite fuse-timed grenades to break contact or clear cover, and play the complete Slice 2B operation end-to-end.
+**Works after this phase:** Select smoke or Claymores on an operator's kit bar to throw visual smoke walls that sever patrol, drone, and base-exposure sightlines during withdrawal, emplace tripwire Claymores along QRF pursuit corridors, or fire command Claymores via clacker to open ambushes across the full Slice 2C loop.
 
-**Not in this phase:** Slice 3 regional OS map/cells/caches/national war, Slice 4 grey-man towns/psych profiles, 3D walkable hideouts, enemy drones, EW jammers, night/thermals, or disk saves.
+**Not in this phase:** Slice 3 regional OS map, dedicated depot/checkpoint POIs, Tier 1–3 buried caches, and anti-armour; Slice 4 grey-man towns and DPX9 cuts; Slice 5 guard dogs, cameras, floodlights, night vision, and thermal smoke-blocking.
 
 **Depends on:** Phase 01, Phase 02, Phase 03, Phase 04
