@@ -154,7 +154,8 @@ type PatrolMemberState =
       ShockRemainingSeconds: float32
       ShockFlinchRemainingSeconds: float32
       KnownThreatPosition: Vec3 option
-      FallbackTarget: Vec3 option }
+      FallbackTarget: Vec3 option
+      IsQrfMember: bool }
 
 [<Struct>]
 type SightlineSample =
@@ -177,6 +178,11 @@ type DroneState =
 type BergenCacheState =
     | Uncached
     | CachedAt of position: Vec3
+
+type QrfWaveState =
+    | Dormant
+    | Countdown of remainingSeconds: float32
+    | WaveActive of waveIndex: int * nextWaveSeconds: float32
 
 type MissionOutcome =
     | InProgress
@@ -233,6 +239,9 @@ type SimulationState =
       EnableQrfTimer: bool
       QrfTriggerDurationSeconds: float32
       QrfRemainingSeconds: float32 option
+      QrfWaveState: QrfWaveState
+      QrfWaveCount: int
+      ParishAlert: int
       EscapedRunnerIds: ActorId list
       PatrolFallbackState: PatrolFallbackState
       FallbackElapsedSeconds: float32
@@ -308,6 +317,7 @@ type SimEvent =
     | SquadRetreatedMapEdge of retreated: ActorId list * lost: ActorId list
     | RunnerEscaped of actorId: ActorId * position: Vec3
     | QrfTriggered of durationSeconds: float32
+    | QrfWaveSpawned of waveIndex: int * spawnedCount: int * entryPosition: Vec3
     | SquadScatteredByQrf of scattered: ActorId list * lost: ActorId list
     | RelayRigged of actorId: ActorId * nodeId: NodeId
 

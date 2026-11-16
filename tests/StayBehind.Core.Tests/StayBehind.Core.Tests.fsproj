@@ -75,6 +75,7 @@
     <Compile Include="PresenterInputSplitTests.fs" />
     <Compile Include="MultiChunkOcclusionAndPlannerTests.fs" />
     <Compile Include="StitchedRuralRoutesTests.fs" />
+    <Compile Include="QrfWaveSpawningTests.fs" />
   </ItemGroup>
 
   <ItemGroup>

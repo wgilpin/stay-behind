@@ -147,7 +147,8 @@ module internal InteropSnapshotMapping =
                   Awareness = memberState.Awareness
                   ShockRemainingSeconds = memberState.ShockRemainingSeconds
                   HasKnownThreat = hasKnownThreat
-                  KnownThreatPosition = knownThreatPos })
+                  KnownThreatPosition = knownThreatPos
+                  IsQrfMember = memberState.IsQrfMember })
             |> Seq.toArray
 
         let outcomeKind, extractedIds, lostIds =
@@ -231,10 +232,12 @@ module internal InteropSnapshotMapping =
             |> List.map toSupplyBundleDto
             |> List.toArray
 
-        let hasQrfTimer, qrfRemainingSeconds =
-            match state.QrfRemainingSeconds with
-            | Some remaining -> true, max 0.0f remaining
-            | None -> false, 0.0f
+        let effectiveQrfWaveState = QrfWave.effectiveState state
+        let hasQrfTimer, qrfRemainingSeconds, qrfPhase, isQrfWaveActive =
+            match effectiveQrfWaveState with
+            | Dormant -> false, 0.0f, QrfPhaseKind.Dormant, false
+            | Countdown remaining -> true, max 0.0f remaining, QrfPhaseKind.Countdown, false
+            | WaveActive(_, nextWaveSeconds) -> true, max 0.0f nextWaveSeconds, QrfPhaseKind.WaveActive, true
 
         let hasCommsRelay =
             state.LootNodes |> Map.exists (fun _ node -> node.Kind = LootNodeKind.CommsRelay)
@@ -278,7 +281,10 @@ module internal InteropSnapshotMapping =
             baseEntranceZone,
             canRetreatMapEdge,
             hasBaseExposure,
-            baseExposure)
+            baseExposure,
+            qrfPhase,
+            state.QrfWaveCount,
+            isQrfWaveActive)
 
     let private toCommandList (commands: IReadOnlyList<PlayerCommandDto>) : PlayerCommand list =
         if isNull commands then
@@ -556,6 +562,15 @@ module internal InteropSnapshotMapping =
                       Hit = true
                       Damage = rounded
                       RemainingHp = rounded }
+                | QrfWaveSpawned(waveIndex, spawnedCount, entryPos) ->
+                    { Kind = SimEventKind.QrfWaveSpawned
+                      ActorId = $"patrol-qrf-w{waveIndex}"
+                      TargetId = ""
+                      Position = entryPos
+                      TargetPosition = entryPos
+                      Hit = true
+                      Damage = waveIndex
+                      RemainingHp = spawnedCount }
                 | SquadScatteredByQrf(scattered, lost) ->
                     { Kind = SimEventKind.SquadScatteredByQrf
                       ActorId = String.Join(",", scattered |> List.map ActorId.value)

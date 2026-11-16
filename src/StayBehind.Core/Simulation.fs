@@ -292,18 +292,22 @@ module Simulation =
                         |> snapSoldierCover stateAfterCommands input.Sensors patrolAfterSoldierFire
                     | _ -> soldier)
 
-            let downedPatrolCount =
+            let garrisonPatrol =
                 patrolAfterSoldierFire
+                |> Map.filter (fun _ m -> not m.IsQrfMember)
+
+            let downedPatrolCount =
+                garrisonPatrol
                 |> Map.filter (fun _ m -> m.Hp <= 0)
                 |> Map.count
 
             let escapedBeforeStepCount =
-                patrolAfterSoldierFire
+                garrisonPatrol
                 |> Map.filter (fun _ m -> m.Hp > 0 && m.Posture = EscapedOffMap)
                 |> Map.count
 
             let activePatrolIdsBeforeStep =
-                patrolAfterSoldierFire
+                garrisonPatrol
                 |> Map.toList
                 |> List.choose (fun (id, m) ->
                     if m.Hp > 0 && m.Posture <> EscapedOffMap then Some id else None)
@@ -329,7 +333,7 @@ module Simulation =
                             || memberState.Posture = Engaging
                             || memberState.Posture = FallingBack
                             || memberState.Posture = RunningOffMap
-                        if memberState.Hp > 0 && memberState.Posture <> EscapedOffMap && isAlerted then
+                        if not memberState.IsQrfMember && memberState.Hp > 0 && memberState.Posture <> EscapedOffMap && isAlerted then
                             { memberState with
                                 Posture = RunningOffMap
                                 Cover = None
@@ -353,7 +357,7 @@ module Simulation =
                 patrolPreparedForRunners
                 |> Map.toList
                 |> List.choose (fun (id, m) ->
-                    if m.Hp > 0 && m.Posture <> EscapedOffMap && m.Posture <> RunningOffMap then
+                    if not m.IsQrfMember && m.Hp > 0 && m.Posture <> EscapedOffMap && m.Posture <> RunningOffMap then
                         Some id
                     else
                         None)
@@ -376,7 +380,8 @@ module Simulation =
                     let updated =
                         patrolPreparedForRunners
                         |> Map.map (fun id memberState ->
-                            if memberState.Hp <= 0
+                            if memberState.IsQrfMember
+                               || memberState.Hp <= 0
                                || memberState.Posture = EscapedOffMap
                                || memberState.Posture = RunningOffMap then
                                 memberState
@@ -430,7 +435,7 @@ module Simulation =
                         let regroupedPatrol =
                             steppedPatrolRaw
                             |> Map.map (fun id m ->
-                                if m.Hp <= 0 || m.Posture = EscapedOffMap || m.Posture = RunningOffMap then
+                                if m.IsQrfMember || m.Hp <= 0 || m.Posture = EscapedOffMap || m.Posture = RunningOffMap then
                                     m
                                 else
                                     let adjCover = Map.tryFind id input.Sensors.AdjacentCover
@@ -509,7 +514,7 @@ module Simulation =
                 |> Map.fold
                     (fun (accSoldiers, accPatrol, accRng, accEvents) id memberState ->
                         let maybeTarget =
-                            if isPatrolRouted
+                            if (isPatrolRouted && not memberState.IsQrfMember)
                                || memberState.Hp <= 0
                                || memberState.Posture <> Engaging
                                || memberState.ShockRemainingSeconds > 0.0f
@@ -623,94 +628,27 @@ module Simulation =
                 else
                     state.Outcome, finalSoldiers, bergenCacheAfterCommands, cachedLootAfterCommands, state.BaseExposure, revEventsAfterPatrolFire
 
-            let finalOutcome, finalSoldiersAfterQrf, finalBergenCacheAfterQrf, finalCachedLootAfterQrf, nextQrfRemaining, revAllEventsWithQrf =
-                if not stateAfterCommands.EnableQrfTimer then
-                    outcome, finalSoldiersAfterOutcome, finalBergenCache, finalCachedLoot, stateAfterCommands.QrfRemainingSeconds, revAllEvents
-                elif outcome <> InProgress then
-                    let decremented =
-                        stateAfterCommands.QrfRemainingSeconds
-                        |> Option.map (fun rem -> max 0.0f (rem - input.DeltaSeconds))
-                    outcome, finalSoldiersAfterOutcome, finalBergenCache, finalCachedLoot, decremented, revAllEvents
-                else
-                    match stateAfterCommands.QrfRemainingSeconds with
-                    | Some remaining ->
-                        let nextRemaining = remaining - input.DeltaSeconds
-                        if nextRemaining <= 0.0f then
-                            let scattered =
-                                finalSoldiersAfterOutcome
-                                |> Map.toList
-                                |> List.choose (fun (id, s) -> if s.Hp > 0 then Some id else None)
-                            let lost =
-                                finalSoldiersAfterOutcome
-                                |> Map.toList
-                                |> List.choose (fun (id, s) -> if s.Hp <= 0 then Some id else None)
-                            let strippedSoldiers =
-                                finalSoldiersAfterOutcome
-                                |> Map.map (fun _ s ->
-                                    if s.Hp > 0 then
-                                        let nextOrder =
-                                            match s.ActiveOrder with
-                                            | Interact _ -> Hold
-                                            | other -> other
-                                        { s with
-                                            CarryingBergen = false
-                                            CarriedBergenLoot = []
-                                            ActiveOrder = nextOrder
-                                            ActiveInteraction = None }
-                                    else
-                                        { s with ActiveInteraction = None })
-                            ScatteredByQrf(scattered, lost),
-                            strippedSoldiers,
-                            Uncached,
-                            [],
-                            Some 0.0f,
-                            SquadScatteredByQrf(scattered, lost) :: revAllEvents
-                        else
-                            outcome,
-                            finalSoldiersAfterOutcome,
-                            finalBergenCache,
-                            finalCachedLoot,
-                            Some nextRemaining,
-                            revAllEvents
-                    | None ->
-                        let shotFiredThisStep =
-                            revEventsAfterPatrolFire
-                            |> List.exists (function
-                                | ShotFired _ -> true
-                                | _ -> false)
-                        let patrolConfirmedThisStep =
-                            finalPatrol
-                            |> Map.exists (fun _ m ->
-                                m.Hp > 0
-                                && m.Posture <> EscapedOffMap
-                                && (m.Awareness >= 1.0f || m.Posture = Engaging))
-                        let relayRiggedThisStep =
-                            isRelayRiggedAfterLoot && not state.IsRelayRigged
-                        if shotFiredThisStep || patrolConfirmedThisStep || relayRiggedThisStep then
-                            let duration =
-                                if stateAfterCommands.QrfTriggerDurationSeconds <= 0.0f then
-                                    DefaultQrfDurationSeconds
-                                else
-                                    clampQrfDuration stateAfterCommands.QrfTriggerDurationSeconds
-                            outcome,
-                            finalSoldiersAfterOutcome,
-                            finalBergenCache,
-                            finalCachedLoot,
-                            Some duration,
-                            QrfTriggered duration :: revAllEvents
-                        else
-                            outcome,
-                            finalSoldiersAfterOutcome,
-                            finalBergenCache,
-                            finalCachedLoot,
-                            None,
-                            revAllEvents
+            let qrfStep =
+                QrfWave.stepQrf
+                    stateAfterCommands
+                    input.DeltaSeconds
+                    outcome
+                    finalSoldiersAfterOutcome
+                    finalPatrol
+                    isPatrolRouted
+                    finalBergenCache
+                    finalCachedLoot
+                    isRelayRiggedAfterLoot
+                    state.IsRelayRigged
+                    nextRng
+                    revEventsAfterPatrolFire
+                    revAllEvents
 
             let finalDrone =
                 steppedDrone
                 |> Option.map (fun d ->
                     if d.FlightMode = DroneFlightMode.Piloted then
-                        match Map.tryFind d.OperatorId finalSoldiersAfterQrf with
+                        match Map.tryFind d.OperatorId qrfStep.Soldiers with
                         | Some op when op.Hp > 0 && isPilotDroneOrder op.ActiveOrder -> d
                         | _ ->
                             { d with
@@ -721,26 +659,28 @@ module Simulation =
 
             { state with
                 ElapsedSeconds = state.ElapsedSeconds + input.DeltaSeconds
-                Rng = nextRng
+                Rng = qrfStep.Rng
                 Weather = weatherAfterCommands
                 Roe = roeAfterCommands
-                Soldiers = finalSoldiersAfterQrf
-                Patrol = finalPatrol
-                IsPatrolRouted = isPatrolRouted
-                QrfRemainingSeconds = nextQrfRemaining
+                Soldiers = qrfStep.Soldiers
+                Patrol = qrfStep.Patrol
+                IsPatrolRouted = qrfStep.IsPatrolRouted
+                QrfRemainingSeconds = qrfStep.QrfRemainingSeconds
+                QrfWaveState = qrfStep.QrfWaveState
+                QrfWaveCount = qrfStep.QrfWaveCount
                 EscapedRunnerIds = escapedRunnerIdsAfterStep
                 PatrolFallbackState = nextFallbackState
                 FallbackElapsedSeconds = nextFallbackElapsed
                 Drone = finalDrone
-                BergenCache = finalBergenCacheAfterQrf
-                CachedBergenLoot = finalCachedLootAfterQrf
+                BergenCache = qrfStep.BergenCache
+                CachedBergenLoot = qrfStep.CachedBergenLoot
                 LootNodes = lootNodesAfterShots
                 FirstAidKits = kitsAfterLoot
                 LootedMedsIntoKits = lootedMedsAfterLoot
                 IsRelayRigged = isRelayRiggedAfterLoot
                 BaseExposure = baseExposureAfterOutcome
-                Outcome = finalOutcome },
-            List.rev revAllEventsWithQrf
+                Outcome = qrfStep.Outcome },
+            List.rev qrfStep.ReversedEvents
 
     let step (state: SimulationState) (input: StepInput) : SimulationState * SimEvent list =
         if state.Outcome <> InProgress then
