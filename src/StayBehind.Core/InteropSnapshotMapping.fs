@@ -69,7 +69,7 @@ module internal InteropSnapshotMapping =
                   MaxStamina = Readiness.maxStamina soldier.Readiness
                   IsSprinting = soldier.IsSprinting
                   Stance = soldier.Stance
-                  AccuracyMultiplier = Readiness.accuracyMultiplier soldier.Readiness
+                  AccuracyMultiplier = Readiness.accuracyMultiplier soldier.Readiness * Suppression.accuracyMultiplier soldier.Suppression
                   OrderKind = orderKind
                   MoveTarget = moveTarget
                   AttackTargetId = attackTargetId
@@ -88,7 +88,9 @@ module internal InteropSnapshotMapping =
                   CoverNormal = coverNormal
                   WeaponCooldown = soldier.WeaponCooldown
                   EquippedCalibre = soldier.EquippedCalibre
-                  AmmoRounds = soldier.AmmoRounds })
+                  AmmoRounds = soldier.AmmoRounds
+                  Suppression = soldier.Suppression
+                  IsPinned = Suppression.isPinned soldier.Suppression })
             |> Seq.toArray
 
         let patrol =
@@ -148,7 +150,9 @@ module internal InteropSnapshotMapping =
                   ShockRemainingSeconds = memberState.ShockRemainingSeconds
                   HasKnownThreat = hasKnownThreat
                   KnownThreatPosition = knownThreatPos
-                  IsQrfMember = memberState.IsQrfMember })
+                  IsQrfMember = memberState.IsQrfMember
+                  Suppression = memberState.Suppression
+                  IsPinned = Suppression.isPinned memberState.Suppression })
             |> Seq.toArray
 
         let outcomeKind, extractedIds, lostIds =

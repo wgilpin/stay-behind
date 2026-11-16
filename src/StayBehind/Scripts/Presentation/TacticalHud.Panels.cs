@@ -157,37 +157,12 @@ public partial class TacticalHud
 
             var s = snapshot.Soldiers[i];
             bool isSelected = !string.IsNullOrEmpty(_selectedSoldierId) && s.Id == _selectedSoldierId;
-            string marker = isSelected ? ">" : " ";
-            string droneTag = !string.IsNullOrEmpty(droneOp) && s.Id == droneOp ? " [DRONE]" : "";
-
-            if (s.Hp <= 0)
-            {
-                row.Text = $"{marker} {s.Id}{droneTag} | DOWN";
-                row.AddThemeColorOverride("font_color", new Color(0.86f, 0.42f, 0.40f));
-            }
-            else
-            {
-                string orderTag = s.OrderKind switch
-                {
-                    OrderKind.PilotDrone => "PILOT",
-                    OrderKind.MoveTo => "MOVE",
-                    OrderKind.AttackTarget => "ATK",
-                    OrderKind.ReviveAlly => "REV",
-                    OrderKind.Extract => "EXT",
-                    OrderKind.RetreatMapEdge => "RET",
-                    OrderKind.Interact => s.IsRigging ? "RIG" : (s.IsSearching ? "SRCH" : "LOOT"),
-                    _ => "HOLD"
-                };
-                string flags = FormatSoldierStanceTag(s.Stance);
-                if (s.IsSprinting) flags += " [SPR]";
-                if (s.InCover) flags += " [COV]";
-                if (s.CarryingBergen) flags += " [B]";
-
-                row.Text = $"{marker} {s.Id}{droneTag} | {FormatAmmoReadout(s)} | HP {s.Hp}/{s.RevivedCap} | {orderTag}{flags}";
-                row.AddThemeColorOverride(
-                    "font_color",
-                    isSelected ? new Color(0.98f, 0.92f, 0.46f) : new Color(0.88f, 0.92f, 0.85f));
-            }
+            row.Text = FormatSquadRosterRowText(s, isSelected, droneOp);
+            row.AddThemeColorOverride(
+                "font_color",
+                s.Hp <= 0
+                    ? new Color(0.86f, 0.42f, 0.40f)
+                    : (isSelected ? new Color(0.98f, 0.92f, 0.46f) : new Color(0.88f, 0.92f, 0.85f)));
 
             row.Visible = true;
         }
@@ -273,9 +248,7 @@ public partial class TacticalHud
 
         if (_selectedNameLabel != null)
         {
-            _selectedNameLabel.Text = soldier.IsSprinting
-                ? $"SOLDIER: {soldier.Id} [SPRINT]"
-                : $"SOLDIER: {soldier.Id}";
+            _selectedNameLabel.Text = FormatSelectedSoldierHeaderText(soldier);
         }
 
         if (_selectedStanceLabel != null)

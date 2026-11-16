@@ -260,7 +260,7 @@ public partial class ActorPresenter : Node3D
                 soldier.WeaponCooldown,
                 soldier.InCover,
                 soldier.CoverNormal,
-                pilotSuffix + searchSuffix + stanceSuffix,
+                pilotSuffix + searchSuffix + stanceSuffix + FormatSuppressionTag(soldier.Suppression, soldier.IsPinned),
                 revivedCap: soldier.RevivedCap,
                 disableColliderWhenDowned: false,
                 stance: soldier.Stance,
@@ -373,32 +373,33 @@ public partial class ActorPresenter : Node3D
 
     public static string FormatPatrolStatusSuffix(PatrolMemberSnapshotDto patrol)
     {
+        string suppressionTag = FormatSuppressionTag(patrol.Suppression, patrol.IsPinned);
         if (patrol.Posture == PatrolPostureKind.Routing)
         {
-            return " [ROUTING]";
+            return " [ROUTING]" + suppressionTag;
         }
 
         if (patrol.Posture == PatrolPostureKind.RunningOffMap)
         {
-            return " [RUNNER!]";
+            return " [RUNNER!]" + suppressionTag;
         }
 
         if (patrol.Posture == PatrolPostureKind.FallingBack)
         {
-            return " [FALLBACK]";
+            return " [FALLBACK]" + suppressionTag;
         }
 
         if (patrol.ShockRemainingSeconds > 0.0f)
         {
-            return " [SHOCKED]";
+            return " [SHOCKED]" + suppressionTag;
         }
 
         if (patrol.Posture == PatrolPostureKind.Patrolling && patrol.Awareness > 0.05f && patrol.Awareness < 1.0f)
         {
-            return $" [{Mathf.RoundToInt(patrol.Awareness * 100.0f)}%]";
+            return $" [{Mathf.RoundToInt(patrol.Awareness * 100.0f)}%]" + suppressionTag;
         }
 
-        return "";
+        return suppressionTag;
     }
 
     public static bool ShouldCampfireBeVisible(bool hasCampfire, bool isFogVisible)

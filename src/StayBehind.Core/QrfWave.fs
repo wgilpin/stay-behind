@@ -169,7 +169,8 @@ module QrfWave =
                                   ShockFlinchRemainingSeconds = 0.0f
                                   KnownThreatPosition = contactHintOpt
                                   FallbackTarget = None
-                                  IsQrfMember = true }
+                                  IsQrfMember = true
+                                  Suppression = 0.0f }
                             Map.add id memberState acc)
                         patrol
                 nextPatrol, rng, spawnCount, Some entryPos
@@ -229,9 +230,59 @@ module QrfWave =
             None
         else
             let cooledCooldown = max 0.0f (memberState.WeaponCooldown - dt)
-            let stepDistance = state.BaseMoveSpeed * dt
+            let stepDistance = state.BaseMoveSpeed * Suppression.moveSpeedMultiplier memberState.Suppression * dt
             let steer, hasSteer = SimulationSoldiers.normalizedSteer sensors.NavSteer memberState.Id
             let adjacentCoverOpt = Map.tryFind memberState.Id sensors.AdjacentCover
+
+            if Suppression.isPinned memberState.Suppression then
+                let threatPosOpt =
+                    memberState.KnownThreatPosition
+                    |> Option.orElse (
+                        soldiers
+                        |> Map.toSeq
+                        |> Seq.choose (fun (_, s) -> if s.Hp > 0 then Some s.Position else None)
+                        |> Seq.sortBy (fun p -> Vec3.distance (Vec3.flattenXZ memberState.Position) (Vec3.flattenXZ p))
+                        |> Seq.tryHead)
+                let hasAlignedAdjacent =
+                    match threatPosOpt with
+                    | Some tp -> Ai.isCoverAlignedWithThreat memberState.Position tp adjacentCoverOpt
+                    | None -> false
+                let nearbyCoverOpt =
+                    if not hasAlignedAdjacent then
+                        match threatPosOpt with
+                        | Some tp -> Ai.tryGetAlignedNearbyCover memberState.Position tp (Map.tryFind memberState.Id sensors.NearbyCover)
+                        | None -> None
+                    else
+                        None
+                match nearbyCoverOpt, threatPosOpt with
+                | Some(coverPos, coverSlot), Some threatPos ->
+                    let dist = Vec3.distance (Vec3.flattenXZ memberState.Position) (Vec3.flattenXZ coverPos)
+                    let nextPos, arrived =
+                        if dist <= state.ArrivalRadius then coverPos, true
+                        else SimulationSoldiers.advanceTowardDestination memberState.Position coverPos stepDistance state.ArrivalRadius steer hasSteer
+                    let facing =
+                        if arrived then SimulationPresets.directionXZ nextPos threatPos memberState.Facing
+                        else SimulationPresets.directionXZ memberState.Position nextPos (SimulationPresets.directionXZ memberState.Position threatPos memberState.Facing)
+                    Some
+                        { memberState with
+                            Position = nextPos
+                            Posture = Engaging
+                            Cover = if arrived then Some coverSlot else None
+                            WeaponCooldown = cooledCooldown
+                            Facing = facing
+                            Stance = Suppression.pinStance memberState.Stance
+                            DwellRemainingSeconds = 0.0f
+                            MoveTarget = if arrived then None else Some coverPos
+                            Awareness = max memberState.Awareness 1.0f
+                            KnownThreatPosition = Some threatPos
+                            FallbackTarget = None }
+                | _ ->
+                    let facing =
+                        match threatPosOpt with
+                        | Some tp -> SimulationPresets.directionXZ memberState.Position tp memberState.Facing
+                        | None -> memberState.Facing
+                    Some(Suppression.pinnedHoldPatrolMember true adjacentCoverOpt cooledCooldown facing threatPosOpt memberState)
+            else
 
             let woodlandZoneOpt =
                 match state.BaseEntrance with
