@@ -26,7 +26,10 @@ Updated: 2026-11-16
   - [x] epic-02-dynamic-bounds-sensor-fog-split — merged 2026-11-16
   - [x] epic-03-nav-stitch-spike-and-raidhost — merged 2026-11-16
 
-- [ ] 02-woodland-base-extraction — pending
+- [ ] 02-woodland-base-extraction — in progress
+  - [ ] epic-01-woodland-extraction-and-exposure — pending
+  - [ ] epic-02-operation-split-and-site-manifest — pending
+  - [ ] epic-03-raidhost-base-roundtrip-flow — pending
 
 - [ ] 03-stitched-rural-routes — pending
 
