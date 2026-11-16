@@ -40,3 +40,68 @@ Authoring `HedgerowLaneChunk.tscn`, `FarmsteadPoiChunk.tscn`, and `RoadsideRelay
 
 - Keep `"HeightMapShape3D"`, `"EnsureStaticOcclusionBaked"`, `"HasGridLos("`, `"PhysicsRayQueryParameters3D"`, `"TerrainLayer"`, and `"ObstacleLayer"` present in `FogOfWarRenderer.cs` (`ShadersAtmosphereTests` scans raw `FogOfWarRenderer.cs` text).
 - In `BuildingOcclusionController.DiscoverBuildings()`, note that `WoodlandBaseChunk.tscn` places `StaticBody3D` conifer trees (`TreeSouthFlankW`, etc. under `WoodlandTrees`) on `ObstacleCollisionLayer = 4`! Ensure recursive discovery inside chunks either skips nodes under `*Trees*` / `no_building_occlusion` metadata or walks `NavigationRegion3D` children + direct children of `chunk_id`-tagged chunk roots (matching legacy direct-child behaviour on `FarmsteadSlice1.tscn` and `RoadsideRelay.tscn`!). Walking direct children of any node carrying `chunk_id` metadata (plus direct children of `NavigationRegion3D` when no `chunk_id` is present) is super clean because inside `FarmsteadPoiChunk` / `RoadsideRelayPoiChunk`, `BarnOutbuilding`, `FarmShed`, and `RoadsidePharmacy` are direct children of the chunk root while `WoodlandTrees` is a `Node3D` container without `RoofCutawayController` or `StaticBody3D`!
+
+---
+
+## Build note — 2026-11-16
+
+**Result:** green
+
+### Tasks done
+
+- **Slice 1 (AC-1, `ISS-1`):** Updated `FogOfWarRenderer.cs` (`EnsureStaticOcclusionBaked`) and `FogOfWarRenderer.StaticBake.cs` (`CollectStaticCollidersRecursive`, `SampleHeightMapGrid`, `SampleHeightMapCore`, `BakeHeightMapsIntoGrid`, `HeightMapSliceInput`) to collect all `HeightMapShape3D` terrain colliders across stitched chunks and sample each strictly within its own local XZ footprint (`FootprintEpsilon = 1e-3f`), leaving flat-collider regions free for `BakeTerrainHeightsFromPhysics`. Marked `ISS-1` as `fixed` in `docs/sdlc/issues.md` while keeping all `ShadersAtmosphereTests` source-scan tokens in `FogOfWarRenderer.cs`.
+- **Slice 2 (AC-2):** Updated `BuildingOcclusionController.cs` (`public void DiscoverBuildings()`) and added `BuildingOcclusionController.Discovery.cs` (`BuildingHierarchyNode`, `ShouldExcludeFromBuildingOcclusion`, `DiscoverBuildingNames`, shared `CollectBuildingCandidates<TNode>`) so chunk roots tagged with `chunk_id` metadata expose their direct building children individually while skipping `*Trees*` / `Tree*` / `no_building_occlusion` nodes and preserving legacy direct-child discovery and `ISS-32` opaque floor splitting.
+- **Slice 3 (AC-3, AC-4):** Added `IsPrimaryPoi` to `MapRecipeChunkPlacement` and JSON parsing in `MapRecipeLoader.cs`; updated `RaidLayoutPlanner.cs` to validate at most one `isPrimaryPoi` chunk, disambiguate colliding patrol IDs across chunks using `instanceId`, resolve `CampfirePosition` / `CommsRelayPosition` from the explicit `isPrimaryPoi` or northernmost/destination POI chunk, and sort `RetreatExits` so `RetreatExits[0]` prioritizes the primary POI / northernmost far-edge exit.
+
+### Tests added
+
+- `tests/StayBehind.Core.Tests/MultiChunkOcclusionAndPlannerTests.fs`:
+  - `MultiChunkOcclusionAndPlannerTests.FogOfWarRenderer_StaticBake_samples_multiple_HeightMapShapes_within_local_footprints_fixing_ISS_1`
+  - `MultiChunkOcclusionAndPlannerTests.BuildingOcclusionController_discovers_cutaway_and_obstacle_buildings_inside_instanced_chunks_without_fading_chunk_roots_or_floors`
+  - `MultiChunkOcclusionAndPlannerTests.RaidLayoutPlanner_merges_three_chunk_routes_preserving_POI_campfire_northernmost_retreat_exit_and_unique_patrol_ids`
+
+### Suite result
+
+- `/usr/local/share/dotnet/dotnet build StayBehind.sln` -> `Build succeeded. 0 Warning(s) 0 Error(s)`
+- `/usr/local/share/dotnet/dotnet test tests/StayBehind.Core.Tests --no-build` -> `Passed!  - Failed:     0, Passed:   225, Skipped:     0, Total:   225, Duration: 270 ms - StayBehind.Core.Tests.dll (net10.0)`
+- Headless Godot 4.7 check (`HOME=/tmp/godot_home /Applications/Godot_mono.app/Contents/MacOS/Godot --headless --path src/StayBehind --script .../verify_epic02.gd`) -> `HEADLESS_DISCOVER_BUILDINGS_OK count=2 opaque_floor=ShellVisual_OpaqueFloor` (exit 0)
+
+### Deviations from the plan
+
+- Added `src/StayBehind/Scripts/Presentation/BuildingOcclusionController.Discovery.cs` as a `partial` class file (within the `BuildingOcclusionController*.cs` scope of AC-4) so `BuildingOcclusionController.cs` stays at 709 lines (`< 750`).
+- Exposed pure-C# static entry points (`FogOfWarRenderer.BakeHeightMapsIntoGrid` + `HeightMapSliceInput`, `BuildingOcclusionController.DiscoverBuildingNames` + `BuildingHierarchyNode`) so xUnit reflection tests exercise the production footprint-filtering and chunk-discovery logic directly without requiring a live Godot native host, complemented by a headless Godot 4.7 `--script` run verifying `DiscoverBuildings()` and `ShellVisual_OpaqueFloor` creation on an instanced 3-chunk `NavigationRegion3D` tree.
+
+### Follow-ups
+
+- Author `HedgerowLaneChunk.tscn`, `FarmsteadPoiChunk.tscn`, and `RoadsideRelayPoiChunk.tscn` and wire 3-chunk recipes in `Epic 03`.
+
+### Tooling / Invariant candidates
+
+None.
+
+---
+
+## Review — 2026-11-16
+
+**Verdict:** pass
+
+### Acceptance criteria
+
+| AC | Met | Proved by |
+|---|---|---|
+| AC-1 | yes | `MultiChunkOcclusionAndPlannerTests.FogOfWarRenderer_StaticBake_samples_multiple_HeightMapShapes_within_local_footprints_fixing_ISS_1` |
+| AC-2 | yes | `MultiChunkOcclusionAndPlannerTests.BuildingOcclusionController_discovers_cutaway_and_obstacle_buildings_inside_instanced_chunks_without_fading_chunk_roots_or_floors` |
+| AC-3 | yes | `MultiChunkOcclusionAndPlannerTests.RaidLayoutPlanner_merges_three_chunk_routes_preserving_POI_campfire_northernmost_retreat_exit_and_unique_patrol_ids` |
+| AC-4 | yes | `MultiChunkOcclusionAndPlannerTests.RaidLayoutPlanner_merges_three_chunk_routes_preserving_POI_campfire_northernmost_retreat_exit_and_unique_patrol_ids` |
+
+### Drift
+
+None.
+
+### Findings
+
+None.
+
+### Follow-ups
+
+None.

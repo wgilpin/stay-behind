@@ -19,16 +19,38 @@ public static class RaidLayoutPlanner
 
     private readonly struct ResolvedChunk
     {
-        public ResolvedChunk(MapRecipeChunkPlacement placement, ChunkDescriptor descriptor, int normalizedRotation)
+        public ResolvedChunk(
+            string instanceId,
+            MapRecipeChunkPlacement placement,
+            ChunkDescriptor descriptor,
+            int normalizedRotation)
         {
+            InstanceId = instanceId;
             Placement = placement;
             Descriptor = descriptor;
             NormalizedRotation = normalizedRotation;
         }
 
+        public string InstanceId { get; }
         public MapRecipeChunkPlacement Placement { get; }
         public ChunkDescriptor Descriptor { get; }
         public int NormalizedRotation { get; }
+    }
+
+    private readonly struct RetreatExitCandidate
+    {
+        public RetreatExitCandidate(Vec3 worldPos, bool fromPrimaryPoi, float distSqFromBase, int order)
+        {
+            WorldPos = worldPos;
+            FromPrimaryPoi = fromPrimaryPoi;
+            DistSqFromBase = distSqFromBase;
+            Order = order;
+        }
+
+        public Vec3 WorldPos { get; }
+        public bool FromPrimaryPoi { get; }
+        public float DistSqFromBase { get; }
+        public int Order { get; }
     }
 
     public static RaidMapDefinitionDto Plan(MapRecipe recipe, IEnumerable<ChunkDescriptor> descriptors)
@@ -95,7 +117,7 @@ public static class RaidLayoutPlanner
 
             string instanceId = string.IsNullOrWhiteSpace(placement.InstanceId) ? placement.ChunkId : placement.InstanceId;
             int normalizedRot = NormalizeRightAngleDegrees(placement.RotationDegrees);
-            var resolved = new ResolvedChunk(placement, descriptor, normalizedRot);
+            var resolved = new ResolvedChunk(instanceId, placement, descriptor, normalizedRot);
 
             if (!byInstanceId.TryAdd(instanceId, resolved))
             {
@@ -106,24 +128,25 @@ public static class RaidLayoutPlanner
             resolvedList.Add(resolved);
         }
 
+        ValidatePrimaryPoiCount(recipe.SiteId, resolvedList);
         ValidateConnections(recipe, byInstanceId);
         BaseEntranceZone baseEntrance = ResolveAndValidateBaseEntrance(recipe.SiteId, resolvedList);
         MapBounds mergedBounds = ComputeMergedBounds(resolvedList);
+
+        Dictionary<string, int> patrolIdCounts = CountPatrolIds(resolvedList);
+        var usedPatrolIds = new HashSet<string>(StringComparer.Ordinal);
 
         var squadSpawns = new List<SoldierSpawnDto>();
         var bivouacPatrols = new List<PatrolAiSpawnDto>();
         var sweepPatrols = new List<PatrolAiSpawnDto>();
         var reinforcementPatrols = new List<PatrolAiSpawnDto>();
         var qrfEntryAnchors = new List<Vec3>();
-        var retreatExits = new List<Vec3>();
+        var retreatCandidates = new List<RetreatExitCandidate>();
         var lootAnchors = new List<LootAnchorDto>();
-        bool hasCampfire = false;
-        Vec3 campfirePos = new Vec3(0.0f, 0.0f, 0.0f);
-        bool hasCommsRelay = false;
-        Vec3 commsRelayPos = new Vec3(0.0f, 0.0f, 0.0f);
 
-        foreach (ResolvedChunk chunk in resolvedList)
+        for (int chunkIdx = 0; chunkIdx < resolvedList.Count; chunkIdx++)
         {
+            ResolvedChunk chunk = resolvedList[chunkIdx];
             Vec3 origin = chunk.Placement.Origin;
             int rot = chunk.NormalizedRotation;
             ChunkDescriptor desc = chunk.Descriptor;
@@ -133,15 +156,9 @@ public static class RaidLayoutPlanner
                 squadSpawns.Add(new SoldierSpawnDto(s.Id, TransformPoint(origin, rot, s.LocalPosition)));
             }
 
-            AppendPatrols(bivouacPatrols, desc.BivouacPatrolSpawns, origin, rot);
-            AppendPatrols(sweepPatrols, desc.SweepPatrolSpawns, origin, rot);
-            AppendPatrols(reinforcementPatrols, desc.ReinforcementSpawns, origin, rot);
-
-            if (!hasCampfire && desc.CampfireLocalPosition.HasValue)
-            {
-                hasCampfire = true;
-                campfirePos = TransformPoint(origin, rot, desc.CampfireLocalPosition.Value);
-            }
+            AppendPatrols(bivouacPatrols, desc.BivouacPatrolSpawns, chunk.InstanceId, origin, rot, patrolIdCounts, usedPatrolIds);
+            AppendPatrols(sweepPatrols, desc.SweepPatrolSpawns, chunk.InstanceId, origin, rot, patrolIdCounts, usedPatrolIds);
+            AppendPatrols(reinforcementPatrols, desc.ReinforcementSpawns, chunk.InstanceId, origin, rot, patrolIdCounts, usedPatrolIds);
 
             foreach (Vec3 qrf in desc.QrfEntryLocalAnchors)
             {
@@ -150,20 +167,30 @@ public static class RaidLayoutPlanner
 
             foreach (Vec3 exit in desc.RetreatExitLocalAnchors)
             {
-                retreatExits.Add(TransformPoint(origin, rot, exit));
+                Vec3 worldExit = TransformPoint(origin, rot, exit);
+                float distSq = DistanceSquaredXZ(worldExit, baseEntrance.Center);
+                retreatCandidates.Add(new RetreatExitCandidate(
+                    worldExit,
+                    chunk.Placement.IsPrimaryPoi,
+                    distSq,
+                    retreatCandidates.Count));
             }
 
             foreach (ChunkLootAnchorDescriptor loot in desc.LootAnchors)
             {
                 lootAnchors.Add(new LootAnchorDto(loot.NodeId, TransformPoint(origin, rot, loot.LocalPosition)));
             }
-
-            if (!hasCommsRelay && desc.CommsRelayLocalAnchor.HasValue)
-            {
-                hasCommsRelay = true;
-                commsRelayPos = TransformPoint(origin, rot, desc.CommsRelayLocalAnchor.Value);
-            }
         }
+
+        Vec3[] retreatExits = SortRetreatExits(retreatCandidates);
+        (bool hasCampfire, Vec3 campfirePos) = ResolvePrimaryOptionalAnchor(
+            resolvedList,
+            baseEntrance.Center,
+            static d => d.CampfireLocalPosition);
+        (bool hasCommsRelay, Vec3 commsRelayPos) = ResolvePrimaryOptionalAnchor(
+            resolvedList,
+            baseEntrance.Center,
+            static d => d.CommsRelayLocalAnchor);
 
         return new RaidMapDefinitionDto(
             recipe.SiteId,
@@ -176,7 +203,7 @@ public static class RaidLayoutPlanner
             hasCampfire,
             campfirePos,
             qrfEntryAnchors.ToArray(),
-            retreatExits.ToArray(),
+            retreatExits,
             lootAnchors.ToArray(),
             hasCommsRelay,
             commsRelayPos);
@@ -374,21 +401,176 @@ public static class RaidLayoutPlanner
         return new MapBounds(minX, maxX, minZ, maxZ);
     }
 
+    private static void ValidatePrimaryPoiCount(string siteId, IReadOnlyList<ResolvedChunk> chunks)
+    {
+        int primaryCount = 0;
+        for (int i = 0; i < chunks.Count; i++)
+        {
+            if (chunks[i].Placement.IsPrimaryPoi)
+            {
+                primaryCount++;
+            }
+        }
+
+        if (primaryCount > 1)
+        {
+            throw new RaidLayoutValidationException(
+                $"MapRecipe '{siteId}' marks {primaryCount} chunks as isPrimaryPoi; expected at most one.");
+        }
+    }
+
+    private static Dictionary<string, int> CountPatrolIds(IReadOnlyList<ResolvedChunk> chunks)
+    {
+        var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+        for (int i = 0; i < chunks.Count; i++)
+        {
+            ChunkDescriptor desc = chunks[i].Descriptor;
+            CountPatrolListIds(counts, desc.BivouacPatrolSpawns);
+            CountPatrolListIds(counts, desc.SweepPatrolSpawns);
+            CountPatrolListIds(counts, desc.ReinforcementSpawns);
+        }
+
+        return counts;
+    }
+
+    private static void CountPatrolListIds(
+        Dictionary<string, int> counts,
+        IReadOnlyList<ChunkPatrolSpawnDescriptor> spawns)
+    {
+        for (int i = 0; i < spawns.Count; i++)
+        {
+            string id = spawns[i].Id;
+            counts[id] = counts.TryGetValue(id, out int prev) ? prev + 1 : 1;
+        }
+    }
+
+    private static (bool HasAnchor, Vec3 WorldPos) ResolvePrimaryOptionalAnchor(
+        IReadOnlyList<ResolvedChunk> chunks,
+        Vec3 baseEntranceCenter,
+        Func<ChunkDescriptor, Vec3?> selector)
+    {
+        bool found = false;
+        bool bestIsPrimary = false;
+        float bestChunkZ = float.PositiveInfinity;
+        float bestDistSq = -1.0f;
+        int bestIndex = -1;
+        Vec3 bestPos = new Vec3(0.0f, 0.0f, 0.0f);
+
+        for (int i = 0; i < chunks.Count; i++)
+        {
+            ResolvedChunk chunk = chunks[i];
+            Vec3? localAnchor = selector(chunk.Descriptor);
+            if (!localAnchor.HasValue)
+            {
+                continue;
+            }
+
+            Vec3 worldAnchor = TransformPoint(chunk.Placement.Origin, chunk.NormalizedRotation, localAnchor.Value);
+            bool isPrimary = chunk.Placement.IsPrimaryPoi;
+            float chunkZ = chunk.Placement.Origin.Z;
+            float distSq = DistanceSquaredXZ(chunk.Placement.Origin, baseEntranceCenter);
+
+            bool better = !found
+                || (isPrimary && !bestIsPrimary)
+                || (isPrimary == bestIsPrimary && (
+                    chunkZ < bestChunkZ - 0.01f
+                    || (MathF.Abs(chunkZ - bestChunkZ) <= 0.01f && (
+                        distSq > bestDistSq + 0.01f
+                        || (MathF.Abs(distSq - bestDistSq) <= 0.01f && i > bestIndex)))));
+
+            if (better)
+            {
+                found = true;
+                bestIsPrimary = isPrimary;
+                bestChunkZ = chunkZ;
+                bestDistSq = distSq;
+                bestIndex = i;
+                bestPos = worldAnchor;
+            }
+        }
+
+        return (found, bestPos);
+    }
+
+    private static Vec3[] SortRetreatExits(List<RetreatExitCandidate> candidates)
+    {
+        if (candidates.Count == 0)
+        {
+            return Array.Empty<Vec3>();
+        }
+
+        candidates.Sort(static (a, b) =>
+        {
+            int primaryCmp = b.FromPrimaryPoi.CompareTo(a.FromPrimaryPoi);
+            if (primaryCmp != 0)
+            {
+                return primaryCmp;
+            }
+
+            int northCmp = a.WorldPos.Z.CompareTo(b.WorldPos.Z);
+            if (northCmp != 0)
+            {
+                return northCmp;
+            }
+
+            int distCmp = b.DistSqFromBase.CompareTo(a.DistSqFromBase);
+            if (distCmp != 0)
+            {
+                return distCmp;
+            }
+
+            return a.Order.CompareTo(b.Order);
+        });
+
+        var result = new Vec3[candidates.Count];
+        for (int i = 0; i < candidates.Count; i++)
+        {
+            result[i] = candidates[i].WorldPos;
+        }
+
+        return result;
+    }
+
+    private static float DistanceSquaredXZ(Vec3 a, Vec3 b)
+    {
+        float dx = a.X - b.X;
+        float dz = a.Z - b.Z;
+        return dx * dx + dz * dz;
+    }
+
     private static void AppendPatrols(
         List<PatrolAiSpawnDto> target,
         IReadOnlyList<ChunkPatrolSpawnDescriptor> source,
+        string instanceId,
         Vec3 origin,
-        int rot)
+        int rot,
+        IReadOnlyDictionary<string, int> patrolIdCounts,
+        HashSet<string> usedPatrolIds)
     {
         foreach (ChunkPatrolSpawnDescriptor p in source)
         {
+            string candidateId = patrolIdCounts.TryGetValue(p.Id, out int count) && count > 1
+                ? $"{instanceId}:{p.Id}"
+                : p.Id;
+
+            if (!usedPatrolIds.Add(candidateId))
+            {
+                int suffix = 2;
+                while (!usedPatrolIds.Add($"{candidateId}_{suffix}"))
+                {
+                    suffix++;
+                }
+
+                candidateId = $"{candidateId}_{suffix}";
+            }
+
             Vec3[] waypoints = new Vec3[p.LocalWaypoints.Count];
             for (int i = 0; i < p.LocalWaypoints.Count; i++)
             {
                 waypoints[i] = TransformPoint(origin, rot, p.LocalWaypoints[i]);
             }
 
-            target.Add(new PatrolAiSpawnDto(p.Id, TransformPoint(origin, rot, p.LocalPosition), waypoints));
+            target.Add(new PatrolAiSpawnDto(candidateId, TransformPoint(origin, rot, p.LocalPosition), waypoints));
         }
     }
 }

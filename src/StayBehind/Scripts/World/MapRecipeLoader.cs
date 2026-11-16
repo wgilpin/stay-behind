@@ -19,6 +19,7 @@ public sealed class MapRecipeChunkPlacement
     public string ChunkId { get; init; } = string.Empty;
     public Vec3 Origin { get; init; }
     public int RotationDegrees { get; init; }
+    public bool IsPrimaryPoi { get; init; }
 }
 
 public sealed class MapRecipeSocketConnection
@@ -61,6 +62,7 @@ public static class MapRecipeLoader
         public string ChunkId { get; set; }
         public Vec3Json Origin { get; set; }
         public int RotationDegrees { get; set; }
+        public bool IsPrimaryPoi { get; set; }
     }
 
     private sealed class SocketConnectionJson
@@ -132,6 +134,7 @@ public static class MapRecipeLoader
                 ChunkId = item.ChunkId,
                 Origin = origin,
                 RotationDegrees = item.RotationDegrees,
+                IsPrimaryPoi = item.IsPrimaryPoi,
             });
         }
 
