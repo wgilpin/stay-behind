@@ -433,7 +433,6 @@ module QrfWave =
         (bergenCache: BergenCacheState)
         (cachedBergenLoot: SupplyBundle list)
         (isRelayRiggedAfterLoot: bool)
-        (wasRelayRiggedBefore: bool)
         (radioConfirmedThisStep: bool)
         (rng: DeterministicRng)
         (revEventsAfterPatrolFire: SimEvent list)
@@ -550,7 +549,8 @@ module QrfWave =
                             | Some soldier -> Acoustics.tierForSoldier soldier = AcousticTier.LoudUnsuppressed
                             | None -> true
                         | GrenadeDetonated _
-                        | ClaymoreDetonated _ -> true
+                        | ClaymoreDetonated _
+                        | FixtureDestroyed(_, _, true) -> true
                         | _ -> false)
                 let patrolConfirmedThisStep =
                     patrol
@@ -558,9 +558,7 @@ module QrfWave =
                         m.Hp > 0
                         && m.Posture <> EscapedOffMap
                         && (m.Awareness >= 1.0f || m.Posture = Engaging))
-                let relayRiggedThisStep =
-                    isRelayRiggedAfterLoot && not wasRelayRiggedBefore
-                if shotFiredThisStep || patrolConfirmedThisStep || relayRiggedThisStep || radioConfirmedThisStep then
+                if shotFiredThisStep || patrolConfirmedThisStep || radioConfirmedThisStep then
                     let duration =
                         if state.QrfTriggerDurationSeconds <= 0.0f then
                             SimulationPresets.DefaultQrfDurationSeconds

@@ -354,9 +354,7 @@ module internal SimulationSoldiers =
                 else
                 let interactTargetOpt =
                     match Map.tryFind nodeId state.LootNodes with
-                    | Some node when
-                        not (List.isEmpty node.Contents)
-                        || (node.Kind = LootNodeKind.CommsRelay && canRigRelay state) ->
+                    | Some node when not (List.isEmpty node.Contents) ->
                         Some node.Position
                     | _ ->
                         match Map.tryFind nodeId state.TacticalFixtures with

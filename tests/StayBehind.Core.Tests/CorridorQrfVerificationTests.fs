@@ -417,20 +417,25 @@ let ``Stitched_RoadsideRelay_rigging_spawns_live_Qrf_waves_and_requires_physical
         let relayState0 = bootRelay.GetType().GetProperty("State").GetValue(bootRelay) :?> SimulationState
         let relayPos = relayState0.LootNodes.[Logistics.CommsRelayNodeId].Position
 
+        // Scene authoring adds the relay mast fixture in epic 05; inject it so soldier-1's delay-fuzed PE8 can arm it.
+        let mast =
+            Sabotage.createInitialFixture
+                (NodeId Sabotage.RelayMastPe8FixtureId)
+                TacticalFixtureKind.ExteriorPe8Target
+                (Vec3.create (relayPos.X + 1.0f) 0.0f relayPos.Z)
+                "Relay Mast"
         let atRelay =
             { relayState0 with
+                TacticalFixtures = Map.add mast.Id mast relayState0.TacticalFixtures
                 Soldiers =
                     relayState0.Soldiers
-                    |> Map.change (ActorId "soldier-1") (Option.map (fun s -> { s with Position = relayPos })) }
-        let mutable cur = (Interop.Step atRelay 0.1f [| PlayerCommandDto.Interact("soldier-1", "relay-comms") |] blindSensors).State
-        let mutable steps = 0
-        while steps < 40 && not cur.IsRelayRigged do
-            cur <- (Interop.Step cur 0.25f Array.empty blindSensors).State
-            steps <- steps + 1
+                    |> Map.change (ActorId "soldier-1") (Option.map (fun s -> { s with Position = relayPos; Loadout = { s.Loadout with DelayPe8Charges = 1 } })) }
+        let cur = (Interop.Step atRelay 0.1f [| PlayerCommandDto.UseKitItemAt("soldier-1", "pe8", mast.Position) |] blindSensors).State
 
+        // Arming is silent: relay sabotaged, no QRF countdown until a loud event
         Assert.True(cur.IsRelayRigged)
         Assert.Equal(MissionOutcomeKind.InProgress, (Interop.ToSnapshot cur).Outcome)
-        Assert.True(cur.QrfRemainingSeconds.IsSome)
+        Assert.True(cur.QrfRemainingSeconds.IsNone)
 
         // Advance past QRF = 00:00 -> Wave 1 deploys without teleport-scatter
         let nearZero =

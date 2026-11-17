@@ -480,10 +480,22 @@ let ``SiteManifest_routes_Farmstead_and_RoadsideRelay_through_RaidHost_recipes_a
         let relayPos = relayState0.LootNodes.[Logistics.CommsRelayNodeId].Position
         Assert.True(relayPos.Z < -120.0f)
 
-        let atRelay = { relayState0 with Soldiers = relayState0.Soldiers |> Map.change (ActorId "soldier-1") (Option.map (fun s -> { s with Position = relayPos })) }
-        let rigStart = (Interop.Step atRelay 0.1f [| PlayerCommandDto.Interact("soldier-1", "relay-comms") |] (blindSensors atRelay)).State
-        let rigged = stepUntil 40 0.25f blindSensors (fun st -> st.IsRelayRigged) rigStart
+        // Scene authoring adds the relay mast fixture in epic 05; inject it so soldier-1's delay-fuzed PE8 can arm it.
+        let mast =
+            Sabotage.createInitialFixture
+                (NodeId Sabotage.RelayMastPe8FixtureId)
+                TacticalFixtureKind.ExteriorPe8Target
+                (Vec3.create (relayPos.X + 1.0f) 0.0f relayPos.Z)
+                "Relay Mast"
+        let atRelay =
+            { relayState0 with
+                TacticalFixtures = Map.add mast.Id mast relayState0.TacticalFixtures
+                Soldiers =
+                    relayState0.Soldiers
+                    |> Map.change (ActorId "soldier-1") (Option.map (fun s -> { s with Position = relayPos; Loadout = { s.Loadout with DelayPe8Charges = 1 } })) }
+        let rigged = (Interop.Step atRelay 0.1f [| PlayerCommandDto.UseKitItemAt("soldier-1", "pe8", mast.Position) |] (blindSensors atRelay)).State
         Assert.True(rigged.IsRelayRigged)
+        Assert.True(rigged.QrfRemainingSeconds.IsNone)
 
         let relayReadyExtract =
             { rigged with

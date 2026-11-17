@@ -86,7 +86,7 @@ let private emptySensors : SensorSnapshot =
       AdjacentCover = Map.empty
       NearbyCover = Map.empty }
 
-let private makeRoadsideRelayState (demoParts: int) (relayCodes: int) (patrol: PatrolAiSpawnDto[]) : SimulationState =
+let private makeRoadsideRelayState (pe8Charges: int) (patrol: PatrolAiSpawnDto[]) : SimulationState =
     let relayNode : LootNode = Logistics.createCommsRelayNode ()
     let s1 : SoldierSpawnDto =
         { Id = "soldier-1"
@@ -96,11 +96,22 @@ let private makeRoadsideRelayState (demoParts: int) (relayCodes: int) (patrol: P
           Position = Vec3.create -1.0f 0.0f 15.0f }
 
     let baseState = Interop.CreateSlice1Scenario(buildConfigForSite RoadsideRelay [| s1; s2 |] patrol)
+    let mast =
+        Sabotage.createInitialFixture
+            (NodeId Sabotage.RelayMastPe8FixtureId)
+            TacticalFixtureKind.ExteriorPe8Target
+            (Vec3.create (relayNode.Position.X + 1.5f) 0.0f relayNode.Position.Z)
+            "Relay Mast"
+    let s1State = baseState.Soldiers.[ActorId "soldier-1"]
     { baseState with
         RaidSite = RoadsideRelay
         LootNodes = Map.ofList [ relayNode.Id, relayNode ]
-        StagedDemolitionParts = demoParts
-        StagedRelayCodes = relayCodes
+        TacticalFixtures = Map.ofList [ mast.Id, mast ]
+        Soldiers =
+            Map.add
+                (ActorId "soldier-1")
+                { s1State with Loadout = { s1State.Loadout with DelayPe8Charges = pe8Charges } }
+                baseState.Soldiers
         IsRelayRigged = false }
 
 let private stepCmds (dt: float32) (commands: PlayerCommand list) (state: SimulationState) : SimulationState * SimEvent list =
@@ -144,7 +155,7 @@ let private stepSeconds (seconds: float32) (dt: float32) (initial: SimulationSta
     current, events
 
 [<Fact>]
-let ``OrderInteract_on_CommsRelay_requires_DemoParts_and_RelayCodes_ticks_RiggingRelay_and_cancels_on_interrupts`` () =
+let ``RoadsideRelay_raid_seeds_relay_comms_but_no_longer_offers_a_demo_and_codes_rig`` () =
     let op0 = Operation.createNewWithSeed 20261115u
     let farmsteadRaid = Operation.beginRaid op0
     Assert.False(farmsteadRaid.LootNodes |> Map.exists (fun _ n -> n.Kind = LootNodeKind.CommsRelay))
@@ -152,12 +163,9 @@ let ``OrderInteract_on_CommsRelay_requires_DemoParts_and_RelayCodes_ticks_Riggin
 
     let opRoadside = Operation.selectTargetSite RoadsideRelay op0
     let roadsideRaid = Operation.beginRaid opRoadside
-    let relayOpt = roadsideRaid.LootNodes |> Map.tryFind Logistics.CommsRelayNodeId
-    Assert.True(relayOpt.IsSome, "RoadsideRelay raid should seed relay-comms")
-    let relay = relayOpt.Value
+    let relay = roadsideRaid.LootNodes |> Map.find Logistics.CommsRelayNodeId
     Assert.Equal(LootNodeKind.CommsRelay, relay.Kind)
     Assert.Empty(relay.Contents)
-    Assert.Equal(4.0f, relay.SearchDurationSeconds)
     Assert.True(relay.Position.X >= 5.5f && relay.Position.X <= 14.5f)
     Assert.True(relay.Position.Z >= -18.5f && relay.Position.Z <= -9.5f)
     // Clear of MastBaseCollider (world X [11.1..12.5], Z [-16.2..-14.8]) and loot-relay-cabinet (13.2, -11.2)
@@ -169,170 +177,44 @@ let ``OrderInteract_on_CommsRelay_requires_DemoParts_and_RelayCodes_ticks_Riggin
     Assert.False(roadsideSnap.CanRigRelay)
     Assert.False(roadsideSnap.IsRelayRigged)
 
-    // Missing codes -> OrderInteract ignored
-    let onlyDemo = makeRoadsideRelayState 1 0 [||]
-    Assert.False(Simulation.canRigRelay onlyDemo)
-    let onlyDemoAfterCmd, _ =
-        stepCmds 0.1f [ OrderInteract(ActorId "soldier-1", Logistics.CommsRelayNodeId) ] onlyDemo
-    let sOnlyDemo = onlyDemoAfterCmd.Soldiers.[ActorId "soldier-1"]
-    Assert.Equal(Hold, sOnlyDemo.ActiveOrder)
-    Assert.True(sOnlyDemo.ActiveInteraction.IsNone)
-
-    // Missing demo -> OrderInteract ignored
-    let onlyCodes = makeRoadsideRelayState 0 1 [||]
-    Assert.False(Simulation.canRigRelay onlyCodes)
-    let onlyCodesAfterCmd, _ =
-        stepCmds 0.1f [ OrderInteract(ActorId "soldier-1", Logistics.CommsRelayNodeId) ] onlyCodes
-    Assert.Equal(Hold, onlyCodesAfterCmd.Soldiers.[ActorId "soldier-1"].ActiveOrder)
-
-    // Pocket RelayCodes carried into raid must NOT double-count if hideout only had that 1 pocket item
-    let opWithPocketOnly =
-        let baseOp = Operation.createNewWithSeed 777u
-        let s1 = baseOp.Roster.[ActorId "soldier-1"]
-        let updatedRoster =
-            Map.add
-                (ActorId "soldier-1")
-                { s1 with PocketItem = Some { Kind = SupplyKind.RelayCodes; Quantity = 1 } }
-                baseOp.Roster
-        { baseOp with
-            TargetSite = RoadsideRelay
-            Supplies = { baseOp.Supplies with DemolitionParts = 1; RelayCodes = 1 }
-            Roster = updatedRoster }
-    let raidPocketOnly = Operation.beginRaid opWithPocketOnly
-    Assert.Equal(0, raidPocketOnly.StagedRelayCodes)
-    Assert.Equal(1, raidPocketOnly.StagedDemolitionParts)
-    Assert.True(Simulation.canRigRelay raidPocketOnly)
-
-    // Both DemoParts + RelayCodes present -> ticks RiggingRelay cleanly
+    // Demo parts and relay codes no longer matter: interacting with relay-comms never rigs.
     let farPatrol =
         [| { Id = "patrol-1"
              Position = Vec3.create 80.0f 0.0f -80.0f
              Waypoints = [| Vec3.create 80.0f 0.0f -80.0f |] } |]
-    let readyState = makeRoadsideRelayState 1 1 farPatrol
-    Assert.True(Simulation.canRigRelay readyState)
-    Assert.True((Interop.ToSnapshot readyState).CanRigRelay)
-
-    let started, _ =
-        stepCmds 0.1f [ OrderInteract(ActorId "soldier-1", Logistics.CommsRelayNodeId) ] readyState
-    let midState, _ = stepSeconds 1.5f 0.1f started
-    let midSoldier = midState.Soldiers.[ActorId "soldier-1"]
-    match midSoldier.ActiveInteraction with
-    | Some(RiggingRelay(nodeId, rem, total)) ->
-        Assert.Equal(Logistics.CommsRelayNodeId, nodeId)
-        Assert.Equal(4.0f, total)
-        Assert.True(rem > 0.0f && rem < 4.0f)
-    | other -> failwith $"Expected RiggingRelay interaction, got {other}"
-
-    let midDto = (Interop.ToSnapshot midState).Soldiers |> Array.find (fun s -> s.Id = "soldier-1")
-    Assert.True(midDto.IsRigging)
-    Assert.False(midDto.IsSearching)
-    Assert.Equal("relay-comms", midDto.ActiveInteractionNodeId)
-    Assert.Equal(4.0f, midDto.InteractionDurationSeconds)
-
-    // Cancel interrupts: MoveSoldier, SetStance, AttackTarget, CacheBergens, Extract, RetreatMapEdge
-    let uncachedInterruptCommands =
-        [ MoveSoldier(ActorId "soldier-1", Vec3.create 2.0f 0.0f -10.0f)
-          SetStance(ActorId "soldier-1", SoldierStance.Prone)
-          OrderAttackTarget(ActorId "soldier-1", ActorId "patrol-1")
-          OrderCacheBergens(ActorId "soldier-1") ]
-
-    for cmd in uncachedInterruptCommands do
-        let cancelled, _ = stepCmds 0.1f [ cmd ] midState
-        let cs = cancelled.Soldiers.[ActorId "soldier-1"]
-        Assert.True(cs.ActiveInteraction.IsNone, $"Command {cmd} should cancel RiggingRelay")
-        Assert.False(cancelled.IsRelayRigged)
-
-    let midWithCacheAndGate =
-        { midState with
-            BergenCache = CachedAt (Vec3.create 0.0f 0.0f 15.0f)
-            AllowOpenExtraction = true }
-
-    for cmd in [ OrderExtract(ActorId "soldier-1"); OrderRetreatMapEdge(ActorId "soldier-1") ] do
-        let cancelled, _ = stepCmds 0.1f [ cmd ] midWithCacheAndGate
-        let cs = cancelled.Soldiers.[ActorId "soldier-1"]
-        Assert.True(cs.ActiveInteraction.IsNone, $"Command {cmd} should cancel RiggingRelay")
-        Assert.False(cancelled.IsRelayRigged)
-
-    // Cancel on patrol damage (> 0)
-    let patrolNear =
-        [| { Id = "patrol-1"
-             Position = Vec3.create (readyState.Soldiers.[ActorId "soldier-1"].Position.X + 4.0f) 0.0f readyState.Soldiers.[ActorId "soldier-1"].Position.Z
-             Waypoints = [| Vec3.create (readyState.Soldiers.[ActorId "soldier-1"].Position.X + 4.0f) 0.0f readyState.Soldiers.[ActorId "soldier-1"].Position.Z |] } |]
-    let combatState = { makeRoadsideRelayState 1 1 patrolNear with Roe = SquadRoe.WeaponsHold }
-    let sightForCombat (s: SimulationState) : SensorSnapshot =
-        let sp = s.Soldiers.[ActorId "soldier-1"].Position
-        let pp = s.Patrol.[ActorId "patrol-1"].Position
-        let d = Vec3.distance sp pp
-        let sample = { HasLineOfSight = true; TargetCover = CoverGrade.None; Distance = d }
-        { emptySensors with
-            Sightlines =
-                Map.ofList
-                    [ (ActorId "soldier-1", ActorId "patrol-1"), sample
-                      (ActorId "patrol-1", ActorId "soldier-1"), sample ] }
-
-    let mutable curCombat =
-        fst (Simulation.step combatState { DeltaSeconds = 0.1f; Commands = [ OrderInteract(ActorId "soldier-1", Logistics.CommsRelayNodeId) ]; Sensors = sightForCombat combatState })
-    let mutable tookDamageAndCancelled = false
-    for _ in 1..60 do
-        if not tookDamageAndCancelled then
-            let nextS, evs = Simulation.step curCombat { DeltaSeconds = 0.1f; Commands = []; Sensors = sightForCombat curCombat }
-            curCombat <- nextS
-            let hitSoldier =
-                evs
-                |> List.exists (function
-                    | ActorDamaged(ActorId "soldier-1", _, dmg, _, _) when dmg > 0 -> true
-                    | _ -> false)
-            if hitSoldier then
-                Assert.True(curCombat.Soldiers.[ActorId "soldier-1"].ActiveInteraction.IsNone)
-                Assert.False(curCombat.IsRelayRigged)
-                tookDamageAndCancelled <- true
-    Assert.True(tookDamageAndCancelled, "Expected patrol damage during rigging to cancel RiggingRelay")
+    let withParts = { makeRoadsideRelayState 0 farPatrol with StagedDemolitionParts = 1; StagedRelayCodes = 1 }
+    let ordered, _ = stepCmds 0.1f [ OrderInteract(ActorId "soldier-1", Logistics.CommsRelayNodeId) ] withParts
+    Assert.Equal(Hold, ordered.Soldiers.[ActorId "soldier-1"].ActiveOrder)
+    let after, _ = stepSeconds 5.0f 0.1f ordered
+    Assert.False(after.IsRelayRigged)
 
 [<Fact>]
-let ``Completing_RiggingRelay_marks_IsRelayRigged_and_immediately_starts_Qrf_countdown_from_covert`` () =
-    let covertState = makeRoadsideRelayState 1 1 [||]
-    Assert.True(covertState.QrfRemainingSeconds.IsNone)
+let ``Arming_pe8_on_relay_mast_rigs_relay_without_qrf_until_the_blast`` () =
+    let farPatrol =
+        [| { Id = "patrol-1"
+             Position = Vec3.create 80.0f 0.0f -80.0f
+             Waypoints = [| Vec3.create 80.0f 0.0f -80.0f |] } |]
+    let readyState = makeRoadsideRelayState 1 farPatrol
+    Assert.True(Simulation.canRigRelay readyState)
+    Assert.True((Interop.ToSnapshot readyState).CanRigRelay)
+    Assert.True(readyState.QrfRemainingSeconds.IsNone)
 
-    let ordered, _ =
-        stepCmds 0.1f [ OrderInteract(ActorId "soldier-1", Logistics.CommsRelayNodeId) ] covertState
-
-    let completed, events = stepSeconds 4.5f 0.1f ordered
-    Assert.True(completed.IsRelayRigged)
-    Assert.False(Simulation.canRigRelay completed)
-    Assert.True(completed.Soldiers.[ActorId "soldier-1"].ActiveInteraction.IsNone)
-    Assert.Equal(Hold, completed.Soldiers.[ActorId "soldier-1"].ActiveOrder)
-
-    let hasRelayRigged =
-        events
-        |> List.exists (function
-            | RelayRigged(ActorId "soldier-1", nodeId) -> nodeId = Logistics.CommsRelayNodeId
-            | _ -> false)
-    Assert.True(hasRelayRigged, "Expected RelayRigged event")
-
-    let hasQrfTriggered =
-        events
-        |> List.exists (function
-            | QrfTriggered _ -> true
-            | _ -> false)
-    Assert.True(hasQrfTriggered, "Expected immediate QrfTriggered event from covert on rig completion")
-    Assert.True(completed.QrfRemainingSeconds.IsSome)
-    Assert.True(completed.QrfRemainingSeconds.Value > 0.0f && completed.QrfRemainingSeconds.Value <= completed.QrfTriggerDurationSeconds)
-
-    let snap = Interop.ToSnapshot completed
+    let mastPos = readyState.TacticalFixtures.[NodeId Sabotage.RelayMastPe8FixtureId].Position
+    let armed, armEvents =
+        stepCmds 0.1f [ UseKitItemAt(ActorId "soldier-1", "pe8", mastPos) ] readyState
+    Assert.True(armed.IsRelayRigged)
+    Assert.False(Simulation.canRigRelay armed)
+    Assert.True(armed.QrfRemainingSeconds.IsNone)
+    Assert.False(armEvents |> List.exists (function QrfTriggered _ -> true | _ -> false))
+    let snap = Interop.ToSnapshot armed
     Assert.True(snap.IsRelayRigged)
     Assert.False(snap.CanRigRelay)
-    Assert.True(snap.HasQrfTimer)
+    Assert.False(snap.HasQrfTimer)
 
-    // When QRF is already counting down, completing RiggingRelay must NOT reset QRF upward
-    let activeQrfState =
-        { makeRoadsideRelayState 1 1 [||] with
-            QrfRemainingSeconds = Some 18.0f }
-    let ordered2, _ =
-        stepCmds 0.1f [ OrderInteract(ActorId "soldier-1", Logistics.CommsRelayNodeId) ] activeQrfState
-    let completed2, _ = stepSeconds 4.5f 0.1f ordered2
-    Assert.True(completed2.IsRelayRigged)
-    Assert.True(completed2.QrfRemainingSeconds.IsSome)
-    Assert.True(completed2.QrfRemainingSeconds.Value <= 15.0f, $"QRF timer should keep ticking down, got {completed2.QrfRemainingSeconds}")
+    let blasted, blastEvents = stepSeconds 61.0f 1.0f armed
+    Assert.True(blasted.IsRelayRigged)
+    Assert.True(blastEvents |> List.exists (function QrfTriggered _ -> true | _ -> false))
+    Assert.True(blasted.QrfRemainingSeconds.IsSome)
 
 [<Fact>]
 let ``Extracting_at_bergens_with_rigged_relay_awards_OperationVictory_even_on_final_day_while_retreat_or_scatter_does_not`` () =
@@ -444,11 +326,12 @@ let ``LootInteractablePresenter_CommandController_and_TacticalHud_present_CommsR
         Assert.NotNull(formatObjective)
         Assert.NotNull(formatSearch)
 
-        let lockedState = makeRoadsideRelayState 0 0 [||]
+        let lockedState = makeRoadsideRelayState 0 [||]
         let lockedSnap = Interop.ToSnapshot lockedState
-        let readyState = makeRoadsideRelayState 1 1 [||]
+        let readyState = makeRoadsideRelayState 1 [||]
         let readySnap = Interop.ToSnapshot readyState
-        let riggedState = { readyState with IsRelayRigged = true }
+        let mastPos = readyState.TacticalFixtures.[NodeId Sabotage.RelayMastPe8FixtureId].Position
+        let riggedState = fst (stepCmds 0.1f [ UseKitItemAt(ActorId "soldier-1", "pe8", mastPos) ] readyState)
         let riggedSnap = Interop.ToSnapshot riggedState
 
         let relayDto = readySnap.LootNodes |> Array.find (fun n -> n.Id = "relay-comms")
@@ -466,14 +349,6 @@ let ``LootInteractablePresenter_CommandController_and_TacticalHud_present_CommsR
         Assert.Equal("RELAY: NEED DEMO + CODES", formatObjective.Invoke(null, [| box lockedSnap |]) :?> string)
         Assert.Equal("RELAY: RIG CHARGES", formatObjective.Invoke(null, [| box readySnap |]) :?> string)
         Assert.Equal("RELAY: RIGGED — EXTRACT!", formatObjective.Invoke(null, [| box riggedSnap |]) :?> string)
-
-        let midRig, _ =
-            stepCmds 0.1f [ OrderInteract(ActorId "soldier-1", Logistics.CommsRelayNodeId) ] readyState
-            |> fst
-            |> stepSeconds 1.0f 0.1f
-        let midSoldierDto = (Interop.ToSnapshot midRig).Soldiers |> Array.find (fun s -> s.Id = "soldier-1")
-        let progressText = formatSearch.Invoke(null, [| box midSoldierDto |]) :?> string
-        Assert.StartsWith("RIGGING", progressText)
     )
 
 [<Fact>]
@@ -582,23 +457,23 @@ let ``Full_operation_scavenge_Farmstead_and_RoadsideRelay_rig_relay_and_extract_
             { raid2NoPatrol with Soldiers = s3AtCabinet }
     let r2LootedCab, _ = stepSeconds 3.0f 0.1f r2SearchCab
 
-    // Confirm CanRigRelay is now true in-raid
-    Assert.True(Simulation.canRigRelay r2LootedCab)
-    Assert.True((Interop.ToSnapshot r2LootedCab).CanRigRelay)
+    // The relay mast fixture is armed with soldier-3's delay-fuzed PE8 (scene authoring adds it in epic 05)
+    let mast =
+        Sabotage.createInitialFixture
+            (NodeId Sabotage.RelayMastPe8FixtureId)
+            TacticalFixtureKind.ExteriorPe8Target
+            (Vec3.create (cabinet.Position.X + 1.0f) 0.0f cabinet.Position.Z)
+            "Relay Mast"
+    let r2WithMast = { r2LootedCab with TacticalFixtures = Map.ofList [ mast.Id, mast ] }
+    Assert.True(Simulation.canRigRelay r2WithMast)
+    Assert.True((Interop.ToSnapshot r2WithMast).CanRigRelay)
 
-    // Move soldier-1 to relay-comms, rig charges -> IsRelayRigged = true + immediate QRF countdown
-    let relay = r2LootedCab.LootNodes.[Logistics.CommsRelayNodeId]
-    let s1AtRelay =
-        Map.add (ActorId "soldier-1") { r2LootedCab.Soldiers.[ActorId "soldier-1"] with Position = relay.Position } r2LootedCab.Soldiers
-    let r2StartRig, _ =
-        stepCmds
-            0.1f
-            [ OrderInteract(ActorId "soldier-1", Logistics.CommsRelayNodeId) ]
-            { r2LootedCab with Soldiers = s1AtRelay }
-    let r2Rigged, rigEvents = stepSeconds 4.5f 0.1f r2StartRig
+    // soldier-3 plants PE8 on the mast: IsRelayRigged = true, silent (no QRF countdown)
+    let r2Rigged, rigEvents =
+        stepCmds 0.1f [ UseKitItemAt(ActorId "soldier-3", "pe8", mast.Position) ] r2WithMast
     Assert.True(r2Rigged.IsRelayRigged)
-    Assert.True(r2Rigged.QrfRemainingSeconds.IsSome)
-    Assert.True(rigEvents |> List.exists (function RelayRigged _ -> true | _ -> false))
+    Assert.True(r2Rigged.QrfRemainingSeconds.IsNone)
+    Assert.True(rigEvents |> List.exists (function Pe8Armed _ -> true | _ -> false))
 
     // Cache bergens and extract at bergens before QRF expires -> Victory -> OperationVictory!
     let r2Cached, _ =

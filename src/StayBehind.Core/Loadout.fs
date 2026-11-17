@@ -255,9 +255,11 @@ module Loadout =
     let isClaymoreCommandKitKey (itemKey: string) : bool = matchesKey "claymore:command" itemKey
     let isClaymoreDetonateKitKey (itemKey: string) : bool = matchesKey "claymore:detonate" itemKey
 
+    let isPe8KitKey (itemKey: string) : bool = matchesKey "pe8" itemKey
+
     /// Kit keys routed as `UseKitItemAt` (need a world target).
     let isPositionedKitKey (itemKey: string) : bool =
-        isSmokeKitKey itemKey || isClaymoreTripwireKitKey itemKey || isClaymoreCommandKitKey itemKey
+        isSmokeKitKey itemKey || isClaymoreTripwireKitKey itemKey || isClaymoreCommandKitKey itemKey || isPe8KitKey itemKey
 
     let tryResolveWeaponSlotSwitch (loadout: SoldierLoadout) (itemKey: string) : ActiveWeaponSlot option =
         match tryParseUseKitWeaponSlot itemKey with
