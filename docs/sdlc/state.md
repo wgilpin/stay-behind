@@ -31,7 +31,10 @@ Updated: 2026-11-17
   - [x] epic-02-corpse-checkin-windows — merged 2026-11-17
   - [x] epic-03-sensors-audio-hud — merged 2026-11-17
 
-- [ ] 03-quiet-entry-routes — pending
+- [ ] 03-quiet-entry-routes — in progress
+  - [ ] epic-01-quiet-breach-and-stashes — pending
+  - [ ] epic-02-breach-sensors-audio-hud — pending
+  - [ ] epic-03-upgraded-poi-chunk-routes — pending
 
 - [ ] 04-two-mode-sabotage — pending
 
