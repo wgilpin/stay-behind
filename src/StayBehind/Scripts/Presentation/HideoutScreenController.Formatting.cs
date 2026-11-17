@@ -108,15 +108,45 @@ public partial class HideoutScreenController
         }
 
         var parts = new List<string>();
-        AppendSupplyIntelPart(parts, totals, SupplyKind.Rations, "RATIONS");
-        AppendSupplyIntelPart(parts, totals, SupplyKind.Fuel, "FUEL");
-        AppendSupplyIntelPart(parts, totals, SupplyKind.Meds, "MEDS");
-        AppendSupplyIntelPart(parts, totals, SupplyKind.Batteries, "BATTERIES");
-        AppendSupplyIntelPart(parts, totals, SupplyKind.DemoParts, "DEMO PARTS");
-        AppendSupplyIntelPart(parts, totals, SupplyKind.RelayCodes, "RELAY CODES");
-        AppendSupplyIntelPart(parts, totals, SupplyKind.Grenades, "GRENADES");
+        AppendSupplyIntelPart(parts, totals, SupplyKind.Rations, FormatSupplyKindLabel(SupplyKind.Rations));
+        AppendSupplyIntelPart(parts, totals, SupplyKind.Fuel, FormatSupplyKindLabel(SupplyKind.Fuel));
+        AppendSupplyIntelPart(parts, totals, SupplyKind.Meds, FormatSupplyKindLabel(SupplyKind.Meds));
+        AppendSupplyIntelPart(parts, totals, SupplyKind.Batteries, FormatSupplyKindLabel(SupplyKind.Batteries));
+        AppendSupplyIntelPart(parts, totals, SupplyKind.DemoParts, FormatSupplyKindLabel(SupplyKind.DemoParts));
+        AppendSupplyIntelPart(parts, totals, SupplyKind.RelayCodes, FormatSupplyKindLabel(SupplyKind.RelayCodes));
+        AppendSupplyIntelPart(parts, totals, SupplyKind.Grenades, FormatSupplyKindLabel(SupplyKind.Grenades));
+        AppendSupplyIntelPart(parts, totals, SupplyKind.Ammo22Lr, FormatSupplyKindLabel(SupplyKind.Ammo22Lr));
+        AppendSupplyIntelPart(parts, totals, SupplyKind.Ammo9mm, FormatSupplyKindLabel(SupplyKind.Ammo9mm));
+        AppendSupplyIntelPart(parts, totals, SupplyKind.SmokeGrenades, FormatSupplyKindLabel(SupplyKind.SmokeGrenades));
+        AppendSupplyIntelPart(parts, totals, SupplyKind.ThermiteCharges, FormatSupplyKindLabel(SupplyKind.ThermiteCharges));
+        AppendSupplyIntelPart(parts, totals, SupplyKind.DelayPe8Charges, FormatSupplyKindLabel(SupplyKind.DelayPe8Charges));
+        AppendSupplyIntelPart(parts, totals, SupplyKind.ClaymoreMines, FormatSupplyKindLabel(SupplyKind.ClaymoreMines));
 
         return $"SITE LOOT: {remaining}/{total} CONTAINERS | {string.Join(", ", parts)}";
+    }
+
+    public static string FormatSupplyKindLabel(SupplyKind kind)
+    {
+        return kind switch
+        {
+            SupplyKind.Rations => "RATIONS",
+            SupplyKind.Fuel => "FUEL",
+            SupplyKind.Meds => "MEDS",
+            SupplyKind.Batteries => "BATTERIES",
+            SupplyKind.Ammo556 => "5.56",
+            SupplyKind.Ammo545 => "5.45",
+            SupplyKind.Rifle545 => "5.45 RIFLE",
+            SupplyKind.DemoParts => "DEMO PARTS",
+            SupplyKind.RelayCodes => "RELAY CODES",
+            SupplyKind.Grenades => "GRENADES",
+            SupplyKind.Ammo22Lr => ".22 LR",
+            SupplyKind.Ammo9mm => "9mm",
+            SupplyKind.SmokeGrenades => "SMOKE",
+            SupplyKind.ThermiteCharges => "THERMITE",
+            SupplyKind.DelayPe8Charges => "PE8",
+            SupplyKind.ClaymoreMines => "CLAYMORE",
+            _ => kind.ToString().ToUpperInvariant()
+        };
     }
 
     private static void AppendSupplyIntelPart(

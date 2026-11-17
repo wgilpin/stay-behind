@@ -574,6 +574,11 @@ public partial class TacticalHud : CanvasLayer
 
     public static string FormatSearchProgressText(SoldierSnapshotDto soldier)
     {
+        if (soldier.IsBreaching)
+        {
+            return $"BREACHING {soldier.ActiveInteractionNodeId}: {soldier.InteractionRemainingSeconds:F1}s";
+        }
+
         if (soldier.IsRigging)
         {
             return $"RIGGING {soldier.ActiveInteractionNodeId}: {soldier.InteractionRemainingSeconds:F1}s";

@@ -19,11 +19,32 @@ public partial class LootInteractablePresenter : Node3D
 
     private SimulationHost _simulationHost;
     private readonly Dictionary<string, Node3D> _lootNodes = new();
+    private readonly Dictionary<string, Node3D> _fixtureNodes = new();
     private StandardMaterial3D _relayLockedMaterial;
     private StandardMaterial3D _relayReadyMaterial;
     private StandardMaterial3D _relayRiggedMaterial;
 
-    public int ActiveNodeCount => _lootNodes.Count;
+    public int ActiveNodeCount => _lootNodes.Count + _fixtureNodes.Count;
+
+    public static bool ShouldDisplayTacticalFixture(TacticalFixtureSnapshotDto fixture)
+    {
+        return fixture.IsLocked &&
+               fixture.State == TacticalFixtureStateKind.Locked &&
+               (fixture.Kind == TacticalFixtureKind.WireFenceBreach ||
+                fixture.Kind == TacticalFixtureKind.LockedDoorBreach);
+    }
+
+    public static string FormatTacticalFixtureLabelText(TacticalFixtureSnapshotDto fixture)
+    {
+        if (!ShouldDisplayTacticalFixture(fixture))
+        {
+            return "";
+        }
+
+        return fixture.Kind == TacticalFixtureKind.LockedDoorBreach
+            ? "[PRY DOOR]"
+            : "[CUT WIRE]";
+    }
 
     public static bool ShouldDisplayLootNode(LootNodeSnapshotDto nodeDto)
     {
@@ -176,6 +197,117 @@ public partial class LootInteractablePresenter : Node3D
                 _lootNodes.Remove(id);
             }
         }
+
+        PresentTacticalFixtures(snapshot);
+    }
+
+    private void PresentTacticalFixtures(SimulationSnapshotDto snapshot)
+    {
+        var activeFixtureIds = new HashSet<string>();
+        var fixtures = snapshot.TacticalFixtures ?? System.Array.Empty<TacticalFixtureSnapshotDto>();
+        for (int i = 0; i < fixtures.Length; i++)
+        {
+            var fixture = fixtures[i];
+            if (!ShouldDisplayTacticalFixture(fixture))
+            {
+                continue;
+            }
+
+            activeFixtureIds.Add(fixture.Id);
+            if (!_fixtureNodes.TryGetValue(fixture.Id, out var visualRoot))
+            {
+                visualRoot = BuildTacticalFixtureVisual(fixture);
+                _fixtureNodes[fixture.Id] = visualRoot;
+                AddChild(visualRoot);
+            }
+
+            visualRoot.Visible = true;
+            visualRoot.GlobalPosition = new Vector3(
+                fixture.Position.X,
+                SampleGroundY(fixture.Position.X, fixture.Position.Z, fixture.Position.Y),
+                fixture.Position.Z);
+
+            if (visualRoot.GetNodeOrNull<Label3D>("Label3D") is Label3D label)
+            {
+                label.Text = FormatTacticalFixtureLabelText(fixture);
+            }
+        }
+
+        var staleFixtureIds = new List<string>();
+        foreach (var kv in _fixtureNodes)
+        {
+            if (!activeFixtureIds.Contains(kv.Key))
+            {
+                staleFixtureIds.Add(kv.Key);
+            }
+        }
+
+        for (int i = 0; i < staleFixtureIds.Count; i++)
+        {
+            string id = staleFixtureIds[i];
+            if (_fixtureNodes.TryGetValue(id, out var node))
+            {
+                DisableInteractBodyImmediate(node);
+                node.Visible = false;
+                node.QueueFree();
+                _fixtureNodes.Remove(id);
+            }
+        }
+    }
+
+    private static void DisableInteractBodyImmediate(Node3D fixtureRoot)
+    {
+        if (fixtureRoot.GetNodeOrNull<StaticBody3D>("InteractBody") is StaticBody3D body)
+        {
+            body.CollisionLayer = 0u;
+            if (body.GetNodeOrNull<CollisionShape3D>("InteractShape") is CollisionShape3D shape)
+            {
+                shape.Disabled = true;
+            }
+        }
+    }
+
+    private Node3D BuildTacticalFixtureVisual(TacticalFixtureSnapshotDto fixture)
+    {
+        var root = new Node3D { Name = fixture.Id };
+
+        var body = new StaticBody3D
+        {
+            Name = "InteractBody",
+            CollisionLayer = InteractablesCollisionLayer,
+            CollisionMask = 0u
+        };
+        body.SetMeta("loot_node_id", fixture.Id);
+        root.AddChild(body);
+
+        var collider = new CollisionShape3D
+        {
+            Name = "InteractShape",
+            Position = new Vector3(0.0f, 0.68f, 0.0f),
+            Shape = new CylinderShape3D
+            {
+                Radius = 0.68f,
+                Height = 1.36f
+            }
+        };
+        body.AddChild(collider);
+
+        root.AddChild(BuildTacticalFixturePropVisual(fixture));
+
+        var label = new Label3D
+        {
+            Name = "Label3D",
+            Position = new Vector3(0.0f, 1.38f, 0.0f),
+            Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
+            FontSize = 14,
+            Modulate = fixture.Kind == TacticalFixtureKind.LockedDoorBreach
+                ? new Color(0.96f, 0.68f, 0.30f)
+                : new Color(0.94f, 0.86f, 0.34f),
+            Text = FormatTacticalFixtureLabelText(fixture)
+        };
+        root.AddChild(label);
+
+        return root;
     }
 
     private void EnsureMaterials()

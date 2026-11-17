@@ -128,6 +128,16 @@ public readonly struct FogGridLayout
 
 public partial class FogOfWarRenderer
 {
+    public void InvalidateStaticObstacles()
+    {
+        Array.Fill(_obstacleMinY, EmptyMinY);
+        Array.Fill(_obstacleMaxY, EmptyMaxY);
+        Array.Fill(_coverMaxY, EmptyMaxY);
+        _staticOcclusionBaked = false;
+        _hasLastSample = false;
+        _visibilityDirty = true;
+    }
+
     private static float ComputeRadialFalloff(float dist, float maxRange)
     {
         float inner = MathF.Max(0.0f, maxRange - EdgeFeatherMeters);

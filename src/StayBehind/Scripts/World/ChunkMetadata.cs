@@ -90,6 +90,26 @@ public sealed class ChunkLootAnchorDescriptor
     public Vec3 LocalPosition { get; }
 }
 
+public sealed class ChunkTacticalFixtureDescriptor
+{
+    public ChunkTacticalFixtureDescriptor(
+        string nodeId,
+        TacticalFixtureKind kind,
+        Vec3 localPosition,
+        string label = "")
+    {
+        NodeId = nodeId ?? string.Empty;
+        Kind = kind;
+        LocalPosition = localPosition;
+        Label = label ?? string.Empty;
+    }
+
+    public string NodeId { get; }
+    public TacticalFixtureKind Kind { get; }
+    public Vec3 LocalPosition { get; }
+    public string Label { get; }
+}
+
 /// <summary>
 /// Engine-free metadata describing a modular map chunk's bounds, sockets, and local gameplay anchors.
 /// </summary>
@@ -110,6 +130,41 @@ public sealed class ChunkDescriptor
         IReadOnlyList<ChunkLootAnchorDescriptor> lootAnchors = null,
         Vec3? commsRelayLocalAnchor = null,
         string scenePath = "")
+        : this(
+            chunkId,
+            localBounds,
+            sockets,
+            baseEntrance,
+            squadSpawns,
+            bivouacPatrolSpawns,
+            sweepPatrolSpawns,
+            reinforcementSpawns,
+            campfireLocalPosition,
+            qrfEntryLocalAnchors,
+            retreatExitLocalAnchors,
+            lootAnchors,
+            commsRelayLocalAnchor,
+            scenePath,
+            null)
+    {
+    }
+
+    public ChunkDescriptor(
+        string chunkId,
+        MapBounds localBounds,
+        IReadOnlyList<ChunkSocketDescriptor> sockets,
+        ChunkBaseEntranceDescriptor baseEntrance,
+        IReadOnlyList<ChunkSoldierSpawnDescriptor> squadSpawns,
+        IReadOnlyList<ChunkPatrolSpawnDescriptor> bivouacPatrolSpawns,
+        IReadOnlyList<ChunkPatrolSpawnDescriptor> sweepPatrolSpawns,
+        IReadOnlyList<ChunkPatrolSpawnDescriptor> reinforcementSpawns,
+        Vec3? campfireLocalPosition,
+        IReadOnlyList<Vec3> qrfEntryLocalAnchors,
+        IReadOnlyList<Vec3> retreatExitLocalAnchors,
+        IReadOnlyList<ChunkLootAnchorDescriptor> lootAnchors,
+        Vec3? commsRelayLocalAnchor,
+        string scenePath,
+        IReadOnlyList<ChunkTacticalFixtureDescriptor> tacticalFixtures)
     {
         ChunkId = chunkId ?? string.Empty;
         ScenePath = scenePath ?? string.Empty;
@@ -125,6 +180,7 @@ public sealed class ChunkDescriptor
         RetreatExitLocalAnchors = retreatExitLocalAnchors ?? Array.Empty<Vec3>();
         LootAnchors = lootAnchors ?? Array.Empty<ChunkLootAnchorDescriptor>();
         CommsRelayLocalAnchor = commsRelayLocalAnchor;
+        TacticalFixtures = tacticalFixtures ?? Array.Empty<ChunkTacticalFixtureDescriptor>();
     }
 
     public string ChunkId { get; }
@@ -141,4 +197,5 @@ public sealed class ChunkDescriptor
     public IReadOnlyList<Vec3> RetreatExitLocalAnchors { get; }
     public IReadOnlyList<ChunkLootAnchorDescriptor> LootAnchors { get; }
     public Vec3? CommsRelayLocalAnchor { get; }
+    public IReadOnlyList<ChunkTacticalFixtureDescriptor> TacticalFixtures { get; }
 }

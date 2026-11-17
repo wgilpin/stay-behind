@@ -168,6 +168,26 @@ public partial class LootInteractablePresenter
         return propRoot;
     }
 
+    private Node3D BuildTacticalFixturePropVisual(TacticalFixtureSnapshotDto fixture)
+    {
+        var propRoot = new Node3D { Name = "PropVisual" };
+        var markerSteel = GetPropMaterial("breach_steel", new Color(0.28f, 0.30f, 0.33f), 0.45f, 0.60f);
+        var hazardAmber = GetPropMaterial("hazard_amber", new Color(0.86f, 0.66f, 0.18f), 0.50f);
+
+        if (fixture.Kind == TacticalFixtureKind.LockedDoorBreach)
+        {
+            AddPart(propRoot, "LatchPlate", BuildCuboidMesh(new Vector3(0.16f, 0.24f, 0.06f)), new Vector3(0.0f, 0.92f, 0.0f), markerSteel);
+            AddPart(propRoot, "PadlockShackle", new CylinderMesh { TopRadius = 0.045f, BottomRadius = 0.045f, Height = 0.10f, RadialSegments = 10 }, new Vector3(0.0f, 0.86f, 0.04f), hazardAmber);
+        }
+        else
+        {
+            AddPart(propRoot, "WireMarkerStake", new CylinderMesh { TopRadius = 0.03f, BottomRadius = 0.035f, Height = 0.92f, RadialSegments = 10 }, new Vector3(0.0f, 0.46f, 0.0f), markerSteel);
+            AddPart(propRoot, "CutTag", BuildCuboidMesh(new Vector3(0.18f, 0.10f, 0.03f)), new Vector3(0.0f, 0.88f, 0.0f), hazardAmber);
+        }
+
+        return propRoot;
+    }
+
     private void PopulateJerrycanProp(Node3D root)
     {
         var oliveSteel = GetPropMaterial("jerry_olive", new Color(0.24f, 0.31f, 0.17f), 0.56f, 0.25f);

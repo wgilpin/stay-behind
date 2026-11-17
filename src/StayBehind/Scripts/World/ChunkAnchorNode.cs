@@ -19,6 +19,8 @@ public enum ChunkAnchorKind
     LootAnchor = 9,
     CommsRelay = 10,
     PatrolWaypoint = 11,
+    WireFenceBreach = 12,
+    LockedDoorBreach = 13,
 }
 
 /// <summary>
@@ -43,6 +45,9 @@ public partial class ChunkAnchorNode : Marker3D
 
     [Export]
     public bool IsWoodland { get; set; }
+
+    [Export]
+    public string FixtureLabel { get; set; } = string.Empty;
 
     public static ChunkDescriptor ExtractChunkDescriptor(Node3D chunkRoot, string scenePath = "")
     {
@@ -75,6 +80,7 @@ public partial class ChunkAnchorNode : Marker3D
         var retreatExits = new List<Vec3>();
         var lootAnchors = new List<ChunkLootAnchorDescriptor>();
         Vec3? commsRelayPos = null;
+        var tacticalFixtures = new List<ChunkTacticalFixtureDescriptor>();
 
         var anchors = new List<ChunkAnchorNode>();
         CollectAnchorsRecursive(chunkRoot, anchors);
@@ -126,6 +132,20 @@ public partial class ChunkAnchorNode : Marker3D
                 case ChunkAnchorKind.CommsRelay:
                     commsRelayPos = localPos;
                     break;
+                case ChunkAnchorKind.WireFenceBreach:
+                    tacticalFixtures.Add(new ChunkTacticalFixtureDescriptor(
+                        id,
+                        TacticalFixtureKind.WireFenceBreach,
+                        localPos,
+                        anchor.FixtureLabel));
+                    break;
+                case ChunkAnchorKind.LockedDoorBreach:
+                    tacticalFixtures.Add(new ChunkTacticalFixtureDescriptor(
+                        id,
+                        TacticalFixtureKind.LockedDoorBreach,
+                        localPos,
+                        anchor.FixtureLabel));
+                    break;
             }
         }
 
@@ -143,7 +163,8 @@ public partial class ChunkAnchorNode : Marker3D
             retreatExits,
             lootAnchors,
             commsRelayPos,
-            scenePath);
+            scenePath,
+            tacticalFixtures);
     }
 
     private static Vec3[] CollectWaypoints(Node3D chunkRoot, Transform3D rootInv, ChunkAnchorNode patrolAnchor, Vec3 spawnPos)

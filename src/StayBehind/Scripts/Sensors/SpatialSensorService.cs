@@ -666,22 +666,60 @@ public partial class SpatialSensorService : Node
         return false;
     }
 
-    private static bool TryGetLootNodePosition(SimulationSnapshotDto snapshot, string nodeId, out Vec3 pos)
+    public static bool TryGetInteractTargetPosition(SimulationSnapshotDto snapshot, string nodeId, out Vec3 pos)
     {
-        if (snapshot?.LootNodes != null && !string.IsNullOrEmpty(nodeId))
+        if (snapshot != null && !string.IsNullOrEmpty(nodeId))
         {
-            for (int i = 0; i < snapshot.LootNodes.Length; i++)
+            if (snapshot.LootNodes != null)
             {
-                var node = snapshot.LootNodes[i];
-                if (node.Id == nodeId && node.Contents != null && node.Contents.Length > 0)
+                for (int i = 0; i < snapshot.LootNodes.Length; i++)
                 {
-                    pos = node.Position;
-                    return true;
+                    var node = snapshot.LootNodes[i];
+                    if (node.Id == nodeId)
+                    {
+                        if (node.Kind == LootNodeKind.CommsRelay)
+                        {
+                            if (snapshot.CanRigRelay)
+                            {
+                                pos = node.Position;
+                                return true;
+                            }
+
+                            pos = default;
+                            return false;
+                        }
+
+                        if (node.Contents != null && node.Contents.Length > 0)
+                        {
+                            pos = node.Position;
+                            return true;
+                        }
+                    }
+                }
+            }
+
+            if (snapshot.TacticalFixtures != null)
+            {
+                for (int i = 0; i < snapshot.TacticalFixtures.Length; i++)
+                {
+                    var fixture = snapshot.TacticalFixtures[i];
+                    if (fixture.Id == nodeId &&
+                        fixture.IsLocked &&
+                        fixture.State == TacticalFixtureStateKind.Locked)
+                    {
+                        pos = fixture.Position;
+                        return true;
+                    }
                 }
             }
         }
 
         pos = default;
         return false;
+    }
+
+    private static bool TryGetLootNodePosition(SimulationSnapshotDto snapshot, string nodeId, out Vec3 pos)
+    {
+        return TryGetInteractTargetPosition(snapshot, nodeId, out pos);
     }
 }

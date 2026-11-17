@@ -43,6 +43,9 @@ public partial class SimulationHost : Node
     public delegate void RelayRiggedEventHandler(string actorId, string nodeId);
 
     [Signal]
+    public delegate void BreachOpenedEventHandler(string actorId, string nodeId);
+
+    [Signal]
     public delegate void SnapshotChangedEventHandler();
 
     public event System.Action<SimulationSnapshotDto, SimEventDto[]> StepEventsDispatched;
@@ -58,10 +61,15 @@ public partial class SimulationHost : Node
     [Export]
     public NodePath AssemblerPath { get; set; } = new("../RaidSceneAssembler");
 
+    [Export]
+    public NodePath FogOfWarRendererPath { get; set; } = new("../FogOfWarRenderer");
+
     private readonly List<PlayerCommandDto> _pendingCommands = new();
     private SimulationState _state;
     private SpatialSensorService _sensorService;
     private ActorPresenter _actorPresenter;
+    private RaidSceneAssembler _assembler;
+    private FogOfWarRenderer _fogRenderer;
     private RaidMapDefinitionDto? _assembledMapDefinition;
     private bool _isPaused;
     private bool _campaignRaidResolved;
@@ -248,6 +256,9 @@ public partial class SimulationHost : Node
 
         var session = ResolveOperationSession();
         var assembler = GetNodeOrNull<RaidSceneAssembler>(AssemblerPath);
+        _assembler = assembler;
+        _fogRenderer = GetNodeOrNull<FogOfWarRenderer>(FogOfWarRendererPath)
+                       ?? assembler?.GetNodeOrNull<FogOfWarRenderer>(assembler.FogOfWarRendererPath);
         if (assembler != null && !assembler.AssembledMapDefinition.HasValue)
         {
             assembler.ApplySessionRecipeOverride(session?.Coordinator);
@@ -393,6 +404,13 @@ public partial class SimulationHost : Node
             else if (result.Events[i].Kind == SimEventKind.RelayRigged)
             {
                 EmitSignal(SignalName.RelayRigged, result.Events[i].ActorId, result.Events[i].TargetId);
+            }
+            else if (result.Events[i].Kind == SimEventKind.BreachOpened)
+            {
+                string breachNodeId = result.Events[i].TargetId;
+                _assembler?.TryOpenBreachObstacle(breachNodeId);
+                _fogRenderer?.InvalidateStaticObstacles();
+                EmitSignal(SignalName.BreachOpened, result.Events[i].ActorId, breachNodeId);
             }
         }
     }

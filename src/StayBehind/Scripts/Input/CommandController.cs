@@ -672,7 +672,7 @@ public partial class CommandController : Node
         out PlayerCommandDto command)
     {
         command = default;
-        if (!string.IsNullOrEmpty(lootNodeId) && CanInteractWithLootNode(snapshot, lootNodeId))
+        if (!string.IsNullOrEmpty(lootNodeId) && CanSoldierInteractWithNode(snapshot, selectedSoldierId, lootNodeId))
         {
             command = PlayerCommandDto.Interact(selectedSoldierId, lootNodeId);
             return true;
