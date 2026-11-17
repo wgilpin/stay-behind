@@ -135,11 +135,18 @@ type PatrolFallbackState =
 
 type PatrolPosture =
     | Patrolling
+    | Investigating
     | Engaging
     | Routing
     | FallingBack
     | RunningOffMap
     | EscapedOffMap
+
+type AcousticTier =
+    | LoudUnsuppressed = 0
+    | SuppressedSupersonic = 1
+    | SubsonicSilent = 2
+    | MeleeSilent = 3
 
 type PatrolMemberState =
     { Id: ActorId
@@ -163,7 +170,10 @@ type PatrolMemberState =
       KnownThreatPosition: Vec3 option
       FallbackTarget: Vec3 option
       IsQrfMember: bool
-      Suppression: float32 }
+      Suppression: float32
+      IsArmoured: bool
+      PostAnchor: Vec3
+      InvestigateTarget: (Vec3 * float32) option }
 
 [<Struct>]
 type SightlineSample =

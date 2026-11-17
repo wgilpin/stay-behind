@@ -50,3 +50,69 @@
 - For `.22 LR` effective range in `StayBehind.Core`: compute soldier engagement range per weapon (`Acoustics.effectiveWeaponRange state.WeaponRange state.Weather soldier`), using `75.0f * Weather.sightRangeMultiplier state.Weather` for `Suppressed22Lr` (so `.22 LR`'s magnified scope is not clamped to `state.MaxSightRange = 30m` when a sightline sample exists in `Sensors.Sightlines`!), `12.0f` for `Sidearm9mm`, `2.2f` for `DaggerFs`, and `min state.WeaponRange effectiveSightRange` for `5.56mm`/`5.45mm` rifles. Also allow `isPatrolMemberSpotted` to spot targets within a `.22 LR` carrier's `75m` optic envelope when `HasLineOfSight = true`.
 - Gate `fallbackTriggeredNow` in `Simulation.fs` on at least one living garrison patrol member having `Awareness >= 1.0f || Posture = Engaging || Posture = Investigating` so silent kills out of sight/earshot do not telepathically trigger `FallingBack`.
 - In `QrfWave.fs`, trigger immediate shot-based QRF only on `LoudUnsuppressed` shots (`GrenadeDetonated`, patrol rifle fire, or soldier `Unsuppressed556` / `Ru545` shots), not on `SuppressedSupersonic`, `SubsonicSilent`, or `MeleeSilent` attacks.
+
+---
+
+## Build note — 2026-11-17
+
+**Result:** green
+
+### Tasks done
+
+- Extracted `SimulationInteractions.fs` (`210L`) from `SimulationSoldiers.fs` (`513L`) and `SimulationPatrolAlert.fs` (`480L`) from `SimulationPatrol.fs` (`639L`) and `Simulation.fs` (`547L`), and added `Acoustics.fs` (`104L`) and `PatrolPostureKind.Investigating = 6` in `InteropSimulationDtos.fs` / `InteropSnapshotMapping.fs` so every `.fs` file in `src/StayBehind.Core/` and `.cs` file in `src/StayBehind/Scripts/` is `< 750` lines with zero Godot references in `StayBehind.Core`.
+- Implemented active-weapon range, ammo-pool, damage, spotting, and armour rules in `Acoustics.fs`, `SimulationSoldiers.fs`, and `Simulation.fs`: `5.56mm`/`5.45mm` (`min state.WeaponRange effectiveSightRange`, `AmmoRounds`), `Suppressed22Lr` (`75m * Weather.sightMultiplier`, `Ammo22LrRounds`, `100` vs. unarmoured vs. `5` chip + immediate alert vs. `IsArmoured`), `Sidearm9mm` (`12m`, `Ammo9mmRounds`, `100` vs. unalerted / `35` vs. alerted), and `DaggerFs` (`<= 2.2m`, `0` ammo, `100`-damage strike).
+- Implemented three-tier acoustic propagation (`LoudUnsuppressed`, `SuppressedSupersonic` `32m` / `±12m` masked `Investigating`, `SubsonicSilent` `<= 4.0m`, `MeleeSilent` `<= 1.5m`) in `SimulationPatrolAlert.fs` and `SimulationPatrol.fs`, gated `QrfWave.fs` shot-based QRF and contact hints on `LoudUnsuppressed`, and gated `fallbackTriggeredNow` on living garrison patrol alertness (`Awareness >= 1.0f || Posture = Engaging || Posture = Investigating`).
+
+### Tests added
+
+- `tests/StayBehind.Core.Tests/WeaponAcousticsTests.fs`:
+  - `Core_and_script_files_stay_under_750_lines_after_simulation_splits`
+  - `ActiveWeaponSlot_profiles_enforce_range_ammo_consumption_dagger_stalk_and_22lr_armour_deflection`
+  - `AcousticTiers_distinguish_loud_QRF_suppressed_masked_investigation_and_silent_kills_without_premature_fallback`
+
+### Suite result
+
+`/usr/local/share/dotnet/dotnet build StayBehind.sln --no-restore && /usr/local/share/dotnet/dotnet test tests/StayBehind.Core.Tests --no-build`
+`Passed!  - Failed:     0, Passed:   253, Skipped:     0, Total:   253, Duration: 332 ms - StayBehind.Core.Tests.dll (net10.0)`
+
+### Deviations from the plan
+
+- Updated `PatrolMemberState` record literals in `tests/StayBehind.Core.Tests/GrenadesAndFinaleTests.fs` and `tests/StayBehind.Core.Tests/SuppressionAndPinningTests.fs` to supply the new `IsArmoured`, `PostAnchor`, and `InvestigateTarget` fields.
+- Added `Roe = SquadRoe.WeaponsHold` in `tests/StayBehind.Core.Tests/ParishAlertEscalationTests.fs` (`Multi_raid_runner_escape_alert_scaling_and_qrf_scatter_roundtrip`), matching its existing comment (`// Position squad safely with WeaponsHold + tank HP`), because `Operation.beginRaid` equips `soldier-2` with `Suppressed22Lr` (`75m` range) which otherwise autonomously sniped `patrol-6` at `41m` under `WeaponsTight` once `patrol-1` alerted.
+- Used `Weather.sightMultiplier` (the existing function name in `Weather.fs`) rather than `Weather.sightRangeMultiplier`.
+
+### Follow-ups
+
+- Epic 02: Corpse LOS discovery, `40.0s` missed-check-in timers, `6.0s` witness radio confirmation, and campaign `OperationRaidFold` armour seeding.
+- Epic 03: C# `SpatialSensorService` `75m` / corpse raycasts, `CombatAudioPresenter` weapon cues, tracer masking, and HUD stealth indicators.
+
+### Tooling / Invariant candidates
+
+None.
+
+---
+
+## Review — 2026-11-17
+
+**Verdict:** pass
+
+### Acceptance criteria
+
+| AC | Met | Proved by |
+|---|---|---|
+| AC-1 | yes | `WeaponAcousticsTests.Core_and_script_files_stay_under_750_lines_after_simulation_splits` |
+| AC-2 | yes | `WeaponAcousticsTests.ActiveWeaponSlot_profiles_enforce_range_ammo_consumption_dagger_stalk_and_22lr_armour_deflection` |
+| AC-3 | yes | `WeaponAcousticsTests.AcousticTiers_distinguish_loud_QRF_suppressed_masked_investigation_and_silent_kills_without_premature_fallback` |
+| AC-4 | yes | `WeaponAcousticsTests.AcousticTiers_distinguish_loud_QRF_suppressed_masked_investigation_and_silent_kills_without_premature_fallback` |
+
+### Drift
+
+- `docs/sdlc/architecture.md` (line 77, prose summary of `SuppressedSupersonic` QRF trigger and `AcousticEvent`) is slightly out of date relative to `phase.md` / `epic-01` (surviving-target hit triggers `Engaging` + `QrfTriggered` as specified in `phase.md`, and `Simulation.step` classifies `ShotFired` via `Acoustics.tierForSoldier`; `Interop` `AcousticTier` projection lands in Epic 02).
+
+### Findings
+
+None.
+
+### Follow-ups
+
+None.

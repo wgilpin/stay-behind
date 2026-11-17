@@ -83,8 +83,10 @@ module QrfWave =
         let soldierShotPos =
             revEvents
             |> List.tryPick (function
-                | ShotFired(shooterId, _, shooterPos, _, _) when Map.containsKey shooterId soldiers ->
-                    Some shooterPos
+                | ShotFired(shooterId, _, shooterPos, _, _) ->
+                    match Map.tryFind shooterId soldiers with
+                    | Some soldier when Acoustics.tierForSoldier soldier = AcousticTier.LoudUnsuppressed -> Some shooterPos
+                    | _ -> None
                 | _ -> None)
         let patrolKnownPos =
             patrol
@@ -170,7 +172,10 @@ module QrfWave =
                                   KnownThreatPosition = contactHintOpt
                                   FallbackTarget = None
                                   IsQrfMember = true
-                                  Suppression = 0.0f }
+                                  Suppression = 0.0f
+                                  IsArmoured = false
+                                  PostAnchor = pos
+                                  InvestigateTarget = None }
                             Map.add id memberState acc)
                         patrol
                 nextPatrol, rng, spawnCount, Some entryPos
@@ -539,7 +544,10 @@ module QrfWave =
                 let shotFiredThisStep =
                     revEventsAfterPatrolFire
                     |> List.exists (function
-                        | ShotFired _
+                        | ShotFired(shooterId, _, _, _, _) ->
+                            match Map.tryFind shooterId soldiers with
+                            | Some soldier -> Acoustics.tierForSoldier soldier = AcousticTier.LoudUnsuppressed
+                            | None -> true
                         | GrenadeDetonated _ -> true
                         | _ -> false)
                 let patrolConfirmedThisStep =

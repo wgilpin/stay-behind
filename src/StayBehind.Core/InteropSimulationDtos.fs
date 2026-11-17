@@ -109,6 +109,7 @@ type PatrolPostureKind =
     | FallingBack = 3
     | RunningOffMap = 4
     | EscapedOffMap = 5
+    | Investigating = 6
 
 type MissionOutcomeKind =
     | InProgress = 0

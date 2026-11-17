@@ -391,6 +391,7 @@ let ``Multi_raid_runner_escape_alert_scaling_and_qrf_scatter_roundtrip`` () =
         // Position squad safely with WeaponsHold + tank HP, trigger QRF, down 5 patrol members so patrol-6 breaks and runs off-map
         let mutable raid1 =
             { raid1Init with
+                Roe = SquadRoe.WeaponsHold
                 Soldiers =
                     raid1Init.Soldiers
                     |> Map.map (fun id s ->

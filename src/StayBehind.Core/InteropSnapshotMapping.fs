@@ -117,6 +117,7 @@ module internal InteropSnapshotMapping =
                 let posture =
                     match memberState.Posture with
                     | Patrolling -> PatrolPostureKind.Patrolling
+                    | Investigating -> PatrolPostureKind.Investigating
                     | Engaging -> PatrolPostureKind.Engaging
                     | Routing -> PatrolPostureKind.Routing
                     | FallingBack -> PatrolPostureKind.FallingBack

@@ -27,7 +27,7 @@ Updated: 2026-11-17
   - [x] epic-03-tactical-kit-bar-and-iss2-fix — merged 2026-11-16
 
 - [ ] 02-acoustics-corpse-discovery — in progress
-  - [ ] epic-01-weapon-profiles-acoustics — pending
+  - [x] epic-01-weapon-profiles-acoustics — reviewed 2026-11-17
   - [ ] epic-02-corpse-checkin-windows — pending
   - [ ] epic-03-sensors-audio-hud — pending
 

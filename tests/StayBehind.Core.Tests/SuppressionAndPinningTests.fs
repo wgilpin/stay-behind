@@ -380,7 +380,10 @@ let ``Sustained_fire_builds_cover_mitigated_suppression_degrades_aim_and_speed_a
                         KnownThreatPosition = Some(Vec3.create 0.0f 0.0f 12.0f)
                         FallbackTarget = None
                         IsQrfMember = false
-                        Suppression = 0.85f } ] }
+                        Suppression = 0.85f
+                        IsArmoured = false
+                        PostAnchor = Vec3.create 0.0f 0.0f -6.0f
+                        InvestigateTarget = None } ] }
     let bivouacSensors =
         SensorSnapshotDto(
             [| { ActorId = "patrol-4"; Steer = Vec3.create 0.0f 0.0f 1.0f } |],
