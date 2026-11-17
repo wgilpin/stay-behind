@@ -50,9 +50,6 @@ module internal SimulationInteractions =
     let resolveLootInteractions
         (dt: float32)
         (trackAmmo: bool)
-        (cachedLoot: SupplyBundle list)
-        (stagedDemoParts: int)
-        (stagedRelayCodes: int)
         (initialIsRelayRigged: bool)
         (soldiers: Map<ActorId, SoldierState>)
         (lootNodes: Map<NodeId, LootNode>)
@@ -96,32 +93,6 @@ module internal SimulationInteractions =
                                             ActiveInteraction = Some(Searching(nodeId, nextRemaining, total))
                                             IsSprinting = false }
                                     Map.add soldierId searchingSoldier accSoldiers, accNodes, accFixtures, accKits, accLootedMeds, accIsRelayRigged, accEvents
-                            else
-                                Map.add soldierId { soldier with ActiveInteraction = None } accSoldiers, accNodes, accFixtures, accKits, accLootedMeds, accIsRelayRigged, accEvents
-                        | Some node when
-                            node.Kind = LootNodeKind.CommsRelay
-                            && canRigRelayFrom accNodes accSoldiers cachedLoot stagedDemoParts stagedRelayCodes accIsRelayRigged ->
-                            if Vec3.distance soldier.Position node.Position <= Logistics.DefaultInteractRadius then
-                                let total = max 0.01f node.SearchDurationSeconds
-                                let currentRemaining =
-                                    match soldier.ActiveInteraction with
-                                    | Some(RiggingRelay(activeId, rem, _)) when activeId = nodeId -> rem
-                                    | _ -> total
-                                let nextRemaining = max 0.0f (currentRemaining - dt)
-                                if nextRemaining <= 0.0f then
-                                    let completedSoldier =
-                                        { soldier with
-                                            ActiveOrder = Hold
-                                            ActiveInteraction = None
-                                            IsSprinting = false }
-                                    let nextEvents = RelayRigged(soldierId, nodeId) :: accEvents
-                                    Map.add soldierId completedSoldier accSoldiers, accNodes, accFixtures, accKits, accLootedMeds, true, nextEvents
-                                else
-                                    let riggingSoldier =
-                                        { soldier with
-                                            ActiveInteraction = Some(RiggingRelay(nodeId, nextRemaining, total))
-                                            IsSprinting = false }
-                                    Map.add soldierId riggingSoldier accSoldiers, accNodes, accFixtures, accKits, accLootedMeds, accIsRelayRigged, accEvents
                             else
                                 Map.add soldierId { soldier with ActiveInteraction = None } accSoldiers, accNodes, accFixtures, accKits, accLootedMeds, accIsRelayRigged, accEvents
                         | _ ->

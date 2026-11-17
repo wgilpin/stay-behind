@@ -1,0 +1,43 @@
+namespace StayBehind.Core
+
+/// Fixture and sabotage mapping split out of `InteropSnapshotMapping` to keep both files under the line cap.
+module internal InteropFixtureMapping =
+    let toTacticalFixtureSnapshotDto (fixture: TacticalFixture) : TacticalFixtureSnapshotDto =
+        let stateKind, isLocked, isOpen, timerRem =
+            match fixture.State with
+            | TacticalFixtureState.Locked -> TacticalFixtureStateKind.Locked, true, false, 0.0f
+            | TacticalFixtureState.Open -> TacticalFixtureStateKind.Open, false, true, 0.0f
+            | TacticalFixtureState.Intact -> TacticalFixtureStateKind.Intact, false, false, 0.0f
+            | TacticalFixtureState.DelayArmed rem -> TacticalFixtureStateKind.DelayArmed, false, false, max 0.0f rem
+            | TacticalFixtureState.BurningThermite rem -> TacticalFixtureStateKind.BurningThermite, false, false, max 0.0f rem
+            | TacticalFixtureState.DestroyedSilent -> TacticalFixtureStateKind.DestroyedSilent, false, false, 0.0f
+            | TacticalFixtureState.DestroyedBlast -> TacticalFixtureStateKind.DestroyedBlast, false, false, 0.0f
+        { Id = NodeId.value fixture.Id
+          Kind = fixture.Kind
+          Position = fixture.Position
+          Label = fixture.Label
+          State = stateKind
+          RequiredTool = Sabotage.requiredEntryTool fixture.Kind
+          IsLocked = isLocked
+          IsOpen = isOpen
+          TimerRemainingSeconds = timerRem }
+
+    /// Maps Phase 04 sabotage simulation events to their DTOs.
+    let toSabotageEventDto (ev: SimEvent) : SimEventDto =
+        let make kind actorId targetId pos tier : SimEventDto =
+            { Kind = kind
+              ActorId = actorId
+              TargetId = targetId
+              Position = pos
+              TargetPosition = pos
+              Hit = true
+              Damage = 0
+              RemainingHp = 0
+              AcousticTier = tier }
+        match ev with
+        | Pe8Armed(actorId, fixtureId, pos) ->
+            make SimEventKind.Pe8Armed (ActorId.value actorId) (NodeId.value fixtureId) pos AcousticTier.MeleeSilent
+        | FixtureDestroyed(fixtureId, pos, isBlast) ->
+            let tier = if isBlast then AcousticTier.LoudUnsuppressed else AcousticTier.MeleeSilent
+            make SimEventKind.FixtureDestroyed "" (NodeId.value fixtureId) pos tier
+        | _ -> invalidArg "ev" "Not a sabotage event."

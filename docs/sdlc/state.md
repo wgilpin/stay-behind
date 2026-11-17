@@ -44,7 +44,7 @@ Updated: 2026-11-17
   - [x] epic-05-claymore-two-click-facing — merged 2026-11-17
 
 - [ ] 04-two-mode-sabotage — in progress
-  - [ ] epic-01-pe8-ghost-timer-core — pending
+  - [x] epic-01-pe8-ghost-timer-core — merged 2026-11-17
   - [ ] epic-02-silent-thermite-core — pending
   - [ ] epic-03-offmap-resolution-fold — pending
   - [ ] epic-04-sabotage-bridge-hud — pending

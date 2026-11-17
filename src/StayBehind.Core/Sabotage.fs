@@ -5,6 +5,10 @@ open System
 module Sabotage =
     let DefaultBreachDurationSeconds = 2.0f
     let DefaultBreachInteractRadius = Logistics.DefaultInteractRadius
+    let Pe8DelaySeconds = 60.0f
+    let PlantRangeMeters = 3.0f
+    /// Fixture id of the relay mast; arming or blasting it marks the relay sabotaged.
+    let RelayMastPe8FixtureId = "relay-mast-pe8"
 
     let defaultFixtureLabel (kind: TacticalFixtureKind) : string =
         match kind with

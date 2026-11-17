@@ -90,7 +90,7 @@ module Simulation =
     let createFromMapDefinition (def: RaidMapDefinition) : SimulationState = SimulationPresets.createFromMapDefinition def
     let tunePatrolForGoal (arrivalRadius: float32) (patrolGoal: PatrolGoalKind) (campfirePosition: Vec3 option) (patrolHp: int) (patrol: Map<ActorId, PatrolMemberState>) : Map<ActorId, PatrolMemberState> =
         SimulationPresets.tunePatrolForGoal arrivalRadius patrolGoal campfirePosition patrolHp patrol
-    let canRigRelay (state: SimulationState) : bool = SimulationCommands.canRigRelay state
+    let canRigRelay (state: SimulationState) : bool = SabotageFixtures.canRigRelay state
 
     let private stepInProgress (state: SimulationState) (revPreEvents: SimEvent list) (input: StepInput) : SimulationState * SimEvent list =
         let hasWoodlandBase = hasWoodlandBaseEntrance state.BaseEntrance
@@ -105,10 +105,7 @@ module Simulation =
                     (state.AllowOpenExtraction && not hasWoodlandBase)
                     hasWoodlandBase
                     state.LootNodes
-                    state.TacticalFixtures
-                    state.StagedDemolitionParts
-                    state.StagedRelayCodes
-                    state.IsRelayRigged)
+                    state.TacticalFixtures)
                 (state.Soldiers, state.Drone, state.BergenCache, state.CachedBergenLoot, state.Weather, state.Roe, state.ActiveGrenades, state.NextGrenadeId, revPreEvents)
 
         let rawSoldiersWithCommands, cloudsAfterCommands, nextSmokeCloudIdAfterCommands, revCommandEvents =
@@ -171,9 +168,6 @@ module Simulation =
                 resolveLootInteractions
                     input.DeltaSeconds
                     stateAfterCommands.TrackAmmo
-                    stateAfterCommands.CachedBergenLoot
-                    stateAfterCommands.StagedDemolitionParts
-                    stateAfterCommands.StagedRelayCodes
                     stateAfterCommands.IsRelayRigged
                     revivedSoldiers
                     state.LootNodes
@@ -526,7 +520,6 @@ module Simulation =
                     finalBergenCache
                     finalCachedLoot
                     isRelayRiggedAfterLoot
-                    state.IsRelayRigged
                     radioConfirmedNow
                     nextRng
                     revEventsAfterPatrolFire
@@ -588,4 +581,5 @@ module Simulation =
         else
             let maskedInput = { input with Sensors = AmbushOrdnance.maskSightlines state input.Sensors }
             let stateAfterClaymores, revClaymoreEvents = AmbushClaymores.step state input.Commands input.DeltaSeconds
-            stepInProgress stateAfterClaymores revClaymoreEvents maskedInput
+            let stateAfterSabotage, revSabotageEvents = SabotageFixtures.step stateAfterClaymores input.Commands input.DeltaSeconds
+            stepInProgress stateAfterSabotage (revSabotageEvents @ revClaymoreEvents) maskedInput

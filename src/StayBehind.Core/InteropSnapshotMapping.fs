@@ -19,26 +19,6 @@ module internal InteropSnapshotMapping =
           IsCorpseDiscovered = node.IsCorpseDiscovered
           CheckInRemainingSeconds = node.CheckInRemainingSeconds |> Option.map (max 0.0f) |> Option.defaultValue 0.0f }
 
-    let toTacticalFixtureSnapshotDto (fixture: TacticalFixture) : TacticalFixtureSnapshotDto =
-        let stateKind, isLocked, isOpen, timerRem =
-            match fixture.State with
-            | TacticalFixtureState.Locked -> TacticalFixtureStateKind.Locked, true, false, 0.0f
-            | TacticalFixtureState.Open -> TacticalFixtureStateKind.Open, false, true, 0.0f
-            | TacticalFixtureState.Intact -> TacticalFixtureStateKind.Intact, false, false, 0.0f
-            | TacticalFixtureState.DelayArmed rem -> TacticalFixtureStateKind.DelayArmed, false, false, max 0.0f rem
-            | TacticalFixtureState.BurningThermite rem -> TacticalFixtureStateKind.BurningThermite, false, false, max 0.0f rem
-            | TacticalFixtureState.DestroyedSilent -> TacticalFixtureStateKind.DestroyedSilent, false, false, 0.0f
-            | TacticalFixtureState.DestroyedBlast -> TacticalFixtureStateKind.DestroyedBlast, false, false, 0.0f
-        { Id = NodeId.value fixture.Id
-          Kind = fixture.Kind
-          Position = fixture.Position
-          Label = fixture.Label
-          State = stateKind
-          RequiredTool = Sabotage.requiredEntryTool fixture.Kind
-          IsLocked = isLocked
-          IsOpen = isOpen
-          TimerRemainingSeconds = timerRem }
-
     let ToSnapshot (state: SimulationState) : SimulationSnapshotDto =
         let soldiers =
             state.Soldiers
@@ -329,7 +309,7 @@ module internal InteropSnapshotMapping =
         let tacticalFixtureDtos =
             state.TacticalFixtures
             |> Map.toSeq
-            |> Seq.map (snd >> toTacticalFixtureSnapshotDto)
+            |> Seq.map (snd >> InteropFixtureMapping.toTacticalFixtureSnapshotDto)
             |> Seq.toArray
 
         SimulationSnapshotDto(
@@ -605,7 +585,9 @@ module internal InteropSnapshotMapping =
                 | ClaymoreEmplaced(mineId, ownerId, pos, facing, _) ->
                     makeEventDto SimEventKind.ClaymoreEmplaced (ActorId.value ownerId) (mineId.ToString()) pos facing true mineId 0 AcousticTier.MeleeSilent
                 | ClaymoreDetonated(mineId, ownerId, pos) ->
-                    makeEventDto SimEventKind.ClaymoreDetonated (ActorId.value ownerId) (mineId.ToString()) pos pos true mineId 0 AcousticTier.LoudUnsuppressed)
+                    makeEventDto SimEventKind.ClaymoreDetonated (ActorId.value ownerId) (mineId.ToString()) pos pos true mineId 0 AcousticTier.LoudUnsuppressed
+                | Pe8Armed _
+                | FixtureDestroyed _ -> InteropFixtureMapping.toSabotageEventDto ev)
             |> List.toArray
 
         StepResultDto(nextState, ToSnapshot nextState, eventDtos)

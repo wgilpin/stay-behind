@@ -86,56 +86,6 @@ module internal SimulationCommands =
             ActiveOrder = nextOrder
             ActiveInteraction = None }
 
-    let private countSupplyAvailable
-        (kind: SupplyKind)
-        (soldiers: Map<ActorId, SoldierState>)
-        (cachedLoot: SupplyBundle list)
-        (stagedCount: int)
-        : int =
-        let fromCache =
-            cachedLoot
-            |> List.sumBy (fun b -> if b.Kind = kind then max 0 b.Quantity else 0)
-        let fromLivingSoldiers =
-            soldiers
-            |> Map.toSeq
-            |> Seq.sumBy (fun (_, s) ->
-                if s.Hp <= 0 then
-                    0
-                else
-                    let fromBergen =
-                        s.CarriedBergenLoot
-                        |> List.sumBy (fun b -> if b.Kind = kind then max 0 b.Quantity else 0)
-                    let fromPocket =
-                        match s.PocketItem with
-                        | Some item when item.Kind = kind -> max 0 item.Quantity
-                        | _ -> 0
-                    fromBergen + fromPocket)
-        max 0 stagedCount + fromCache + fromLivingSoldiers
-
-    let canRigRelayFrom
-        (lootNodes: Map<NodeId, LootNode>)
-        (soldiers: Map<ActorId, SoldierState>)
-        (cachedLoot: SupplyBundle list)
-        (stagedDemoParts: int)
-        (stagedRelayCodes: int)
-        (isRelayRigged: bool)
-        : bool =
-        let hasRelayNode =
-            lootNodes |> Map.exists (fun _ node -> node.Kind = LootNodeKind.CommsRelay)
-        hasRelayNode
-        && not isRelayRigged
-        && countSupplyAvailable SupplyKind.DemoParts soldiers cachedLoot stagedDemoParts >= 1
-        && countSupplyAvailable SupplyKind.RelayCodes soldiers cachedLoot stagedRelayCodes >= 1
-
-    let canRigRelay (state: SimulationState) : bool =
-        canRigRelayFrom
-            state.LootNodes
-            state.Soldiers
-            state.CachedBergenLoot
-            state.StagedDemolitionParts
-            state.StagedRelayCodes
-            state.IsRelayRigged
-
     let private applyStandardCommand
         (arrivalRadius: float32)
         (patrol: Map<ActorId, PatrolMemberState>)
@@ -145,9 +95,6 @@ module internal SimulationCommands =
         (hasWoodlandBase: bool)
         (lootNodes: Map<NodeId, LootNode>)
         (tacticalFixtures: Map<NodeId, TacticalFixture>)
-        (stagedDemoParts: int)
-        (stagedRelayCodes: int)
-        (isRelayRigged: bool)
         ((soldiers, droneOpt, bergenCache, cachedLoot, weather, roe, revEvents):
             Map<ActorId, SoldierState> * DroneState option * BergenCacheState * SupplyBundle list * WeatherCondition * SquadRoe * SimEvent list)
         (command: PlayerCommand)
@@ -309,36 +256,6 @@ module internal SimulationCommands =
                                 ActiveInteraction = keepInteraction }
                             soldiers
                     nextSoldiers, hoverLockIfPilotedBy actorId droneOpt, bergenCache, cachedLoot, weather, roe, revEvents
-            | Some soldier, Some node when node.Kind = LootNodeKind.CommsRelay ->
-                if soldier.Hp <= 0 then
-                    let nextSoldiers =
-                        Map.add
-                            actorId
-                            { soldier with
-                                ActiveOrder = Hold
-                                Stance = SoldierStance.Standing
-                                IsSprinting = false
-                                Cover = None
-                                ActiveInteraction = None }
-                            soldiers
-                    nextSoldiers, hoverLockIfPilotedBy actorId droneOpt, bergenCache, cachedLoot, weather, roe, revEvents
-                elif canRigRelayFrom lootNodes soldiers cachedLoot stagedDemoParts stagedRelayCodes isRelayRigged then
-                    let keepInteraction =
-                        match soldier.ActiveInteraction with
-                        | Some(RiggingRelay(activeId, _, _)) when activeId = nodeId -> soldier.ActiveInteraction
-                        | _ -> None
-                    let nextSoldiers =
-                        Map.add
-                            actorId
-                            { soldier with
-                                ActiveOrder = Interact nodeId
-                                Stance = preservedMoveStance soldier
-                                Cover = None
-                                ActiveInteraction = keepInteraction }
-                            soldiers
-                    nextSoldiers, hoverLockIfPilotedBy actorId droneOpt, bergenCache, cachedLoot, weather, roe, revEvents
-                else
-                    soldiers, droneOpt, bergenCache, cachedLoot, weather, roe, revEvents
             | Some soldier, None ->
                 match Map.tryFind nodeId tacticalFixtures with
                 | Some _ when soldier.Hp <= 0 ->
@@ -573,9 +490,6 @@ module internal SimulationCommands =
         (hasWoodlandBase: bool)
         (lootNodes: Map<NodeId, LootNode>)
         (tacticalFixtures: Map<NodeId, TacticalFixture>)
-        (stagedDemoParts: int)
-        (stagedRelayCodes: int)
-        (isRelayRigged: bool)
         ((soldiers, droneOpt, bergenCache, cachedLoot, weather, roe, activeGrenades, nextGrenadeId, revEvents):
             Map<ActorId, SoldierState> * DroneState option * BergenCacheState * SupplyBundle list * WeatherCondition * SquadRoe * ActiveGrenade list * int * SimEvent list)
         (command: PlayerCommand)
@@ -596,9 +510,6 @@ module internal SimulationCommands =
                     hasWoodlandBase
                     lootNodes
                     tacticalFixtures
-                    stagedDemoParts
-                    stagedRelayCodes
-                    isRelayRigged
                     (soldiers, droneOpt, bergenCache, cachedLoot, weather, roe, revEvents)
                     command
             nextSoldiers, nextDrone, nextCache, nextLoot, nextWeather, nextRoe, activeGrenades, nextGrenadeId, nextEvents
