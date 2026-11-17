@@ -1,0 +1,38 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[sub_resource type="Gradient" id="Gradient_pine"]
+colors = PackedColorArray(0.11, 0.25, 0.16, 1, 0.21, 0.37, 0.24, 1)
+
+[sub_resource type="FastNoiseLite" id="FastNoiseLite_pine_alb"]
+seed = 501
+frequency = 0.14
+fractal_octaves = 4
+
+[sub_resource type="NoiseTexture2D" id="NoiseTexture2D_pine_alb"]
+width = 256
+height = 256
+noise = SubResource("FastNoiseLite_pine_alb")
+color_ramp = SubResource("Gradient_pine")
+seamless = true
+
+[sub_resource type="FastNoiseLite" id="FastNoiseLite_pine_nrm"]
+seed = 502
+frequency = 0.20
+fractal_octaves = 4
+
+[sub_resource type="NoiseTexture2D" id="NoiseTexture2D_pine_nrm"]
+width = 256
+height = 256
+noise = SubResource("FastNoiseLite_pine_nrm")
+seamless = true
+as_normal_map = true
+bump_strength = 5.0
+
+[resource]
+albedo_color = Color(0.92, 0.98, 0.94, 1)
+albedo_texture = SubResource("NoiseTexture2D_pine_alb")
+roughness = 0.90
+normal_enabled = true
+normal_scale = 0.42
+normal_texture = SubResource("NoiseTexture2D_pine_nrm")
+uv1_scale = Vector3(2, 2, 2)

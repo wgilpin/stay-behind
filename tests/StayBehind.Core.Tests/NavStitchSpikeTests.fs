@@ -89,9 +89,28 @@ let ``WoodlandBase_and_RuralApproach_chunks_enforce_flat_seam_collars_woodland_c
     Assert.Contains("flat_60m", woodlandText)
     Assert.Contains("soldier-1", woodlandText)
     Assert.Contains("soldier-4", woodlandText)
-    Assert.True(
-        woodlandText.Contains("CylinderMesh") || woodlandText.Contains("SphereMesh") || woodlandText.Contains("PrismMesh"),
-        "WoodlandBaseChunk.tscn should include woodland tree cover meshes around BaseEntranceZone")
+    Assert.DoesNotContain("SphereMesh", woodlandText)
+    Assert.Contains("res://Assets/Environment/uk_oak_tree.glb", woodlandText)
+    Assert.Contains("res://Assets/Environment/uk_beech_tree.glb", woodlandText)
+    Assert.Contains("res://Assets/Environment/uk_scots_pine.glb", woodlandText)
+
+    let treeMatches =
+        Regex.Matches(
+            woodlandText,
+            """\[node name="([^"]+)" type="StaticBody3D" parent="WoodlandTrees"\]\s*transform = Transform3D\((?:[^,)]+,\s*){9}([^,)]+),\s*[^,)]+,\s*([^,)]+)\)""")
+    Assert.True(treeMatches.Count >= 10, $"Expected 10+ asymmetric UK woodland trees under WoodlandTrees, got {treeMatches.Count}")
+    let treeCoords =
+        [| for m in treeMatches do
+               let x = Single.Parse(m.Groups.[2].Value.Trim(), System.Globalization.CultureInfo.InvariantCulture)
+               let z = Single.Parse(m.Groups.[3].Value.Trim(), System.Globalization.CultureInfo.InvariantCulture)
+               yield m.Groups.[1].Value, x, z |]
+    for i in 0 .. treeCoords.Length - 1 do
+        let n1, x1, z1 = treeCoords.[i]
+        for j in i + 1 .. treeCoords.Length - 1 do
+            let n2, x2, z2 = treeCoords.[j]
+            Assert.False(
+                MathF.Abs(x1 + x2) < 0.5f && MathF.Abs(z1 - z2) < 0.5f,
+                $"Trees {n1} ({x1}, {z1}) and {n2} ({x2}, {z2}) must not be bilaterally mirrored")
 
     // RuralApproachChunk anchors & rural lane/cover
     Assert.Contains("RuralApproach", approachText)

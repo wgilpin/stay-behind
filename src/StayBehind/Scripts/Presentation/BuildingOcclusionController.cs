@@ -435,6 +435,7 @@ public partial class BuildingOcclusionController : Node
             static n => n.GetChildren(),
             static n => n.HasMeta("chunk_id"),
             IsGodotNodeExcluded,
+            static n => n is not StaticBody3D && FindFirstDescendant<RoofCutawayController>(n) == null && IsTreeGroupContainer(n.Name.ToString()),
             candidates);
 
         for (int i = 0; i < candidates.Count; i++)

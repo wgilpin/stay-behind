@@ -1,0 +1,38 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[sub_resource type="Gradient" id="Gradient_oak"]
+colors = PackedColorArray(0.17, 0.33, 0.12, 1, 0.33, 0.47, 0.18, 1)
+
+[sub_resource type="FastNoiseLite" id="FastNoiseLite_oak_alb"]
+seed = 601
+frequency = 0.11
+fractal_octaves = 4
+
+[sub_resource type="NoiseTexture2D" id="NoiseTexture2D_oak_alb"]
+width = 256
+height = 256
+noise = SubResource("FastNoiseLite_oak_alb")
+color_ramp = SubResource("Gradient_oak")
+seamless = true
+
+[sub_resource type="FastNoiseLite" id="FastNoiseLite_oak_nrm"]
+seed = 602
+frequency = 0.17
+fractal_octaves = 4
+
+[sub_resource type="NoiseTexture2D" id="NoiseTexture2D_oak_nrm"]
+width = 256
+height = 256
+noise = SubResource("FastNoiseLite_oak_nrm")
+seamless = true
+as_normal_map = true
+bump_strength = 5.2
+
+[resource]
+albedo_color = Color(0.96, 0.98, 0.91, 1)
+albedo_texture = SubResource("NoiseTexture2D_oak_alb")
+roughness = 0.91
+normal_enabled = true
+normal_scale = 0.45
+normal_texture = SubResource("NoiseTexture2D_oak_nrm")
+uv1_scale = Vector3(2, 2, 2)

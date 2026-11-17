@@ -344,3 +344,57 @@ let ``ISS_32_BuildingOcclusionController_keeps_cutaway_building_floors_opaque_wi
         Assert.True(pharmRenderFloor.Length < pharmRenderWalls.Length, "Expected RoadsidePharmacy walls not to be treated as floor")
     finally
         loadCtx.Unload()
+
+[<Fact>]
+let ``ISS_4_trees_are_not_excluded_by_name_and_fade_only_when_sightline_hits_trunk_or_elevated_canopy`` () =
+    let repoRoot = findRepoRoot ()
+    let binDir = Path.Combine(repoRoot, "src", "StayBehind", ".godot", "mono", "temp", "bin", "Debug")
+    let loadCtx, asm = loadStayBehindAssembly binDir
+
+    try
+        let ctrlType = asm.GetType("StayBehind.Presentation.BuildingOcclusionController", throwOnError = true)
+        let shouldExcludeMethod = ctrlType.GetMethod("ShouldExcludeFromBuildingOcclusion", BindingFlags.Public ||| BindingFlags.Static)
+        let isTreeGroupMethod = ctrlType.GetMethod("IsTreeGroupContainer", BindingFlags.Public ||| BindingFlags.Static)
+        let aabbType = ctrlType.GetNestedType("OcclusionAabb", BindingFlags.Public)
+        let isAnyOccludedMethod = ctrlType.GetMethod("IsAnyTargetOccluded", BindingFlags.Public ||| BindingFlags.Static)
+
+        Assert.NotNull(shouldExcludeMethod)
+        Assert.NotNull(isTreeGroupMethod)
+        Assert.NotNull(aabbType)
+        Assert.NotNull(isAnyOccludedMethod)
+
+        Assert.False(shouldExcludeMethod.Invoke(null, [| box "WoodlandTrees"; box false |]) :?> bool)
+        Assert.False(shouldExcludeMethod.Invoke(null, [| box "TreeWest1"; box false |]) :?> bool)
+        Assert.True(shouldExcludeMethod.Invoke(null, [| box "TaggedProp"; box true |]) :?> bool)
+        Assert.True(isTreeGroupMethod.Invoke(null, [| box "WoodlandTrees" |]) :?> bool)
+        Assert.False(isTreeGroupMethod.Invoke(null, [| box "CommsRelayCompound" |]) :?> bool)
+
+        let mkBox (minV: Vec3) (maxV: Vec3) = Activator.CreateInstance(aabbType, [| box minV; box maxV |])
+        let mkBoxArr (items: obj[]) =
+            let arr = Array.CreateInstance(aabbType, items.Length)
+            for i in 0 .. items.Length - 1 do arr.SetValue(items.[i], i)
+            arr
+
+        // Isometric orthographic camera looking along (-1, -1, -1) from (18, 18, 18)
+        let camPos = Vec3.create 18.0f 18.0f 18.0f
+        let camFwd = Vec3.create -0.57735f -0.57735f -0.57735f
+
+        // Tree centered at (0, 0, 0): narrow trunk (Y: 0..2.6), elevated canopy (Y: 2.1..5.8)
+        let trunkBox = [| mkBox (Vec3.create -0.4f 0.0f -0.4f) (Vec3.create 0.4f 2.6f 0.4f) |]
+        let canopyBox = [| mkBox (Vec3.create -2.2f 2.1f -2.2f) (Vec3.create 2.2f 5.8f 2.2f) |]
+
+        let invokeOccluded (pos: Vec3) =
+            let targets = List<Vec3>([| pos |])
+            isAnyOccludedMethod.Invoke(
+                null,
+                [| box true; box camPos; box camFwd; box targets; box (mkBoxArr trunkBox); box (mkBoxArr canopyBox); box true |]) :?> bool
+
+        Assert.True(
+            invokeOccluded (Vec3.create -2.4f 0.0f -2.4f),
+            "Soldier or spotted patrol behind canopy/trunk must occlude the tree")
+
+        Assert.False(
+            invokeOccluded (Vec3.create 1.5f 0.0f 1.5f),
+            "Soldier standing on the camera-facing side under the elevated canopy must NOT occlude the tree")
+    finally
+        loadCtx.Unload()

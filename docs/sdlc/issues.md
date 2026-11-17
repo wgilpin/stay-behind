@@ -18,3 +18,19 @@ or `dropped`. This file records issues. It never records stage status.
 **Lands in:** epic-03-tactical-kit-bar-and-iss2-fix
 
 `CommandController.cs` (`epic-03-grenades-command-vfx-and-finale`) routes `G` (`throw_grenade` / `ground_drone`) through `HandleToggleGrenadeTargeting()` before the fallback `HandleGroundDrone()`, so a `HoverLocked` drone (`_isDroneControlMode == false`) cannot be grounded with `G` while the selected soldier has grenades. Fixed in `CommandController.KitActions.cs` (`HandleGKeyPressed` / `ResolveGKeyAction`) so `HandleGroundDrone()` runs before `HandleRetrieveBergens()` and `HandleToggleGrenadeTargeting()`.
+
+## ISS-3 — Replace primitive symmetrical woodland tree meshes in WoodlandBaseChunk.tscn with varied low-poly UK tree assets
+
+**Raised:** 2026-11-17
+**Status:** fixed
+**Lands in:** unplanned
+
+`src/StayBehind/Scenes/Chunks/WoodlandBaseChunk.tscn` (`WoodlandTrees`) renders 8 symmetrically placed `CylinderMesh` / `SphereMesh` / cone trees (asserted by `tests/StayBehind.Core.Tests/NavStitchSpikeTests.fs`). Replaced with procedural CC0 `.glb` UK deciduous/conifer variants (`uk_oak_tree.glb`, `uk_beech_tree.glb`, `uk_scots_pine.glb` with separate `Trunk` and elevated `Canopy` meshes) and 13 irregularly placed `StaticBody3D` trees.
+
+## ISS-4 — Make trees fade semi-transparently when soldiers or spotted/in-LOS patrols are behind them
+
+**Raised:** 2026-11-17
+**Status:** fixed
+**Lands in:** unplanned
+
+`src/StayBehind/Scripts/Presentation/BuildingOcclusionController.Discovery.cs` (`ShouldExcludeFromBuildingOcclusion`, asserted by `tests/StayBehind.Core.Tests/MultiChunkOcclusionAndPlannerTests.fs`) excluded `"Trees"` and `"Tree*"` from camera occlusion transparency, leaving soldiers and spotted patrols hidden behind canopies. Removed the tree name exclusion and added `IsTreeGroupContainer` descent through `Trees` group containers so each `StaticBody3D` tree fades individually.

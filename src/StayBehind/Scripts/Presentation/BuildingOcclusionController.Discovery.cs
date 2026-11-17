@@ -37,18 +37,13 @@ public partial class BuildingOcclusionController
 {
     public static bool ShouldExcludeFromBuildingOcclusion(string nodeName, bool hasNoBuildingOcclusionMeta)
     {
-        if (hasNoBuildingOcclusionMeta)
-        {
-            return true;
-        }
+        return hasNoBuildingOcclusionMeta;
+    }
 
-        if (string.IsNullOrEmpty(nodeName))
-        {
-            return false;
-        }
-
-        return nodeName.Contains("Trees", StringComparison.OrdinalIgnoreCase) ||
-               nodeName.StartsWith("Tree", StringComparison.OrdinalIgnoreCase);
+    public static bool IsTreeGroupContainer(string nodeName)
+    {
+        return !string.IsNullOrEmpty(nodeName) &&
+               nodeName.Contains("Trees", StringComparison.OrdinalIgnoreCase);
     }
 
     public static IReadOnlyList<string> DiscoverBuildingNames(BuildingHierarchyNode navigationRoot)
@@ -59,6 +54,7 @@ public partial class BuildingOcclusionController
             static n => n.Children,
             static n => n.IsChunkRoot,
             static n => ShouldExcludeFromBuildingOcclusion(n.Name, n.ExcludeFromOcclusion),
+            static n => !n.IsObstacleStaticBody && !n.HasRoofCutawayController && IsTreeGroupContainer(n.Name),
             candidates);
 
         var names = new List<string>(candidates.Count);
@@ -84,6 +80,7 @@ public partial class BuildingOcclusionController
         Func<TNode, IEnumerable<TNode>> getChildren,
         Func<TNode, bool> isChunkRoot,
         Func<TNode, bool> isExcluded,
+        Func<TNode, bool> isTreeGroup,
         List<TNode> candidates) where TNode : class
     {
         if (navigationRoot == null || candidates == null)
@@ -102,16 +99,41 @@ public partial class BuildingOcclusionController
             {
                 foreach (TNode chunkChild in getChildren(child))
                 {
-                    if (chunkChild != null && !isExcluded(chunkChild))
-                    {
-                        candidates.Add(chunkChild);
-                    }
+                    AddCandidateOrTreeGroupChildren(chunkChild, getChildren, isExcluded, isTreeGroup, candidates);
                 }
             }
             else
             {
-                candidates.Add(child);
+                AddCandidateOrTreeGroupChildren(child, getChildren, isExcluded, isTreeGroup, candidates);
             }
+        }
+    }
+
+    private static void AddCandidateOrTreeGroupChildren<TNode>(
+        TNode node,
+        Func<TNode, IEnumerable<TNode>> getChildren,
+        Func<TNode, bool> isExcluded,
+        Func<TNode, bool> isTreeGroup,
+        List<TNode> candidates) where TNode : class
+    {
+        if (node == null || isExcluded(node))
+        {
+            return;
+        }
+
+        if (isTreeGroup != null && isTreeGroup(node))
+        {
+            foreach (TNode treeChild in getChildren(node))
+            {
+                if (treeChild != null && !isExcluded(treeChild))
+                {
+                    candidates.Add(treeChild);
+                }
+            }
+        }
+        else
+        {
+            candidates.Add(node);
         }
     }
 

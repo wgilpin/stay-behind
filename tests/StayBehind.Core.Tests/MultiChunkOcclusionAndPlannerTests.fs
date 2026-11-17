@@ -176,7 +176,45 @@ let ``BuildingOcclusionController_discovers_cutaway_and_obstacle_buildings_insid
             discoverNamesMethod.Invoke(null, [| stitchedNavRoot |]) :?> IReadOnlyList<string>
             |> Seq.toList
 
-        Assert.Equal<string list>([ "BarnOutbuilding"; "FarmShed" ], stitchedTracked)
+        Assert.Equal<string list>([ "TreeSouthFlankW"; "BarnOutbuilding"; "FarmShed"; "TreePoiEdge" ], stitchedTracked)
+
+        // 1b. Standalone NavigationRegion3D -> WoodlandTrees -> [TreeA; TreeB] discovers individual trees
+        let standaloneTreesNav =
+            mkNode "NavigationRegion3D" false false false false false
+                [ mkNode "WoodlandTrees" false false false false true
+                      [ mkNode "TreeA" false false false true true []
+                        mkNode "TreeB" false false false true true [] ]
+                  mkNode "CommsRelayCompound" false false false false true
+                      [ mkNode "CompoundWalls" false false false true true [] ] ]
+
+        let standaloneTreeTracked =
+            discoverNamesMethod.Invoke(null, [| standaloneTreesNav |]) :?> IReadOnlyList<string>
+            |> Seq.toList
+
+        Assert.Equal<string list>([ "TreeA"; "TreeB" ], standaloneTreeTracked)
+
+        let aabbType = ctrlType.GetNestedType("OcclusionAabb", BindingFlags.Public)
+        let isAnyOccludedMethod = ctrlType.GetMethod("IsAnyTargetOccluded", BindingFlags.Public ||| BindingFlags.Static)
+        let mkBox (minV: Vec3) (maxV: Vec3) = Activator.CreateInstance(aabbType, [| box minV; box maxV |])
+        let mkBoxArr (items: obj[]) =
+            let arr = Array.CreateInstance(aabbType, items.Length)
+            for i in 0 .. items.Length - 1 do arr.SetValue(items.[i], i)
+            arr
+
+        let camPos = Vec3.create 18.0f 18.0f 18.0f
+        let camFwd = Vec3.create -0.57735f -0.57735f -0.57735f
+        let treeAWalls = [| mkBox (Vec3.create -0.4f 0.0f -0.4f) (Vec3.create 0.4f 2.6f 0.4f) |]
+        let treeACanopy = [| mkBox (Vec3.create -2.2f 2.1f -2.2f) (Vec3.create 2.2f 5.8f 2.2f) |]
+        let treeBWalls = [| mkBox (Vec3.create 11.6f 0.0f -0.4f) (Vec3.create 12.4f 2.6f 0.4f) |]
+        let treeBCanopy = [| mkBox (Vec3.create 9.8f 2.1f -2.2f) (Vec3.create 14.2f 5.8f 2.2f) |]
+        let behindTreeASoldier = List<Vec3>([| Vec3.create -1.8f 0.0f -1.8f |])
+
+        Assert.True(
+            isAnyOccludedMethod.Invoke(null, [| box true; box camPos; box camFwd; box behindTreeASoldier; box (mkBoxArr treeAWalls); box (mkBoxArr treeACanopy); box true |]) :?> bool,
+            "TreeA should fade when a soldier stands behind its canopy/trunk")
+        Assert.False(
+            isAnyOccludedMethod.Invoke(null, [| box true; box camPos; box camFwd; box behindTreeASoldier; box (mkBoxArr treeBWalls); box (mkBoxArr treeBCanopy); box true |]) :?> bool,
+            "TreeB must stay opaque when only TreeA occludes the soldier")
 
         // 2. Legacy standalone direct-child hierarchy (FarmsteadSlice1 / RoadsideRelay)
         let legacyNavRoot =
