@@ -201,7 +201,7 @@ public partial class ActorPresenter : Node3D
                     firedThisTick.Add(ev.ActorId);
                     _shotFireTimers[ev.ActorId] = ShotFireWindowSeconds;
                     _shotTargetPositions[ev.ActorId] = new Vector3(ev.TargetPosition.X, 0.0f, ev.TargetPosition.Z);
-                    pendingShotTracers.Add(ev);
+                    if (ShouldSpawnShotTracer(ev.AcousticTier)) pendingShotTracers.Add(ev);
                 }
             }
         }
@@ -340,7 +340,7 @@ public partial class ActorPresenter : Node3D
                 patrol.WeaponCooldown,
                 patrol.CoverGrade != CoverGrade.None,
                 patrol.CoverNormal,
-                FormatPatrolStatusSuffix(patrol),
+                FormatPatrolNodeStatusSuffix(snapshot, patrol),
                 revivedCap: 100,
                 disableColliderWhenDowned: true,
                 stance: patrol.Stance,
@@ -374,35 +374,7 @@ public partial class ActorPresenter : Node3D
     }
 
     public static string FormatPatrolStatusSuffix(PatrolMemberSnapshotDto patrol)
-    {
-        string suppressionTag = FormatSuppressionTag(patrol.Suppression, patrol.IsPinned);
-        if (patrol.Posture == PatrolPostureKind.Routing)
-        {
-            return " [ROUTING]" + suppressionTag;
-        }
-
-        if (patrol.Posture == PatrolPostureKind.RunningOffMap)
-        {
-            return " [RUNNER!]" + suppressionTag;
-        }
-
-        if (patrol.Posture == PatrolPostureKind.FallingBack)
-        {
-            return " [FALLBACK]" + suppressionTag;
-        }
-
-        if (patrol.ShockRemainingSeconds > 0.0f)
-        {
-            return " [SHOCKED]" + suppressionTag;
-        }
-
-        if (patrol.Posture == PatrolPostureKind.Patrolling && patrol.Awareness > 0.05f && patrol.Awareness < 1.0f)
-        {
-            return $" [{Mathf.RoundToInt(patrol.Awareness * 100.0f)}%]" + suppressionTag;
-        }
-
-        return suppressionTag;
-    }
+        => FormatPatrolStatusSuffixCore(patrol);
 
     public static bool ShouldCampfireBeVisible(bool hasCampfire, bool isFogVisible)
     {

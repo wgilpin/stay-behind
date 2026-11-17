@@ -51,6 +51,12 @@ public partial class TacticalHud
 
         if (!snapshot.HasQrfTimer)
         {
+            if (snapshot.HasSiteRadioConfirmTimer)
+            {
+                int confirmSec = Mathf.CeilToInt(Mathf.Max(0.0f, snapshot.SiteRadioConfirmRemainingSeconds));
+                return $"QRF: RADIO CONFIRM {confirmSec}s";
+            }
+
             return "QRF: COVERT";
         }
 
@@ -119,6 +125,8 @@ public partial class TacticalHud
         int downed = 0;
         int suppressed = 0;
         int pinned = 0;
+        int investigating = 0;
+        int armoured = 0;
         bool anyFallingBack = false;
         bool anyRunnerFleeing = false;
         for (int i = 0; i < total; i++)
@@ -133,6 +141,16 @@ public partial class TacticalHud
                 if (p.IsSpotted)
                 {
                     spotted++;
+                }
+
+                if (p.IsArmoured)
+                {
+                    armoured++;
+                }
+
+                if (p.Posture == PatrolPostureKind.Investigating)
+                {
+                    investigating++;
                 }
 
                 if (p.IsPinned || p.Suppression >= Suppression.PinnedThreshold)
@@ -155,9 +173,35 @@ public partial class TacticalHud
             }
         }
 
+        int undiscoveredCorpses = 0;
+        float minCheckInSeconds = float.MaxValue;
+        var lootNodes = snapshot.LootNodes;
+        if (lootNodes != null)
+        {
+            for (int i = 0; i < lootNodes.Length; i++)
+            {
+                var node = lootNodes[i];
+                if (node.Kind == LootNodeKind.Corpse && !node.IsCorpseDiscovered)
+                {
+                    undiscoveredCorpses++;
+                    if (node.CheckInRemainingSeconds > 0.0f && node.CheckInRemainingSeconds < minCheckInSeconds)
+                    {
+                        minCheckInSeconds = node.CheckInRemainingSeconds;
+                    }
+                }
+            }
+        }
+
         int escapedCount = snapshot.EscapedRunnerIds != null ? snapshot.EscapedRunnerIds.Length : 0;
         string escapedSuffix = escapedCount > 0 ? $" [ESCAPED: {escapedCount}]" : "";
         string suppressionSuffix = pinned > 0 ? $" [{pinned} PINNED]" : (suppressed > 0 ? $" [{suppressed} SUPP]" : "");
+        string investigatingSuffix = investigating > 0 ? $" [{investigating} INVESTIGATING]" : "";
+        string armourSuffix = armoured > 0 ? $" [{armoured} ARMOUR]" : "";
+        string checkInSuffix = undiscoveredCorpses > 0
+            ? (minCheckInSeconds < float.MaxValue
+                ? $" [CHK {Mathf.CeilToInt(minCheckInSeconds)}s]"
+                : $" [{undiscoveredCorpses} UNDISC]")
+            : "";
 
         string goalTag = FormatPatrolGoalTag(snapshot.PatrolGoal);
         if (snapshot.IsPatrolRouted)
@@ -167,15 +211,15 @@ public partial class TacticalHud
 
         if (anyRunnerFleeing)
         {
-            return $"PATROL [{goalTag}]: {spotted} SPOTTED | {downed}/{total} DOWN [RUNNER FLEEING]{escapedSuffix}{suppressionSuffix}";
+            return $"PATROL [{goalTag}]: {spotted} SPOTTED | {downed}/{total} DOWN [RUNNER FLEEING]{escapedSuffix}{suppressionSuffix}{armourSuffix}";
         }
 
         if (snapshot.PatrolFallbackState == PatrolFallbackState.FallingBack || anyFallingBack)
         {
-            return $"PATROL [{goalTag}]: {spotted} SPOTTED | {downed}/{total} DOWN [FALLBACK]{escapedSuffix}{suppressionSuffix}";
+            return $"PATROL [{goalTag}]: {spotted} SPOTTED | {downed}/{total} DOWN [FALLBACK]{escapedSuffix}{suppressionSuffix}{armourSuffix}";
         }
 
-        return $"PATROL [{goalTag}]: {spotted} SPOTTED | {downed}/{total} DOWN{escapedSuffix}{suppressionSuffix}";
+        return $"PATROL [{goalTag}]: {spotted} SPOTTED | {downed}/{total} DOWN{escapedSuffix}{investigatingSuffix}{armourSuffix}{checkInSuffix}{suppressionSuffix}";
     }
 
     public static string FormatSuppressionTag(float suppression, bool isPinned)

@@ -105,6 +105,14 @@ public partial class TacticalHud
         }
 
         _patrolStatusLabel.Text = FormatPatrolStatusText(snapshot);
+        if (snapshot != null && snapshot.HasSiteRadioConfirmTimer)
+        {
+            _patrolStatusLabel.AddThemeColorOverride("font_color", new Color(0.98f, 0.62f, 0.26f));
+        }
+        else
+        {
+            _patrolStatusLabel.AddThemeColorOverride("font_color", new Color(0.90f, 0.92f, 0.86f));
+        }
     }
 
     private void UpdateRelayObjectiveStatus(SimulationSnapshotDto snapshot)

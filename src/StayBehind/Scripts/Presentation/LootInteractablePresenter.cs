@@ -28,7 +28,10 @@ public partial class LootInteractablePresenter : Node3D
     public static bool ShouldDisplayLootNode(LootNodeSnapshotDto nodeDto)
     {
         return nodeDto.Kind == LootNodeKind.CommsRelay
-               || (nodeDto.Contents != null && nodeDto.Contents.Length > 0);
+               || (nodeDto.Contents != null && nodeDto.Contents.Length > 0)
+               || (nodeDto.Kind == LootNodeKind.Corpse
+                   && !nodeDto.IsCorpseDiscovered
+                   && nodeDto.CheckInRemainingSeconds > 0.0f);
     }
 
     public static bool ShouldBuildMarkerMesh(LootNodeKind kind)
@@ -54,6 +57,14 @@ public partial class LootInteractablePresenter : Node3D
         }
 
         int count = nodeDto.Contents != null ? nodeDto.Contents.Length : 0;
+        if (nodeDto.Kind == LootNodeKind.Corpse && !nodeDto.IsCorpseDiscovered)
+        {
+            string checkInSuffix = nodeDto.CheckInRemainingSeconds > 0.0f
+                ? $" [UNDISCOVERED | CHK {Mathf.CeilToInt(nodeDto.CheckInRemainingSeconds)}s]"
+                : " [UNDISCOVERED]";
+            return $"{nodeDto.Label} [{count}]{checkInSuffix}";
+        }
+
         return $"{nodeDto.Label} [{count}]";
     }
 
@@ -137,6 +148,12 @@ public partial class LootInteractablePresenter : Node3D
                     label.Modulate = snapshot.IsRelayRigged
                         ? new Color(0.55f, 0.96f, 0.62f)
                         : (snapshot.CanRigRelay ? new Color(0.98f, 0.78f, 0.30f) : new Color(0.92f, 0.45f, 0.42f));
+                }
+                else if (nodeDto.Kind == LootNodeKind.Corpse)
+                {
+                    label.Modulate = !nodeDto.IsCorpseDiscovered
+                        ? new Color(0.96f, 0.84f, 0.42f)
+                        : new Color(0.95f, 0.65f, 0.55f);
                 }
             }
         }

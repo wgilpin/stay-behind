@@ -29,7 +29,7 @@ Updated: 2026-11-17
 - [ ] 02-acoustics-corpse-discovery — in progress
   - [x] epic-01-weapon-profiles-acoustics — merged 2026-11-17
   - [x] epic-02-corpse-checkin-windows — merged 2026-11-17
-  - [ ] epic-03-sensors-audio-hud — pending
+  - [x] epic-03-sensors-audio-hud — reviewed 2026-11-17
 
 - [ ] 03-quiet-entry-routes — pending
 

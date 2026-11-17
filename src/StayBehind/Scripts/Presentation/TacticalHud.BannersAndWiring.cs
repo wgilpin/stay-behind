@@ -199,7 +199,9 @@ public partial class TacticalHud
                 Color color = isWaveActive || (snapshot.HasQrfTimer && snapshot.QrfRemainingSeconds <= 20.0f)
                     ? new Color(0.98f, 0.38f, 0.34f)
                     : !snapshot.HasQrfTimer
-                        ? new Color(0.58f, 0.88f, 0.68f)
+                        ? (snapshot.HasSiteRadioConfirmTimer
+                            ? new Color(0.98f, 0.56f, 0.24f)
+                            : new Color(0.58f, 0.88f, 0.68f))
                         : new Color(0.98f, 0.82f, 0.38f);
                 _qrfStatusLabel.AddThemeColorOverride("font_color", color);
             }

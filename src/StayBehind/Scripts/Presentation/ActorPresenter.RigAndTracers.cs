@@ -446,7 +446,7 @@ void fragment() {
 
         if (isDowned)
         {
-            label.Text = $"{id} [DOWN]";
+            label.Text = $"{id} [DOWN]{statusSuffix}";
         }
         else if (revivedCap < 100)
         {
@@ -508,6 +508,11 @@ void fragment() {
 
         actorNode.AddChild(healthBar);
         _soldierHealthBarMaterials[id] = barMat;
+    }
+
+    public static bool ShouldSpawnShotTracer(AcousticTier tier)
+    {
+        return tier != AcousticTier.SubsonicSilent && tier != AcousticTier.MeleeSilent;
     }
 
     public static TracerSegment ComputeTracerSegment(Vector3 from, Vector3 to, float progress, float maxStreakLength)
