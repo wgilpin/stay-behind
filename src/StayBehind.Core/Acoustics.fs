@@ -112,12 +112,31 @@ module Acoustics =
         | AcousticTier.SuppressedSupersonic -> isTargetUnalerted targetBeforeHit
         | _ -> false
 
-    let assignDefaultCampaignPatrolArmour (patrol: Map<ActorId, PatrolMemberState>) : Map<ActorId, PatrolMemberState> =
-        let hasCampfireWarmers =
-            patrol |> Map.exists (fun _ m -> not m.IsQrfMember && m.IsCampfireWarmer)
+    let isDesignatedFlankLookoutId (actorId: ActorId) : bool =
+        let raw = ActorId.value actorId
+        if String.IsNullOrWhiteSpace raw then
+            false
+        else
+            let normalized = raw.Trim().ToLowerInvariant()
+            let baseId =
+                let colonIdx = normalized.LastIndexOf(':')
+                if colonIdx >= 0 && colonIdx + 1 < normalized.Length then
+                    normalized.Substring(colonIdx + 1)
+                else
+                    normalized
+            baseId.Contains("lookout")
+            || baseId = "patrol-4"
+            || baseId = "sweep-4"
+            || baseId = "sweep-5"
 
-        let garrisonLookoutIds =
-            if hasCampfireWarmers then
+    let assignDefaultCampaignPatrolArmour (patrol: Map<ActorId, PatrolMemberState>) : Map<ActorId, PatrolMemberState> =
+        let hasExplicitLookouts =
+            patrol
+            |> Map.exists (fun id m ->
+                not m.IsQrfMember && (m.IsCampfireWarmer || isDesignatedFlankLookoutId id))
+
+        let fallbackLookoutIds =
+            if hasExplicitLookouts then
                 Set.empty
             else
                 patrol
@@ -132,7 +151,7 @@ module Acoustics =
         |> Map.map (fun id m ->
             let isArmoured =
                 if m.IsQrfMember then true
-                elif m.IsCampfireWarmer then false
-                elif hasCampfireWarmers then true
-                else not (Set.contains id garrisonLookoutIds)
+                elif m.IsCampfireWarmer || isDesignatedFlankLookoutId id then false
+                elif hasExplicitLookouts then true
+                else not (Set.contains id fallbackLookoutIds)
             { m with IsArmoured = isArmoured })

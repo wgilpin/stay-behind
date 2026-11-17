@@ -54,7 +54,8 @@ let private makeWaveRaidState () : SimulationState =
           QrfEntryAnchors = [ Vec3.create -14.0f 0.0f -72.0f; Vec3.create 14.0f 0.0f -20.0f ]
           RetreatExits = [ Vec3.create 0.0f 0.0f -85.0f ]
           LootAnchors = Map.empty
-          CommsRelayAnchor = None }
+          CommsRelayAnchor = None
+          TacticalFixtures = Map.empty }
     let raid = Operation.beginRaidWithMap baseOp mapDef
     { raid with
         QrfWaveState = Countdown 0.1f

@@ -185,35 +185,33 @@ let ``BeginRaidWithMap_hydrates_persistent_squad_and_loot_anchors_and_ResolveRai
           QrfEntryAnchors = [ Vec3.create 20.0f 0.0f -80.0f ]
           RetreatExits = [ Vec3.create 0.0f 0.0f -86.0f ]
           LootAnchors = Map.ofList [ NodeId "loot-approach-crate", anchorPos ]
-          CommsRelayAnchor = None }
+          CommsRelayAnchor = None
+          TacticalFixtures = Map.empty }
 
     let mapDefDto : RaidMapDefinitionDto =
-        { SiteId = mapDef.SiteId
-          Bounds = mapDef.Bounds
-          BaseEntranceZone = zone
-          SquadSpawns =
-              (mapDef.SquadSpawns
-               |> List.map (fun s -> { SoldierSpawnDto.Id = ActorId.value s.Id; Position = s.SpawnPosition })
-               |> List.toArray)
-          BivouacPatrolSpawns =
-              (mapDef.BivouacPatrolSpawns
-               |> List.map (fun p -> { PatrolAiSpawnDto.Id = ActorId.value p.Id; Position = p.SpawnPosition; Waypoints = List.toArray p.Waypoints })
-               |> List.toArray)
-          SweepPatrolSpawns =
-              (mapDef.SweepPatrolSpawns
-               |> List.map (fun p -> { PatrolAiSpawnDto.Id = ActorId.value p.Id; Position = p.SpawnPosition; Waypoints = List.toArray p.Waypoints })
-               |> List.toArray)
-          ReinforcementSpawns =
-              (mapDef.ReinforcementSpawns
-               |> List.map (fun p -> { PatrolAiSpawnDto.Id = ActorId.value p.Id; Position = p.SpawnPosition; Waypoints = List.toArray p.Waypoints })
-               |> List.toArray)
-          HasCampfire = true
-          CampfirePosition = Vec3.create 2.0f 0.0f -72.0f
-          QrfEntryAnchors = List.toArray mapDef.QrfEntryAnchors
-          RetreatExits = List.toArray mapDef.RetreatExits
-          LootAnchors = [| { LootAnchorDto.NodeId = "loot-approach-crate"; Position = anchorPos } |]
-          HasCommsRelay = false
-          CommsRelayAnchor = Vec3.zero }
+        RaidMapDefinitionDto(
+            mapDef.SiteId,
+            mapDef.Bounds,
+            zone,
+            (mapDef.SquadSpawns
+             |> List.map (fun s -> { SoldierSpawnDto.Id = ActorId.value s.Id; Position = s.SpawnPosition })
+             |> List.toArray),
+            (mapDef.BivouacPatrolSpawns
+             |> List.map (fun p -> { PatrolAiSpawnDto.Id = ActorId.value p.Id; Position = p.SpawnPosition; Waypoints = List.toArray p.Waypoints })
+             |> List.toArray),
+            (mapDef.SweepPatrolSpawns
+             |> List.map (fun p -> { PatrolAiSpawnDto.Id = ActorId.value p.Id; Position = p.SpawnPosition; Waypoints = List.toArray p.Waypoints })
+             |> List.toArray),
+            (mapDef.ReinforcementSpawns
+             |> List.map (fun p -> { PatrolAiSpawnDto.Id = ActorId.value p.Id; Position = p.SpawnPosition; Waypoints = List.toArray p.Waypoints })
+             |> List.toArray),
+            true,
+            Vec3.create 2.0f 0.0f -72.0f,
+            List.toArray mapDef.QrfEntryAnchors,
+            List.toArray mapDef.RetreatExits,
+            [| { LootAnchorDto.NodeId = "loot-approach-crate"; Position = anchorPos } |],
+            false,
+            Vec3.zero)
 
     // AC-3: Operation.beginRaidWithMap hydrates living squad, BaseEntrance, alert-scaled patrols, and LootAnchors
     let raid = Operation.beginRaidWithMap op mapDef

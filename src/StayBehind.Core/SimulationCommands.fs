@@ -144,6 +144,7 @@ module internal SimulationCommands =
         (allowMapEdgeRetreat: bool)
         (hasWoodlandBase: bool)
         (lootNodes: Map<NodeId, LootNode>)
+        (tacticalFixtures: Map<NodeId, TacticalFixture>)
         (stagedDemoParts: int)
         (stagedRelayCodes: int)
         (isRelayRigged: bool)
@@ -338,6 +339,36 @@ module internal SimulationCommands =
                     nextSoldiers, hoverLockIfPilotedBy actorId droneOpt, bergenCache, cachedLoot, weather, roe, revEvents
                 else
                     soldiers, droneOpt, bergenCache, cachedLoot, weather, roe, revEvents
+            | Some soldier, None ->
+                match Map.tryFind nodeId tacticalFixtures with
+                | Some _ when soldier.Hp <= 0 ->
+                    let nextSoldiers =
+                        Map.add
+                            actorId
+                            { soldier with
+                                ActiveOrder = Hold
+                                Stance = SoldierStance.Standing
+                                IsSprinting = false
+                                Cover = None
+                                ActiveInteraction = None }
+                            soldiers
+                    nextSoldiers, hoverLockIfPilotedBy actorId droneOpt, bergenCache, cachedLoot, weather, roe, revEvents
+                | Some fixture when Sabotage.canBreachFixture soldier fixture ->
+                    let keepInteraction =
+                        match soldier.ActiveInteraction with
+                        | Some(Breaching(activeId, _, _)) when activeId = nodeId -> soldier.ActiveInteraction
+                        | _ -> None
+                    let nextSoldiers =
+                        Map.add
+                            actorId
+                            { soldier with
+                                ActiveOrder = Interact nodeId
+                                Stance = preservedMoveStance soldier
+                                Cover = None
+                                ActiveInteraction = keepInteraction }
+                            soldiers
+                    nextSoldiers, hoverLockIfPilotedBy actorId droneOpt, bergenCache, cachedLoot, weather, roe, revEvents
+                | _ -> soldiers, droneOpt, bergenCache, cachedLoot, weather, roe, revEvents
             | _ -> soldiers, droneOpt, bergenCache, cachedLoot, weather, roe, revEvents
         | OrderReviveAlly(actorId, allyId) ->
             if firstAidKits <= 0 || actorId = allyId then
@@ -539,6 +570,7 @@ module internal SimulationCommands =
         (allowMapEdgeRetreat: bool)
         (hasWoodlandBase: bool)
         (lootNodes: Map<NodeId, LootNode>)
+        (tacticalFixtures: Map<NodeId, TacticalFixture>)
         (stagedDemoParts: int)
         (stagedRelayCodes: int)
         (isRelayRigged: bool)
@@ -561,6 +593,7 @@ module internal SimulationCommands =
                     allowMapEdgeRetreat
                     hasWoodlandBase
                     lootNodes
+                    tacticalFixtures
                     stagedDemoParts
                     stagedRelayCodes
                     isRelayRigged

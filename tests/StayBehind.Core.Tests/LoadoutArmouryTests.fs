@@ -165,14 +165,24 @@ let ``BeginRaid_hydrates_loadout_weapon_ammo_and_ActiveWeaponSlot_into_SoldierSn
 
     // 2. beginRaidWithMap also hydrates SoldierSnapshotDto loadouts identically
     let mapDefDto : RaidMapDefinitionDto =
-        { RaidMapDefinitionDto.Empty with
-            SiteId = SiteManifest.RoadsideRelayId
-            SquadSpawns =
-                [| { Id = "soldier-1"; Position = Vec3.create -4.0f 0.0f 20.0f }
-                   { Id = "soldier-2"; Position = Vec3.create -1.0f 0.0f 20.0f }
-                   { Id = "soldier-3"; Position = Vec3.create 1.0f 0.0f 20.0f }
-                   { Id = "soldier-4"; Position = Vec3.create 4.0f 0.0f 20.0f } |]
-            BaseEntranceZone = { Center = Vec3.create 0.0f 0.0f 24.0f; Radius = 4.5f; IsWoodland = true } }
+        RaidMapDefinitionDto(
+            SiteManifest.RoadsideRelayId,
+            RaidMapDefinitionDto.Empty.Bounds,
+            { Center = Vec3.create 0.0f 0.0f 24.0f; Radius = 4.5f; IsWoodland = true },
+            [| { Id = "soldier-1"; Position = Vec3.create -4.0f 0.0f 20.0f }
+               { Id = "soldier-2"; Position = Vec3.create -1.0f 0.0f 20.0f }
+               { Id = "soldier-3"; Position = Vec3.create 1.0f 0.0f 20.0f }
+               { Id = "soldier-4"; Position = Vec3.create 4.0f 0.0f 20.0f } |],
+            Array.empty,
+            Array.empty,
+            Array.empty,
+            false,
+            Vec3.zero,
+            Array.empty,
+            Array.empty,
+            Array.empty,
+            false,
+            Vec3.zero)
     let mapRaidSnap = Interop.BeginRaidWithMap op mapDefDto |> Interop.ToSnapshot
     let mapS2 = mapRaidSnap.Soldiers |> Array.find (fun s -> s.Id = "soldier-2")
     let mapS3 = mapRaidSnap.Soldiers |> Array.find (fun s -> s.Id = "soldier-3")

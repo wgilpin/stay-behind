@@ -174,6 +174,7 @@ type SoldierSnapshotDto =
       InteractTargetId: string
       IsSearching: bool
       IsRigging: bool
+      IsBreaching: bool
       ActiveInteractionNodeId: string
       InteractionRemainingSeconds: float32
       InteractionDurationSeconds: float32
@@ -476,8 +477,37 @@ type SimEventKind =
     | QrfWaveSpawned = 16
     | GrenadeThrown = 17
     | GrenadeDetonated = 18
-    | CorpseDiscovered = 19
-    | CheckInMissed = 20
+      | CorpseDiscovered = 19
+      | CheckInMissed = 20
+      | BreachOpened = 21
+
+type TacticalFixtureStateKind =
+    | Locked = 0
+    | Open = 1
+    | Intact = 2
+    | DelayArmed = 3
+    | BurningThermite = 4
+    | DestroyedSilent = 5
+    | DestroyedBlast = 6
+
+[<Struct>]
+type TacticalFixtureAnchorDto =
+    { NodeId: string
+      Kind: TacticalFixtureKind
+      Position: Vec3
+      Label: string }
+
+[<Struct>]
+type TacticalFixtureSnapshotDto =
+    { Id: string
+      Kind: TacticalFixtureKind
+      Position: Vec3
+      Label: string
+      State: TacticalFixtureStateKind
+      RequiredTool: EntryToolKind
+      IsLocked: bool
+      IsOpen: bool
+      TimerRemainingSeconds: float32 }
 
 [<Struct>]
 type SimEventDto =
@@ -506,33 +536,87 @@ type LootAnchorDto =
       Position: Vec3 }
 
 [<Struct>]
-type RaidMapDefinitionDto =
-    { SiteId: string
-      Bounds: MapBounds
-      BaseEntranceZone: BaseEntranceZone
-      SquadSpawns: SoldierSpawnDto[]
-      BivouacPatrolSpawns: PatrolAiSpawnDto[]
-      SweepPatrolSpawns: PatrolAiSpawnDto[]
-      ReinforcementSpawns: PatrolAiSpawnDto[]
-      HasCampfire: bool
-      CampfirePosition: Vec3
-      QrfEntryAnchors: Vec3[]
-      RetreatExits: Vec3[]
-      LootAnchors: LootAnchorDto[]
-      HasCommsRelay: bool
-      CommsRelayAnchor: Vec3 }
+type RaidMapDefinitionDto
+    (
+        siteId: string,
+        bounds: MapBounds,
+        baseEntranceZone: BaseEntranceZone,
+        squadSpawns: SoldierSpawnDto[],
+        bivouacPatrolSpawns: PatrolAiSpawnDto[],
+        sweepPatrolSpawns: PatrolAiSpawnDto[],
+        reinforcementSpawns: PatrolAiSpawnDto[],
+        hasCampfire: bool,
+        campfirePosition: Vec3,
+        qrfEntryAnchors: Vec3[],
+        retreatExits: Vec3[],
+        lootAnchors: LootAnchorDto[],
+        hasCommsRelay: bool,
+        commsRelayAnchor: Vec3,
+        tacticalFixtures: TacticalFixtureAnchorDto[]
+    ) =
+    new(
+        siteId: string,
+        bounds: MapBounds,
+        baseEntranceZone: BaseEntranceZone,
+        squadSpawns: SoldierSpawnDto[],
+        bivouacPatrolSpawns: PatrolAiSpawnDto[],
+        sweepPatrolSpawns: PatrolAiSpawnDto[],
+        reinforcementSpawns: PatrolAiSpawnDto[],
+        hasCampfire: bool,
+        campfirePosition: Vec3,
+        qrfEntryAnchors: Vec3[],
+        retreatExits: Vec3[],
+        lootAnchors: LootAnchorDto[],
+        hasCommsRelay: bool,
+        commsRelayAnchor: Vec3
+    ) =
+        RaidMapDefinitionDto(
+            siteId,
+            bounds,
+            baseEntranceZone,
+            squadSpawns,
+            bivouacPatrolSpawns,
+            sweepPatrolSpawns,
+            reinforcementSpawns,
+            hasCampfire,
+            campfirePosition,
+            qrfEntryAnchors,
+            retreatExits,
+            lootAnchors,
+            hasCommsRelay,
+            commsRelayAnchor,
+            Array.empty)
+
+    member _.SiteId = if isNull siteId then "" else siteId
+    member _.Bounds = bounds
+    member _.BaseEntranceZone = baseEntranceZone
+    member _.SquadSpawns = if isNull (box squadSpawns) then Array.empty else squadSpawns
+    member _.BivouacPatrolSpawns = if isNull (box bivouacPatrolSpawns) then Array.empty else bivouacPatrolSpawns
+    member _.SweepPatrolSpawns = if isNull (box sweepPatrolSpawns) then Array.empty else sweepPatrolSpawns
+    member _.ReinforcementSpawns = if isNull (box reinforcementSpawns) then Array.empty else reinforcementSpawns
+    member _.HasCampfire = hasCampfire
+    member _.CampfirePosition = campfirePosition
+    member _.QrfEntryAnchors = if isNull (box qrfEntryAnchors) then Array.empty else qrfEntryAnchors
+    member _.RetreatExits = if isNull (box retreatExits) then Array.empty else retreatExits
+    member _.LootAnchors = if isNull (box lootAnchors) then Array.empty else lootAnchors
+    member _.HasCommsRelay = hasCommsRelay
+    member _.CommsRelayAnchor = commsRelayAnchor
+    member _.TacticalFixtures = if isNull (box tacticalFixtures) then Array.empty else tacticalFixtures
+
     static member Empty : RaidMapDefinitionDto =
-        { SiteId = ""
-          Bounds = MapBounds.create -30.0f 30.0f -30.0f 30.0f
-          BaseEntranceZone = { Center = Vec3.zero; Radius = 3.0f; IsWoodland = false }
-          SquadSpawns = Array.empty
-          BivouacPatrolSpawns = Array.empty
-          SweepPatrolSpawns = Array.empty
-          ReinforcementSpawns = Array.empty
-          HasCampfire = false
-          CampfirePosition = Vec3.zero
-          QrfEntryAnchors = Array.empty
-          RetreatExits = Array.empty
-          LootAnchors = Array.empty
-          HasCommsRelay = false
-          CommsRelayAnchor = Vec3.zero }
+        RaidMapDefinitionDto(
+            "",
+            MapBounds.create -30.0f 30.0f -30.0f 30.0f,
+            { Center = Vec3.zero; Radius = 3.0f; IsWoodland = false },
+            Array.empty,
+            Array.empty,
+            Array.empty,
+            Array.empty,
+            false,
+            Vec3.zero,
+            Array.empty,
+            Array.empty,
+            Array.empty,
+            false,
+            Vec3.zero,
+            Array.empty)

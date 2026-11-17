@@ -17,6 +17,7 @@
     <Compile Include="Acoustics.fs" />
     <Compile Include="Suppression.fs" />
     <Compile Include="Grenades.fs" />
+    <Compile Include="Sabotage.fs" />
     <Compile Include="Ai.fs" />
     <Compile Include="SimulationPresets.fs" />
     <Compile Include="SimulationCommands.fs" />

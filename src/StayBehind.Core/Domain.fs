@@ -17,6 +17,12 @@ type SupplyKind =
     | DemoParts = 7
     | RelayCodes = 8
     | Grenades = 9
+    | Ammo22Lr = 10
+    | Ammo9mm = 11
+    | SmokeGrenades = 12
+    | ThermiteCharges = 13
+    | DelayPe8Charges = 14
+    | ClaymoreMines = 15
 
 type SupplyWeightClass =
     | Light = 0
@@ -61,6 +67,29 @@ type LootNode =
 type SoldierInteraction =
     | Searching of nodeId: NodeId * remainingSeconds: float32 * totalSeconds: float32
     | RiggingRelay of nodeId: NodeId * remainingSeconds: float32 * totalSeconds: float32
+    | Breaching of nodeId: NodeId * remainingSeconds: float32 * totalSeconds: float32
+
+type TacticalFixtureKind =
+    | WireFenceBreach = 0
+    | LockedDoorBreach = 1
+    | ExteriorPe8Target = 2
+    | InteriorThermiteTarget = 3
+
+type TacticalFixtureState =
+    | Locked
+    | Open
+    | Intact
+    | DelayArmed of remainingSeconds: float32
+    | BurningThermite of remainingSeconds: float32
+    | DestroyedSilent
+    | DestroyedBlast
+
+type TacticalFixture =
+    { Id: NodeId
+      Kind: TacticalFixtureKind
+      Position: Vec3
+      Label: string
+      State: TacticalFixtureState }
 
 type ActiveOrder =
     | Hold
@@ -281,6 +310,7 @@ type SimulationState =
       BergenCache: BergenCacheState
       CachedBergenLoot: SupplyBundle list
       LootNodes: Map<NodeId, LootNode>
+      TacticalFixtures: Map<NodeId, TacticalFixture>
       FirstAidKits: int
       TrackAmmo: bool
       AllocatedAmmo556: int
@@ -360,6 +390,7 @@ type SimEvent =
     | GrenadeDetonated of grenadeId: int * throwerId: ActorId * position: Vec3
     | CorpseDiscovered of observerId: ActorId * corpseNodeId: NodeId * position: Vec3
     | CheckInMissed of corpseNodeId: NodeId * postAnchor: Vec3
+    | BreachOpened of actorId: ActorId * nodeId: NodeId * position: Vec3
 
 type SoldierSpawnConfig =
     { Id: ActorId
@@ -382,7 +413,8 @@ type RaidMapDefinition =
       QrfEntryAnchors: Vec3 list
       RetreatExits: Vec3 list
       LootAnchors: Map<NodeId, Vec3>
-      CommsRelayAnchor: Vec3 option }
+      CommsRelayAnchor: Vec3 option
+      TacticalFixtures: Map<NodeId, TacticalFixture> }
 
 type ScenarioConfig =
     { BaseMoveSpeed: float32

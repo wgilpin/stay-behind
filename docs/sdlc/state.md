@@ -32,7 +32,7 @@ Updated: 2026-11-17
   - [x] epic-03-sensors-audio-hud — merged 2026-11-17
 
 - [ ] 03-quiet-entry-routes — in progress
-  - [ ] epic-01-quiet-breach-and-stashes — pending
+  - [x] epic-01-quiet-breach-and-stashes — reviewed 2026-11-17
   - [ ] epic-02-breach-sensors-audio-hud — pending
   - [ ] epic-03-upgraded-poi-chunk-routes — pending
 

@@ -202,13 +202,21 @@ let ``CreateScenarioFromMapDefinition_seeds_spawns_waypoints_retreat_exit_and_bo
            Vec3.create -22.0f 0.0f -86.0f |]
 
     let definition =
-        { RaidMapDefinitionDto.Empty with
-            SiteId = "spike_woodland_approach"
-            Bounds = customBounds
-            BaseEntranceZone = entrance
-            SquadSpawns = squadSpawns
-            BivouacPatrolSpawns = patrolSpawns
-            RetreatExits = retreatExits }
+        RaidMapDefinitionDto(
+            "spike_woodland_approach",
+            customBounds,
+            entrance,
+            squadSpawns,
+            patrolSpawns,
+            Array.empty,
+            Array.empty,
+            false,
+            Vec3.zero,
+            Array.empty,
+            retreatExits,
+            Array.empty,
+            false,
+            Vec3.zero)
 
     let state = Interop.CreateScenarioFromMapDefinition definition
     let snapshot = Interop.ToSnapshot state
