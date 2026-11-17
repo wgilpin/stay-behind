@@ -109,6 +109,39 @@ module Operation =
     let toggleSoldierCalibre (actorId: ActorId) (op: OperationState) : OperationState =
         OperationHideout.toggleSoldierCalibre actorId op
 
+    let availableFragGrenades (op: OperationState) : int =
+        OperationHideout.availableFragGrenades op
+
+    let assignSoldierPrimaryWeapon (actorId: ActorId) (weapon: PrimaryWeaponKind) (op: OperationState) : OperationState =
+        OperationHideout.assignSoldierPrimaryWeapon actorId weapon op
+
+    let cycleSoldierPrimaryWeapon (actorId: ActorId) (op: OperationState) : OperationState =
+        OperationHideout.cycleSoldierPrimaryWeapon actorId op
+
+    let assignSoldierSidearm (actorId: ActorId) (equip: bool) (op: OperationState) : OperationState =
+        OperationHideout.assignSoldierSidearm actorId equip op
+
+    let toggleSoldierSidearm (actorId: ActorId) (op: OperationState) : OperationState =
+        OperationHideout.toggleSoldierSidearm actorId op
+
+    let assignSoldierDagger (actorId: ActorId) (equip: bool) (op: OperationState) : OperationState =
+        OperationHideout.assignSoldierDagger actorId equip op
+
+    let toggleSoldierDagger (actorId: ActorId) (op: OperationState) : OperationState =
+        OperationHideout.toggleSoldierDagger actorId op
+
+    let assignSoldierEntryTool (actorId: ActorId) (tool: EntryToolKind) (op: OperationState) : OperationState =
+        OperationHideout.assignSoldierEntryTool actorId tool op
+
+    let cycleSoldierEntryTool (actorId: ActorId) (op: OperationState) : OperationState =
+        OperationHideout.cycleSoldierEntryTool actorId op
+
+    let adjustSoldierOrdnance (actorId: ActorId) (kind: LoadoutOrdnanceKind) (delta: int) (op: OperationState) : OperationState =
+        OperationHideout.adjustSoldierOrdnance actorId kind delta op
+
+    let cycleSoldierOrdnance (actorId: ActorId) (op: OperationState) : OperationState =
+        OperationHideout.cycleSoldierOrdnance actorId op
+
     let selectTargetSite (site: RaidSiteId) (op: OperationState) : OperationState =
         if op.Outcome <> OperationOutcome.OperationActive then
             op

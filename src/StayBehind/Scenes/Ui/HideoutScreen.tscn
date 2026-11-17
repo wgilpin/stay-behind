@@ -184,7 +184,7 @@ grow_vertical = 2
 mouse_filter = 2
 
 [node name="HideoutPanel" type="PanelContainer" parent="CenterContainer"]
-custom_minimum_size = Vector2(860, 0)
+custom_minimum_size = Vector2(1060, 0)
 layout_mode = 2
 mouse_filter = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_hideout_panel")
@@ -192,15 +192,15 @@ theme_override_styles/panel = SubResource("StyleBoxFlat_hideout_panel")
 [node name="MarginContainer" type="MarginContainer" parent="CenterContainer/HideoutPanel"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/margin_left = 20
-theme_override_constants/margin_top = 12
-theme_override_constants/margin_right = 20
-theme_override_constants/margin_bottom = 12
+theme_override_constants/margin_left = 18
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 18
+theme_override_constants/margin_bottom = 8
 
 [node name="MainStack" type="VBoxContainer" parent="CenterContainer/HideoutPanel/MarginContainer"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 8
+theme_override_constants/separation = 5
 
 [node name="TitleLabel" type="Label" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack"]
 layout_mode = 2
@@ -268,9 +268,9 @@ theme_override_styles/panel = SubResource("StyleBoxFlat_roster_panel")
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/margin_left = 12
-theme_override_constants/margin_top = 6
+theme_override_constants/margin_top = 4
 theme_override_constants/margin_right = 12
-theme_override_constants/margin_bottom = 6
+theme_override_constants/margin_bottom = 4
 
 [node name="ThreatStack" type="VBoxContainer" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/ThreatPanel/MarginContainer"]
 layout_mode = 2
@@ -321,9 +321,9 @@ theme_override_styles/panel = SubResource("StyleBoxFlat_roster_panel")
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/margin_left = 12
-theme_override_constants/margin_top = 6
+theme_override_constants/margin_top = 4
 theme_override_constants/margin_right = 12
-theme_override_constants/margin_bottom = 6
+theme_override_constants/margin_bottom = 4
 
 [node name="StockpileStack" type="VBoxContainer" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/StockpilePanel/MarginContainer"]
 layout_mode = 2
@@ -341,7 +341,7 @@ text = "ARMOURY & STOCKPILE"
 layout_mode = 2
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.88, 0.92, 0.85, 1)
-theme_override_font_sizes/font_size = 14
+theme_override_font_sizes/font_size = 13
 text = "RATIONS: 0 | FUEL: 0 | MEDS: 2 | BATTERIES: 0
 5.56MM: 120 | 5.45MM: 0 | 5.45 RIFLES: 0/0"
 
@@ -375,9 +375,9 @@ theme_override_styles/panel = SubResource("StyleBoxFlat_roster_panel")
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/margin_left = 12
-theme_override_constants/margin_top = 6
+theme_override_constants/margin_top = 4
 theme_override_constants/margin_right = 12
-theme_override_constants/margin_bottom = 6
+theme_override_constants/margin_bottom = 4
 
 [node name="RosterList" type="VBoxContainer" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer"]
 layout_mode = 2
@@ -394,7 +394,7 @@ text = "SQUAD ROSTER"
 [node name="RosterSlot0" type="HBoxContainer" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 12
+theme_override_constants/separation = 6
 
 [node name="RosterRow0" type="Label" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot0"]
 layout_mode = 2
@@ -412,15 +412,62 @@ theme_override_font_sizes/font_size = 13
 text = "STAM 100 | ACC 100%"
 
 [node name="CalibreButton0" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot0"]
-custom_minimum_size = Vector2(90, 24)
+custom_minimum_size = Vector2(72, 24)
 layout_mode = 2
 mouse_filter = 0
 disabled = true
-theme_override_font_sizes/font_size = 14
+theme_override_font_sizes/font_size = 13
 text = "5.56MM"
 
-[node name="TreatSoldierButton0" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot0"]
+[node name="PrimaryWeaponButton0" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot0"]
+custom_minimum_size = Vector2(86, 24)
+layout_mode = 2
+focus_mode = 0
+mouse_filter = 0
+disabled = true
+theme_override_font_sizes/font_size = 12
+text = "SUPP 5.56"
+
+[node name="SidearmButton0" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot0"]
 custom_minimum_size = Vector2(74, 24)
+layout_mode = 2
+focus_mode = 0
+mouse_filter = 0
+disabled = true
+toggle_mode = true
+theme_override_font_sizes/font_size = 12
+text = "9MM"
+
+[node name="DaggerButton0" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot0"]
+custom_minimum_size = Vector2(82, 24)
+layout_mode = 2
+focus_mode = 0
+mouse_filter = 0
+disabled = true
+toggle_mode = true
+theme_override_font_sizes/font_size = 12
+text = "DAGGER"
+
+[node name="EntryToolButton0" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot0"]
+custom_minimum_size = Vector2(76, 24)
+layout_mode = 2
+focus_mode = 0
+mouse_filter = 0
+disabled = true
+theme_override_font_sizes/font_size = 12
+text = "CUTTERS"
+
+[node name="OrdnanceButton0" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot0"]
+custom_minimum_size = Vector2(114, 24)
+layout_mode = 2
+focus_mode = 0
+mouse_filter = 0
+disabled = true
+theme_override_font_sizes/font_size = 12
+text = "SMOKE x1"
+
+[node name="TreatSoldierButton0" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot0"]
+custom_minimum_size = Vector2(68, 24)
 layout_mode = 2
 mouse_filter = 0
 disabled = true
@@ -431,7 +478,7 @@ text = "TREAT"
 [node name="RosterSlot1" type="HBoxContainer" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 12
+theme_override_constants/separation = 6
 
 [node name="RosterRow1" type="Label" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot1"]
 layout_mode = 2
@@ -449,15 +496,62 @@ theme_override_font_sizes/font_size = 13
 text = "STAM 100 | ACC 100%"
 
 [node name="CalibreButton1" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot1"]
-custom_minimum_size = Vector2(90, 24)
+custom_minimum_size = Vector2(72, 24)
 layout_mode = 2
 mouse_filter = 0
 disabled = true
-theme_override_font_sizes/font_size = 14
+theme_override_font_sizes/font_size = 13
 text = "5.56MM"
 
-[node name="TreatSoldierButton1" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot1"]
+[node name="PrimaryWeaponButton1" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot1"]
+custom_minimum_size = Vector2(86, 24)
+layout_mode = 2
+focus_mode = 0
+mouse_filter = 0
+disabled = true
+theme_override_font_sizes/font_size = 12
+text = ".22 LR"
+
+[node name="SidearmButton1" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot1"]
 custom_minimum_size = Vector2(74, 24)
+layout_mode = 2
+focus_mode = 0
+mouse_filter = 0
+disabled = true
+toggle_mode = true
+theme_override_font_sizes/font_size = 12
+text = "9MM [ON]"
+
+[node name="DaggerButton1" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot1"]
+custom_minimum_size = Vector2(82, 24)
+layout_mode = 2
+focus_mode = 0
+mouse_filter = 0
+disabled = true
+toggle_mode = true
+theme_override_font_sizes/font_size = 12
+text = "DAGGER [ON]"
+
+[node name="EntryToolButton1" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot1"]
+custom_minimum_size = Vector2(76, 24)
+layout_mode = 2
+focus_mode = 0
+mouse_filter = 0
+disabled = true
+theme_override_font_sizes/font_size = 12
+text = "NO TOOL"
+
+[node name="OrdnanceButton1" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot1"]
+custom_minimum_size = Vector2(114, 24)
+layout_mode = 2
+focus_mode = 0
+mouse_filter = 0
+disabled = true
+theme_override_font_sizes/font_size = 12
+text = "SMOKE x1"
+
+[node name="TreatSoldierButton1" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot1"]
+custom_minimum_size = Vector2(68, 24)
 layout_mode = 2
 mouse_filter = 0
 disabled = true
@@ -468,7 +562,7 @@ text = "TREAT"
 [node name="RosterSlot2" type="HBoxContainer" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 12
+theme_override_constants/separation = 6
 
 [node name="RosterRow2" type="Label" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot2"]
 layout_mode = 2
@@ -486,15 +580,62 @@ theme_override_font_sizes/font_size = 13
 text = "STAM 100 | ACC 100%"
 
 [node name="CalibreButton2" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot2"]
-custom_minimum_size = Vector2(90, 24)
+custom_minimum_size = Vector2(72, 24)
 layout_mode = 2
 mouse_filter = 0
 disabled = true
-theme_override_font_sizes/font_size = 14
+theme_override_font_sizes/font_size = 13
 text = "5.56MM"
 
-[node name="TreatSoldierButton2" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot2"]
+[node name="PrimaryWeaponButton2" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot2"]
+custom_minimum_size = Vector2(86, 24)
+layout_mode = 2
+focus_mode = 0
+mouse_filter = 0
+disabled = true
+theme_override_font_sizes/font_size = 12
+text = "SUPP 5.56"
+
+[node name="SidearmButton2" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot2"]
 custom_minimum_size = Vector2(74, 24)
+layout_mode = 2
+focus_mode = 0
+mouse_filter = 0
+disabled = true
+toggle_mode = true
+theme_override_font_sizes/font_size = 12
+text = "9MM"
+
+[node name="DaggerButton2" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot2"]
+custom_minimum_size = Vector2(82, 24)
+layout_mode = 2
+focus_mode = 0
+mouse_filter = 0
+disabled = true
+toggle_mode = true
+theme_override_font_sizes/font_size = 12
+text = "DAGGER"
+
+[node name="EntryToolButton2" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot2"]
+custom_minimum_size = Vector2(76, 24)
+layout_mode = 2
+focus_mode = 0
+mouse_filter = 0
+disabled = true
+theme_override_font_sizes/font_size = 12
+text = "PRY BAR"
+
+[node name="OrdnanceButton2" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot2"]
+custom_minimum_size = Vector2(114, 24)
+layout_mode = 2
+focus_mode = 0
+mouse_filter = 0
+disabled = true
+theme_override_font_sizes/font_size = 12
+text = "PE8 x1+THERM x1"
+
+[node name="TreatSoldierButton2" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot2"]
+custom_minimum_size = Vector2(68, 24)
 layout_mode = 2
 mouse_filter = 0
 disabled = true
@@ -505,7 +646,7 @@ text = "TREAT"
 [node name="RosterSlot3" type="HBoxContainer" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 12
+theme_override_constants/separation = 6
 
 [node name="RosterRow3" type="Label" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot3"]
 layout_mode = 2
@@ -523,15 +664,62 @@ theme_override_font_sizes/font_size = 13
 text = "STAM 100 | ACC 100%"
 
 [node name="CalibreButton3" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot3"]
-custom_minimum_size = Vector2(90, 24)
+custom_minimum_size = Vector2(72, 24)
 layout_mode = 2
 mouse_filter = 0
 disabled = true
-theme_override_font_sizes/font_size = 14
+theme_override_font_sizes/font_size = 13
 text = "5.56MM"
 
-[node name="TreatSoldierButton3" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot3"]
+[node name="PrimaryWeaponButton3" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot3"]
+custom_minimum_size = Vector2(86, 24)
+layout_mode = 2
+focus_mode = 0
+mouse_filter = 0
+disabled = true
+theme_override_font_sizes/font_size = 12
+text = "M4 5.56"
+
+[node name="SidearmButton3" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot3"]
 custom_minimum_size = Vector2(74, 24)
+layout_mode = 2
+focus_mode = 0
+mouse_filter = 0
+disabled = true
+toggle_mode = true
+theme_override_font_sizes/font_size = 12
+text = "9MM"
+
+[node name="DaggerButton3" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot3"]
+custom_minimum_size = Vector2(82, 24)
+layout_mode = 2
+focus_mode = 0
+mouse_filter = 0
+disabled = true
+toggle_mode = true
+theme_override_font_sizes/font_size = 12
+text = "DAGGER"
+
+[node name="EntryToolButton3" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot3"]
+custom_minimum_size = Vector2(76, 24)
+layout_mode = 2
+focus_mode = 0
+mouse_filter = 0
+disabled = true
+theme_override_font_sizes/font_size = 12
+text = "NO TOOL"
+
+[node name="OrdnanceButton3" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot3"]
+custom_minimum_size = Vector2(114, 24)
+layout_mode = 2
+focus_mode = 0
+mouse_filter = 0
+disabled = true
+theme_override_font_sizes/font_size = 12
+text = "CLAY x1"
+
+[node name="TreatSoldierButton3" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot3"]
+custom_minimum_size = Vector2(68, 24)
 layout_mode = 2
 mouse_filter = 0
 disabled = true
@@ -548,9 +736,9 @@ theme_override_styles/panel = SubResource("StyleBoxFlat_roster_panel")
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/margin_left = 12
-theme_override_constants/margin_top = 6
+theme_override_constants/margin_top = 4
 theme_override_constants/margin_right = 12
-theme_override_constants/margin_bottom = 6
+theme_override_constants/margin_bottom = 4
 
 [node name="DayPlanStack" type="VBoxContainer" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/DayPlanPanel/MarginContainer"]
 layout_mode = 2

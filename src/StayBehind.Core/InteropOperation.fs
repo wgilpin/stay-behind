@@ -180,6 +180,39 @@ module internal InteropOperation =
         else
             Operation.toggleSoldierCalibre (ActorId actorId) op
 
+    let AvailableFragGrenades (op: OperationState) : int =
+        Operation.availableFragGrenades op
+
+    let AssignSoldierPrimaryWeapon (actorId: string) (weapon: PrimaryWeaponKind) (op: OperationState) : OperationState =
+        if String.IsNullOrWhiteSpace actorId then op else Operation.assignSoldierPrimaryWeapon (ActorId actorId) weapon op
+
+    let CycleSoldierPrimaryWeapon (actorId: string) (op: OperationState) : OperationState =
+        if String.IsNullOrWhiteSpace actorId then op else Operation.cycleSoldierPrimaryWeapon (ActorId actorId) op
+
+    let AssignSoldierSidearm (actorId: string) (equip: bool) (op: OperationState) : OperationState =
+        if String.IsNullOrWhiteSpace actorId then op else Operation.assignSoldierSidearm (ActorId actorId) equip op
+
+    let ToggleSoldierSidearm (actorId: string) (op: OperationState) : OperationState =
+        if String.IsNullOrWhiteSpace actorId then op else Operation.toggleSoldierSidearm (ActorId actorId) op
+
+    let AssignSoldierDagger (actorId: string) (equip: bool) (op: OperationState) : OperationState =
+        if String.IsNullOrWhiteSpace actorId then op else Operation.assignSoldierDagger (ActorId actorId) equip op
+
+    let ToggleSoldierDagger (actorId: string) (op: OperationState) : OperationState =
+        if String.IsNullOrWhiteSpace actorId then op else Operation.toggleSoldierDagger (ActorId actorId) op
+
+    let AssignSoldierEntryTool (actorId: string) (tool: EntryToolKind) (op: OperationState) : OperationState =
+        if String.IsNullOrWhiteSpace actorId then op else Operation.assignSoldierEntryTool (ActorId actorId) tool op
+
+    let CycleSoldierEntryTool (actorId: string) (op: OperationState) : OperationState =
+        if String.IsNullOrWhiteSpace actorId then op else Operation.cycleSoldierEntryTool (ActorId actorId) op
+
+    let AdjustSoldierOrdnance (actorId: string) (kind: LoadoutOrdnanceKind) (delta: int) (op: OperationState) : OperationState =
+        if String.IsNullOrWhiteSpace actorId then op else Operation.adjustSoldierOrdnance (ActorId actorId) kind delta op
+
+    let CycleSoldierOrdnance (actorId: string) (op: OperationState) : OperationState =
+        if String.IsNullOrWhiteSpace actorId then op else Operation.cycleSoldierOrdnance (ActorId actorId) op
+
     let TargetSiteKind (op: OperationState) : RaidSiteKind =
         SiteManifest.toRaidSiteKind op.TargetSite
 

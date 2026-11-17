@@ -160,6 +160,39 @@ module Interop =
     let ToggleSoldierCalibre (actorId: string) (op: OperationState) : OperationState =
         InteropOperation.ToggleSoldierCalibre actorId op
 
+    let AvailableFragGrenades (op: OperationState) : int =
+        InteropOperation.AvailableFragGrenades op
+
+    let AssignSoldierPrimaryWeapon (actorId: string) (weapon: PrimaryWeaponKind) (op: OperationState) : OperationState =
+        InteropOperation.AssignSoldierPrimaryWeapon actorId weapon op
+
+    let CycleSoldierPrimaryWeapon (actorId: string) (op: OperationState) : OperationState =
+        InteropOperation.CycleSoldierPrimaryWeapon actorId op
+
+    let AssignSoldierSidearm (actorId: string) (equip: bool) (op: OperationState) : OperationState =
+        InteropOperation.AssignSoldierSidearm actorId equip op
+
+    let ToggleSoldierSidearm (actorId: string) (op: OperationState) : OperationState =
+        InteropOperation.ToggleSoldierSidearm actorId op
+
+    let AssignSoldierDagger (actorId: string) (equip: bool) (op: OperationState) : OperationState =
+        InteropOperation.AssignSoldierDagger actorId equip op
+
+    let ToggleSoldierDagger (actorId: string) (op: OperationState) : OperationState =
+        InteropOperation.ToggleSoldierDagger actorId op
+
+    let AssignSoldierEntryTool (actorId: string) (tool: EntryToolKind) (op: OperationState) : OperationState =
+        InteropOperation.AssignSoldierEntryTool actorId tool op
+
+    let CycleSoldierEntryTool (actorId: string) (op: OperationState) : OperationState =
+        InteropOperation.CycleSoldierEntryTool actorId op
+
+    let AdjustSoldierOrdnance (actorId: string) (kind: LoadoutOrdnanceKind) (delta: int) (op: OperationState) : OperationState =
+        InteropOperation.AdjustSoldierOrdnance actorId kind delta op
+
+    let CycleSoldierOrdnance (actorId: string) (op: OperationState) : OperationState =
+        InteropOperation.CycleSoldierOrdnance actorId op
+
     let TargetSiteKind (op: OperationState) : RaidSiteKind =
         InteropOperation.TargetSiteKind op
 

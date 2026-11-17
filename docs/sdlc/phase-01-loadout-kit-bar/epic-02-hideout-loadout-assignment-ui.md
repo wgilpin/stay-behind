@@ -47,3 +47,69 @@ On `HideoutScreen`, the Stockpile panel displays the squad's remaining covert `A
 - Remember `AGENTS.md`: do NOT overload public C# methods tested via `Type.GetMethod(name, flags)` without parameter types (avoid `AmbiguousMatchException`), and check `HideoutArmouryTests` for existing `ToggleSoldierCalibre` and `BuildViewModel` contracts.
 - Keep `HideoutScreenController.cs`, `.Bindings.cs`, `.Formatting.cs`, and `.Loadouts.cs` each well below `750` lines.
 - Preserve existing `HideoutScreen.tscn` node names (`RosterSlot0..3`, `RosterRow0..3`, `ReadinessLabel0..3`, `CalibreButton0..3`, `TreatSoldierButton0..3`, `StockpileSummaryLabel`, etc.) and ensure every non-button Control added to `HideoutScreen.tscn` sets `mouse_filter = 2` and every Button sets `mouse_filter = 0`.
+
+---
+
+## Build note — 2026-11-16
+
+**Result:** green
+
+### Tasks done
+
+- Added `LoadoutOrdnanceKind` plus pure `ArmouryStock` checkout/return and covert-ordnance pool helpers to `src/StayBehind.Core/Loadout.fs`.
+- Implemented atomic pool-guarded loadout assignment and cycling in `src/StayBehind.Core/OperationHideout.fs`, `Operation.fs`, `InteropOperation.fs`, and `Interop.fs` (`AssignSoldierPrimaryWeapon`, `CycleSoldierPrimaryWeapon`, `AssignSoldierSidearm`, `ToggleSoldierSidearm`, `AssignSoldierDagger`, `ToggleSoldierDagger`, `AssignSoldierEntryTool`, `CycleSoldierEntryTool`, `AdjustSoldierOrdnance`, `CycleSoldierOrdnance`, `AvailableFragGrenades`), keeping `EquippedCalibre` synced with `PrimaryWeapon` and blocking edits on KIA soldiers or non-active operations.
+- Exposed non-overloaded actor-ID and slot-index loadout assignment/cycling methods on `OperationSessionCoordinator` and `OperationSession` in `src/StayBehind/Scripts/CoreBridge/OperationSession.cs`.
+- Extended `HideoutViewModel` (`HideoutScreenViewModel.cs`), `HideoutScreenController.Formatting.cs`, `HideoutScreenController.Bindings.cs`, and new partial `src/StayBehind/Scripts/Presentation/HideoutScreenController.Loadouts.cs` to format `ArmouryStock` inside `StockpileSummaryText`/`ArmourySummaryText`, bind `PrimaryWeaponButton0..3`, `SidearmButton0..3`, `DaggerButton0..3`, `EntryToolButton0..3`, and `OrdnanceButton0..3`, and disable buttons for KIA soldiers or exhausted pools.
+- Updated `src/StayBehind/Scenes/Ui/HideoutScreen.tscn` with compact per-slot loadout buttons (`mouse_filter = 0`), widened `HideoutPanel` (`1060px`), and tightened vertical panel margins/separation so the full screen stays within `1280x720` (`1060x692` verified in headless Godot).
+
+### Tests added
+
+- `tests/StayBehind.Core.Tests/LoadoutArmouryTests.fs`:
+  - `OperationSession_assigns_and_cycles_per_soldier_loadouts_within_ArmouryStock_pool`
+  - `HideoutViewModel_displays_ArmouryStock_and_per_slot_loadout_controls_into_QueueRaid`
+
+### Suite result
+
+- `/usr/local/share/dotnet/dotnet build StayBehind.sln && /usr/local/share/dotnet/dotnet test tests/StayBehind.Core.Tests --no-build`
+- `Build succeeded. 0 Warning(s) 0 Error(s)`
+- `Passed!  - Failed:     0, Passed:   248, Skipped:     0, Total:   248, Duration: 324 ms - StayBehind.Core.Tests.dll (net10.0)`
+- Headless Godot check (`HOME=/tmp/godot_home /Applications/Godot_mono.app/Contents/MacOS/Godot --headless --path src/StayBehind --script .../verify_hideout_loadouts.gd`): `HIDEOUT_LOADOUT_UI_OK min_size=(1060.0, 692.0) stockpile_lines=4`
+
+### Deviations from the plan
+
+- Kept `InteropOperationDtos.fs` unchanged because `OperationSnapshotDto.Armoury` and `PersistentSoldierSnapshotDto.Loadout` were already exposed in Epic 01.
+- Placed all new Hideout UI loadout button controls inline inside `RosterSlot0..3` and exposed `CycleRoster*` / `ToggleRoster*` slot actions alongside `AdjustSoldierOrdnance` on `OperationSessionCoordinator`/`OperationSession` rather than adding separate per-ordnance +/- buttons to the 720p row.
+
+### Follow-ups
+
+- Wire in-raid `SelectedSoldierCard` kit strip UI and resolve `ISS-2` (`G` key priority) in `epic-03-tactical-kit-bar-and-iss2-fix`.
+
+### Tooling / Invariant candidates
+
+- In headless GDScript `SceneTree` verification scripts (`--script`), instantiate and attach UI scenes in `_initialize()` and defer assertions via `call_deferred` rather than asserting in `_init()`, because C# `_Ready()` executes after the node enters the live `SceneTree`.
+
+---
+
+## Review — 2026-11-16
+
+**Verdict:** pass
+
+### Acceptance criteria
+
+| AC | Met | Proved by |
+|---|---|---|
+| AC-1 | yes | `LoadoutArmouryTests.OperationSession_assigns_and_cycles_per_soldier_loadouts_within_ArmouryStock_pool` |
+| AC-2 | yes | `LoadoutArmouryTests.HideoutViewModel_displays_ArmouryStock_and_per_slot_loadout_controls_into_QueueRaid` |
+| AC-3 | yes | `LoadoutArmouryTests.HideoutViewModel_displays_ArmouryStock_and_per_slot_loadout_controls_into_QueueRaid` |
+
+### Drift
+
+None.
+
+### Findings
+
+None.
+
+### Follow-ups
+
+None.
