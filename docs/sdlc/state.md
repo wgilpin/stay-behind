@@ -21,10 +21,10 @@ Updated: 2026-11-16
 
 ## Phases
 
-- [ ] 01-loadout-kit-bar — in progress
+- [x] 01-loadout-kit-bar — done
   - [x] epic-01-loadout-armoury-and-use-kit-item — merged 2026-11-16
   - [x] epic-02-hideout-loadout-assignment-ui — merged 2026-11-16
-  - [x] epic-03-tactical-kit-bar-and-iss2-fix — reviewed 2026-11-16
+  - [x] epic-03-tactical-kit-bar-and-iss2-fix — merged 2026-11-16
 
 - [ ] 02-acoustics-corpse-discovery — pending
 
@@ -37,5 +37,5 @@ Updated: 2026-11-16
 ## Notes for a fresh session
 
 - Completed Slice 1, 2A, and 2B artifacts are archived in `docs/sdlc-slice-1/`, `docs/sdlc-slice-2a/`, and `docs/sdlc-slice-2b/`.
-- `docs/sdlc/issues.md` retains `ISS-1` (fixed; asserted by tests) and open `ISS-2` (`G` key priority between grenade targeting and grounding a hover-locked drone, scheduled for Phase 01).
+- `docs/sdlc/issues.md` retains `ISS-1` (fixed) and `ISS-2` (fixed in Phase 01); both are asserted by tests.
 - Full north-star design lives in `docs/stay-behind full concept.md`.
