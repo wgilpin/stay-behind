@@ -1,4 +1,4 @@
-[gd_scene load_steps=28 format=3 uid="uid://c8roadsiderelaypoichunk01"]
+[gd_scene load_steps=43 format=3 uid="uid://c8roadsiderelaypoichunk01"]
 
 [ext_resource type="Script" path="res://Scripts/World/ChunkAnchorNode.cs" id="1_anchor"]
 [ext_resource type="Material" path="res://Assets/Environment/mat_uk_pasture_grass.tres" id="2_grass"]
@@ -11,6 +11,9 @@
 [ext_resource type="PackedScene" path="res://Assets/Environment/uk_comms_relay_mast.glb" id="9_mast_glb"]
 [ext_resource type="PackedScene" path="res://Assets/Environment/uk_field_gatepost.glb" id="10_gatepost_glb"]
 [ext_resource type="PackedScene" path="res://Assets/Environment/uk_yard_trough.glb" id="11_trough_glb"]
+[ext_resource type="Material" path="res://Assets/Environment/mat_uk_pharmacy_render.tres" id="12_pharmacy_render"]
+[ext_resource type="Material" path="res://Assets/Environment/mat_uk_weathered_timber.tres" id="13_timber"]
+[ext_resource type="Material" path="res://Assets/Environment/mat_uk_ironwork.tres" id="14_iron"]
 
 [sub_resource type="PlaneMesh" id="PlaneMesh_ground"]
 material = ExtResource("2_grass")
@@ -35,6 +38,18 @@ size = Vector3(0.4, 3.2, 3.5)
 [sub_resource type="BoxShape3D" id="Shape_pharmacy_door_lintel"]
 size = Vector3(0.4, 0.72, 3)
 
+[sub_resource type="BoxShape3D" id="Shape_pharmacy_backroom_east"]
+size = Vector3(0.24, 3.2, 4.0)
+
+[sub_resource type="BoxShape3D" id="Shape_pharmacy_backroom_sw"]
+size = Vector3(1.05, 3.2, 0.24)
+
+[sub_resource type="BoxShape3D" id="Shape_pharmacy_backroom_se"]
+size = Vector3(1.17, 3.2, 0.24)
+
+[sub_resource type="BoxShape3D" id="Shape_pharmacy_backroom_lintel"]
+size = Vector3(1.6, 0.72, 0.24)
+
 [sub_resource type="BoxShape3D" id="Shape_pharmacy_floor"]
 size = Vector3(8, 0.1, 10)
 
@@ -53,6 +68,12 @@ size = Vector3(10.2, 2.3, 0.3)
 [sub_resource type="BoxShape3D" id="Shape_compound_fence_ew"]
 size = Vector3(0.3, 2.3, 10.2)
 
+[sub_resource type="BoxShape3D" id="Shape_compound_fence_e_north"]
+size = Vector3(0.3, 2.3, 3.85)
+
+[sub_resource type="BoxShape3D" id="Shape_compound_fence_e_south"]
+size = Vector3(0.3, 2.3, 2.85)
+
 [sub_resource type="BoxShape3D" id="Shape_compound_fence_sw"]
 size = Vector3(1.5, 2.3, 0.3)
 
@@ -61,6 +82,52 @@ size = Vector3(5.5, 2.3, 0.3)
 
 [sub_resource type="BoxShape3D" id="Shape_compound_mast_base"]
 size = Vector3(1.4, 2.2, 1.4)
+
+[sub_resource type="BoxShape3D" id="Shape_wire_relay"]
+size = Vector3(0.35, 2.3, 3.5)
+
+[sub_resource type="BoxShape3D" id="Shape_backroom_door"]
+size = Vector3(1.7, 2.5, 0.28)
+
+[sub_resource type="QuadMesh" id="QuadMesh_partition_east"]
+material = ExtResource("12_pharmacy_render")
+size = Vector2(4.0, 2.6)
+
+[sub_resource type="QuadMesh" id="QuadMesh_partition_sw"]
+material = ExtResource("12_pharmacy_render")
+size = Vector2(1.05, 2.6)
+
+[sub_resource type="QuadMesh" id="QuadMesh_partition_se"]
+material = ExtResource("12_pharmacy_render")
+size = Vector2(1.17, 2.6)
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_wire_post"]
+material = ExtResource("14_iron")
+top_radius = 0.045
+bottom_radius = 0.055
+height = 2.15
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_wire_strand"]
+material = ExtResource("14_iron")
+top_radius = 0.012
+bottom_radius = 0.012
+height = 3.5
+
+[sub_resource type="QuadMesh" id="QuadMesh_backroom_door"]
+material = ExtResource("13_timber")
+size = Vector2(1.6, 2.4)
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_door_bar"]
+material = ExtResource("14_iron")
+top_radius = 0.03
+bottom_radius = 0.03
+height = 1.35
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_lookout_post"]
+material = ExtResource("13_timber")
+top_radius = 0.075
+bottom_radius = 0.09
+height = 1.55
 
 [node name="RoadsideRelayPoi" type="Node3D"]
 metadata/chunk_id = "roadside_relay_poi"
@@ -99,6 +166,32 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10.5, 0, 3)
 
 [node name="RoofVisual" parent="RoadsidePharmacy" instance=ExtResource("6_pharmacy_roof_glb")]
 
+[node name="BackroomPartitionVisual" type="Node3D" parent="RoadsidePharmacy"]
+
+[node name="PartitionEastOut" type="MeshInstance3D" parent="RoadsidePharmacy/BackroomPartitionVisual"]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 0.02, 1.3, -2.8)
+mesh = SubResource("QuadMesh_partition_east")
+
+[node name="PartitionEastIn" type="MeshInstance3D" parent="RoadsidePharmacy/BackroomPartitionVisual"]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, -0.22, 1.3, -2.8)
+mesh = SubResource("QuadMesh_partition_east")
+
+[node name="PartitionSwSouth" type="MeshInstance3D" parent="RoadsidePharmacy/BackroomPartitionVisual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.275, 1.3, -0.68)
+mesh = SubResource("QuadMesh_partition_sw")
+
+[node name="PartitionSwNorth" type="MeshInstance3D" parent="RoadsidePharmacy/BackroomPartitionVisual"]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, -3.275, 1.3, -0.92)
+mesh = SubResource("QuadMesh_partition_sw")
+
+[node name="PartitionSeSouth" type="MeshInstance3D" parent="RoadsidePharmacy/BackroomPartitionVisual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.565, 1.3, -0.68)
+mesh = SubResource("QuadMesh_partition_se")
+
+[node name="PartitionSeNorth" type="MeshInstance3D" parent="RoadsidePharmacy/BackroomPartitionVisual"]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, -0.565, 1.3, -0.92)
+mesh = SubResource("QuadMesh_partition_se")
+
 [node name="WallsBody" type="StaticBody3D" parent="RoadsidePharmacy"]
 collision_layer = 4
 collision_mask = 0
@@ -126,6 +219,22 @@ shape = SubResource("Shape_pharmacy_wall_epier")
 [node name="EastDoorLintel" type="CollisionShape3D" parent="RoadsidePharmacy/WallsBody"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.8, 2.84, 0)
 shape = SubResource("Shape_pharmacy_door_lintel")
+
+[node name="BackroomEastWall" type="CollisionShape3D" parent="RoadsidePharmacy/WallsBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.1, 1.6, -2.8)
+shape = SubResource("Shape_pharmacy_backroom_east")
+
+[node name="BackroomSouthWestPier" type="CollisionShape3D" parent="RoadsidePharmacy/WallsBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.275, 1.6, -0.8)
+shape = SubResource("Shape_pharmacy_backroom_sw")
+
+[node name="BackroomSouthEastPier" type="CollisionShape3D" parent="RoadsidePharmacy/WallsBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.565, 1.6, -0.8)
+shape = SubResource("Shape_pharmacy_backroom_se")
+
+[node name="BackroomDoorLintel" type="CollisionShape3D" parent="RoadsidePharmacy/WallsBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.95, 2.84, -0.8)
+shape = SubResource("Shape_pharmacy_backroom_lintel")
 
 [node name="FloorBody" type="StaticBody3D" parent="RoadsidePharmacy"]
 collision_layer = 1
@@ -174,9 +283,13 @@ collision_mask = 0
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.15, -5)
 shape = SubResource("Shape_compound_fence_n")
 
-[node name="EastFence" type="CollisionShape3D" parent="CommsRelayCompound/CompoundWalls"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5, 1.15, 0)
-shape = SubResource("Shape_compound_fence_ew")
+[node name="EastFenceNorth" type="CollisionShape3D" parent="CommsRelayCompound/CompoundWalls"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5, 1.15, -3.175)
+shape = SubResource("Shape_compound_fence_e_north")
+
+[node name="EastFenceSouth" type="CollisionShape3D" parent="CommsRelayCompound/CompoundWalls"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5, 1.15, 3.675)
+shape = SubResource("Shape_compound_fence_e_south")
 
 [node name="WestFence" type="CollisionShape3D" parent="CommsRelayCompound/CompoundWalls"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5, 1.15, 0)
@@ -194,16 +307,81 @@ shape = SubResource("Shape_compound_fence_se")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.8, 1.1, -1.5)
 shape = SubResource("Shape_compound_mast_base")
 
+[node name="RelayEastWireObstacle" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 15, 0, -13.5)
+collision_layer = 64
+collision_mask = 0
+metadata/breach_node_id = "breach-relay-wire"
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="RelayEastWireObstacle"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.15, 0)
+shape = SubResource("Shape_wire_relay")
+
+[node name="PostNorth" type="MeshInstance3D" parent="RelayEastWireObstacle"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.075, -1.65)
+mesh = SubResource("CylinderMesh_wire_post")
+
+[node name="PostMid" type="MeshInstance3D" parent="RelayEastWireObstacle"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.075, 0)
+mesh = SubResource("CylinderMesh_wire_post")
+
+[node name="PostSouth" type="MeshInstance3D" parent="RelayEastWireObstacle"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.075, 1.65)
+mesh = SubResource("CylinderMesh_wire_post")
+
+[node name="WireLow" type="MeshInstance3D" parent="RelayEastWireObstacle"]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0.55, 0)
+mesh = SubResource("CylinderMesh_wire_strand")
+
+[node name="WireMid" type="MeshInstance3D" parent="RelayEastWireObstacle"]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 1.15, 0)
+mesh = SubResource("CylinderMesh_wire_strand")
+
+[node name="WireHigh" type="MeshInstance3D" parent="RelayEastWireObstacle"]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 1.75, 0)
+mesh = SubResource("CylinderMesh_wire_strand")
+
+[node name="WireTop" type="MeshInstance3D" parent="RelayEastWireObstacle"]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 2.1, 0)
+mesh = SubResource("CylinderMesh_wire_strand")
+
+[node name="BackroomLockedDoorObstacle" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -13.25, 0, 2.2)
+collision_layer = 4
+collision_mask = 0
+metadata/breach_node_id = "breach-relay-backroom-door"
+metadata/open_rotation_y_deg = 95.0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="BackroomLockedDoorObstacle"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.8, 1.25, 0)
+shape = SubResource("Shape_backroom_door")
+
+[node name="DoorFaceSouth" type="MeshInstance3D" parent="BackroomLockedDoorObstacle"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.8, 1.2, 0.07)
+mesh = SubResource("QuadMesh_backroom_door")
+
+[node name="DoorFaceNorth" type="MeshInstance3D" parent="BackroomLockedDoorObstacle"]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0.8, 1.2, -0.07)
+mesh = SubResource("QuadMesh_backroom_door")
+
+[node name="IronCrossbar" type="MeshInstance3D" parent="BackroomLockedDoorObstacle"]
+transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, 0.8, 1.05, 0.09)
+mesh = SubResource("CylinderMesh_door_bar")
+
 [node name="RoadsideProps" type="Node3D" parent="."]
 
 [node name="GatepostSouthWest" parent="RoadsideProps" instance=ExtResource("10_gatepost_glb")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.5, 0, 13.5)
 
 [node name="GatepostSouthEast" parent="RoadsideProps" instance=ExtResource("10_gatepost_glb")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.5, 0, 13.5)
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 6.5, 0, 13.5)
 
 [node name="RoadsideTrough" parent="RoadsideProps" instance=ExtResource("11_trough_glb")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.8, 0, -6.5)
+
+[node name="EastFlankLookoutPost" type="MeshInstance3D" parent="RoadsideProps"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 17.6, 0.775, -9)
+mesh = SubResource("CylinderMesh_lookout_post")
 
 [node name="Anchors" type="Node3D" parent="."]
 
@@ -214,6 +392,20 @@ Kind = 0
 AnchorId = "South"
 OutwardNormal = Vector3(0, 0, 1)
 SocketProfile = "flat_60m"
+
+[node name="WireFenceBreachAnchor" type="Marker3D" parent="Anchors"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 15, 0, -13.5)
+script = ExtResource("1_anchor")
+Kind = 12
+AnchorId = "breach-relay-wire"
+FixtureLabel = "Compound East Wire"
+
+[node name="LockedDoorBreachAnchor" type="Marker3D" parent="Anchors"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -12.45, 0, 2.2)
+script = ExtResource("1_anchor")
+Kind = 13
+AnchorId = "breach-relay-backroom-door"
+FixtureLabel = "Backroom Door"
 
 [node name="LootPharmacyDispensary" type="Marker3D" parent="Anchors"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -9.2, 0, 5.2)
@@ -340,19 +532,19 @@ Kind = 11
 AnchorId = "wp-3"
 
 [node name="BivouacPatrol4" type="Marker3D" parent="Anchors"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0, 6)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 16.8, 0, -8.5)
 script = ExtResource("1_anchor")
 Kind = 3
 AnchorId = "patrol-4"
 
 [node name="Wp1" type="Marker3D" parent="Anchors/BivouacPatrol4"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -5)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.4, 0, -4.5)
 script = ExtResource("1_anchor")
 Kind = 11
 AnchorId = "wp-1"
 
 [node name="Wp2" type="Marker3D" parent="Anchors/BivouacPatrol4"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1, 0, -9.5)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.3, 0, 4.5)
 script = ExtResource("1_anchor")
 Kind = 11
 AnchorId = "wp-2"
@@ -440,25 +632,25 @@ Kind = 11
 AnchorId = "wp-3"
 
 [node name="SweepPatrol4" type="Marker3D" parent="Anchors"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 16.5, 0, -4)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 17, 0, -8)
 script = ExtResource("1_anchor")
 Kind = 4
 AnchorId = "sweep-4"
 
 [node name="Wp1" type="Marker3D" parent="Anchors/SweepPatrol4"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -2)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.2, 0, -5.5)
 script = ExtResource("1_anchor")
 Kind = 11
 AnchorId = "wp-1"
 
 [node name="Wp2" type="Marker3D" parent="Anchors/SweepPatrol4"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 9)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 12)
 script = ExtResource("1_anchor")
 Kind = 11
 AnchorId = "wp-2"
 
 [node name="Wp3" type="Marker3D" parent="Anchors/SweepPatrol4"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10, 0, -1)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10, 0, 2)
 script = ExtResource("1_anchor")
 Kind = 11
 AnchorId = "wp-3"

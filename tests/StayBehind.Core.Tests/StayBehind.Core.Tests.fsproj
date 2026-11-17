@@ -88,6 +88,7 @@
     <Compile Include="StealthSensorsAndAudioTests.fs" />
     <Compile Include="QuietBreachAndStashesTests.fs" />
     <Compile Include="BreachSensorsAndHudTests.fs" />
+    <Compile Include="UpgradedPoiRoutesTests.fs" />
   </ItemGroup>
 
   <ItemGroup>

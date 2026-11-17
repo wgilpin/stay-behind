@@ -647,6 +647,17 @@ public partial class OperationSession : Node
         return _coordinator.QueueRaid();
     }
 
+    public bool QueueCampaignRaidForSite(string siteId)
+    {
+        _coordinator.StartNewOperation();
+        if (!string.IsNullOrWhiteSpace(siteId))
+        {
+            _coordinator.SelectTargetSiteById(siteId);
+        }
+
+        return _coordinator.QueueRaid() != null;
+    }
+
     public bool LaunchRaid()
     {
         string raidScenePath = _coordinator.TryQueueRaidScenePath();
