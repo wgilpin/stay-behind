@@ -505,3 +505,68 @@ let ``Standalone_fallbacks_engine_free_Core_zero_BoxMesh_and_750_line_ceiling_ho
         Assert.False(relayState.AllowOpenExtraction)
         Assert.Equal(4, (Interop.ToSnapshot farmState).Soldiers |> Array.sumBy (fun s -> s.Grenades))
         Assert.Equal(4, (Interop.ToSnapshot relayState).Soldiers |> Array.sumBy (fun s -> s.Grenades)))
+
+[<Fact>]
+let ``ISS_5_grenade_targeting_cursor_shows_grenade_in_range_diagonal_slash_out_of_range_and_throws_on_click`` () =
+    let repoRoot = findRepoRoot ()
+    let raycastCs = File.ReadAllText(Path.Combine(repoRoot, "src", "StayBehind", "Scripts", "Input", "CommandController.RaycastAndSelection.cs"))
+    Assert.Contains("TryHandleGrenadeClick", raycastCs)
+
+    withStayBehindAssembly (fun _ asm ->
+        let publicStatic = BindingFlags.Public ||| BindingFlags.Static
+        let cmdType = asm.GetType("StayBehind.PlayerInput.CommandController", throwOnError = true)
+        let cursorEnum = cmdType.GetNestedType("GrenadeCursorState", BindingFlags.Public)
+        Assert.NotNull(cursorEnum)
+
+        let resolveCursor = cmdType.GetMethod("ResolveGrenadeCursorState", publicStatic)
+        Assert.NotNull(resolveCursor)
+
+        let buildRgba = cmdType.GetMethod("BuildGrenadeCursorRgba32", publicStatic)
+        Assert.NotNull(buildRgba)
+
+        let stateDefault = Enum.Parse(cursorEnum, "Default")
+        let stateInRange = Enum.Parse(cursorEnum, "InRange")
+        let stateOutOfRange = Enum.Parse(cursorEnum, "OutOfRange")
+
+        let snap = Interop.ToSnapshot(Interop.CreateSlice1Scenario(Interop.DefaultSlice1Config()))
+        let s1 = snap.Soldiers |> Array.find (fun s -> s.Id = "soldier-1")
+        let inRangePt = Vec3.create s1.Position.X 0.0f (s1.Position.Z - 8.0f)
+        let outOfRangePt = Vec3.create s1.Position.X 0.0f (s1.Position.Z - 20.0f)
+
+        Assert.Equal(stateDefault, resolveCursor.Invoke(null, [| box false; box snap; box "soldier-1"; box true; box inRangePt |]))
+        Assert.Equal(stateInRange, resolveCursor.Invoke(null, [| box true; box snap; box "soldier-1"; box true; box inRangePt |]))
+        Assert.Equal(stateOutOfRange, resolveCursor.Invoke(null, [| box true; box snap; box "soldier-1"; box true; outOfRangePt |]))
+        Assert.Equal(stateOutOfRange, resolveCursor.Invoke(null, [| box true; box snap; box "soldier-1"; box false; Vec3.zero |]))
+
+        let inArgs : obj[] = [| box false; 0 |]
+        let inPixels = buildRgba.Invoke(null, inArgs) :?> byte[]
+        let size = inArgs.[1] :?> int
+        Assert.True(size >= 24 && size <= 64, $"Expected cursor size 24..64, got {size}")
+        Assert.Equal(size * size * 4, inPixels.Length)
+
+        let outArgs : obj[] = [| box true; 0 |]
+        let outPixels = buildRgba.Invoke(null, outArgs) :?> byte[]
+        Assert.Equal(size * size * 4, outPixels.Length)
+
+        let countVisibleAndRedSlash (buf: byte[]) =
+            let mutable opaque = 0
+            let mutable redSlash = 0
+            for i in 0 .. 4 .. buf.Length - 4 do
+                let r, g, b, a = int buf.[i], int buf.[i + 1], int buf.[i + 2], int buf.[i + 3]
+                if a > 200 then
+                    opaque <- opaque + 1
+                    if r > g + 80 && r > b + 80 then
+                        redSlash <- redSlash + 1
+            opaque, redSlash
+
+        let inOpaque, inRed = countVisibleAndRedSlash inPixels
+        let outOpaque, outRed = countVisibleAndRedSlash outPixels
+        Assert.True(inOpaque >= 80, $"Expected visible grenade icon pixels, got {inOpaque}")
+        Assert.Equal(0, inRed)
+        Assert.True(outRed >= 20, $"Expected diagonal out-of-range slash pixels, got {outRed}")
+        Assert.True(outOpaque >= inOpaque)
+
+        let hudType = asm.GetType("StayBehind.Presentation.TacticalHud", throwOnError = true)
+        let formatGrenadePrompt = hudType.GetMethod("FormatSelectedGrenadesText", publicStatic)
+        let promptActive = formatGrenadePrompt.Invoke(null, [| box s1; box true |]) :?> string
+        Assert.Contains("CLICK: THROW <= 16m", promptActive))

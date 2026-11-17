@@ -34,3 +34,11 @@ or `dropped`. This file records issues. It never records stage status.
 **Lands in:** unplanned
 
 `src/StayBehind/Scripts/Presentation/BuildingOcclusionController.Discovery.cs` (`ShouldExcludeFromBuildingOcclusion`, asserted by `tests/StayBehind.Core.Tests/MultiChunkOcclusionAndPlannerTests.fs`) excluded `"Trees"` and `"Tree*"` from camera occlusion transparency, leaving soldiers and spotted patrols hidden behind canopies. Removed the tree name exclusion and added `IsTreeGroupContainer` descent through `Trees` group containers so each `StaticBody3D` tree fades individually.
+
+## ISS-5 — Grenade targeting mode lacks a grenade mouse cursor, out-of-range diagonal slash, and click-to-throw on left-click
+
+**Raised:** 2026-11-17
+**Status:** fixed 2026-11-17
+**Lands in:** fixed on main
+
+Added procedural grenade / out-of-range slashed-grenade custom cursors (`Input.SetCustomMouseCursor`, `ResolveGrenadeCursorState`, `BuildGrenadeCursorRgba32`) and click-to-throw for both left-click and right-click in `src/StayBehind/Scripts/Input/CommandController.Grenades.cs` and `CommandController.RaycastAndSelection.cs` (HUD prompt in `TacticalHud.Formatting.cs`); verified by `ISS_5_grenade_targeting_cursor_shows_grenade_in_range_diagonal_slash_out_of_range_and_throws_on_click` in `tests/StayBehind.Core.Tests/GrenadesAndFinaleTests.fs`.

@@ -556,7 +556,7 @@ public partial class CommandController : Node
 
         if (_isGrenadeTargetingMode)
         {
-            return TryHandleGrenadeRightClick(screenPosition, snapshot);
+            return TryHandleGrenadeClick(screenPosition, snapshot);
         }
 
         var exclude = new Godot.Collections.Array<Rid>();

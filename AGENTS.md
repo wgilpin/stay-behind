@@ -1,6 +1,6 @@
 # Stay-Behind UK — Repository Agent Rules
 
-- **File Size Limit (750 lines):** If any source file exceeds **750 lines**, evaluate splitting it into smaller, cohesive, single-responsibility modules (F#) or `partial` classes / extracted types (C#) before adding substantial new code to it.
+- **File Size Limit (400 lines):** If any source file exceeds **400 lines** with a hard cap of **600 lines**, evaluate splitting it into smaller, cohesive, single-responsibility modules (F#) or `partial` classes / extracted types (C#) before adding substantial new code to it.
   - Before splitting or renaming any file, check `tests/StayBehind.Core.Tests/` and `.tscn` files for hardcoded file paths or source-text scans (several C# presenter/service tests read exact `.cs` file paths directly, and `.tscn` scenes bind primary C# script paths).
 - **Phase & Epic Slicing:**
   - **Separate Godot scene/navmesh authoring from core logic:** Keep `.tscn` map/UI scene construction, asset placement, and `NavigationRegion3D` baking in dedicated epics separate from `StayBehind.Core` (F# sim/interop + xUnit) and pure C# presenter/audio logic so headless Godot toolchain issues do not stall simulation work.

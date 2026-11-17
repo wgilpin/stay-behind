@@ -101,6 +101,11 @@ public partial class CommandController
 
     public bool HandleLeftClickAt(Vector2 screenPosition)
     {
+        if (_isGrenadeTargetingMode && _simulationHost != null)
+        {
+            return TryHandleGrenadeClick(screenPosition, _simulationHost.CurrentSnapshot);
+        }
+
         var exclude = new Godot.Collections.Array<Rid>();
         for (int pass = 0; pass < MaxClickRaycastPasses; pass++)
         {

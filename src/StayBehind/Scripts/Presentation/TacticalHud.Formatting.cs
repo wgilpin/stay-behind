@@ -325,7 +325,7 @@ public partial class TacticalHud
         }
 
         return isGrenadeTargetingMode
-            ? $"GRENADES: {count} [RMB: THROW <= 16m | G: CANCEL]"
+            ? $"GRENADES: {count} [CLICK: THROW <= 16m | G: CANCEL]"
             : $"GRENADES: {count} [G: AIM GRENADE]";
     }
 
