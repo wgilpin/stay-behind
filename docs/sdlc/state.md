@@ -26,10 +26,10 @@ Updated: 2026-11-17
   - [x] epic-02-hideout-loadout-assignment-ui — merged 2026-11-16
   - [x] epic-03-tactical-kit-bar-and-iss2-fix — merged 2026-11-16
 
-- [ ] 02-acoustics-corpse-discovery — in progress
+- [x] 02-acoustics-corpse-discovery — done
   - [x] epic-01-weapon-profiles-acoustics — merged 2026-11-17
   - [x] epic-02-corpse-checkin-windows — merged 2026-11-17
-  - [x] epic-03-sensors-audio-hud — reviewed 2026-11-17
+  - [x] epic-03-sensors-audio-hud — merged 2026-11-17
 
 - [ ] 03-quiet-entry-routes — pending
 
