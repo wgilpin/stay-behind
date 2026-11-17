@@ -37,6 +37,8 @@ module internal InteropFixtureMapping =
         match ev with
         | Pe8Armed(actorId, fixtureId, pos) ->
             make SimEventKind.Pe8Armed (ActorId.value actorId) (NodeId.value fixtureId) pos AcousticTier.MeleeSilent
+        | ThermiteStarted(actorId, fixtureId, pos) ->
+            make SimEventKind.ThermiteStarted (ActorId.value actorId) (NodeId.value fixtureId) pos AcousticTier.MeleeSilent
         | FixtureDestroyed(fixtureId, pos, isBlast) ->
             let tier = if isBlast then AcousticTier.LoudUnsuppressed else AcousticTier.MeleeSilent
             make SimEventKind.FixtureDestroyed "" (NodeId.value fixtureId) pos tier

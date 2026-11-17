@@ -587,6 +587,7 @@ module internal InteropSnapshotMapping =
                 | ClaymoreDetonated(mineId, ownerId, pos) ->
                     makeEventDto SimEventKind.ClaymoreDetonated (ActorId.value ownerId) (mineId.ToString()) pos pos true mineId 0 AcousticTier.LoudUnsuppressed
                 | Pe8Armed _
+                | ThermiteStarted _
                 | FixtureDestroyed _ -> InteropFixtureMapping.toSabotageEventDto ev)
             |> List.toArray
 

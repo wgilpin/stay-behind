@@ -1,6 +1,6 @@
 namespace StayBehind.Core
 
-/// Delay-fuzed PE8 planting, countdown and blast on exterior sabotage fixtures.
+/// Delay-fuzed PE8 and silent thermite sabotage: planting, countdown, burn, patrol spotting and QRF degrade.
 /// Runs ahead of the main step so a blast reaches the QRF trigger scan like a claymore.
 module SabotageFixtures =
     /// How far from the clicked point a fixture may sit and still be targeted.
@@ -15,6 +15,27 @@ module SabotageFixtures =
             | DelayArmed _
             | DestroyedBlast -> true
             | _ -> false)
+
+    let private isRackBurned (fixture: TacticalFixture) : bool =
+        NodeId.value fixture.Id = Sabotage.RelayRackThermiteFixtureId
+        && (match fixture.State with
+            | BurningThermite _
+            | DestroyedSilent -> true
+            | _ -> false)
+
+    let private isWrecked (fixture: TacticalFixture) : bool =
+        match fixture.State with
+        | DestroyedSilent
+        | DestroyedBlast -> true
+        | _ -> false
+
+    /// 1.5x once any generator or patrol vehicle is wrecked, else 1x. Applied when a QRF countdown starts.
+    let qrfDurationScale (state: SimulationState) : float32 =
+        if state.TacticalFixtures
+           |> Map.exists (fun id f -> isWrecked f && Sabotage.isQrfInfrastructureId (NodeId.value id)) then
+            Sabotage.QrfDegradeFactor
+        else
+            1.0f
 
     /// True when a living soldier carries PE8 and the relay mast is still intact.
     let canRigRelay (state: SimulationState) : bool =
@@ -56,6 +77,40 @@ module SabotageFixtures =
             | _ -> soldiers, fixtures, revEvents
         | _ -> soldiers, fixtures, revEvents
 
+    let private tryThermite
+        (actorId: ActorId)
+        (target: Vec3)
+        (soldiers: Map<ActorId, SoldierState>)
+        (fixtures: Map<NodeId, TacticalFixture>)
+        (revEvents: SimEvent list)
+        : Map<ActorId, SoldierState> * Map<NodeId, TacticalFixture> * SimEvent list =
+        match Map.tryFind actorId soldiers with
+        | Some soldier when soldier.Hp > 0 && soldier.Loadout.ThermiteCharges > 0 ->
+            let flatTarget = Vec3.flattenXZ target
+            let candidate =
+                fixtures
+                |> Map.toSeq
+                |> Seq.map snd
+                |> Seq.filter (fun f ->
+                    f.Kind = TacticalFixtureKind.InteriorThermiteTarget
+                    && f.State = Intact
+                    && Vec3.distance (Vec3.flattenXZ f.Position) flatTarget <= TargetSnapRadiusMeters)
+                |> Seq.sortBy (fun f -> Vec3.distance (Vec3.flattenXZ f.Position) flatTarget)
+                |> Seq.tryHead
+            match candidate with
+            | Some fixture when Vec3.distance (Vec3.flattenXZ fixture.Position) (Vec3.flattenXZ soldier.Position) <= Sabotage.PlantRangeMeters + 1e-3f ->
+                let updated =
+                    { soldier with
+                        Loadout = { soldier.Loadout with ThermiteCharges = soldier.Loadout.ThermiteCharges - 1 }
+                        ActiveOrder = Hold
+                        ActiveInteraction = None
+                        IsSprinting = false }
+                Map.add actorId updated soldiers,
+                Map.add fixture.Id { fixture with State = BurningThermite Sabotage.ThermiteBurnSeconds } fixtures,
+                ThermiteStarted(actorId, fixture.Id, fixture.Position) :: revEvents
+            | _ -> soldiers, fixtures, revEvents
+        | _ -> soldiers, fixtures, revEvents
+
     let private tick (dt: float32) (fixture: TacticalFixture) (revEvents: SimEvent list) : TacticalFixture * SimEvent list =
         match fixture.State with
         | DelayArmed remaining when dt > 0.0f ->
@@ -64,9 +119,15 @@ module SabotageFixtures =
                 { fixture with State = DestroyedBlast }, FixtureDestroyed(fixture.Id, fixture.Position, true) :: revEvents
             else
                 { fixture with State = DelayArmed next }, revEvents
+        | BurningThermite remaining when dt > 0.0f ->
+            let next = remaining - dt
+            if next <= 0.0f then
+                { fixture with State = DestroyedSilent }, FixtureDestroyed(fixture.Id, fixture.Position, false) :: revEvents
+            else
+                { fixture with State = BurningThermite next }, revEvents
         | _ -> fixture, revEvents
 
-    /// Ticks fixtures armed before this step, then applies `pe8` plants (new fuses start at full length).
+    /// Ticks fuses and burns armed before this step, then applies `pe8` and `thermite` plants (new fuses start at full length).
     /// Returns reversed events.
     let step
         (state: SimulationState)
@@ -74,9 +135,12 @@ module SabotageFixtures =
         (dt: float32)
         : SimulationState * SimEvent list =
         let hasPlant =
-            commands |> List.exists (function UseKitItemAt(_, key, _) -> Loadout.isPe8KitKey key | _ -> false)
+            commands
+            |> List.exists (function
+                | UseKitItemAt(_, key, _) -> Loadout.isPe8KitKey key || Loadout.isThermiteKitKey key
+                | _ -> false)
         let hasArmed =
-            state.TacticalFixtures |> Map.exists (fun _ f -> match f.State with DelayArmed _ -> true | _ -> false)
+            state.TacticalFixtures |> Map.exists (fun _ f -> match f.State with DelayArmed _ | BurningThermite _ -> true | _ -> false)
         if not hasPlant && not hasArmed then
             state, []
         else
@@ -93,10 +157,75 @@ module SabotageFixtures =
                     (fun (s, f, ev) command ->
                         match command with
                         | UseKitItemAt(actorId, key, target) when Loadout.isPe8KitKey key -> tryPlant actorId target s f ev
+                        | UseKitItemAt(actorId, key, target) when Loadout.isThermiteKitKey key -> tryThermite actorId target s f ev
                         | _ -> s, f, ev)
                     (state.Soldiers, ticked, revTickEvents)
             { state with
                 Soldiers = soldiers
                 TacticalFixtures = fixtures
-                IsRelayRigged = state.IsRelayRigged || (fixtures |> Map.exists (fun _ f -> isMastSabotaged f)) },
+                IsRelayRigged = state.IsRelayRigged || (fixtures |> Map.exists (fun _ f -> isMastSabotaged f || isRackBurned f)) },
             revEvents
+
+
+    let private canRespond (m: PatrolMemberState) : bool =
+        m.Hp > 0
+        && m.Posture <> EscapedOffMap
+        && m.Posture <> RunningOffMap
+        && m.Posture <> Routing
+        && m.Posture <> FallingBack
+        && m.Posture <> Engaging
+        && m.Posture <> Investigating
+        && m.Awareness < 1.0f
+
+    /// Post-step: a patrol member with a cone sightline to a burning or wrecked fixture investigates it,
+    /// and the delayed site radio call (the corpse-discovery radio window) starts when the QRF is dormant.
+    let spotBurning (sightlines: Map<ActorId * ActorId, SightlineSample>) (state: SimulationState) : SimulationState =
+        if state.Outcome <> InProgress || Map.isEmpty sightlines then
+            state
+        else
+            let sightRange = Weather.effectiveSightRange state.Weather state.MaxSightRange
+            let seen =
+                state.TacticalFixtures
+                |> Map.toSeq
+                |> Seq.map snd
+                |> Seq.filter (fun f -> (match f.State with BurningThermite _ | DestroyedSilent -> true | _ -> false))
+                |> Seq.tryPick (fun f ->
+                    state.Patrol
+                    |> Map.toSeq
+                    |> Seq.tryPick (fun (pid, m) ->
+                        if m.Hp <= 0 || m.Posture = EscapedOffMap || m.Posture = RunningOffMap || m.Posture = Routing then
+                            None
+                        else
+                            match Map.tryFind (pid, ActorId(NodeId.value f.Id)) sightlines with
+                            | Some sample when sample.HasLineOfSight && sample.Distance >= 0.0f ->
+                                let band, _ = Ai.classifyVisionCone m.Position m.Facing f.Position sample.Distance sightRange
+                                if band <> VisionConeBand.Blind then Some(pid, m, f.Position) else None
+                            | _ -> None))
+            match seen with
+            | None -> state
+            | Some(observerId, observer, pos) ->
+                let investigate (m: PatrolMemberState) =
+                    { m with
+                        Posture = Investigating
+                        Awareness = max m.Awareness Acoustics.DefaultInvestigateAwareness
+                        Cover = None
+                        Stance = SoldierStance.Standing
+                        DwellRemainingSeconds = 0.0f
+                        MoveTarget = Some pos
+                        InvestigateTarget = Some(pos, Acoustics.DefaultInvestigateDurationSeconds)
+                        Facing = SimulationPresets.directionXZ m.Position pos m.Facing }
+                let patrol =
+                    state.Patrol
+                    |> Map.map (fun pid m ->
+                        if not (canRespond m) then m
+                        elif pid = observerId then investigate m
+                        elif not m.IsQrfMember
+                             && Vec3.distance (Vec3.flattenXZ m.Position) (Vec3.flattenXZ observer.Position) <= Ai.MateAlertRadius then
+                            investigate m
+                        else m)
+                let radio =
+                    if state.EnableQrfTimer && state.QrfWaveState = Dormant && state.QrfRemainingSeconds.IsNone then
+                        state.SiteRadioConfirmRemainingSeconds |> Option.orElse (Some Acoustics.SiteRadioConfirmSeconds)
+                    else
+                        state.SiteRadioConfirmRemainingSeconds
+                { state with Patrol = patrol; SiteRadioConfirmRemainingSeconds = radio }

@@ -109,6 +109,7 @@ module AmbushOrdnance =
                     state.Drone |> Option.map (fun d -> d.Position)
                 else
                     Map.tryFind (NodeId raw) state.LootNodes |> Option.map (fun n -> n.Position)
+                    |> Option.orElse (Map.tryFind (NodeId raw) state.TacticalFixtures |> Option.map (fun f -> f.Position))
 
     /// Marks every sightline whose segment crosses a live cloud as no-LOS.
     let maskSightlines (state: SimulationState) (sensors: SensorSnapshot) : SensorSnapshot =

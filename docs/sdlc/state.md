@@ -45,7 +45,7 @@ Updated: 2026-11-17
 
 - [ ] 04-two-mode-sabotage — in progress
   - [x] epic-01-pe8-ghost-timer-core — merged 2026-11-17
-  - [ ] epic-02-silent-thermite-core — pending
+  - [x] epic-02-silent-thermite-core — merged 2026-11-17
   - [ ] epic-03-offmap-resolution-fold — pending
   - [ ] epic-04-sabotage-bridge-hud — pending
   - [ ] epic-05-sabotage-fixture-scenes — pending

@@ -560,10 +560,11 @@ module QrfWave =
                         && (m.Awareness >= 1.0f || m.Posture = Engaging))
                 if shotFiredThisStep || patrolConfirmedThisStep || radioConfirmedThisStep then
                     let duration =
-                        if state.QrfTriggerDurationSeconds <= 0.0f then
+                        (if state.QrfTriggerDurationSeconds <= 0.0f then
                             SimulationPresets.DefaultQrfDurationSeconds
-                        else
-                            SimulationPresets.clampQrfDuration state.QrfTriggerDurationSeconds
+                         else
+                            SimulationPresets.clampQrfDuration state.QrfTriggerDurationSeconds)
+                        * SabotageFixtures.qrfDurationScale state
                     { Outcome = outcome
                       Soldiers = soldiers
                       Patrol = patrol
