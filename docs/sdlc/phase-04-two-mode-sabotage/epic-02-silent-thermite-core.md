@@ -44,3 +44,60 @@ Raid fold, HUD, scenes. Dogs, cameras, floodlights (later slices).
 - Generator and vehicle identification uses the fixture id (`generator`, `vehicle` substrings), because `TacticalFixtureKind` stays 4 values. The scene epic must name ids to match.
 - Use `SensorSnapshot.Sightlines` keyed by actor/node ids. Fixture ids resolve like loot node ids in `AmbushOrdnance.resolvePosition`. Extend that resolver via `SabotageFixtures.fs`, not by editing it, unless the change is a one-line fallback.
 - Smoke already masks sightlines before the step (`AmbushOrdnance.maskSightlines`), so AC-4 needs no smoke code.
+
+## Build note
+
+Status: built (green), 2026-11-17
+
+### Tasks done
+- `Loadout.isThermiteKitKey`, added to `isPositionedKitKey`.
+- `Sabotage`: `RelayRackThermiteFixtureId`, `ThermiteBurnSeconds = 8`, `QrfDegradeFactor = 1.5`, `isQrfInfrastructureId` (generator/vehicle id substrings).
+- `SabotageFixtures`: thermite plant (`tryThermite`), burn tick to `DestroyedSilent` (silent `FixtureDestroyed`), rack burn rigs relay, `qrfDurationScale`, post-step `spotBurning`.
+- New domain `SimEvent.ThermiteStarted`, mapped through `InteropFixtureMapping` and `InteropSnapshotMapping`.
+- `QrfWave` countdown duration multiplied by `SabotageFixtures.qrfDurationScale`; `AmbushOrdnance.resolvePosition` falls back to tactical fixtures so smoke masks fixture sightlines.
+
+### Tests added (5, `SabotageThermiteTests.fs`, registered in the test fsproj)
+- UseKitItemAt_thermite_burns_interior_fixture_8s_to_DestroyedSilent_with_no_loud_event
+- Thermite_plant_rejects_exterior_out_of_range_zero_count_and_dead
+- Patrol_with_los_to_burning_fixture_investigates_and_starts_radio_qrf
+- No_los_or_smoke_masked_los_leaves_patrol_unaware
+- Destroyed_generator_or_vehicle_extends_qrf_countdown_and_wave_arrival_by_50_percent
+
+### Command
+`/usr/local/share/dotnet/dotnet test tests/StayBehind.Core.Tests --no-build` → Passed! Failed: 0, Passed: 297, Skipped: 0, Total: 297.
+
+### Deviations from the plan
+- `SimulationPatrolAlert.fs` is untouched, and `SabotageFixtures.fs` compiles before it, so its private corpse helpers are unreachable. `SabotageFixtures.spotBurning` runs after `stepInProgress` (one added line in `Simulation.fs`, now 586) and re-implements the corpse-path reaction. The observer and mates within `MateAlertRadius` go `Investigating`, and `SiteRadioConfirmRemainingSeconds` is seeded with `SiteRadioConfirmSeconds` when the QRF is dormant. The existing corpse radio-window logic then counts it down next step, needing a living witness.
+- Spotting reacts to `BurningThermite` and `DestroyedSilent` fixtures with a cone sightline (`Ai.classifyVisionCone`).
+- The QRF scale is a single 1.5× (not compounding) applied to the initial countdown only; follow-up wave delays are unchanged. Added `SimEvent.ThermiteStarted`, which the epic assumed existed.
+- `QrfWave.fs` is now 590 and `Simulation.fs` 586 lines.
+
+### Follow-ups not done
+- A wrecked fixture stays a spot target forever, so the radio call can restart if cancelled. Consider a "noticed" flag.
+- Follow-up wave delay is not degraded. The scene epic must name generator/vehicle ids to match.
+
+### Tooling / Invariant candidates
+- `SabotageFixtures.fs` compiles before `SimulationPatrolAlert.fs`, so it cannot call that file's private helpers.
+- Test patrols must face the target: a stepped patrol resets `Facing`, so build cone-sighting tests with the patrol facing `+Z`.
+
+## Review
+
+Verdict: pass with follow-ups (reviewed 2026-11-17)
+
+| AC | Met | Test |
+|---|---|---|
+| AC-1 | yes | SabotageThermiteTests.UseKitItemAt_thermite_burns_interior_fixture_8s_to_DestroyedSilent_with_no_loud_event |
+| AC-2 | yes | SabotageThermiteTests.Thermite_plant_rejects_exterior_out_of_range_zero_count_and_dead |
+| AC-3 | yes | SabotageThermiteTests.Patrol_with_los_to_burning_fixture_investigates_and_starts_radio_qrf |
+| AC-4 | yes | SabotageThermiteTests.No_los_or_smoke_masked_los_leaves_patrol_unaware |
+| AC-5 | yes (caveats) | SabotageThermiteTests.Destroyed_generator_or_vehicle_extends_qrf_countdown_and_wave_arrival_by_50_percent |
+
+Suite: Passed 297, Failed 0, Skipped 0.
+
+Drift: None against architecture.md and concept.md.
+
+Follow-ups:
+1. The relay rack rigs the relay when the burn starts, not when it ends. The epic Behaviour says "burning" and AC-5 says "destroyed". Pick one wording. The test uses a burning rack.
+2. spotBurning does not filter observers on canRespond, so an Engaging patrol member or a QRF member can start the radio call. A wrecked fixture stays a spot target, so a cancelled radio call can restart. Add a noticed flag.
+3. The 1.5x scale applies to the initial QRF countdown only. Follow-up wave delays are unscaled. The AC-5 test checks the initial countdown, not wave arrival.
+4. Any wrecked fixture whose id contains generator or vehicle counts, whatever its kind. Scene ids must match (epic 05).

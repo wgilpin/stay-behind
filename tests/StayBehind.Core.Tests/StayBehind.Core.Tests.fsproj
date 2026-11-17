@@ -94,6 +94,7 @@
     <Compile Include="OrdnanceKitTargetingTests.fs" />
     <Compile Include="OrdnanceVfxAudioTests.fs" />
     <Compile Include="SabotagePe8Tests.fs" />
+    <Compile Include="SabotageThermiteTests.fs" />
   </ItemGroup>
 
   <ItemGroup>

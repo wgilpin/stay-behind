@@ -9,6 +9,17 @@ module Sabotage =
     let PlantRangeMeters = 3.0f
     /// Fixture id of the relay mast; arming or blasting it marks the relay sabotaged.
     let RelayMastPe8FixtureId = "relay-mast-pe8"
+    /// Fixture id of the interior relay rack; burning it marks the relay sabotaged.
+    let RelayRackThermiteFixtureId = "relay-rack-thermite"
+    let ThermiteBurnSeconds = 8.0f
+    /// Multiplier on the QRF countdown once a generator or patrol vehicle is destroyed.
+    let QrfDegradeFactor = 1.5f
+
+    /// Generators and patrol vehicles are recognised by id substring (`TacticalFixtureKind` stays 4 values).
+    let isQrfInfrastructureId (id: string) : bool =
+        not (String.IsNullOrWhiteSpace id)
+        && (id.Contains("generator", StringComparison.OrdinalIgnoreCase)
+            || id.Contains("vehicle", StringComparison.OrdinalIgnoreCase))
 
     let defaultFixtureLabel (kind: TacticalFixtureKind) : string =
         match kind with

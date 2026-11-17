@@ -582,4 +582,5 @@ module Simulation =
             let maskedInput = { input with Sensors = AmbushOrdnance.maskSightlines state input.Sensors }
             let stateAfterClaymores, revClaymoreEvents = AmbushClaymores.step state input.Commands input.DeltaSeconds
             let stateAfterSabotage, revSabotageEvents = SabotageFixtures.step stateAfterClaymores input.Commands input.DeltaSeconds
-            stepInProgress stateAfterSabotage (revSabotageEvents @ revClaymoreEvents) maskedInput
+            let stateAfterStep, events = stepInProgress stateAfterSabotage (revSabotageEvents @ revClaymoreEvents) maskedInput
+            SabotageFixtures.spotBurning maskedInput.Sensors.Sightlines stateAfterStep, events

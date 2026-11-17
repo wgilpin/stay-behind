@@ -424,6 +424,7 @@ type SimEvent =
     | ClaymoreEmplaced of mineId: int * ownerId: ActorId * position: Vec3 * facing: Vec3 * mode: ClaymoreTriggerMode
     | ClaymoreDetonated of mineId: int * ownerId: ActorId * position: Vec3
     | Pe8Armed of actorId: ActorId * fixtureId: NodeId * position: Vec3
+    | ThermiteStarted of actorId: ActorId * fixtureId: NodeId * position: Vec3
     | FixtureDestroyed of fixtureId: NodeId * position: Vec3 * isBlast: bool
 
 type SoldierSpawnConfig =
