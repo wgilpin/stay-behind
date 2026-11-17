@@ -36,12 +36,17 @@ Updated: 2026-11-17
   - [x] epic-02-breach-sensors-audio-hud — merged 2026-11-17
   - [x] epic-03-upgraded-poi-chunk-routes — merged 2026-11-17
 
-- [ ] 04-two-mode-sabotage — pending
+- [ ] 05-smoke-and-claymores — in progress
+  - [ ] epic-01-smoke-sightline-tracer — pending
+  - [ ] epic-02-claymore-core-bridge — pending
+  - [ ] epic-03-claymore-kit-targeting — pending
+  - [ ] epic-04-ordnance-vfx-audio — pending
 
-- [ ] 05-smoke-and-claymores — pending
+- [ ] 04-two-mode-sabotage — pending
 
 ## Notes for a fresh session
 
 - Completed Slice 1, 2A, and 2B artifacts are archived in `docs/sdlc-slice-1/`, `docs/sdlc-slice-2a/`, and `docs/sdlc-slice-2b/`.
 - `docs/sdlc/issues.md` retains `ISS-1` (fixed) and `ISS-2` (fixed in Phase 01); both are asserted by tests.
 - Full north-star design lives in `docs/stay-behind full concept.md`.
+- Phase 05 is built before Phase 04 (reordered 2026-11-17). Phase 04 appends its `SimEventKind` values after Phase 05's.
