@@ -1,7 +1,7 @@
 # SDLC state
 
 Project: Stay-Behind UK (Slice 2C)
-Updated: 2026-11-16
+Updated: 2026-11-17
 
 ## Stack
 
@@ -26,7 +26,10 @@ Updated: 2026-11-16
   - [x] epic-02-hideout-loadout-assignment-ui — merged 2026-11-16
   - [x] epic-03-tactical-kit-bar-and-iss2-fix — merged 2026-11-16
 
-- [ ] 02-acoustics-corpse-discovery — pending
+- [ ] 02-acoustics-corpse-discovery — in progress
+  - [ ] epic-01-weapon-profiles-acoustics — pending
+  - [ ] epic-02-corpse-checkin-windows — pending
+  - [ ] epic-03-sensors-audio-hud — pending
 
 - [ ] 03-quiet-entry-routes — pending
 
