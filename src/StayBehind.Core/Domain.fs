@@ -282,6 +282,18 @@ type ActiveSmokeCloud =
       RemainingSeconds: float32
       TotalSeconds: float32 }
 
+type ClaymoreTriggerMode =
+    | Tripwire = 0
+    | Command = 1
+
+type EmplacedClaymore =
+    { Id: int
+      OwnerId: ActorId
+      Position: Vec3
+      Facing: Vec3
+      Mode: ClaymoreTriggerMode
+      ArmingRemainingSeconds: float32 }
+
 type SimulationState =
     { ElapsedSeconds: float32
       BaseMoveSpeed: float32
@@ -343,6 +355,8 @@ type SimulationState =
       NextGrenadeId: int
       ActiveSmokeClouds: ActiveSmokeCloud list
       NextSmokeCloudId: int
+      EmplacedClaymores: EmplacedClaymore list
+      NextClaymoreId: int
       AllocatedGrenades: int
       AllocatedAmmo22Lr: int
       AllocatedAmmo9mm: int
@@ -405,6 +419,8 @@ type SimEvent =
     | BreachOpened of actorId: ActorId * nodeId: NodeId * position: Vec3
     | SmokeThrown of cloudId: int * throwerId: ActorId * origin: Vec3 * target: Vec3
     | SmokeDissipated of cloudId: int * position: Vec3
+    | ClaymoreEmplaced of mineId: int * ownerId: ActorId * position: Vec3 * facing: Vec3 * mode: ClaymoreTriggerMode
+    | ClaymoreDetonated of mineId: int * ownerId: ActorId * position: Vec3
 
 type SoldierSpawnConfig =
     { Id: ActorId

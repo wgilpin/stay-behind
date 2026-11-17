@@ -90,6 +90,7 @@
     <Compile Include="BreachSensorsAndHudTests.fs" />
     <Compile Include="UpgradedPoiRoutesTests.fs" />
     <Compile Include="SmokeSightlineTests.fs" />
+    <Compile Include="ClaymoreAmbushTests.fs" />
   </ItemGroup>
 
   <ItemGroup>

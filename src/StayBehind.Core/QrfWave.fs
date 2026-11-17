@@ -549,7 +549,8 @@ module QrfWave =
                             match Map.tryFind shooterId soldiers with
                             | Some soldier -> Acoustics.tierForSoldier soldier = AcousticTier.LoudUnsuppressed
                             | None -> true
-                        | GrenadeDetonated _ -> true
+                        | GrenadeDetonated _
+                        | ClaymoreDetonated _ -> true
                         | _ -> false)
                 let patrolConfirmedThisStep =
                     patrol

@@ -21,6 +21,7 @@
     <Compile Include="Ai.fs" />
     <Compile Include="SimulationPresets.fs" />
     <Compile Include="AmbushOrdnance.fs" />
+    <Compile Include="AmbushClaymores.fs" />
     <Compile Include="SimulationCommands.fs" />
     <Compile Include="SimulationInteractions.fs" />
     <Compile Include="SimulationSoldiers.fs" />

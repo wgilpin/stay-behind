@@ -47,3 +47,74 @@ A soldier carrying a Claymore given `UseKitItemAt(actorId, "claymore:tripwire" |
 - Facing is the normalised XZ vector from the emplacer to the target. If the target is exactly on the soldier, use the soldier's current facing.
 - Reuse the existing pin/suppression and damage paths that frag detonation uses (see `Grenades.fs` and `Suppression.fs`) rather than adding a new damage model.
 - Use the acoustic tier frag detonations use (loud, map-wide), so the existing alert path applies unchanged.
+
+## Build note — 2026-11-17
+
+**Result:** green
+
+### Tasks done
+
+1. Domain: `ClaymoreTriggerMode` enum (`Tripwire = 0`, `Command = 1`), `EmplacedClaymore`, `SimulationState.EmplacedClaymores` / `NextClaymoreId`, `SimEvent.ClaymoreEmplaced` / `ClaymoreDetonated`; presets seed `[]` / `1`.
+2. `Loadout`: `isClaymoreTripwireKitKey`, `isClaymoreCommandKitKey`, `isClaymoreDetonateKitKey`, `isPositionedKitKey`.
+3. New `AmbushClaymores.fs`: emplace (3m range, facing away from soldier, 1.5s arming), arming tick, tripwire (5m, patrol/QRF), owner clacker, 60° cone resolution (kill ≤ 8m, 60 damage + pin ≤ 14m), corpse nodes for downed patrol. Hits friendly soldiers too.
+4. `Simulation.step` calls `AmbushClaymores.step` before `stepInProgress` (two lines plus an extra `revPreEvents` parameter); `QrfWave` treats `ClaymoreDetonated` like `GrenadeDetonated`.
+5. Interop: `EmplacedClaymoreDto` (`InteropOrdnanceDtos.fs`), `SimulationSnapshotDto.EmplacedClaymores` (new 50-arg primary ctor, 49-arg and 48-arg overloads kept), `SimEventKind.ClaymoreEmplaced = 24` / `ClaymoreDetonated = 25`, command routing (`claymore:tripwire|command` become `UseKitItemAt`, `claymore:detonate` stays `UseKitItem`), event mapping.
+
+### Tests added
+
+`tests/StayBehind.Core.Tests/ClaymoreAmbushTests.fs` (6, all new):
+- `UseKitItemAt_claymore_emplaces_within_3m_facing_target_and_arms_after_1_5s`
+- `Claymore_emplace_rejects_out_of_range_zero_count_and_dead`
+- `Armed_tripwire_detonates_on_hostile_within_5m`
+- `Clacker_detonates_only_owners_armed_command_mines`
+- `Detonation_kills_in_8m_arc_wounds_and_pins_to_14m_and_spares_outside_arc`
+- `Detonation_raises_loud_alert_and_QRF_like_frag`
+
+### Suite result
+
+`/usr/local/share/dotnet/dotnet build StayBehind.sln` then `/usr/local/share/dotnet/dotnet test tests/StayBehind.Core.Tests --no-build`:
+`Passed!  - Failed:     0, Passed:   279, Skipped:     0, Total:   279, Duration: 662 ms - StayBehind.Core.Tests.dll (net10.0)`
+
+### Deviations from the plan
+
+- Claymore logic lives in a new `AmbushClaymores.fs` (not `AmbushOrdnance.fs`) and runs before `stepInProgress`, so its events reach the QRF trigger scan in the same step. `SimulationCommands.fs` is untouched (a clacker `UseKitItem` key falls through as a no-op there).
+- Mines are processed in order: arming tick for existing mines, emplace and clacker commands, trigger check against start-of-step patrol positions, then detonation. A tripwire therefore fires on the step after a patrol member is placed or moves inside 5m.
+- `SoldierState` has no facing, so a target exactly on the soldier faces `+Z`.
+- Emplacing sets `ActiveOrder = Hold`, as smoke does.
+- Wounded actors are pinned by setting `Suppression = 1.0` (not the frag's distance-scaled delta). Dead actors get `Suppression = 0`. Soldiers downed by a mine get no corpse node (matches patrol-shot downing of soldiers).
+- Events map to `AcousticTier.MeleeSilent` for `ClaymoreEmplaced` and `LoudUnsuppressed` for `ClaymoreDetonated`.
+- Mine events carry the mine id in `Damage`/`TargetId`, as smoke does with the cloud id.
+- No wall occlusion, as specified.
+
+### Follow-ups
+
+- `InteropSnapshotMapping.fs` is now 614 lines (over the 600 cap; was 597). `SimulationCommands.fs` (619), `InteropSimulationDtos.fs` (633), `CommandController.cs` (690) remain over the cap from epic 01. Split them before more edits. `Simulation.fs` is 591 and `QrfWave.fs` is 591.
+- `Domain.fs` is 531 lines.
+- Epic 03 needs the kit-bar and clacker UI; epic 04 the visuals and audio.
+
+### Tooling / Invariant candidates
+
+- New positioned kit keys must be added to `Loadout.isPositionedKitKey` so `Interop` routes them to `UseKitItemAt`; the `PlayerCommandKind` count stays 16.
+- `SimulationSnapshotDto` appends new arrays as trailing ctor args and keeps older arities as overloads.
+
+## Review
+
+Verdict: pass with follow-ups (reviewed 2026-11-17)
+
+| AC | Met | Test |
+|---|---|---|
+| AC-1 | yes | UseKitItemAt_claymore_emplaces_within_3m_facing_target_and_arms_after_1_5s |
+| AC-2 | yes | Claymore_emplace_rejects_out_of_range_zero_count_and_dead |
+| AC-3 | yes | Armed_tripwire_detonates_on_hostile_within_5m |
+| AC-4 | yes | Clacker_detonates_only_owners_armed_command_mines |
+| AC-5 | yes | Detonation_kills_in_8m_arc_wounds_and_pins_to_14m_and_spares_outside_arc |
+| AC-6 | yes | Detonation_raises_loud_alert_and_QRF_like_frag |
+
+Suite: Passed 279, Failed 0, Skipped 0.
+
+Drift (doc out of date): architecture.md L98 gives ClaymoreTriggerMode Command=0, Tripwire=1, but code has Tripwire=0, Command=1. architecture.md L19/L78 and the epic Files list omit AmbushClaymores.fs. AC-3 says "that step" but the tripwire fires one step later.
+
+Follow-ups:
+1. InteropSnapshotMapping.fs is 614 lines, over the 600 cap. Split it. SimulationCommands.fs, InteropSimulationDtos.fs and CommandController.cs are also over the cap.
+2. The snapshot DTO has no test for Claymore id, owner, position, facing or mode.
+3. No test moves a patrol member into tripwire range during a step.
