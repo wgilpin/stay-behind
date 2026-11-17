@@ -489,6 +489,44 @@ public partial class SimulationHost : Node
         EnqueueCommand(PlayerCommandDto.ThrowGrenade(actorId, new Vec3(targetPosition.X, targetPosition.Y, targetPosition.Z)));
     }
 
+    public void EnqueueInteractCommand(string actorId, string targetId)
+    {
+        EnqueueCommand(PlayerCommandDto.Interact(actorId, targetId));
+    }
+
+    public void StageOperatorForBreachTest(string actorId, Vector3 position)
+    {
+        if (_state == null || string.IsNullOrWhiteSpace(actorId))
+        {
+            return;
+        }
+
+        _pendingCommands.Clear();
+        _state = Interop.StageBreachOperator(_state, actorId, new Vec3(position.X, position.Y, position.Z));
+        var snapshot = Interop.ToSnapshot(_state);
+        _actorPresenter?.Present(snapshot, System.Array.Empty<SimEventDto>());
+        EmitSignal(SignalName.SnapshotChanged);
+    }
+
+    public bool IsTacticalFixtureOpen(string nodeId)
+    {
+        var fixtures = CurrentSnapshot.TacticalFixtures;
+        if (fixtures == null || string.IsNullOrEmpty(nodeId))
+        {
+            return false;
+        }
+
+        for (int i = 0; i < fixtures.Length; i++)
+        {
+            if (fixtures[i].Id == nodeId)
+            {
+                return fixtures[i].IsOpen;
+            }
+        }
+
+        return false;
+    }
+
     public Vector3 GetSoldierPosition(string actorId)
     {
         var snapshot = CurrentSnapshot;
