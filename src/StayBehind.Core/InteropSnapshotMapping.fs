@@ -15,7 +15,9 @@ module internal InteropSnapshotMapping =
           Position = node.Position
           Label = node.Label
           Contents = node.Contents |> List.map toSupplyBundleDto |> List.toArray
-          SearchDurationSeconds = node.SearchDurationSeconds }
+          SearchDurationSeconds = node.SearchDurationSeconds
+          IsCorpseDiscovered = node.IsCorpseDiscovered
+          CheckInRemainingSeconds = node.CheckInRemainingSeconds |> Option.map (max 0.0f) |> Option.defaultValue 0.0f }
 
     let ToSnapshot (state: SimulationState) : SimulationSnapshotDto =
         let soldiers =
@@ -165,7 +167,8 @@ module internal InteropSnapshotMapping =
                   KnownThreatPosition = knownThreatPos
                   IsQrfMember = memberState.IsQrfMember
                   Suppression = memberState.Suppression
-                  IsPinned = Suppression.isPinned memberState.Suppression })
+                  IsPinned = Suppression.isPinned memberState.Suppression
+                  IsArmoured = memberState.IsArmoured })
             |> Seq.toArray
 
         let outcomeKind, extractedIds, lostIds =
@@ -272,6 +275,11 @@ module internal InteropSnapshotMapping =
                   TotalSeconds = g.TotalSeconds })
             |> List.toArray
 
+        let hasSiteRadioConfirmTimer, siteRadioConfirmRemainingSeconds =
+            match state.SiteRadioConfirmRemainingSeconds with
+            | Some rem -> true, max 0.0f rem
+            | None -> false, 0.0f
+
         SimulationSnapshotDto(
             state.ElapsedSeconds,
             soldiers,
@@ -313,7 +321,9 @@ module internal InteropSnapshotMapping =
             qrfPhase,
             state.QrfWaveCount,
             isQrfWaveActive,
-            activeGrenadeDtos)
+            activeGrenadeDtos,
+            hasSiteRadioConfirmTimer,
+            siteRadioConfirmRemainingSeconds)
 
     let private toCommandList (commands: IReadOnlyList<PlayerCommandDto>) : PlayerCommand list =
         if isNull commands then
@@ -464,186 +474,73 @@ module internal InteropSnapshotMapping =
                       AdjacentCover = coverMap
                       NearbyCover = nearbyCoverMap } }
 
+        let tierForActor (actorId: ActorId) : AcousticTier =
+            match Map.tryFind actorId nextState.Soldiers with
+            | Some soldier -> Acoustics.tierForSoldier soldier
+            | None -> AcousticTier.LoudUnsuppressed
+
+        let makeEventDto kind actorId targetId pos targetPos hit dmg remHp tier : SimEventDto =
+            { Kind = kind
+              ActorId = actorId
+              TargetId = targetId
+              Position = pos
+              TargetPosition = targetPos
+              Hit = hit
+              Damage = dmg
+              RemainingHp = remHp
+              AcousticTier = tier }
+
         let eventDtos =
             events
             |> List.map (fun ev ->
                 match ev with
                 | SoldierArrived(actorId, pos) ->
-                    { Kind = SimEventKind.SoldierArrived
-                      ActorId = ActorId.value actorId
-                      TargetId = ""
-                      Position = pos
-                      TargetPosition = Vec3.zero
-                      Hit = false
-                      Damage = 0
-                      RemainingHp = 0 }
+                    makeEventDto SimEventKind.SoldierArrived (ActorId.value actorId) "" pos Vec3.zero false 0 0 AcousticTier.LoudUnsuppressed
                 | ShotFired(shooterId, targetId, shooterPos, targetPos, hit) ->
-                    { Kind = SimEventKind.ShotFired
-                      ActorId = ActorId.value shooterId
-                      TargetId = ActorId.value targetId
-                      Position = shooterPos
-                      TargetPosition = targetPos
-                      Hit = hit
-                      Damage = 0
-                      RemainingHp = 0 }
+                    makeEventDto SimEventKind.ShotFired (ActorId.value shooterId) (ActorId.value targetId) shooterPos targetPos hit 0 0 (tierForActor shooterId)
                 | ActorDamaged(targetId, attackerId, damage, remainingHp, pos) ->
-                    { Kind = SimEventKind.ActorDamaged
-                      ActorId = ActorId.value targetId
-                      TargetId = ActorId.value attackerId
-                      Position = pos
-                      TargetPosition = Vec3.zero
-                      Hit = true
-                      Damage = damage
-                      RemainingHp = remainingHp }
+                    makeEventDto SimEventKind.ActorDamaged (ActorId.value targetId) (ActorId.value attackerId) pos Vec3.zero true damage remainingHp (tierForActor attackerId)
                 | ActorDowned(actorId, pos) ->
-                    { Kind = SimEventKind.ActorDowned
-                      ActorId = ActorId.value actorId
-                      TargetId = ""
-                      Position = pos
-                      TargetPosition = Vec3.zero
-                      Hit = false
-                      Damage = 0
-                      RemainingHp = 0 }
+                    makeEventDto SimEventKind.ActorDowned (ActorId.value actorId) "" pos Vec3.zero false 0 0 AcousticTier.LoudUnsuppressed
                 | PatrolRouted ->
-                    { Kind = SimEventKind.PatrolRouted
-                      ActorId = ""
-                      TargetId = ""
-                      Position = Vec3.zero
-                      TargetPosition = Vec3.zero
-                      Hit = false
-                      Damage = 0
-                      RemainingHp = 0 }
+                    makeEventDto SimEventKind.PatrolRouted "" "" Vec3.zero Vec3.zero false 0 0 AcousticTier.LoudUnsuppressed
                 | SquadDefeated ->
-                    { Kind = SimEventKind.SquadDefeated
-                      ActorId = ""
-                      TargetId = ""
-                      Position = Vec3.zero
-                      TargetPosition = Vec3.zero
-                      Hit = false
-                      Damage = 0
-                      RemainingHp = 0 }
+                    makeEventDto SimEventKind.SquadDefeated "" "" Vec3.zero Vec3.zero false 0 0 AcousticTier.LoudUnsuppressed
                 | BergensCached(actorId, pos) ->
-                    { Kind = SimEventKind.BergensCached
-                      ActorId = ActorId.value actorId
-                      TargetId = ""
-                      Position = pos
-                      TargetPosition = Vec3.zero
-                      Hit = false
-                      Damage = 0
-                      RemainingHp = 0 }
+                    makeEventDto SimEventKind.BergensCached (ActorId.value actorId) "" pos Vec3.zero false 0 0 AcousticTier.LoudUnsuppressed
                 | BergensRetrieved(actorId, pos) ->
-                    { Kind = SimEventKind.BergensRetrieved
-                      ActorId = ActorId.value actorId
-                      TargetId = ""
-                      Position = pos
-                      TargetPosition = Vec3.zero
-                      Hit = false
-                      Damage = 0
-                      RemainingHp = 0 }
+                    makeEventDto SimEventKind.BergensRetrieved (ActorId.value actorId) "" pos Vec3.zero false 0 0 AcousticTier.LoudUnsuppressed
                 | LootCollected(actorId, nodeId, collectedCount) ->
-                    { Kind = SimEventKind.LootCollected
-                      ActorId = ActorId.value actorId
-                      TargetId = NodeId.value nodeId
-                      Position = Vec3.zero
-                      TargetPosition = Vec3.zero
-                      Hit = collectedCount > 0
-                      Damage = collectedCount
-                      RemainingHp = 0 }
+                    makeEventDto SimEventKind.LootCollected (ActorId.value actorId) (NodeId.value nodeId) Vec3.zero Vec3.zero (collectedCount > 0) collectedCount 0 AcousticTier.LoudUnsuppressed
                 | AllyRevived(rescuerId, allyId, restoredHp) ->
-                    { Kind = SimEventKind.AllyRevived
-                      ActorId = ActorId.value rescuerId
-                      TargetId = ActorId.value allyId
-                      Position = Vec3.zero
-                      TargetPosition = Vec3.zero
-                      Hit = false
-                      Damage = 0
-                      RemainingHp = restoredHp }
+                    makeEventDto SimEventKind.AllyRevived (ActorId.value rescuerId) (ActorId.value allyId) Vec3.zero Vec3.zero false 0 restoredHp AcousticTier.LoudUnsuppressed
                 | SquadExtracted(extracted, lost) ->
-                    { Kind = SimEventKind.SquadExtracted
-                      ActorId = String.Join(",", extracted |> List.map ActorId.value)
-                      TargetId = String.Join(",", lost |> List.map ActorId.value)
-                      Position = Vec3.zero
-                      TargetPosition = Vec3.zero
-                      Hit = true
-                      Damage = extracted.Length
-                      RemainingHp = lost.Length }
+                    makeEventDto SimEventKind.SquadExtracted (String.Join(",", extracted |> List.map ActorId.value)) (String.Join(",", lost |> List.map ActorId.value)) Vec3.zero Vec3.zero true extracted.Length lost.Length AcousticTier.LoudUnsuppressed
                 | SquadRetreatedMapEdge(retreated, lost) ->
-                    { Kind = SimEventKind.SquadRetreatedMapEdge
-                      ActorId = String.Join(",", retreated |> List.map ActorId.value)
-                      TargetId = String.Join(",", lost |> List.map ActorId.value)
-                      Position = Vec3.zero
-                      TargetPosition = Vec3.zero
-                      Hit = true
-                      Damage = retreated.Length
-                      RemainingHp = lost.Length }
+                    makeEventDto SimEventKind.SquadRetreatedMapEdge (String.Join(",", retreated |> List.map ActorId.value)) (String.Join(",", lost |> List.map ActorId.value)) Vec3.zero Vec3.zero true retreated.Length lost.Length AcousticTier.LoudUnsuppressed
                 | RunnerEscaped(actorId, pos) ->
-                    { Kind = SimEventKind.RunnerEscaped
-                      ActorId = ActorId.value actorId
-                      TargetId = String.Empty
-                      Position = pos
-                      TargetPosition = nextState.PatrolRetreatExit
-                      Hit = true
-                      Damage = 0
-                      RemainingHp = 0 }
+                    makeEventDto SimEventKind.RunnerEscaped (ActorId.value actorId) String.Empty pos nextState.PatrolRetreatExit true 0 0 AcousticTier.LoudUnsuppressed
                 | QrfTriggered durationSeconds ->
                     let rounded = int (MathF.Round(durationSeconds))
-                    { Kind = SimEventKind.QrfTriggered
-                      ActorId = ""
-                      TargetId = ""
-                      Position = Vec3.zero
-                      TargetPosition = Vec3.zero
-                      Hit = true
-                      Damage = rounded
-                      RemainingHp = rounded }
+                    makeEventDto SimEventKind.QrfTriggered "" "" Vec3.zero Vec3.zero true rounded rounded AcousticTier.LoudUnsuppressed
                 | QrfWaveSpawned(waveIndex, spawnedCount, entryPos) ->
-                    { Kind = SimEventKind.QrfWaveSpawned
-                      ActorId = $"patrol-qrf-w{waveIndex}"
-                      TargetId = ""
-                      Position = entryPos
-                      TargetPosition = entryPos
-                      Hit = true
-                      Damage = waveIndex
-                      RemainingHp = spawnedCount }
+                    makeEventDto SimEventKind.QrfWaveSpawned $"patrol-qrf-w{waveIndex}" "" entryPos entryPos true waveIndex spawnedCount AcousticTier.LoudUnsuppressed
                 | SquadScatteredByQrf(scattered, lost) ->
-                    { Kind = SimEventKind.SquadScatteredByQrf
-                      ActorId = String.Join(",", scattered |> List.map ActorId.value)
-                      TargetId = String.Join(",", lost |> List.map ActorId.value)
-                      Position = Vec3.zero
-                      TargetPosition = Vec3.zero
-                      Hit = true
-                      Damage = scattered.Length
-                      RemainingHp = lost.Length }
+                    makeEventDto SimEventKind.SquadScatteredByQrf (String.Join(",", scattered |> List.map ActorId.value)) (String.Join(",", lost |> List.map ActorId.value)) Vec3.zero Vec3.zero true scattered.Length lost.Length AcousticTier.LoudUnsuppressed
                 | RelayRigged(actorId, nodeId) ->
                     let pos =
                         match Map.tryFind nodeId nextState.LootNodes with
                         | Some node -> node.Position
                         | None -> Vec3.zero
-                    { Kind = SimEventKind.RelayRigged
-                      ActorId = ActorId.value actorId
-                      TargetId = NodeId.value nodeId
-                      Position = pos
-                      TargetPosition = pos
-                      Hit = true
-                      Damage = 0
-                      RemainingHp = 0 }
+                    makeEventDto SimEventKind.RelayRigged (ActorId.value actorId) (NodeId.value nodeId) pos pos true 0 0 AcousticTier.LoudUnsuppressed
                 | GrenadeThrown(grenadeId, throwerId, origin, target) ->
-                    { Kind = SimEventKind.GrenadeThrown
-                      ActorId = ActorId.value throwerId
-                      TargetId = grenadeId.ToString()
-                      Position = origin
-                      TargetPosition = target
-                      Hit = true
-                      Damage = grenadeId
-                      RemainingHp = 0 }
+                    makeEventDto SimEventKind.GrenadeThrown (ActorId.value throwerId) (grenadeId.ToString()) origin target true grenadeId 0 AcousticTier.LoudUnsuppressed
                 | GrenadeDetonated(grenadeId, throwerId, pos) ->
-                    { Kind = SimEventKind.GrenadeDetonated
-                      ActorId = ActorId.value throwerId
-                      TargetId = grenadeId.ToString()
-                      Position = pos
-                      TargetPosition = pos
-                      Hit = true
-                      Damage = grenadeId
-                      RemainingHp = 0 })
+                    makeEventDto SimEventKind.GrenadeDetonated (ActorId.value throwerId) (grenadeId.ToString()) pos pos true grenadeId 0 AcousticTier.LoudUnsuppressed
+                | CorpseDiscovered(observerId, corpseNodeId, pos) ->
+                    makeEventDto SimEventKind.CorpseDiscovered (ActorId.value observerId) (NodeId.value corpseNodeId) pos pos true 0 0 AcousticTier.LoudUnsuppressed
+                | CheckInMissed(corpseNodeId, postAnchor) ->
+                    makeEventDto SimEventKind.CheckInMissed "" (NodeId.value corpseNodeId) postAnchor postAnchor true 0 0 AcousticTier.LoudUnsuppressed)
             |> List.toArray
 
         StepResultDto(nextState, ToSnapshot nextState, eventDtos)

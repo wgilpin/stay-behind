@@ -169,7 +169,9 @@ let ``Campaign_raid_tracks_556_and_545_rounds_blocks_fire_when_dry_and_tops_up_m
           Contents =
             [ { Kind = SupplyKind.Ammo556; Quantity = 30 }
               { Kind = SupplyKind.Ammo545; Quantity = 15 } ]
-          SearchDurationSeconds = 1.0f }
+          SearchDurationSeconds = 1.0f
+          IsCorpseDiscovered = false
+          CheckInRemainingSeconds = None }
 
     let fightingRaid =
         { baseRaid with
@@ -238,7 +240,9 @@ let ``Campaign_raid_tracks_556_and_545_rounds_blocks_fire_when_dry_and_tops_up_m
             [ { Kind = SupplyKind.Ammo556; Quantity = 25 }
               { Kind = SupplyKind.Ammo545; Quantity = 15 }
               { Kind = SupplyKind.Meds; Quantity = 2 } ]
-          SearchDurationSeconds = 1.0f }
+          SearchDurationSeconds = 1.0f
+          IsCorpseDiscovered = false
+          CheckInRemainingSeconds = None }
 
     let bergenRaid =
         { baseRaid with

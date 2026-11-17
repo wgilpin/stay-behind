@@ -173,7 +173,7 @@ module QrfWave =
                                   FallbackTarget = None
                                   IsQrfMember = true
                                   Suppression = 0.0f
-                                  IsArmoured = false
+                                  IsArmoured = true
                                   PostAnchor = pos
                                   InvestigateTarget = None }
                             Map.add id memberState acc)
@@ -434,6 +434,7 @@ module QrfWave =
         (cachedBergenLoot: SupplyBundle list)
         (isRelayRiggedAfterLoot: bool)
         (wasRelayRiggedBefore: bool)
+        (radioConfirmedThisStep: bool)
         (rng: DeterministicRng)
         (revEventsAfterPatrolFire: SimEvent list)
         (revAllEvents: SimEvent list)
@@ -558,7 +559,7 @@ module QrfWave =
                         && (m.Awareness >= 1.0f || m.Posture = Engaging))
                 let relayRiggedThisStep =
                     isRelayRiggedAfterLoot && not wasRelayRiggedBefore
-                if shotFiredThisStep || patrolConfirmedThisStep || relayRiggedThisStep then
+                if shotFiredThisStep || patrolConfirmedThisStep || relayRiggedThisStep || radioConfirmedThisStep then
                     let duration =
                         if state.QrfTriggerDurationSeconds <= 0.0f then
                             SimulationPresets.DefaultQrfDurationSeconds

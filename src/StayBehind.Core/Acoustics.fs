@@ -15,6 +15,8 @@ module Acoustics =
     let Armoured22LrChipDamage = 5
     let SilentKillDamage = 100
     let SidearmAlertedDamage = 35
+    let DefaultCorpseCheckInSeconds = Logistics.DefaultCorpseCheckInSeconds
+    let SiteRadioConfirmSeconds = 6.0f
 
     let tierForSoldier (soldier: SoldierState) : AcousticTier =
         match soldier.ActiveWeaponSlot with
@@ -102,3 +104,35 @@ module Acoustics =
         | ActiveWeaponSlot.Primary when soldier.Loadout.PrimaryWeapon = PrimaryWeaponKind.Suppressed22Lr ->
             isTargetUnalerted target
         | _ -> false
+
+    let isSilentElimination (tier: AcousticTier) (targetBeforeHit: PatrolMemberState) : bool =
+        match tier with
+        | AcousticTier.SubsonicSilent
+        | AcousticTier.MeleeSilent -> true
+        | AcousticTier.SuppressedSupersonic -> isTargetUnalerted targetBeforeHit
+        | _ -> false
+
+    let assignDefaultCampaignPatrolArmour (patrol: Map<ActorId, PatrolMemberState>) : Map<ActorId, PatrolMemberState> =
+        let hasCampfireWarmers =
+            patrol |> Map.exists (fun _ m -> not m.IsQrfMember && m.IsCampfireWarmer)
+
+        let garrisonLookoutIds =
+            if hasCampfireWarmers then
+                Set.empty
+            else
+                patrol
+                |> Map.toList
+                |> List.choose (fun (id, m) -> if not m.IsQrfMember then Some id else None)
+                |> List.sortBy ActorId.value
+                |> List.mapi (fun idx id -> if idx % 2 = 0 then Some id else None)
+                |> List.choose id
+                |> Set.ofList
+
+        patrol
+        |> Map.map (fun id m ->
+            let isArmoured =
+                if m.IsQrfMember then true
+                elif m.IsCampfireWarmer then false
+                elif hasCampfireWarmers then true
+                else not (Set.contains id garrisonLookoutIds)
+            { m with IsArmoured = isArmoured })

@@ -42,8 +42,34 @@ type SimulationSnapshotDto
         qrfPhase: QrfPhaseKind,
         qrfWaveCount: int,
         isQrfWaveActive: bool,
-        activeGrenades: ActiveGrenadeDto[]
+        activeGrenades: ActiveGrenadeDto[],
+        hasSiteRadioConfirmTimer: bool,
+        siteRadioConfirmRemainingSeconds: float32
     ) =
+    new(
+        elapsedSeconds: float32, soldiers: SoldierSnapshotDto[], patrol: PatrolMemberSnapshotDto[],
+        isPatrolRouted: bool, outcome: MissionOutcomeKind, patrolRetreatExit: Vec3,
+        hasBergenCache: bool, bergenCachePosition: Vec3, firstAidKits: int,
+        extractedSoldierIds: string[], lostSoldierIds: string[], drone: DroneSnapshotDto,
+        weather: WeatherCondition, effectiveSightRange: float32, roe: SquadRoe,
+        patrolGoal: PatrolGoalKind, hasCampfire: bool, campfirePosition: Vec3,
+        patrolFallbackState: PatrolFallbackState, canExtract: bool, lootNodes: LootNodeSnapshotDto[],
+        cachedBergenLoot: SupplyBundleDto[], trackAmmo: bool, enablePatrolRunners: bool,
+        escapedRunnerIds: string[], isQrfEnabled: bool, hasQrfTimer: bool,
+        qrfRemainingSeconds: float32, hasCommsRelay: bool, isRelayRigged: bool,
+        canRigRelay: bool, mapBounds: MapBounds, hasBaseEntrance: bool,
+        baseEntranceZone: BaseEntranceZone, canRetreatMapEdge: bool, hasBaseExposure: bool,
+        baseExposure: BaseExposureSummary, qrfPhase: QrfPhaseKind, qrfWaveCount: int,
+        isQrfWaveActive: bool, activeGrenades: ActiveGrenadeDto[]) =
+        SimulationSnapshotDto(
+            elapsedSeconds, soldiers, patrol, isPatrolRouted, outcome, patrolRetreatExit,
+            hasBergenCache, bergenCachePosition, firstAidKits, extractedSoldierIds, lostSoldierIds, drone,
+            weather, effectiveSightRange, roe, patrolGoal, hasCampfire, campfirePosition,
+            patrolFallbackState, canExtract, lootNodes, cachedBergenLoot, trackAmmo, enablePatrolRunners,
+            escapedRunnerIds, isQrfEnabled, hasQrfTimer, qrfRemainingSeconds, hasCommsRelay, isRelayRigged,
+            canRigRelay, mapBounds, hasBaseEntrance, baseEntranceZone, canRetreatMapEdge,
+            hasBaseExposure, baseExposure, qrfPhase, qrfWaveCount, isQrfWaveActive, activeGrenades,
+            false, 0.0f)
     new(
         elapsedSeconds: float32, soldiers: SoldierSnapshotDto[], patrol: PatrolMemberSnapshotDto[],
         isPatrolRouted: bool, outcome: MissionOutcomeKind, patrolRetreatExit: Vec3,
@@ -358,6 +384,8 @@ type SimulationSnapshotDto
     member _.QrfWaveCount = qrfWaveCount
     member _.IsQrfWaveActive = isQrfWaveActive
     member _.ActiveGrenades = if isNull (box activeGrenades) then Array.empty else activeGrenades
+    member _.HasSiteRadioConfirmTimer = hasSiteRadioConfirmTimer
+    member _.SiteRadioConfirmRemainingSeconds = siteRadioConfirmRemainingSeconds
     member _.TotalSquadGrenades =
         if isNull (box soldiers) then
             0

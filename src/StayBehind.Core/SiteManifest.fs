@@ -50,7 +50,9 @@ module SiteManifest =
                   [ { Kind = SupplyKind.Rations; Quantity = rationsQty }
                     { Kind = SupplyKind.Fuel; Quantity = 1 }
                     { Kind = SupplyKind.Meds; Quantity = 1 } ]
-                SearchDurationSeconds = Logistics.DefaultContainerSearchSeconds } ]
+                SearchDurationSeconds = Logistics.DefaultContainerSearchSeconds
+                IsCorpseDiscovered = false
+                CheckInRemainingSeconds = None } ]
 
     let farmsteadManifest : SiteManifest =
         { SiteId = FarmsteadId

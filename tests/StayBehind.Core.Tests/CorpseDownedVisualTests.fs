@@ -108,14 +108,18 @@ let ``ISS_29_LootInteractablePresenter_omits_CylinderMesh_marker_for_Corpse_whil
                    { Kind = SupplyKind.Rifle545
                      WeightClass = SupplyWeightClass.Heavy
                      Quantity = 1 } |]
-              SearchDurationSeconds = 2.0f }
+              SearchDurationSeconds = 2.0f
+              IsCorpseDiscovered = true
+              CheckInRemainingSeconds = 0.0f }
         let emptyCorpse : LootNodeSnapshotDto =
             { Id = "corpse-patrol-1"
               Kind = LootNodeKind.Corpse
               Position = Vec3.zero
               Label = "Corpse (patrol-1)"
               Contents = Array.empty
-              SearchDurationSeconds = 2.0f }
+              SearchDurationSeconds = 2.0f
+              IsCorpseDiscovered = true
+              CheckInRemainingSeconds = 0.0f }
 
         Assert.True(unbox<bool> (shouldDisplay.Invoke(null, [| box fullCorpse |])))
         Assert.False(unbox<bool> (shouldDisplay.Invoke(null, [| box emptyCorpse |])))

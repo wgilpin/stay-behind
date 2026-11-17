@@ -5,6 +5,7 @@ module Logistics =
     let DefaultInteractRadius = 2.2f
     let DefaultContainerSearchSeconds = 2.5f
     let DefaultCorpseSearchSeconds = 2.0f
+    let DefaultCorpseCheckInSeconds = 40.0f
     let DefaultCommsRelayRigSeconds = 4.0f
     let CommsRelayNodeId = NodeId "relay-comms"
     let CommsRelayPosition = Vec3.create 8.5f 0.0f -14.0f
@@ -261,14 +262,18 @@ module Logistics =
                 Contents =
                   [ { Kind = SupplyKind.Rations; Quantity = qty r0 1 }
                     { Kind = SupplyKind.Meds; Quantity = qty r1 1 } ]
-                SearchDurationSeconds = DefaultContainerSearchSeconds }
+                SearchDurationSeconds = DefaultContainerSearchSeconds
+                IsCorpseDiscovered = false
+                CheckInRemainingSeconds = None }
               { Id = NodeId "loot-shed"
                 Kind = LootNodeKind.Container
                 Position = Vec3.create -3.0f 0.0f -6.6f
                 Label = "Shed Jerrycan"
                 Contents =
                   [ { Kind = SupplyKind.Fuel; Quantity = qty r1 1 } ]
-                SearchDurationSeconds = DefaultContainerSearchSeconds }
+                SearchDurationSeconds = DefaultContainerSearchSeconds
+                IsCorpseDiscovered = false
+                CheckInRemainingSeconds = None }
               { Id = NodeId "loot-west-yard"
                 Kind = LootNodeKind.Container
                 Position = Vec3.create -8.0f 0.0f -9.5f
@@ -276,7 +281,9 @@ module Logistics =
                 Contents =
                   [ { Kind = SupplyKind.Rations; Quantity = qty r2 1 }
                     { Kind = SupplyKind.RelayCodes; Quantity = 1 } ]
-                SearchDurationSeconds = DefaultContainerSearchSeconds }
+                SearchDurationSeconds = DefaultContainerSearchSeconds
+                IsCorpseDiscovered = false
+                CheckInRemainingSeconds = None }
               { Id = NodeId "loot-east-yard"
                 Kind = LootNodeKind.Container
                 Position = Vec3.create 12.2f 0.0f -10.5f
@@ -286,7 +293,9 @@ module Logistics =
                     { Kind = SupplyKind.DemoParts; Quantity = 1 }
                     { Kind = SupplyKind.Batteries; Quantity = qty r2 1 }
                     { Kind = SupplyKind.Grenades; Quantity = 1 } ]
-                SearchDurationSeconds = DefaultContainerSearchSeconds } ]
+                SearchDurationSeconds = DefaultContainerSearchSeconds
+                IsCorpseDiscovered = false
+                CheckInRemainingSeconds = None } ]
 
         nodes |> List.map (fun n -> n.Id, n) |> Map.ofList
 
@@ -307,7 +316,9 @@ module Logistics =
                 Contents =
                   [ { Kind = SupplyKind.Meds; Quantity = qty r0 1 }
                     { Kind = SupplyKind.Batteries; Quantity = qty r1 1 } ]
-                SearchDurationSeconds = DefaultContainerSearchSeconds }
+                SearchDurationSeconds = DefaultContainerSearchSeconds
+                IsCorpseDiscovered = false
+                CheckInRemainingSeconds = None }
               { Id = NodeId "loot-pharmacy-backroom"
                 Kind = LootNodeKind.Container
                 Position = Vec3.create -12.2f 0.0f 0.5f
@@ -316,14 +327,18 @@ module Logistics =
                   [ { Kind = SupplyKind.Meds; Quantity = qty r1 1 }
                     { Kind = SupplyKind.Batteries; Quantity = qty r2 1 }
                     { Kind = SupplyKind.Grenades; Quantity = 1 } ]
-                SearchDurationSeconds = DefaultContainerSearchSeconds }
+                SearchDurationSeconds = DefaultContainerSearchSeconds
+                IsCorpseDiscovered = false
+                CheckInRemainingSeconds = None }
               { Id = NodeId "loot-roadside-van"
                 Kind = LootNodeKind.Container
                 Position = Vec3.create 8.5f 0.0f 6.5f
                 Label = "Roadside Van"
                 Contents =
                   [ { Kind = SupplyKind.Batteries; Quantity = qty r2 1 } ]
-                SearchDurationSeconds = DefaultContainerSearchSeconds }
+                SearchDurationSeconds = DefaultContainerSearchSeconds
+                IsCorpseDiscovered = false
+                CheckInRemainingSeconds = None }
               { Id = NodeId "loot-relay-cabinet"
                 Kind = LootNodeKind.Container
                 Position = Vec3.create 13.2f 0.0f -11.2f
@@ -331,11 +346,13 @@ module Logistics =
                 Contents =
                   [ { Kind = SupplyKind.Batteries; Quantity = qty r3 1 }
                     { Kind = SupplyKind.DemoParts; Quantity = 1 } ]
-                SearchDurationSeconds = DefaultContainerSearchSeconds } ]
+                SearchDurationSeconds = DefaultContainerSearchSeconds
+                IsCorpseDiscovered = false
+                CheckInRemainingSeconds = None } ]
 
         nodes |> List.map (fun n -> n.Id, n) |> Map.ofList
 
-    let createCorpseLootNodeForMember (isQrfMember: bool) (patrolId: ActorId) (position: Vec3) : LootNode =
+    let createCorpseLootNodeForKill (isSilentKill: bool) (isQrfMember: bool) (patrolId: ActorId) (position: Vec3) : LootNode =
         let contents =
             if isQrfMember then
                 [ { Kind = SupplyKind.Ammo545; Quantity = 15 }
@@ -349,7 +366,12 @@ module Logistics =
           Position = position
           Label = $"Corpse ({ActorId.value patrolId})"
           Contents = contents
-          SearchDurationSeconds = DefaultCorpseSearchSeconds }
+          SearchDurationSeconds = DefaultCorpseSearchSeconds
+          IsCorpseDiscovered = not isSilentKill
+          CheckInRemainingSeconds = if isSilentKill then Some DefaultCorpseCheckInSeconds else None }
+
+    let createCorpseLootNodeForMember (isQrfMember: bool) (patrolId: ActorId) (position: Vec3) : LootNode =
+        createCorpseLootNodeForKill false isQrfMember patrolId position
 
     let createCorpseLootNode (patrolId: ActorId) (position: Vec3) : LootNode =
         createCorpseLootNodeForMember false patrolId position
@@ -366,7 +388,9 @@ module Logistics =
           Position = CommsRelayPosition
           Label = "Comms Relay"
           Contents = []
-          SearchDurationSeconds = DefaultCommsRelayRigSeconds }
+          SearchDurationSeconds = DefaultCommsRelayRigSeconds
+          IsCorpseDiscovered = false
+          CheckInRemainingSeconds = None }
 
     let hideoutRelocationCarryLimit (livingSoldierCount: int) : int =
         BergenSlotCapacity * max 0 livingSoldierCount

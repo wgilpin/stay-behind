@@ -54,7 +54,9 @@ type LootNode =
       Position: Vec3
       Label: string
       Contents: SupplyBundle list
-      SearchDurationSeconds: float32 }
+      SearchDurationSeconds: float32
+      IsCorpseDiscovered: bool
+      CheckInRemainingSeconds: float32 option }
 
 type SoldierInteraction =
     | Searching of nodeId: NodeId * remainingSeconds: float32 * totalSeconds: float32
@@ -267,6 +269,7 @@ type SimulationState =
       QrfRemainingSeconds: float32 option
       QrfWaveState: QrfWaveState
       QrfWaveCount: int
+      SiteRadioConfirmRemainingSeconds: float32 option
       ParishAlert: int
       EscapedRunnerIds: ActorId list
       PatrolFallbackState: PatrolFallbackState
@@ -355,6 +358,8 @@ type SimEvent =
     | RelayRigged of actorId: ActorId * nodeId: NodeId
     | GrenadeThrown of grenadeId: int * throwerId: ActorId * origin: Vec3 * target: Vec3
     | GrenadeDetonated of grenadeId: int * throwerId: ActorId * position: Vec3
+    | CorpseDiscovered of observerId: ActorId * corpseNodeId: NodeId * position: Vec3
+    | CheckInMissed of corpseNodeId: NodeId * postAnchor: Vec3
 
 type SoldierSpawnConfig =
     { Id: ActorId
