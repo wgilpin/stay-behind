@@ -10,6 +10,7 @@ public partial class CommandController
         Default = 0,
         InRange = 1,
         OutOfRange = 2,
+        Aim = 3,
     }
 
     public enum OrdnanceTargetKind
@@ -214,6 +215,7 @@ public partial class CommandController
 
         bool wasTargeting = _isGrenadeTargetingMode;
         _ordnanceTargetKind = kind;
+        ClearClaymoreAimLock();
         if (wasTargeting)
         {
             // Switching ordnance kind while aiming: stay in targeting mode, refresh cursor and HUD.
@@ -247,6 +249,11 @@ public partial class CommandController
 
         var hitPos = hit["position"].AsVector3();
         var targetPoint = new Vec3(hitPos.X, 0.0f, hitPos.Z);
+        if (IsClaymoreTargetKind(_ordnanceTargetKind))
+        {
+            return TryHandleClaymoreClick(snapshot, targetPoint);
+        }
+
         if (!TryResolveOrdnanceThrowCommand(_ordnanceTargetKind, snapshot, _selectedSoldierId, targetPoint, out var command))
         {
             return false;
@@ -265,6 +272,7 @@ public partial class CommandController
         }
 
         _isGrenadeTargetingMode = enabled;
+        ClearClaymoreAimLock();
         if (!enabled)
         {
             _ordnanceTargetKind = OrdnanceTargetKind.Frag;
@@ -319,9 +327,10 @@ public partial class CommandController
             }
         }
 
-        var desired = ResolveOrdnanceCursorState(
+        var desired = ResolveClaymoreStepCursorState(
             _ordnanceTargetKind,
             _isGrenadeTargetingMode,
+            _hasClaymoreAimLock,
             _simulationHost.CurrentSnapshot,
             _selectedSoldierId,
             hasHover,
@@ -339,9 +348,9 @@ public partial class CommandController
         }
 
         _appliedGrenadeCursorState = desired;
-        var tex = desired == GrenadeCursorState.InRange
-            ? GetOrCreateGrenadeCursorTexture(outOfRange: false)
-            : GetOrCreateGrenadeCursorTexture(outOfRange: true);
+        var tex = desired == GrenadeCursorState.Aim
+            ? GetOrCreateClaymoreAimCursorTexture()
+            : GetOrCreateGrenadeCursorTexture(outOfRange: desired != GrenadeCursorState.InRange);
         Input.SetCustomMouseCursor(tex, Input.CursorShape.Arrow, new Vector2(GrenadeCursorSize * 0.5f, GrenadeCursorSize * 0.5f));
     }
 

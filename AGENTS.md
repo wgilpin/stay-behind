@@ -20,3 +20,4 @@
 - F# compile order: a module that uses `SimulationPresets` must come after it in `StayBehind.Core.fsproj`.
 - **Positioned kit keys:** add new keys to `Loadout.isPositionedKitKey` so `Interop` routes them to `UseKitItemAt`; new `SimulationSnapshotDto` arrays go on as trailing ctor args and older arities stay as overloads.
 - **Presenter source scans:** tests forbid the text `BoxMesh` in every `ActorPresenter*.cs` file, even in comments, and read `ActorPresenter.cs` by exact path, so run the full suite after moving code out of it.
+- **Aimed Claymore kit key:** `PlayerCommandDto` is built literally in many tests, so extra payload rides `TargetId` (`claymore:*@x,z`); only `ClaymoreAim.toKitCommand` reads it and `Loadout.isPositionedKitKey` rejects the suffix.

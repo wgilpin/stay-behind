@@ -382,6 +382,8 @@ type PlayerCommand =
     | ThrowGrenade of actorId: ActorId * targetPos: Vec3
     | UseKitItem of actorId: ActorId * itemKey: string
     | UseKitItemAt of actorId: ActorId * itemKey: string * target: Vec3
+    /// Positioned kit use with an explicit XZ facing (Claymore two-click aim); zero facing falls back to away-from-soldier.
+    | UseKitItemAimed of actorId: ActorId * itemKey: string * target: Vec3 * facing: Vec3
 
 type SensorSnapshot =
     { NavSteer: Map<ActorId, Vec3>

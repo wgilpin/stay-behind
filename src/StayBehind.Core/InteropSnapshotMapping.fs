@@ -390,10 +390,7 @@ module internal InteropSnapshotMapping =
                   | PlayerCommandKind.ThrowGrenade when not (String.IsNullOrWhiteSpace c.ActorId) ->
                       yield ThrowGrenade(ActorId c.ActorId, c.Destination)
                   | PlayerCommandKind.UseKitItem when not (String.IsNullOrWhiteSpace c.ActorId) && not (String.IsNullOrWhiteSpace c.TargetId) ->
-                      if Loadout.isPositionedKitKey c.TargetId then
-                          yield UseKitItemAt(ActorId c.ActorId, c.TargetId, c.Destination)
-                      else
-                          yield UseKitItem(ActorId c.ActorId, c.TargetId)
+                      yield ClaymoreAim.toKitCommand (ActorId c.ActorId) c.TargetId c.Destination
                   | PlayerCommandKind.MoveSoldier ->
                       yield MoveSoldier(ActorId c.ActorId, c.Destination)
                   | PlayerCommandKind.AttackTarget when not (String.IsNullOrWhiteSpace c.TargetId) ->

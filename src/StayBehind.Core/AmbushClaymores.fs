@@ -19,6 +19,7 @@ module AmbushClaymores =
         (actorId: ActorId)
         (mode: ClaymoreTriggerMode)
         (target: Vec3)
+        (aimFacing: Vec3 option)
         (soldiers: Map<ActorId, SoldierState>)
         (mines: EmplacedClaymore list)
         (nextId: int)
@@ -31,7 +32,11 @@ module AmbushClaymores =
             if Vec3.length offset > EmplaceRangeMeters + 1e-3f then
                 soldiers, mines, nextId, revEvents
             else
-                let facing = if Vec3.length offset < 1e-4f then defaultFacing else Vec3.normalize offset
+                let fallback = if Vec3.length offset < 1e-4f then defaultFacing else Vec3.normalize offset
+                let facing =
+                    match aimFacing |> Option.map Vec3.flattenXZ with
+                    | Some f when Vec3.length f >= 1e-4f -> Vec3.normalize f
+                    | _ -> fallback
                 let mine : EmplacedClaymore =
                     { Id = nextId
                       OwnerId = actorId
@@ -159,6 +164,7 @@ module AmbushClaymores =
         let hasCommands =
             commands
             |> List.exists (function
+                | UseKitItemAimed(_, key, _, _)
                 | UseKitItemAt(_, key, _) -> Loadout.isClaymoreTripwireKitKey key || Loadout.isClaymoreCommandKitKey key
                 | UseKitItem(_, key) -> Loadout.isClaymoreDetonateKitKey key
                 | _ -> false)
@@ -180,10 +186,16 @@ module AmbushClaymores =
                     (fun (s, m, id, ev, owners) command ->
                         match command with
                         | UseKitItemAt(actorId, key, target) when Loadout.isClaymoreTripwireKitKey key ->
-                            let s2, m2, id2, ev2 = emplaceOne actorId ClaymoreTriggerMode.Tripwire target s m id ev
+                            let s2, m2, id2, ev2 = emplaceOne actorId ClaymoreTriggerMode.Tripwire target None s m id ev
                             s2, m2, id2, ev2, owners
                         | UseKitItemAt(actorId, key, target) when Loadout.isClaymoreCommandKitKey key ->
-                            let s2, m2, id2, ev2 = emplaceOne actorId ClaymoreTriggerMode.Command target s m id ev
+                            let s2, m2, id2, ev2 = emplaceOne actorId ClaymoreTriggerMode.Command target None s m id ev
+                            s2, m2, id2, ev2, owners
+                        | UseKitItemAimed(actorId, key, target, facing) when Loadout.isClaymoreTripwireKitKey key ->
+                            let s2, m2, id2, ev2 = emplaceOne actorId ClaymoreTriggerMode.Tripwire target (Some facing) s m id ev
+                            s2, m2, id2, ev2, owners
+                        | UseKitItemAimed(actorId, key, target, facing) when Loadout.isClaymoreCommandKitKey key ->
+                            let s2, m2, id2, ev2 = emplaceOne actorId ClaymoreTriggerMode.Command target (Some facing) s m id ev
                             s2, m2, id2, ev2, owners
                         | UseKitItem(actorId, key) when Loadout.isClaymoreDetonateKitKey key ->
                             match Map.tryFind actorId s with

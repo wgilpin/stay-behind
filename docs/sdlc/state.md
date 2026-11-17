@@ -36,12 +36,12 @@ Updated: 2026-11-17
   - [x] epic-02-breach-sensors-audio-hud — merged 2026-11-17
   - [x] epic-03-upgraded-poi-chunk-routes — merged 2026-11-17
 
-- [ ] 05-smoke-and-claymores — in progress
-  - [ ] epic-01-smoke-sightline-tracer — merged 2026-11-17
-  - [ ] epic-02-claymore-core-bridge — merged 2026-11-17
-  - [ ] epic-03-claymore-kit-targeting — merged 2026-11-17
-  - [ ] epic-04-ordnance-vfx-audio — merged 2026-11-17
-  - [ ] epic-05-claymore-two-click-facing — pending
+- [x] 05-smoke-and-claymores — done
+  - [x] epic-01-smoke-sightline-tracer — merged 2026-11-17
+  - [x] epic-02-claymore-core-bridge — merged 2026-11-17
+  - [x] epic-03-claymore-kit-targeting — merged 2026-11-17
+  - [x] epic-04-ordnance-vfx-audio — merged 2026-11-17
+  - [x] epic-05-claymore-two-click-facing — merged 2026-11-17
 
 - [ ] 04-two-mode-sabotage — pending
 
