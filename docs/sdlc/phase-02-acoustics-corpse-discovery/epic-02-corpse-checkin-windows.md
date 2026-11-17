@@ -42,3 +42,67 @@ Silent sentry eliminations (`SubsonicSilent` or `MeleeSilent`, plus unalerted `S
 
 - Keep `OperationRaidFold.fs` (`711L`) strictly `< 750` lines by putting patrol armour classification (`Acoustics.assignDefaultCampaignPatrolArmour`) inside `Acoustics.fs` and calling it in 1–2 lines from `OperationRaidFold.fs`.
 - Direct visual contact with a squadmate (`Awareness >= 1.0` / `Posture = Engaging`) must still trigger `QrfTriggered` immediately with zero `6.0s` delay so `QrfScatterTests` (`AC-2b`) and `QrfWaveSpawningTests` stay 100% unchanged; the `6.0s` `SiteRadioConfirmRemainingSeconds` window applies specifically to indirect site-alert triggers (`CorpseDiscovered` / `CheckInMissed` while `Posture = Investigating` and `Awareness < 1.0`).
+
+---
+
+## Build note — 2026-11-17
+
+**Result:** green
+
+### Tasks done
+
+- Added `IsCorpseDiscovered` and `CheckInRemainingSeconds` on `LootNode`, `SiteRadioConfirmRemainingSeconds` on `SimulationState`, and `SimEvent.CorpseDiscovered` / `SimEvent.CheckInMissed` in `Domain.fs`.
+- Updated silent vs. loud corpse creation in `Logistics.fs`, `Acoustics.fs`, and `SimulationSoldiers.fs` (`SubsonicSilent`, `MeleeSilent`, and unalerted `SuppressedSupersonic` kills start undiscovered with `40.0s` check-in; `LoudUnsuppressed` and frag kills start discovered).
+- Added cone-gated corpse LOS discovery, `40.0s` missed check-in expiry targeting `PostAnchor` with `KnownThreatPosition = None`, and witness-cancellable `6.0s` radio confirmation in `SimulationPatrolAlert.fs`, `QrfWave.fs`, and `Simulation.fs` (plus removing `Investigating` from `hasAlertedGarrisonSurvivor` fallback triggers so investigating patrols complete the `6.0s` radio window).
+- Added `Acoustics.assignDefaultCampaignPatrolArmour` in `Acoustics.fs` wired into `OperationRaidFold.fs`, set `IsArmoured = true` on spawned QRF wave members in `QrfWave.fs`, and projected `IsArmoured`, `Investigating`, `IsCorpseDiscovered`, `CheckInRemainingSeconds`, `HasSiteRadioConfirmTimer`, `SiteRadioConfirmRemainingSeconds`, and `AcousticTier` across `InteropSimulationDtos.fs`, `InteropSimulationSnapshotDto.fs`, and `InteropSnapshotMapping.fs`.
+
+### Tests added
+
+- `tests/StayBehind.Core.Tests/CorpseDiscoveryTests.fs` — `Silent_kills_create_undiscovered_corpses_with_cone_LOS_check_in_expiry_and_cancellable_radio_window`
+- `tests/StayBehind.Core.Tests/CorpseDiscoveryTests.fs` — `BeginRaid_seeds_mixed_patrol_armour_and_Interop_projects_Investigating_armour_and_corpse_timers`
+
+### Suite result
+
+`/usr/local/share/dotnet/dotnet build StayBehind.sln --no-restore && /usr/local/share/dotnet/dotnet test tests/StayBehind.Core.Tests --no-build`
+`Passed!  - Failed:     0, Passed:   255, Skipped:     0, Total:   255, Duration: 320 ms - StayBehind.Core.Tests.dll (net10.0)`
+
+### Deviations from the plan
+
+- Placed `DefaultCorpseCheckInSeconds = 40.0f` in `Logistics.fs` (and re-exported it in `Acoustics.fs`) because `Logistics.fs` compiles before `Acoustics.fs` in `StayBehind.Core.fsproj`.
+- Added `AcousticTier` to `SimEventDto` (projected from `nextState.Soldiers` in `InteropSnapshotMapping.fs`) and `HasSiteRadioConfirmTimer` alongside `SiteRadioConfirmRemainingSeconds` on `SimulationSnapshotDto` to satisfy AC-4 without changing the `SimEvent.ShotFired` DU signature used by existing F# callers.
+- Updated `LootNode`, `LootNodeSnapshotDto`, and `SimEventDto` record literals in existing test files (`BuildingOcclusionTests.fs`, `CalibreScarcityTests.fs`, `CombatSfxTests.fs`, `CorpseDownedVisualTests.fs`, `GrenadesAndFinaleTests.fs`, `SuppressionAndPinningTests.fs`) for the new fields.
+
+### Follow-ups
+
+- Wire live Godot Jolt physics raycasts for `(patrolId, corpseNodeId)` sightlines, weapon audio cues, and HUD/world badges in Epic 03.
+
+### Tooling / Invariant candidates
+
+None.
+
+---
+
+## Review — 2026-11-17
+
+**Verdict:** pass
+
+### Acceptance criteria
+
+| AC | Met | Proved by |
+|---|---|---|
+| AC-1 | yes | `CorpseDiscoveryTests.Silent_kills_create_undiscovered_corpses_with_cone_LOS_check_in_expiry_and_cancellable_radio_window` |
+| AC-2 | yes | `CorpseDiscoveryTests.Silent_kills_create_undiscovered_corpses_with_cone_LOS_check_in_expiry_and_cancellable_radio_window` |
+| AC-3 | yes | `CorpseDiscoveryTests.Silent_kills_create_undiscovered_corpses_with_cone_LOS_check_in_expiry_and_cancellable_radio_window` |
+| AC-4 | yes | `CorpseDiscoveryTests.BeginRaid_seeds_mixed_patrol_armour_and_Interop_projects_Investigating_armour_and_corpse_timers` |
+
+### Drift
+
+None.
+
+### Findings
+
+None.
+
+### Follow-ups
+
+None.

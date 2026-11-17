@@ -425,7 +425,8 @@ let ``CombatAudioPresenter_routes_ActorDamaged_grunts_ActorDowned_screams_and_Al
               TargetPosition = Vec3.zero
               Hit = false
               Damage = 0
-              RemainingHp = 0 }
+              RemainingHp = 0
+              AcousticTier = AcousticTier.LoudUnsuppressed }
         let ukDamagedLethalEv =
             { Kind = SimEventKind.ActorDamaged
               ActorId = "soldier-1"
@@ -434,7 +435,8 @@ let ``CombatAudioPresenter_routes_ActorDamaged_grunts_ActorDowned_screams_and_Al
               TargetPosition = Vec3.zero
               Hit = true
               Damage = 100
-              RemainingHp = 0 }
+              RemainingHp = 0
+              AcousticTier = AcousticTier.LoudUnsuppressed }
         let ukBatch = [| ukDamagedLethalEv; ukDownedEv |]
         Assert.Empty(resolveWound lSnap ukBatch ukDamagedLethalEv true)
         Assert.Equal<string[]>([| "sfx_downed_uk" |], resolveWound lSnap ukBatch ukDownedEv true)
@@ -447,7 +449,8 @@ let ``CombatAudioPresenter_routes_ActorDamaged_grunts_ActorDowned_screams_and_Al
               TargetPosition = Vec3.zero
               Hit = false
               Damage = 0
-              RemainingHp = 0 }
+              RemainingHp = 0
+              AcousticTier = AcousticTier.LoudUnsuppressed }
         Assert.Equal<string[]>([| "sfx_downed_uk" |], resolveWound lSnap [| patrolDownedEv |] patrolDownedEv true)
         Assert.Empty(resolveWound lSnap [| patrolDownedEv |] patrolDownedEv false)
 
@@ -478,7 +481,8 @@ let ``CombatAudioPresenter_routes_ActorDamaged_grunts_ActorDowned_screams_and_Al
               TargetPosition = Vec3.zero
               Hit = false
               Damage = 0
-              RemainingHp = 25 }
+              RemainingHp = 25
+              AcousticTier = AcousticTier.LoudUnsuppressed }
         Assert.Equal<string[]>([| "sfx_ally_revived" |], resolveWound lSnap [| revivedEv |] revivedEv true)
         let resolvedPos = resolveRevivePos lSnap revivedEv
         Assert.Equal(6.0f, resolvedPos.X, 2)

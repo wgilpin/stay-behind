@@ -289,6 +289,7 @@ module OperationRaidFold =
                 profile.CampfirePosition
                 profile.PatrolHp
                 baseState.Patrol
+            |> Acoustics.assignDefaultCampaignPatrolArmour
 
         let seededDrone =
             baseState.Drone

@@ -116,21 +116,27 @@ let ``ISS_26_CollectVisibleTargetPositions_includes_living_soldiers_spotted_enem
                     Position = visibleLootPos
                     Label = "Barn Crate"
                     Contents = [ { Kind = SupplyKind.Meds; Quantity = 1 } ]
-                    SearchDurationSeconds = 2.0f }
+                    SearchDurationSeconds = 2.0f
+                    IsCorpseDiscovered = false
+                    CheckInRemainingSeconds = None }
                   NodeId "loot-west-yard",
                   { Id = NodeId "loot-west-yard"
                     Kind = LootNodeKind.Container
                     Position = hiddenLootPos
                     Label = "Yard Box"
                     Contents = [ { Kind = SupplyKind.Rations; Quantity = 1 } ]
-                    SearchDurationSeconds = 2.0f }
+                    SearchDurationSeconds = 2.0f
+                    IsCorpseDiscovered = false
+                    CheckInRemainingSeconds = None }
                   NodeId "loot-empty",
                   { Id = NodeId "loot-empty"
                     Kind = LootNodeKind.Container
                     Position = emptyVisibleLootPos
                     Label = "Empty Crate"
                     Contents = []
-                    SearchDurationSeconds = 2.0f } ]
+                    SearchDurationSeconds = 2.0f
+                    IsCorpseDiscovered = false
+                    CheckInRemainingSeconds = None } ]
 
         let raid =
             { baseRaid with

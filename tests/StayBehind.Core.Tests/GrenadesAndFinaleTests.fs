@@ -237,7 +237,8 @@ let ``PlayerCommandKind_widens_to_15_with_G_targeting_CommandController_UI_and_e
               TargetPosition = Vec3.zero
               Hit = true
               Damage = 1
-              RemainingHp = 0 }
+              RemainingHp = 0
+              AcousticTier = AcousticTier.LoudUnsuppressed }
         let args : obj[] = [| box detDto; null; null |]
         Assert.True(tryResolveCue.Invoke(null, args) :?> bool)
         Assert.Equal("sfx_grenade_explode", args.[1] :?> string)

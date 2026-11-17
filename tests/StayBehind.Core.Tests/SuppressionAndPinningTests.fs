@@ -410,7 +410,9 @@ let ``Sustained_fire_builds_cover_mitigated_suppression_degrades_aim_and_speed_a
           Position = Vec3.create 0.0f 0.0f 0.0f
           Label = "Comms Relay"
           Contents = []
-          SearchDurationSeconds = 4.0f }
+          SearchDurationSeconds = 4.0f
+          IsCorpseDiscovered = false
+          CheckInRemainingSeconds = None }
     let pinnedInteractingState =
         { baseSlice1 with
             LootNodes = Map.add relayNodeId relayNode baseSlice1.LootNodes

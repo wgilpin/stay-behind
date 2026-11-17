@@ -400,6 +400,7 @@ module internal SimulationPresets =
           QrfRemainingSeconds = None
           QrfWaveState = Dormant
           QrfWaveCount = 0
+          SiteRadioConfirmRemainingSeconds = None
           ParishAlert = 0
           EscapedRunnerIds = []
           PatrolFallbackState = PatrolFallbackState.NotTriggered
@@ -542,7 +543,9 @@ module internal SimulationPresets =
                         Position = relayPos
                         Label = "Comms Relay"
                         Contents = []
-                        SearchDurationSeconds = Logistics.DefaultCommsRelayRigSeconds } ]
+                        SearchDurationSeconds = Logistics.DefaultCommsRelayRigSeconds
+                        IsCorpseDiscovered = false
+                        CheckInRemainingSeconds = None } ]
             | None -> Map.empty
 
         { baseState with

@@ -497,7 +497,10 @@ module internal SimulationSoldiers =
                 let baseEvents = dmgEv :: shotEv :: accEvents
                 let allHitEvents, lootAfterDown =
                     if downedNow then
-                        let corpseNode = Logistics.createCorpseLootNodeForMember target.IsQrfMember target.Id target.Position
+                        let tier = Acoustics.tierForSoldier soldier
+                        let isSilentKill = Acoustics.isSilentElimination tier target
+                        let corpseNode =
+                            Logistics.createCorpseLootNodeForKill isSilentKill target.IsQrfMember target.Id target.Position
                         ActorDowned(target.Id, target.Position) :: baseEvents,
                         Map.add corpseNode.Id corpseNode accLootNodes
                     else

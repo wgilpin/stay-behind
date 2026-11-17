@@ -146,7 +146,9 @@ type LootNodeSnapshotDto =
       Position: Vec3
       Label: string
       Contents: SupplyBundleDto[]
-      SearchDurationSeconds: float32 }
+      SearchDurationSeconds: float32
+      IsCorpseDiscovered: bool
+      CheckInRemainingSeconds: float32 }
 
 [<Struct>]
 type SoldierSnapshotDto =
@@ -254,7 +256,8 @@ type PatrolMemberSnapshotDto =
       KnownThreatPosition: Vec3
       IsQrfMember: bool
       Suppression: float32
-      IsPinned: bool }
+      IsPinned: bool
+      IsArmoured: bool }
 
 type QrfPhaseKind =
     | Dormant = 0
@@ -473,6 +476,8 @@ type SimEventKind =
     | QrfWaveSpawned = 16
     | GrenadeThrown = 17
     | GrenadeDetonated = 18
+    | CorpseDiscovered = 19
+    | CheckInMissed = 20
 
 [<Struct>]
 type SimEventDto =
@@ -483,7 +488,8 @@ type SimEventDto =
       TargetPosition: Vec3
       Hit: bool
       Damage: int
-      RemainingHp: int }
+      RemainingHp: int
+      AcousticTier: AcousticTier }
 
 [<Struct>]
 type CameraRigConfigDto =

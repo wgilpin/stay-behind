@@ -484,21 +484,44 @@ module Simulation =
                 else
                     state.Outcome, finalSoldiers, bergenCacheAfterCommands, cachedLootAfterCommands, state.BaseExposure, revEventsAfterPatrolFire
 
+            let patrolAfterDiscovery, lootNodesAfterDiscovery, nextRadioConfirmRaw, radioConfirmedNow, revEventsAfterDiscovery =
+                if outcome = InProgress then
+                    stepCorpseDiscoveryAndCheckIns
+                        input.DeltaSeconds
+                        effectiveSightRange
+                        stateAfterCommands.EnableQrfTimer
+                        (QrfWave.effectiveState stateAfterCommands)
+                        state.LootNodes
+                        input.Sensors.Sightlines
+                        finalPatrol
+                        lootNodesAfterGrenades
+                        state.SiteRadioConfirmRemainingSeconds
+                        revAllEvents
+                else
+                    finalPatrol, lootNodesAfterGrenades, None, false, revAllEvents
+
             let qrfStep =
                 QrfWave.stepQrf
                     stateAfterCommands
                     input.DeltaSeconds
                     outcome
                     finalSoldiersAfterOutcome
-                    finalPatrol
+                    patrolAfterDiscovery
                     isPatrolRouted
                     finalBergenCache
                     finalCachedLoot
                     isRelayRiggedAfterLoot
                     state.IsRelayRigged
+                    radioConfirmedNow
                     nextRng
                     revEventsAfterPatrolFire
-                    revAllEvents
+                    revEventsAfterDiscovery
+
+            let finalSiteRadioConfirm =
+                if qrfStep.QrfWaveState <> Dormant then
+                    None
+                else
+                    nextRadioConfirmRaw
 
             let finalDrone =
                 steppedDrone
@@ -524,13 +547,14 @@ module Simulation =
                 QrfRemainingSeconds = qrfStep.QrfRemainingSeconds
                 QrfWaveState = qrfStep.QrfWaveState
                 QrfWaveCount = qrfStep.QrfWaveCount
+                SiteRadioConfirmRemainingSeconds = finalSiteRadioConfirm
                 EscapedRunnerIds = escapedRunnerIdsAfterStep
                 PatrolFallbackState = nextFallbackState
                 FallbackElapsedSeconds = nextFallbackElapsed
                 Drone = finalDrone
                 BergenCache = qrfStep.BergenCache
                 CachedBergenLoot = qrfStep.CachedBergenLoot
-                LootNodes = lootNodesAfterGrenades
+                LootNodes = lootNodesAfterDiscovery
                 FirstAidKits = kitsAfterLoot
                 LootedMedsIntoKits = lootedMedsAfterLoot
                 IsRelayRigged = isRelayRiggedAfterLoot
