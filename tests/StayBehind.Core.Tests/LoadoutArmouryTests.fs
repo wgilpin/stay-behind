@@ -7,6 +7,27 @@ open System.Runtime.Loader
 open StayBehind.Core
 open Xunit
 
+let private findRepoRoot () =
+    let rec walk (dir: DirectoryInfo) =
+        if isNull dir then failwith "StayBehind.sln not found"
+        elif File.Exists(Path.Combine(dir.FullName, "StayBehind.sln")) then dir.FullName
+        else walk dir.Parent
+    walk (DirectoryInfo(AppContext.BaseDirectory))
+
+let private loadStayBehindAssembly (contextName: string) =
+    let repoRoot = findRepoRoot ()
+    let binDir = Path.Combine(repoRoot, "src", "StayBehind", ".godot", "mono", "temp", "bin", "Debug")
+    let stayBehindDll = Path.Combine(binDir, "StayBehind.dll")
+    Assert.True(File.Exists(stayBehindDll), $"Expected compiled StayBehind.dll at {stayBehindDll}")
+    let loadCtx = AssemblyLoadContext(contextName, isCollectible = true)
+    loadCtx.add_Resolving(fun ctx name ->
+        if String.Equals(name.Name, "StayBehind.Core", StringComparison.Ordinal) then null
+        else
+            let candidate = Path.Combine(binDir, name.Name + ".dll")
+            if File.Exists(candidate) then ctx.LoadFromAssemblyPath(candidate) else null)
+    let asm = loadCtx.LoadFromAssemblyPath(stayBehindDll)
+    repoRoot, loadCtx, asm
+
 [<Fact>]
 let ``Operation_seeds_Day1_presets_ArmouryStock_and_folds_surviving_vs_KIA_kit`` () =
     let op = Operation.createNew ()
@@ -232,5 +253,219 @@ let ``UseKitItem_switches_ActiveWeaponSlot_for_carried_weapons_and_updates_UI_au
         let resolveCmd = uiType.GetMethod("ResolveCommandUiCueKey", BindingFlags.Public ||| BindingFlags.Static)
         let cueKey = resolveCmd.Invoke(null, [| box (PlayerCommandDto.UseKitItem("soldier-2", "weapon:Sidearm9mm")) |]) :?> string
         Assert.Equal("sfx_ui_order_move", cueKey)
+    finally
+        loadCtx.Unload()
+
+[<Fact>]
+let ``OperationSession_assigns_and_cycles_per_soldier_loadouts_within_ArmouryStock_pool`` () =
+    let repoRoot =
+        let rec walk (dir: DirectoryInfo) =
+            if isNull dir then failwith "StayBehind.sln not found"
+            elif File.Exists(Path.Combine(dir.FullName, "StayBehind.sln")) then dir.FullName
+            else walk dir.Parent
+        walk (DirectoryInfo(AppContext.BaseDirectory))
+    let binDir = Path.Combine(repoRoot, "src", "StayBehind", ".godot", "mono", "temp", "bin", "Debug")
+    let stayBehindDll = Path.Combine(binDir, "StayBehind.dll")
+    let loadCtx = AssemblyLoadContext("LoadoutAssignmentPoolTest", isCollectible = true)
+    loadCtx.add_Resolving(fun ctx name ->
+        if String.Equals(name.Name, "StayBehind.Core", StringComparison.Ordinal) then null
+        else
+            let candidate = Path.Combine(binDir, name.Name + ".dll")
+            if File.Exists(candidate) then ctx.LoadFromAssemblyPath(candidate) else null)
+    try
+        let asm = loadCtx.LoadFromAssemblyPath(stayBehindDll)
+        let coordType = asm.GetType("StayBehind.CoreBridge.OperationSessionCoordinator", throwOnError = true)
+        let baseOp = Operation.createNew ()
+        let opWithKia =
+            { baseOp with
+                Supplies = { baseOp.Supplies with Rifles545 = 1 }
+                Roster =
+                    baseOp.Roster
+                    |> Map.change (ActorId "soldier-4") (Option.map (fun s -> { s with Hp = 0; IsDead = true })) }
+        let coord = coordType.GetConstructor([| typeof<OperationState> |]).Invoke([| box opWithKia |])
+        let snapProp = coordType.GetProperty("CurrentSnapshot")
+        let assignPrimary = coordType.GetMethod("AssignSoldierPrimaryWeapon")
+        let cyclePrimary = coordType.GetMethod("CycleSoldierPrimaryWeapon")
+        let assignSidearm = coordType.GetMethod("AssignSoldierSidearm")
+        let toggleDagger = coordType.GetMethod("ToggleSoldierDagger")
+        let assignTool = coordType.GetMethod("AssignSoldierEntryTool")
+        let adjustOrdnance = coordType.GetMethod("AdjustSoldierOrdnance")
+
+        let initSnap = snapProp.GetValue(coord) :?> OperationSnapshotDto
+        // Starting spare pool: 1 Suppressed556, 0 Varmint22Lr, 1 Suppressed9mm, 1 FsDagger, 0 BoltCutters, 0 PryBars, 2 Smoke, 1 PE8, 1 Thermite, 1 Claymore
+        Assert.Equal(1, initSnap.Armoury.Suppressed556Rifles)
+        Assert.Equal(0, initSnap.Armoury.Varmint22LrRifles)
+
+        // 1. KIA soldier-4 ignores loadout edits
+        let afterKia = assignSidearm.Invoke(coord, [| box "soldier-4"; box true |]) :?> OperationSnapshotDto
+        Assert.False(afterKia.Roster.[3].Loadout.HasSuppressed9mm)
+        Assert.Equal(1, afterKia.Armoury.Suppressed9mmPistols)
+
+        // 2. Equipping 1 spare 9mm onto soldier-1 decrements pool to 0; soldier-3 cannot also equip 9mm while pool is 0
+        let s1With9mm = assignSidearm.Invoke(coord, [| box "soldier-1"; box true |]) :?> OperationSnapshotDto
+        Assert.True(s1With9mm.Roster.[0].Loadout.HasSuppressed9mm)
+        Assert.Equal(0, s1With9mm.Armoury.Suppressed9mmPistols)
+
+        let s3Blocked9mm = assignSidearm.Invoke(coord, [| box "soldier-3"; box true |]) :?> OperationSnapshotDto
+        Assert.False(s3Blocked9mm.Roster.[2].Loadout.HasSuppressed9mm)
+        Assert.Equal(0, s3Blocked9mm.Armoury.Suppressed9mmPistols)
+
+        // 3. Swapping soldier-2 from Suppressed22Lr to Ru545 returns Varmint22LrRifles to 1 and consumes Rifles545
+        let s2To545 = assignPrimary.Invoke(coord, [| box "soldier-2"; box PrimaryWeaponKind.Ru545 |]) :?> OperationSnapshotDto
+        Assert.Equal(PrimaryWeaponKind.Ru545, s2To545.Roster.[1].Loadout.PrimaryWeapon)
+        Assert.Equal(RifleCalibre.Ru545, s2To545.Roster.[1].EquippedCalibre)
+        Assert.Equal(1, s2To545.Armoury.Varmint22LrRifles)
+        Assert.Equal(0, s2To545.AvailableRifles545)
+
+        // Now soldier-1 can claim the returned Suppressed22Lr (returning Suppressed556 -> pool becomes 2)
+        let s1To22 = assignPrimary.Invoke(coord, [| box "soldier-1"; box PrimaryWeaponKind.Suppressed22Lr |]) :?> OperationSnapshotDto
+        Assert.Equal(PrimaryWeaponKind.Suppressed22Lr, s1To22.Roster.[0].Loadout.PrimaryWeapon)
+        Assert.Equal(0, s1To22.Armoury.Varmint22LrRifles)
+        Assert.Equal(2, s1To22.Armoury.Suppressed556Rifles)
+
+        // Cycle primary on soldier-1 moves from Suppressed22Lr -> Unsuppressed556 (since Ru545 pool=0)
+        let s1Cycled = cyclePrimary.Invoke(coord, [| box "soldier-1" |]) :?> OperationSnapshotDto
+        Assert.Equal(PrimaryWeaponKind.Unsuppressed556, s1Cycled.Roster.[0].Loadout.PrimaryWeapon)
+        Assert.Equal(1, s1Cycled.Armoury.Varmint22LrRifles)
+
+        // 4. Dagger toggle + EntryTool return-on-swap + Ordnance step
+        let afterDagger = toggleDagger.Invoke(coord, [| box "soldier-1" |]) :?> OperationSnapshotDto
+        Assert.True(afterDagger.Roster.[0].Loadout.HasFsDagger)
+        Assert.Equal(0, afterDagger.Armoury.FsDaggers)
+
+        // soldier-1 drops BoltCutters -> None (BoltCutters pool becomes 1), soldier-2 picks up BoltCutters
+        let s1DropTool = assignTool.Invoke(coord, [| box "soldier-1"; box EntryToolKind.None |]) :?> OperationSnapshotDto
+        Assert.Equal(EntryToolKind.None, s1DropTool.Roster.[0].Loadout.EntryTool)
+        Assert.Equal(1, s1DropTool.Armoury.BoltCutters)
+        let s2PickTool = assignTool.Invoke(coord, [| box "soldier-2"; box EntryToolKind.BoltCutters |]) :?> OperationSnapshotDto
+        Assert.Equal(EntryToolKind.BoltCutters, s2PickTool.Roster.[1].Loadout.EntryTool)
+        Assert.Equal(0, s2PickTool.Armoury.BoltCutters)
+
+        // soldier-1 already has 1 Smoke; adding +1 Claymore consumes Claymore pool (1 -> 0) and hits MaxOrdnancePerSoldier (2)
+        let s1AddClaymore = adjustOrdnance.Invoke(coord, [| box "soldier-1"; box LoadoutOrdnanceKind.Claymore; box 1 |]) :?> OperationSnapshotDto
+        Assert.Equal(1, s1AddClaymore.Roster.[0].Loadout.SmokeGrenades)
+        Assert.Equal(1, s1AddClaymore.Roster.[0].Loadout.ClaymoreMines)
+        Assert.Equal(0, s1AddClaymore.Armoury.ClaymoreMines)
+        // Adding +1 PE8 to soldier-1 is blocked by MaxOrdnancePerSoldier = 2
+        let s1BlockedPe8 = adjustOrdnance.Invoke(coord, [| box "soldier-1"; box LoadoutOrdnanceKind.DelayPe8; box 1 |]) :?> OperationSnapshotDto
+        Assert.Equal(0, s1BlockedPe8.Roster.[0].Loadout.DelayPe8Charges)
+        Assert.Equal(1, s1BlockedPe8.Armoury.DelayPe8Charges)
+    finally
+        loadCtx.Unload()
+
+[<Fact>]
+let ``HideoutViewModel_displays_ArmouryStock_and_per_slot_loadout_controls_into_QueueRaid`` () =
+    let repoRoot, loadCtx, asm = loadStayBehindAssembly "HideoutViewModelLoadoutTest"
+    let tscnPath = Path.Combine(repoRoot, "src", "StayBehind", "Scenes", "Ui", "HideoutScreen.tscn")
+    let tscnText = File.ReadAllText(tscnPath)
+    Assert.DoesNotContain("BoxMesh", tscnText)
+
+    try
+        for i in 0 .. 3 do
+            for btnPrefix in [ "CalibreButton"; "TreatSoldierButton"; "PrimaryWeaponButton"; "SidearmButton"; "DaggerButton"; "EntryToolButton"; "OrdnanceButton" ] do
+                let m = Text.RegularExpressions.Regex($"""\[node name="{btnPrefix}{i}" type="Button"[^\]]*\]([\s\S]*?)(?=\n\[node |\z)""").Match(tscnText)
+                Assert.True(m.Success, $"Expected {btnPrefix}{i} Button in HideoutScreen.tscn")
+                Assert.Contains("mouse_filter = 0", m.Value)
+        let coordType = asm.GetType("StayBehind.CoreBridge.OperationSessionCoordinator", throwOnError = true)
+        let controllerType = asm.GetType("StayBehind.Presentation.HideoutScreenController", throwOnError = true)
+        let vmType = asm.GetType("StayBehind.Presentation.HideoutViewModel", throwOnError = true)
+
+        let baseOp = Operation.createNew ()
+        let opWithKia =
+            { baseOp with
+                Roster =
+                    baseOp.Roster
+                    |> Map.change (ActorId "soldier-4") (Option.map (fun s -> { s with Hp = 0; IsDead = true })) }
+        let coord = coordType.GetConstructor([| typeof<OperationState> |]).Invoke([| box opWithKia |])
+        let snapProp = coordType.GetProperty("CurrentSnapshot")
+        let buildVmMethod = controllerType.GetMethod("BuildViewModel", BindingFlags.Public ||| BindingFlags.Static)
+        let cycleSlotPrimary = coordType.GetMethod("CycleSlotPrimaryWeapon")
+        let toggleSlotSidearm = coordType.GetMethod("ToggleSlotSidearm")
+        let toggleSlotDagger = coordType.GetMethod("ToggleSlotDagger")
+        let cycleSlotTool = coordType.GetMethod("CycleSlotEntryTool")
+        let cycleSlotOrdnance = coordType.GetMethod("CycleSlotOrdnance")
+        let queueMethod = coordType.GetMethod("QueueRaid", BindingFlags.Public ||| BindingFlags.Instance)
+
+        // Check HideoutScreenController exposes non-overloaded loadout slot methods
+        for name in [ "CycleRosterPrimaryWeapon"; "ToggleRosterSidearm"; "ToggleRosterDagger"; "CycleRosterEntryTool"; "CycleRosterOrdnance" ] do
+            Assert.NotNull(controllerType.GetMethod(name, BindingFlags.Public ||| BindingFlags.Instance))
+
+        let snap1 = snapProp.GetValue(coord) :?> OperationSnapshotDto
+        let vm1 = buildVmMethod.Invoke(null, [| box snap1 |])
+        let stockpile1 = vmType.GetProperty("StockpileSummaryText").GetValue(vm1) :?> string
+        let armoury1 = vmType.GetProperty("ArmourySummaryText").GetValue(vm1) :?> string
+
+        // Preserves SupplyStock tokens while reporting ArmouryStock pool counts
+        for token in [ "RATIONS:"; "FUEL:"; "MEDS:"; "BATTERIES:"; "5.56MM:"; "5.45MM:"; "5.45 RIFLES:"; "GRENADES:"; "SUPP 5.56:"; ".22 LR:"; "9MM:"; "DAGGER:"; "CUTTERS:"; "PRY:"; "SMOKE:"; "PE8:"; "THERMITE:"; "CLAYMORE:" ] do
+            Assert.Contains(token, stockpile1)
+        Assert.Contains("SUPP 5.56: 1", armoury1)
+        Assert.Contains("9MM: 1 (30 RDS)", armoury1)
+
+        // Day 1 presets & button states (soldier-4 is KIA -> disabled; soldier-2 has EntryTool=None and pool Cutters=0, Pry=0 -> disabled)
+        let primaryTexts1 = vmType.GetProperty("PrimaryWeaponButtonTexts").GetValue(vm1) :?> string[]
+        let primaryEnabled1 = vmType.GetProperty("PrimaryWeaponButtonEnabled").GetValue(vm1) :?> bool[]
+        let sidearmChecked1 = vmType.GetProperty("SidearmButtonChecked").GetValue(vm1) :?> bool[]
+        let sidearmEnabled1 = vmType.GetProperty("SidearmButtonEnabled").GetValue(vm1) :?> bool[]
+        let toolTexts1 = vmType.GetProperty("EntryToolButtonTexts").GetValue(vm1) :?> string[]
+        let toolEnabled1 = vmType.GetProperty("EntryToolButtonEnabled").GetValue(vm1) :?> bool[]
+        let ordnanceTexts1 = vmType.GetProperty("OrdnanceButtonTexts").GetValue(vm1) :?> string[]
+
+        Assert.Equal("SUPP 5.56", primaryTexts1.[0])
+        Assert.Equal(".22 LR", primaryTexts1.[1])
+        Assert.True(primaryEnabled1.[0])
+        Assert.False(primaryEnabled1.[3]) // KIA soldier-4
+        Assert.False(sidearmChecked1.[0])
+        Assert.True(sidearmChecked1.[1])
+        Assert.True(sidearmEnabled1.[0]) // 1 spare 9mm in Armoury
+        Assert.False(sidearmEnabled1.[3]) // KIA
+        Assert.Equal("CUTTERS", toolTexts1.[0])
+        Assert.Equal("NO TOOL", toolTexts1.[1])
+        Assert.True(toolEnabled1.[0]) // can drop Cutters
+        Assert.False(toolEnabled1.[1]) // 0 Cutters/PryBars in pool
+        Assert.False(toolEnabled1.[3]) // KIA
+        Assert.Contains("SMOKE", ordnanceTexts1.[0])
+
+        // Reassign kit across living soldiers via coordinator slot actions:
+        // 1. soldier-1 (slot 0) drops Cutters -> tool pool has 1 BoltCutters, so soldier-2 (slot 1) EntryToolButton becomes enabled and equips Cutters
+        let snapAfterDropTool = cycleSlotTool.Invoke(coord, [| box 0 |]) :?> OperationSnapshotDto
+        let vmAfterDropTool = buildVmMethod.Invoke(null, [| box snapAfterDropTool |])
+        let toolEnabledAfterDrop = vmType.GetProperty("EntryToolButtonEnabled").GetValue(vmAfterDropTool) :?> bool[]
+        Assert.True(toolEnabledAfterDrop.[1])
+        ignore (cycleSlotTool.Invoke(coord, [| box 1 |]))
+
+        // 2. soldier-1 equips spare 9mm (pool becomes 0, disabling soldier-3's SidearmButton) and spare F-S dagger
+        let snapAfter9mm = toggleSlotSidearm.Invoke(coord, [| box 0 |]) :?> OperationSnapshotDto
+        let vmAfter9mm = buildVmMethod.Invoke(null, [| box snapAfter9mm |])
+        let sidearmEnabledAfter9mm = vmType.GetProperty("SidearmButtonEnabled").GetValue(vmAfter9mm) :?> bool[]
+        Assert.True(sidearmEnabledAfter9mm.[0]) // can unequip
+        Assert.False(sidearmEnabledAfter9mm.[2]) // pool exhausted
+        ignore (toggleSlotDagger.Invoke(coord, [| box 0 |]))
+
+        // 3. soldier-2 cycles primary .22 LR -> Unsuppressed556, freeing Varmint22LrRifles; soldier-1 cycles Suppressed556 -> Suppressed22Lr
+        ignore (cycleSlotPrimary.Invoke(coord, [| box 1 |]))
+        ignore (cycleSlotPrimary.Invoke(coord, [| box 0 |])) // Suppressed556 -> Suppressed22Lr
+        // 4. soldier-1 cycles ordnance Smoke x1 -> PE8 x1
+        let finalHideoutSnap = cycleSlotOrdnance.Invoke(coord, [| box 0 |]) :?> OperationSnapshotDto
+        Assert.Equal(PrimaryWeaponKind.Suppressed22Lr, finalHideoutSnap.Roster.[0].Loadout.PrimaryWeapon)
+        Assert.True(finalHideoutSnap.Roster.[0].Loadout.HasSuppressed9mm)
+        Assert.True(finalHideoutSnap.Roster.[0].Loadout.HasFsDagger)
+        Assert.Equal(EntryToolKind.None, finalHideoutSnap.Roster.[0].Loadout.EntryTool)
+        Assert.Equal(1, finalHideoutSnap.Roster.[0].Loadout.DelayPe8Charges)
+        Assert.Equal(EntryToolKind.BoltCutters, finalHideoutSnap.Roster.[1].Loadout.EntryTool)
+
+        // QueueRaid hydrates exact reassigned kit into SimulationState
+        let raidState = queueMethod.Invoke(coord, Array.empty) :?> SimulationState
+        let raidSnap = Interop.ToSnapshot raidState
+        let rs1 = raidSnap.Soldiers |> Array.find (fun s -> s.Id = "soldier-1")
+        let rs2 = raidSnap.Soldiers |> Array.find (fun s -> s.Id = "soldier-2")
+        Assert.Equal(PrimaryWeaponKind.Suppressed22Lr, rs1.PrimaryWeapon)
+        Assert.True(rs1.HasSuppressed9mm)
+        Assert.True(rs1.HasFsDagger)
+        Assert.Equal(EntryToolKind.None, rs1.EntryTool)
+        Assert.Equal(1, rs1.DelayPe8Charges)
+        Assert.True(rs1.Ammo22LrRounds > 0)
+        Assert.True(rs1.Ammo9mmRounds > 0)
+        Assert.Equal(PrimaryWeaponKind.Unsuppressed556, rs2.PrimaryWeapon)
+        Assert.Equal(EntryToolKind.BoltCutters, rs2.EntryTool)
     finally
         loadCtx.Unload()

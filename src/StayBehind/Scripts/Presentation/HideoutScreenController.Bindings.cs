@@ -49,6 +49,8 @@ public partial class HideoutScreenController
             }
         }
 
+        BindLoadoutUiNodesAndSignals(rosterList);
+
         _cookHotMealToggle = GetNodeOrNull<CheckBox>(CookHotMealTogglePath);
         _dryKitToggle = GetNodeOrNull<CheckBox>(DryKitTogglePath);
         _chargeDroneToggle = GetNodeOrNull<CheckBox>(ChargeDroneTogglePath);
@@ -336,6 +338,8 @@ public partial class HideoutScreenController
                 }
             }
         }
+
+        ApplyLoadoutButtonStates(vm);
 
         if (_bugOutBanner != null)
         {
