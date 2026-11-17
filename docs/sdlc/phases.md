@@ -1,6 +1,6 @@
 # Phases — Stay-Behind UK (Slice 2C)
 
-Slice 2C starts with an end-to-end tracer from Hideout per-soldier loadouts and `UseKitItem` (`15 → 16`) to an interactive tactical kit bar (Phase 01), splits near-cap F# files and replaces global gunshot alerts with three-tier weapon acoustics, body armour, and corpse-discovery windows (Phase 02), adds `BoltCutters`/`PryBar` breaches and runtime navmesh re-baking on upgraded `Farmstead` and `RoadsideRelay` chunks (Phase 03), layers delayed exterior PE8 and silent interior thermite sabotage onto those routes (Phase 04), and finishes with visual break-contact smoke and directional Claymore mines (Phase 05).
+Slice 2C starts with an end-to-end tracer from Hideout per-soldier loadouts and `UseKitItem` (`15 → 16`) to an interactive tactical kit bar (Phase 01), splits near-cap F# files and replaces global gunshot alerts with three-tier weapon acoustics, body armour, and corpse-discovery windows (Phase 02), adds `BoltCutters`/`PryBar` breaches and runtime navmesh re-baking on upgraded `Farmstead` and `RoadsideRelay` chunks (Phase 03), adds visual break-contact smoke and directional Claymore mines (Phase 05, built before Phase 04), and finishes by layering delayed exterior PE8 and silent interior thermite sabotage onto those routes (Phase 04).
 
 ## Phase 01 — Explicit Loadouts & Selected-Soldier Kit Bar
 
@@ -32,22 +32,22 @@ Slice 2C starts with an end-to-end tracer from Hideout per-soldier loadouts and 
 
 **Depends on:** Phase 01, Phase 02
 
+## Phase 05 — Visual Smoke & Claymore Ambush Ordnance
+
+**Goal:** Add visual break-contact smoke grenades (masking `SensorSnapshot.Sightlines` in F# and clearing C# pursuit holds) and emplaced command/tripwire Claymores (`60°` directional shrapnel/suppression cones) with VFX and audio cues.
+
+**Works after this phase:** Select smoke or Claymores on an operator's kit bar to throw visual smoke walls that sever patrol, drone, and base-exposure sightlines during withdrawal, emplace tripwire Claymores along QRF pursuit corridors, or fire command Claymores via clacker to open ambushes across the Slice 2C loop built so far (re-checked against PE8 and thermite sabotage once Phase 04 lands).
+
+**Not in this phase:** Slice 3 regional OS map, dedicated depot/checkpoint POIs, Tier 1–3 buried caches, and anti-armour; Slice 4 grey-man towns and DPX9 cuts; Slice 5 guard dogs, cameras, floodlights, night vision, and thermal smoke-blocking.
+
+**Depends on:** Phase 01, Phase 02, Phase 03
+
 ## Phase 04 — Delay-Fuzed PE8 & Silent Thermite Sabotage
 
 **Goal:** Replace single-mode instant-QRF relay rigging with two-mode sabotage driven from soldier loadouts: exterior `DelayPe8` ghost timers and interior `SilentThermite` silent burns on breached relay cabinets, generators, and patrol vehicles.
 
 **Works after this phase:** Rig the exterior relay mast with `DelayPe8` and extract at the woodland base before detonation (resolving campaign victory and post-blast alert off-map without an in-raid QRF fight), or breach inside to burn relay racks, generators, and patrol vehicles with `SilentThermite` with zero blast alarm unless spotted.
 
-**Not in this phase:** Visual break-contact smoke grenades or emplaced command/tripwire Claymore mines.
+**Not in this phase:** Changes to visual break-contact smoke grenades or command/tripwire Claymore mines (built earlier in Phase 05).
 
-**Depends on:** Phase 01, Phase 02, Phase 03
-
-## Phase 05 — Visual Smoke & Claymore Ambush Ordnance
-
-**Goal:** Add visual break-contact smoke grenades (masking `SensorSnapshot.Sightlines` in F# and clearing C# pursuit holds) and emplaced command/tripwire Claymores (`60°` directional shrapnel/suppression cones) with VFX and audio cues.
-
-**Works after this phase:** Select smoke or Claymores on an operator's kit bar to throw visual smoke walls that sever patrol, drone, and base-exposure sightlines during withdrawal, emplace tripwire Claymores along QRF pursuit corridors, or fire command Claymores via clacker to open ambushes across the full Slice 2C loop.
-
-**Not in this phase:** Slice 3 regional OS map, dedicated depot/checkpoint POIs, Tier 1–3 buried caches, and anti-armour; Slice 4 grey-man towns and DPX9 cuts; Slice 5 guard dogs, cameras, floodlights, night vision, and thermal smoke-blocking.
-
-**Depends on:** Phase 01, Phase 02, Phase 03, Phase 04
+**Depends on:** Phase 01, Phase 02, Phase 03, Phase 05
