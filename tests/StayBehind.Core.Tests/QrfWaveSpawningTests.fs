@@ -63,7 +63,7 @@ let ``Core_files_stay_under_750_lines_and_QrfWave_module_exposes_Dormant_Countdo
         let content = File.ReadAllText(fsFile)
         Assert.DoesNotContain("Godot", content, StringComparison.OrdinalIgnoreCase)
 
-    Assert.Equal(15, Enum.GetValues(typeof<PlayerCommandKind>).Length)
+    Assert.Equal(16, Enum.GetValues(typeof<PlayerCommandKind>).Length)
 
     let raid = makeWoodlandWaveRaid 0 [ Vec3.create -14.0f 0.0f -70.0f ]
     Assert.Equal(Dormant, raid.QrfWaveState)
@@ -301,7 +301,7 @@ let ``Qrf_pursuers_sweep_withdrawal_corridor_never_rout_or_skew_garrison_runners
 
 [<Fact>]
 let ``Legacy_BaseEntrance_None_scenarios_preserve_ScatteredByQrf_and_PlayerCommandKind_stays_at_15`` () =
-    Assert.Equal(15, Enum.GetValues(typeof<PlayerCommandKind>).Length)
+    Assert.Equal(16, Enum.GetValues(typeof<PlayerCommandKind>).Length)
 
     let op = { Operation.createNewWithSeed 99u with ParishAlert = 15 }
     let legacyRaid =

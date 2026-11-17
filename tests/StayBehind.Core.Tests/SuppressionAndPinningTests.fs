@@ -469,8 +469,8 @@ let ``TacticalHud_and_ActorPresenter_surface_SUPP_and_PINNED_indicators`` () =
     let coreDir = Path.Combine(repoRoot, "src", "StayBehind.Core")
     let scriptsDir = Path.Combine(repoRoot, "src", "StayBehind", "Scripts")
 
-    // AC-4: PlayerCommandKind stays at 15 cases, Core stays Godot-free, and all .fs / .cs files < 750 lines
-    Assert.Equal(15, Enum.GetValues<PlayerCommandKind>().Length)
+    // AC-4: PlayerCommandKind is widened to 16 cases, Core stays Godot-free, and all .fs / .cs files < 750 lines
+    Assert.Equal(16, Enum.GetValues<PlayerCommandKind>().Length)
 
     for fsFile in Directory.GetFiles(coreDir, "*.fs", SearchOption.TopDirectoryOnly) do
         let lineCount = File.ReadAllLines(fsFile).Length

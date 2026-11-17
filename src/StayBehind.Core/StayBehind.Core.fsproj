@@ -8,6 +8,7 @@
 
   <ItemGroup>
     <Compile Include="Primitives.fs" />
+    <Compile Include="Loadout.fs" />
     <Compile Include="Domain.fs" />
     <Compile Include="Readiness.fs" />
     <Compile Include="Weather.fs" />

@@ -22,7 +22,7 @@ Updated: 2026-11-16
 ## Phases
 
 - [ ] 01-loadout-kit-bar — in progress
-  - [ ] epic-01-loadout-armoury-and-use-kit-item — pending
+  - [x] epic-01-loadout-armoury-and-use-kit-item — reviewed 2026-11-16
   - [ ] epic-02-hideout-loadout-assignment-ui — pending
   - [ ] epic-03-tactical-kit-bar-and-iss2-fix — pending
 

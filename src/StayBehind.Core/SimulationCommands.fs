@@ -521,6 +521,15 @@ module internal SimulationCommands =
                 soldiers, droneOpt, bergenCache, cachedLoot, weather, roe, revEvents
         | ThrowGrenade _ ->
             soldiers, droneOpt, bergenCache, cachedLoot, weather, roe, revEvents
+        | UseKitItem(actorId, itemKey) ->
+            let nextSoldiers =
+                match Map.tryFind actorId soldiers with
+                | Some soldier when soldier.Hp > 0 ->
+                    match Loadout.tryResolveWeaponSlotSwitch soldier.Loadout itemKey with
+                    | Some slot -> Map.add actorId { soldier with ActiveWeaponSlot = slot } soldiers
+                    | None -> soldiers
+                | _ -> soldiers
+            nextSoldiers, droneOpt, bergenCache, cachedLoot, weather, roe, revEvents
 
     let applyCommand
         (arrivalRadius: float32)

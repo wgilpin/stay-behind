@@ -389,9 +389,9 @@ let ``Extracting_at_bergens_with_rigged_relay_awards_OperationVictory_even_on_fi
 let ``LootInteractablePresenter_CommandController_and_TacticalHud_present_CommsRelay_without_BoxMesh_or_new_PlayerCommandKind`` () =
     let root = findRepoRoot ()
 
-    // 1. PlayerCommandKind stays at exactly 15 cases
+    // 1. PlayerCommandKind stays at exactly 16 cases
     let commandKinds = Enum.GetValues(typeof<PlayerCommandKind>) :?> PlayerCommandKind[]
-    Assert.Equal(15, commandKinds.Length)
+    Assert.Equal(16, commandKinds.Length)
 
     // 2. Core F# files stay Godot-free
     let coreFiles = Directory.GetFiles(Path.Combine(root, "src", "StayBehind.Core"), "*.fs")

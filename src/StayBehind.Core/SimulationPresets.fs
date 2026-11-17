@@ -286,7 +286,11 @@ module internal SimulationPresets =
                   Cover = None
                   WeaponCooldown = 0.0f
                   Suppression = 0.0f
-                  Grenades = 1 })
+                  Grenades = 1
+                  Loadout = Loadout.defaultStandaloneLoadout
+                  ActiveWeaponSlot = ActiveWeaponSlot.Primary
+                  Ammo22LrRounds = 0
+                  Ammo9mmRounds = 0 })
             |> Map.ofList
 
         let initialDrone =
@@ -430,6 +434,8 @@ module internal SimulationPresets =
           ActiveGrenades = []
           NextGrenadeId = 1
           AllocatedGrenades = 0
+          AllocatedAmmo22Lr = 0
+          AllocatedAmmo9mm = 0
           Outcome = InProgress }
 
     let tunePatrolForGoal

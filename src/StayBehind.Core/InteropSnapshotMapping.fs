@@ -91,7 +91,18 @@ module internal InteropSnapshotMapping =
                   AmmoRounds = soldier.AmmoRounds
                   Suppression = soldier.Suppression
                   IsPinned = Suppression.isPinned soldier.Suppression
-                  Grenades = soldier.Grenades })
+                  Grenades = soldier.Grenades
+                  PrimaryWeapon = soldier.Loadout.PrimaryWeapon
+                  ActiveWeaponSlot = soldier.ActiveWeaponSlot
+                  HasSuppressed9mm = soldier.Loadout.HasSuppressed9mm
+                  HasFsDagger = soldier.Loadout.HasFsDagger
+                  EntryTool = soldier.Loadout.EntryTool
+                  Ammo22LrRounds = soldier.Ammo22LrRounds
+                  Ammo9mmRounds = soldier.Ammo9mmRounds
+                  SmokeGrenades = soldier.Loadout.SmokeGrenades
+                  DelayPe8Charges = soldier.Loadout.DelayPe8Charges
+                  ThermiteCharges = soldier.Loadout.ThermiteCharges
+                  ClaymoreMines = soldier.Loadout.ClaymoreMines })
             |> Seq.toArray
 
         let patrol =
@@ -312,6 +323,8 @@ module internal InteropSnapshotMapping =
                   match c.Kind with
                   | PlayerCommandKind.ThrowGrenade when not (String.IsNullOrWhiteSpace c.ActorId) ->
                       yield ThrowGrenade(ActorId c.ActorId, c.Destination)
+                  | PlayerCommandKind.UseKitItem when not (String.IsNullOrWhiteSpace c.ActorId) && not (String.IsNullOrWhiteSpace c.TargetId) ->
+                      yield UseKitItem(ActorId c.ActorId, c.TargetId)
                   | PlayerCommandKind.MoveSoldier ->
                       yield MoveSoldier(ActorId c.ActorId, c.Destination)
                   | PlayerCommandKind.AttackTarget when not (String.IsNullOrWhiteSpace c.TargetId) ->

@@ -19,7 +19,8 @@ module Operation =
                   EquippedCalibre = RifleCalibre.Nato556
                   Readiness = Readiness.DefaultFullReadiness
                   PocketItem = None
-                  MedicalRestDays = 0 })
+                  MedicalRestDays = 0
+                  Loadout = Loadout.presetForSoldier slot.Id })
             |> Map.ofList
 
         { Day = 1
@@ -28,6 +29,7 @@ module Operation =
           ParishAlert = 0
           DroneCharge = 1.0f
           Supplies = Logistics.defaultStartingSupplyStock
+          Armoury = Loadout.defaultStartingArmouryStock
           Weather = forecastWeather seed 1
           TargetSite = Farmstead
           Sites = SiteManifest.seedAllSiteIntel seed
