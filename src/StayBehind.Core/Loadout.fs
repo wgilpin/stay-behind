@@ -242,6 +242,11 @@ module Loadout =
             else
                 None
 
+    /// Kit keys that need a world target (`UseKitItemAt`). Phase 04 keys slot in here.
+    let isSmokeKitKey (itemKey: string) : bool =
+        not (String.IsNullOrWhiteSpace itemKey)
+        && String.Equals(itemKey.Trim(), "smoke", StringComparison.OrdinalIgnoreCase)
+
     let tryResolveWeaponSlotSwitch (loadout: SoldierLoadout) (itemKey: string) : ActiveWeaponSlot option =
         match tryParseUseKitWeaponSlot itemKey with
         | Some slot when canUseWeaponSlot loadout slot -> Some slot

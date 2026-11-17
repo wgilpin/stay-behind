@@ -52,3 +52,78 @@ A player selects a soldier carrying smoke, clicks `SMOKE xN` on the kit bar, and
 - Decrement `soldier.Loadout.SmokeGrenades` (not `soldier.Grenades`, which is frag-only). `OperationRaidFold.fs` L555 already keeps survivor loadouts.
 - `PlayerCommandKind` must stay `16`; 11 test sites assert it.
 - `CONTEXT.md` still says `PlayerCommandKind = 15`. Correct it to `16` while here.
+
+
+---
+
+## Build note — 2026-11-17
+
+**Result:** green
+
+### Tasks done
+
+1. Domain: `ActiveSmokeCloud` (with `FuseRemainingSeconds`), `SimulationState.ActiveSmokeClouds` / `NextSmokeCloudId`, `PlayerCommand.UseKitItemAt`, `SimEvent.SmokeThrown` / `SmokeDissipated`; `Loadout.isSmokeKitKey`.
+2. New `AmbushOrdnance.fs`: smoke constants, `tryThrowSmoke`, `applyPositionedKitCommands`, `stepSmokeClouds`, `segmentCrossesCloud`, `maskSightlines`; wired into `Simulation.step` (mask once at top, positioned kit commands after the standard command fold, cloud stepping, events appended).
+3. Interop: `ActiveSmokeCloudDto` (`InteropOrdnanceDtos.fs`), `PlayerCommandDto.UseKitItemAt` (reuses `PlayerCommandKind.UseKitItem`, so the enum stays 16), `SimEventKind.SmokeThrown = 22` / `SmokeDissipated = 23`, `SimulationSnapshotDto.SmokeClouds` (new 49-arg primary ctor plus a 48-arg overload), command/event/cloud mapping (only live clouds are exposed).
+4. C#: `SpatialSensorService.ResolvePatrolPursuitLos` (extracted pursuit-hold block, now smoke-aware) and `IsSegmentThroughSmoke`; `TacticalHud` `KitSmokeButton` (+ `.tscn` node); `CommandController` `OrdnanceTargetKind { Frag, Smoke }` with `HandleUseKitSmoke`, `TryResolveOrdnanceThrowCommand`, `ResolveOrdnanceCursorState`, `ResolveOrdnanceThrowRangeMeters`; right-click cancels smoke targeting.
+5. `CONTEXT.md` corrected to `PlayerCommandKind = 16`.
+
+### Tests added
+
+`tests/StayBehind.Core.Tests/SmokeSightlineTests.fs` (7, all new):
+- `UseKitItemAt_smoke_throws_within_16m_spawns_5_5m_cloud_after_fuse_and_dissipates_after_14s`
+- `Smoke_throw_rejects_out_of_range_zero_count_and_dead_and_keeps_16_command_kinds`
+- `Active_cloud_masks_soldier_patrol_drone_corpse_and_base_exposure_sightlines_until_dissipated`
+- `Patrol_does_not_spot_soldier_through_smoke`
+- `Smoke_decrement_persists_through_raid_fold`
+- `Snapshot_exposes_smoke_clouds_and_SpatialSensorService_drops_pursuit_hold_through_smoke`
+- `Kit_bar_smoke_button_enters_16m_targeting_and_dispatches_UseKitItemAt`
+
+### Suite result
+
+`/usr/local/share/dotnet/dotnet build StayBehind.sln` then `/usr/local/share/dotnet/dotnet test tests/StayBehind.Core.Tests --no-build`:
+`Passed!  - Failed:     0, Passed:   273, Skipped:     0, Total:   273, Duration: 523 ms - StayBehind.Core.Tests.dll (net10.0)`
+
+### Deviations from the plan
+
+- Positioned kit commands are applied by `AmbushOrdnance.applyPositionedKitCommands` in `Simulation.stepInProgress` after the standard command fold, instead of widening the `SimulationCommands.applyCommand` fold tuple. `SimulationCommands.fs` only gains a no-op `UseKitItemAt` case (still 618 lines, not split). Side effect: a throw's Hold wins over a `Move` in the same batch.
+- The `UseKitItemAt` DTO reuses `PlayerCommandKind.UseKitItem` with `Destination` as the target; `Interop` routes `TargetId = "smoke"` to `UseKitItemAt`.
+- The pending fuse is modelled as `FuseRemainingSeconds` on `ActiveSmokeCloud`. The cloud masks and appears in the snapshot only once the fuse is 0. Leftover time in the fuse step is not carried into the lifetime.
+- `Simulation.stepInProgress` with `DeltaSeconds <= 0` now returns command events (for example `SmokeThrown`, `GrenadeThrown`) instead of `[]`. No existing test depended on the old behaviour.
+- AC-5 is tested through the extracted pure static `ResolvePatrolPursuitLos` (reflection), because `SampleSightlines` needs a live Godot world.
+- AC-6 cancel paths (Esc, right-click) are checked by source-text scan of `CommandController*.cs`, since there is no headless input harness. Smoke right-click cancels. Frag right-click still throws, which is existing behaviour.
+- `AmbushOrdnance.fs` sits after `SimulationPresets.fs` in the fsproj (not after `Grenades.fs`) because it uses `SimulationPresets.DroneObserverId`.
+- Smoke events map to `AcousticTier.MeleeSilent`.
+
+### Follow-ups
+
+- `CommandController.Grenades.cs` is now 498 lines (limit 400, cap 600); split the ordnance-targeting helpers into their own partial before epics 02/03 add Claymore targeting.
+- `Domain.fs` is 515 lines.
+- No smoke visuals or audio (epic 04). No headless Godot scene check was run for the new `KitSmokeButton`.
+
+### Tooling / Invariant candidates
+
+- Positioned kit use rides `PlayerCommandKind.UseKitItem` (`PlayerCommandDto.UseKitItemAt`); the enum must stay at 16 values.
+- F# compile order: modules that use `SimulationPresets` must come after it in `StayBehind.Core.fsproj`.
+
+## Review
+
+Verdict: pass with follow-ups (reviewed 2026-11-17)
+
+| AC | Met | Test |
+|---|---|---|
+| AC-1 | yes | UseKitItemAt_smoke_throws_within_16m_spawns_5_5m_cloud_after_fuse_and_dissipates_after_14s |
+| AC-2 | yes | Smoke_throw_rejects_out_of_range_zero_count_and_dead_and_keeps_16_command_kinds |
+| AC-3 | yes | Active_cloud_masks_soldier_patrol_drone_corpse_and_base_exposure_sightlines_until_dissipated; Patrol_does_not_spot_soldier_through_smoke |
+| AC-4 | yes | Smoke_decrement_persists_through_raid_fold |
+| AC-5 | yes | Snapshot_exposes_smoke_clouds_and_SpatialSensorService_drops_pursuit_hold_through_smoke |
+| AC-6 | yes | Kit_bar_smoke_button_enters_16m_targeting_and_dispatches_UseKitItemAt |
+
+Suite: Passed 273, Failed 0, Skipped 0.
+
+Drift: architecture.md L97 lacks FuseRemainingSeconds on ActiveSmokeCloud (doc out of date). architecture.md L76 and the epic Files list name CommandController.KitActions.cs, but targeting lives in CommandController.Grenades.cs (doc out of date).
+
+Follow-ups:
+1. Files over the 600-line hard cap grew: SimulationCommands.fs (619), CommandController.cs (690), InteropSimulationDtos.fs (631). Split them before more edits.
+2. CommandController.Grenades.cs is 498 lines. Split it before the Claymore epics.
+3. Right-click and Esc smoke cancel are proved by a source scan only, and BaseExposure masking has no explicit labelled pair.

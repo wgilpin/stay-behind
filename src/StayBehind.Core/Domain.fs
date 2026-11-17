@@ -273,6 +273,15 @@ type ActiveGrenade =
       RemainingSeconds: float32
       TotalSeconds: float32 }
 
+type ActiveSmokeCloud =
+    { Id: int
+      ThrowerId: ActorId
+      Center: Vec3
+      Radius: float32
+      FuseRemainingSeconds: float32
+      RemainingSeconds: float32
+      TotalSeconds: float32 }
+
 type SimulationState =
     { ElapsedSeconds: float32
       BaseMoveSpeed: float32
@@ -332,6 +341,8 @@ type SimulationState =
       IsRelayRigged: bool
       ActiveGrenades: ActiveGrenade list
       NextGrenadeId: int
+      ActiveSmokeClouds: ActiveSmokeCloud list
+      NextSmokeCloudId: int
       AllocatedGrenades: int
       AllocatedAmmo22Lr: int
       AllocatedAmmo9mm: int
@@ -356,6 +367,7 @@ type PlayerCommand =
     | OrderRetreatSquad
     | ThrowGrenade of actorId: ActorId * targetPos: Vec3
     | UseKitItem of actorId: ActorId * itemKey: string
+    | UseKitItemAt of actorId: ActorId * itemKey: string * target: Vec3
 
 type SensorSnapshot =
     { NavSteer: Map<ActorId, Vec3>
@@ -391,6 +403,8 @@ type SimEvent =
     | CorpseDiscovered of observerId: ActorId * corpseNodeId: NodeId * position: Vec3
     | CheckInMissed of corpseNodeId: NodeId * postAnchor: Vec3
     | BreachOpened of actorId: ActorId * nodeId: NodeId * position: Vec3
+    | SmokeThrown of cloudId: int * throwerId: ActorId * origin: Vec3 * target: Vec3
+    | SmokeDissipated of cloudId: int * position: Vec3
 
 type SoldierSpawnConfig =
     { Id: ActorId

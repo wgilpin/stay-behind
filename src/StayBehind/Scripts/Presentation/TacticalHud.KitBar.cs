@@ -79,6 +79,9 @@ public partial class TacticalHud
     public NodePath KitFragButtonPath { get; set; } = new("BottomLeft/SelectedSoldierCard/MarginContainer/CardStack/SelectedKitBar/KitOrdnanceRow/KitFragButton");
 
     [Export]
+    public NodePath KitSmokeButtonPath { get; set; } = new("BottomLeft/SelectedSoldierCard/MarginContainer/CardStack/SelectedKitBar/KitOrdnanceRow/KitSmokeButton");
+
+    [Export]
     public NodePath KitOrdnanceLabelPath { get; set; } = new("BottomLeft/SelectedSoldierCard/MarginContainer/CardStack/SelectedKitBar/KitOrdnanceRow/KitOrdnanceLabel");
 
     private Control _selectedKitBar;
@@ -87,6 +90,7 @@ public partial class TacticalHud
     private Button _kitDaggerButton;
     private Label _kitEntryToolLabel;
     private Button _kitFragButton;
+    private Button _kitSmokeButton;
     private Label _kitOrdnanceLabel;
     private StyleBoxFlat _kitActiveStyle;
     private StyleBoxFlat _kitInactiveStyle;
@@ -104,6 +108,8 @@ public partial class TacticalHud
     public bool IsSelectedKitDaggerActive => _kitDaggerButton != null && _kitDaggerButton.ButtonPressed;
     public bool IsSelectedKitSidearmEnabled => _kitSidearmButton != null && !_kitSidearmButton.Disabled;
     public bool IsSelectedKitDaggerEnabled => _kitDaggerButton != null && !_kitDaggerButton.Disabled;
+    public string SelectedKitSmokeText => _kitSmokeButton != null ? _kitSmokeButton.Text : "";
+    public bool IsSelectedKitSmokeEnabled => _kitSmokeButton != null && !_kitSmokeButton.Disabled;
     public bool IsSelectedKitFragEnabled => _kitFragButton != null && !_kitFragButton.Disabled;
 
     public static string FormatKitPrimaryWeaponText(SoldierSnapshotDto soldier)
@@ -160,6 +166,16 @@ public partial class TacticalHud
         return parts.Count > 0 ? string.Join(" | ", parts) : "ORD: NONE";
     }
 
+    public static string FormatKitSmokeButtonText(SoldierSnapshotDto soldier)
+    {
+        return $"SMOKE x{Math.Max(0, soldier.SmokeGrenades)}";
+    }
+
+    public static bool IsKitSmokeButtonEnabled(SoldierSnapshotDto soldier)
+    {
+        return soldier.Hp > 0 && soldier.SmokeGrenades > 0;
+    }
+
     public static SelectedKitBarState BuildSelectedKitBarState(SoldierSnapshotDto soldier, bool isGrenadeTargetingMode)
     {
         bool alive = !string.IsNullOrEmpty(soldier.Id) && soldier.Hp > 0;
@@ -210,6 +226,7 @@ public partial class TacticalHud
         _kitDaggerButton = GetNodeOrNull<Button>(KitDaggerButtonPath);
         _kitEntryToolLabel = GetNodeOrNull<Label>(KitEntryToolLabelPath);
         _kitFragButton = GetNodeOrNull<Button>(KitFragButtonPath);
+        _kitSmokeButton = GetNodeOrNull<Button>(KitSmokeButtonPath);
         _kitOrdnanceLabel = GetNodeOrNull<Label>(KitOrdnanceLabelPath);
 
         EnsureKitButtonStyles();
@@ -217,6 +234,7 @@ public partial class TacticalHud
         if (_kitSidearmButton != null) _kitSidearmButton.Pressed += OnKitSidearmPressed;
         if (_kitDaggerButton != null) _kitDaggerButton.Pressed += OnKitDaggerPressed;
         if (_kitFragButton != null) _kitFragButton.Pressed += OnKitFragPressed;
+        if (_kitSmokeButton != null) _kitSmokeButton.Pressed += OnKitSmokePressed;
     }
 
     private void UnbindKitBarNodes()
@@ -225,17 +243,20 @@ public partial class TacticalHud
         if (_kitSidearmButton != null) _kitSidearmButton.Pressed -= OnKitSidearmPressed;
         if (_kitDaggerButton != null) _kitDaggerButton.Pressed -= OnKitDaggerPressed;
         if (_kitFragButton != null) _kitFragButton.Pressed -= OnKitFragPressed;
+        if (_kitSmokeButton != null) _kitSmokeButton.Pressed -= OnKitSmokePressed;
     }
 
     private void OnKitPrimaryPressed() => _commandController?.HandleUseKitWeapon("Primary");
     private void OnKitSidearmPressed() => _commandController?.HandleUseKitWeapon("Sidearm9mm");
     private void OnKitDaggerPressed() => _commandController?.HandleUseKitWeapon("DaggerFs");
     private void OnKitFragPressed() => _commandController?.HandleUseKitFragGrenade();
+    private void OnKitSmokePressed() => _commandController?.HandleUseKitSmoke();
 
     private void UpdateSelectedKitBar(SoldierSnapshotDto? soldier)
     {
+        bool smokeTargeting = _commandController != null && _commandController.IsSmokeTargetingMode;
         var state = soldier.HasValue
-            ? BuildSelectedKitBarState(soldier.Value, _isGrenadeTargetingMode)
+            ? BuildSelectedKitBarState(soldier.Value, _isGrenadeTargetingMode && !smokeTargeting)
             : default;
 
         if (_selectedKitBar != null)
@@ -252,6 +273,11 @@ public partial class TacticalHud
         ApplyKitButtonState(_kitSidearmButton, state.SidearmButtonText, state.SidearmButtonEnabled, state.SidearmButtonPressed);
         ApplyKitButtonState(_kitDaggerButton, state.DaggerButtonText, state.DaggerButtonEnabled, state.DaggerButtonPressed);
         ApplyKitButtonState(_kitFragButton, state.FragButtonText, state.FragButtonEnabled, state.FragButtonPressed);
+        if (soldier.HasValue)
+        {
+            bool smokeEnabled = IsKitSmokeButtonEnabled(soldier.Value);
+            ApplyKitButtonState(_kitSmokeButton, FormatKitSmokeButtonText(soldier.Value), smokeEnabled, smokeTargeting && smokeEnabled);
+        }
 
         if (_kitEntryToolLabel != null)
         {

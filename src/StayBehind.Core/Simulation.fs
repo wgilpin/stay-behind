@@ -94,7 +94,7 @@ module Simulation =
 
     let private stepInProgress (state: SimulationState) (input: StepInput) : SimulationState * SimEvent list =
         let hasWoodlandBase = hasWoodlandBaseEntrance state.BaseEntrance
-        let rawSoldiersWithCommands, droneAfterCommands, bergenCacheAfterCommands, cachedLootAfterCommands, weatherAfterCommands, roeAfterCommands, activeGrenadesAfterCommands, nextGrenadeIdAfterCommands, revCommandEvents =
+        let rawSoldiersAfterStandard, droneAfterCommands, bergenCacheAfterCommands, cachedLootAfterCommands, weatherAfterCommands, roeAfterCommands, activeGrenadesAfterCommands, nextGrenadeIdAfterCommands, revStandardCommandEvents =
             input.Commands
             |> List.fold
                 (applyCommand
@@ -111,6 +111,14 @@ module Simulation =
                     state.IsRelayRigged)
                 (state.Soldiers, state.Drone, state.BergenCache, state.CachedBergenLoot, state.Weather, state.Roe, state.ActiveGrenades, state.NextGrenadeId, [])
 
+        let rawSoldiersWithCommands, cloudsAfterCommands, nextSmokeCloudIdAfterCommands, revCommandEvents =
+            AmbushOrdnance.applyPositionedKitCommands
+                input.Commands
+                rawSoldiersAfterStandard
+                state.ActiveSmokeClouds
+                state.NextSmokeCloudId
+                revStandardCommandEvents
+
         let soldiersWithCommands =
             rawSoldiersWithCommands |> Map.map (fun _ s -> normalizeSoldierPostCommand s)
 
@@ -123,8 +131,10 @@ module Simulation =
                 BergenCache = bergenCacheAfterCommands
                 CachedBergenLoot = cachedLootAfterCommands
                 ActiveGrenades = activeGrenadesAfterCommands
-                NextGrenadeId = nextGrenadeIdAfterCommands },
-            []
+                NextGrenadeId = nextGrenadeIdAfterCommands
+                ActiveSmokeClouds = cloudsAfterCommands
+                NextSmokeCloudId = nextSmokeCloudIdAfterCommands },
+            List.rev revCommandEvents
         else
             let soldiersBeforeStep =
                 soldiersWithCommands |> Suppression.applyDecayToSoldiers input.DeltaSeconds
@@ -180,6 +190,9 @@ module Simulation =
                     |> fun s ->
                         { s with
                             WeaponCooldown = max 0.0f (s.WeaponCooldown - input.DeltaSeconds) })
+
+            let cloudsAfterStep, revSmokeEvents =
+                AmbushOrdnance.stepSmokeClouds input.DeltaSeconds cloudsAfterCommands []
 
             let steppedDrone =
                 stepDrone input.DeltaSeconds weatherAfterCommands movedSoldiers droneAfterCommands
@@ -563,12 +576,15 @@ module Simulation =
                 IsRelayRigged = isRelayRiggedAfterLoot
                 ActiveGrenades = activeGrenadesAfterStep
                 NextGrenadeId = nextGrenadeIdAfterCommands
+                ActiveSmokeClouds = cloudsAfterStep
+                NextSmokeCloudId = nextSmokeCloudIdAfterCommands
                 BaseExposure = baseExposureAfterOutcome
                 Outcome = qrfStep.Outcome },
-            List.rev qrfStep.ReversedEvents
+            List.rev qrfStep.ReversedEvents @ List.rev revSmokeEvents
 
     let step (state: SimulationState) (input: StepInput) : SimulationState * SimEvent list =
         if state.Outcome <> InProgress then
             state, []
         else
-            stepInProgress state input
+            let maskedInput = { input with Sensors = AmbushOrdnance.maskSightlines state input.Sensors }
+            stepInProgress state maskedInput

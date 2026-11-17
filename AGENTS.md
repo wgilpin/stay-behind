@@ -17,3 +17,4 @@
 - **F# `[<Struct>]` DTO Constructor Overloads:** Define C#-consumed `[<Struct>]` DTOs needing constructor overloads as `[<Struct>] type TDto(...)` with `new(...)` overloads rather than F# records (`FS0896` forbids extra constructors on records).
 - **Breach Obstacle Node Contract:** `RaidSceneAssembler.TryOpenBreachObstacle(nodeId)` matches nodes under `NavigationRegion3D` by `metadata/breach_node_id` (or node name), disables descendant `CollisionShape3D`s, hides or rotates via `metadata/open_rotation_y_deg`, and re-bakes navmesh.
 - **Headless Multi-Scene Navmesh Sync:** In sequential `--script` scene checks sharing one `World3D` navigation map RID, wait until `NavigationServer3D.map_get_iteration_id` strictly increases above its pre-load value rather than checking `> 0`.
+- F# compile order: a module that uses `SimulationPresets` must come after it in `StayBehind.Core.fsproj`.

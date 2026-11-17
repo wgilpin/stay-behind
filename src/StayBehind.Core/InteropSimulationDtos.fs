@@ -349,6 +349,13 @@ type PlayerCommandDto =
           Destination = Vec3.zero
           TargetId = if isNull itemKey then "" else itemKey }
 
+    /// Positioned kit use (`smoke`); reuses `PlayerCommandKind.UseKitItem` so the kind count stays 16.
+    static member UseKitItemAt(actorId: string, itemKey: string, target: Vec3) : PlayerCommandDto =
+        { Kind = PlayerCommandKind.UseKitItem
+          ActorId = actorId
+          Destination = target
+          TargetId = if isNull itemKey then "" else itemKey }
+
     static member ThrowGrenade(actorId: string, targetPosition: Vec3) : PlayerCommandDto =
         { Kind = PlayerCommandKind.ThrowGrenade
           ActorId = actorId
@@ -480,6 +487,8 @@ type SimEventKind =
       | CorpseDiscovered = 19
       | CheckInMissed = 20
       | BreachOpened = 21
+      | SmokeThrown = 22
+      | SmokeDissipated = 23
 
 type TacticalFixtureStateKind =
     | Locked = 0

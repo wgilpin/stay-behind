@@ -158,6 +158,75 @@ public partial class SpatialSensorService
         return found;
     }
 
+    /// <summary>
+    /// True when the XZ segment between two points passes within a live smoke cloud's radius.
+    /// </summary>
+    public static bool IsSegmentThroughSmoke(SimulationSnapshotDto snapshot, Vec3 a, Vec3 b)
+    {
+        var clouds = snapshot?.SmokeClouds;
+        if (clouds == null)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < clouds.Length; i++)
+        {
+            if (AmbushOrdnance.segmentCrossesCloud(a, b, clouds[i].Center, clouds[i].Radius))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Updates the patrol pursuit-hold table for one patrol/soldier pair and returns whether the patrol keeps LOS.
+    /// A pair whose sightline crosses a smoke cloud never holds or gains LOS.
+    /// </summary>
+    public static bool ResolvePatrolPursuitLos(
+        Dictionary<(string PatrolId, string SoldierId), float> pursuitExpiries,
+        SimulationSnapshotDto snapshot,
+        PatrolMemberSnapshotDto patrol,
+        SoldierSnapshotDto soldier,
+        bool hasLos,
+        float distance,
+        bool patrolCanDetect,
+        float effectiveWeaponRange)
+    {
+        bool patrolHasLos = hasLos;
+        bool patrolAlerted =
+            snapshot.PatrolGoal == PatrolGoalKind.WaypointPatrol ||
+            patrol.Awareness >= 1.0f ||
+            patrol.Posture == PatrolPostureKind.Engaging;
+        var pursuitKey = (patrol.Id, soldier.Id);
+        if (soldier.Hp <= 0 || patrol.Hp <= 0 || snapshot.IsPatrolRouted || !patrolAlerted ||
+            IsSegmentThroughSmoke(snapshot, soldier.Position, patrol.Position))
+        {
+            pursuitExpiries.Remove(pursuitKey);
+        }
+        else if (hasLos && patrolCanDetect)
+        {
+            pursuitExpiries[pursuitKey] = snapshot.ElapsedSeconds + PatrolPursuitHoldSeconds;
+        }
+        else if (!hasLos &&
+                 distance > effectiveWeaponRange &&
+                 patrolCanDetect &&
+                 pursuitExpiries.TryGetValue(pursuitKey, out float expiry))
+        {
+            if (snapshot.ElapsedSeconds <= expiry)
+            {
+                patrolHasLos = true;
+            }
+            else
+            {
+                pursuitExpiries.Remove(pursuitKey);
+            }
+        }
+
+        return patrolHasLos;
+    }
+
     private SightlineEntryDto[] SampleSightlines(SimulationSnapshotDto snapshot)
     {
         bool droneAirborne =
@@ -232,35 +301,16 @@ public partial class SpatialSensorService
                     soldierCoverGrade = SampleTargetCover(spaceState, patrolPos, soldierPos);
                 }
 
-                bool patrolHasLos = hasLos;
                 bool patrolCanDetect = IsPatrolDetectingSoldier(snapshot, patrol, soldier, distance, soldierDetectionRange);
-                bool patrolAlerted =
-                    snapshot.PatrolGoal == PatrolGoalKind.WaypointPatrol ||
-                    patrol.Awareness >= 1.0f ||
-                    patrol.Posture == PatrolPostureKind.Engaging;
-                var pursuitKey = (patrol.Id, soldier.Id);
-                if (soldier.Hp <= 0 || patrol.Hp <= 0 || snapshot.IsPatrolRouted || !patrolAlerted)
-                {
-                    _patrolPursuitExpiries.Remove(pursuitKey);
-                }
-                else if (hasLos && patrolCanDetect)
-                {
-                    _patrolPursuitExpiries[pursuitKey] = snapshot.ElapsedSeconds + PatrolPursuitHoldSeconds;
-                }
-                else if (!hasLos &&
-                         distance > effectiveWeaponRange &&
-                         patrolCanDetect &&
-                         _patrolPursuitExpiries.TryGetValue(pursuitKey, out float expiry))
-                {
-                    if (snapshot.ElapsedSeconds <= expiry)
-                    {
-                        patrolHasLos = true;
-                    }
-                    else
-                    {
-                        _patrolPursuitExpiries.Remove(pursuitKey);
-                    }
-                }
+                bool patrolHasLos = ResolvePatrolPursuitLos(
+                    _patrolPursuitExpiries,
+                    snapshot,
+                    patrol,
+                    soldier,
+                    hasLos,
+                    distance,
+                    patrolCanDetect,
+                    effectiveWeaponRange);
 
                 entries.Add(new SightlineEntryDto(soldier.Id, patrol.Id, hasLos, patrolCoverGrade, distance));
                 entries.Add(new SightlineEntryDto(patrol.Id, soldier.Id, patrolHasLos, soldierCoverGrade, distance));

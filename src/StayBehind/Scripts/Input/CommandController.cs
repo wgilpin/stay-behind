@@ -554,6 +554,13 @@ public partial class CommandController : Node
             return TryHandleDroneRightClick(screenPosition, snapshot);
         }
 
+        if (_isGrenadeTargetingMode && _ordnanceTargetKind == OrdnanceTargetKind.Smoke)
+        {
+            // Smoke targeting: right-click cancels without issuing a command (left-click throws).
+            SetGrenadeTargetingMode(false);
+            return true;
+        }
+
         if (_isGrenadeTargetingMode)
         {
             return TryHandleGrenadeClick(screenPosition, snapshot);

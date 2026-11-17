@@ -12,12 +12,22 @@ public partial class CommandController
         OutOfRange = 2,
     }
 
+    public enum OrdnanceTargetKind
+    {
+        Frag = 0,
+        Smoke = 1,
+    }
+
+    private OrdnanceTargetKind _ordnanceTargetKind = OrdnanceTargetKind.Frag;
+
     private const int GrenadeCursorSize = 32;
     private GrenadeCursorState _appliedGrenadeCursorState = GrenadeCursorState.Default;
     private ImageTexture _grenadeCursorTexture;
     private ImageTexture _grenadeOutOfRangeCursorTexture;
 
     public bool IsGrenadeTargetingMode => _isGrenadeTargetingMode;
+    public OrdnanceTargetKind ActiveOrdnanceTargetKind => _ordnanceTargetKind;
+    public bool IsSmokeTargetingMode => _isGrenadeTargetingMode && _ordnanceTargetKind == OrdnanceTargetKind.Smoke;
     public GrenadeCursorState AppliedGrenadeCursorState => _appliedGrenadeCursorState;
 
     public override void _ExitTree()
@@ -39,6 +49,81 @@ public partial class CommandController
             {
                 return soldier.Hp > 0 && soldier.Grenades > 0;
             }
+        }
+
+        return false;
+    }
+
+    public static bool HasAvailableOrdnance(OrdnanceTargetKind kind, SimulationSnapshotDto snapshot, string actorId)
+    {
+        if (kind == OrdnanceTargetKind.Frag)
+        {
+            return HasAvailableGrenades(snapshot, actorId);
+        }
+
+        if (snapshot?.Soldiers == null || string.IsNullOrEmpty(actorId))
+        {
+            return false;
+        }
+
+        for (int i = 0; i < snapshot.Soldiers.Length; i++)
+        {
+            var soldier = snapshot.Soldiers[i];
+            if (soldier.Id == actorId)
+            {
+                return soldier.Hp > 0 && soldier.SmokeGrenades > 0;
+            }
+        }
+
+        return false;
+    }
+
+    public static float ResolveOrdnanceThrowRangeMeters(OrdnanceTargetKind kind)
+    {
+        return kind == OrdnanceTargetKind.Smoke
+            ? AmbushOrdnance.SmokeMaxThrowRangeMeters
+            : Grenades.MaxThrowRangeMeters;
+    }
+
+    public static bool TryResolveOrdnanceThrowCommand(
+        OrdnanceTargetKind kind,
+        SimulationSnapshotDto snapshot,
+        string selectedSoldierId,
+        Vec3 targetPoint,
+        out PlayerCommandDto command)
+    {
+        if (kind == OrdnanceTargetKind.Frag)
+        {
+            return TryResolveGrenadeThrowCommand(snapshot, selectedSoldierId, targetPoint, out command);
+        }
+
+        command = default;
+        if (!HasAvailableOrdnance(kind, snapshot, selectedSoldierId))
+        {
+            return false;
+        }
+
+        for (int i = 0; i < snapshot.Soldiers.Length; i++)
+        {
+            var soldier = snapshot.Soldiers[i];
+            if (soldier.Id != selectedSoldierId)
+            {
+                continue;
+            }
+
+            float dx = targetPoint.X - soldier.Position.X;
+            float dz = targetPoint.Z - soldier.Position.Z;
+            float range = ResolveOrdnanceThrowRangeMeters(kind);
+            if (dx * dx + dz * dz > range * range + 1e-3f)
+            {
+                return false;
+            }
+
+            command = PlayerCommandDto.UseKitItemAt(
+                selectedSoldierId,
+                "smoke",
+                new Vec3(targetPoint.X, 0.0f, targetPoint.Z));
+            return true;
         }
 
         return false;
@@ -86,7 +171,11 @@ public partial class CommandController
         return false;
     }
 
-    public bool HandleToggleGrenadeTargeting()
+    public bool HandleToggleGrenadeTargeting() => HandleToggleOrdnanceTargeting(OrdnanceTargetKind.Frag);
+
+    public bool HandleUseKitSmoke() => HandleToggleOrdnanceTargeting(OrdnanceTargetKind.Smoke);
+
+    private bool HandleToggleOrdnanceTargeting(OrdnanceTargetKind kind)
     {
         if (_simulationHost == null ||
             _simulationHost.MissionOutcome != (int)MissionOutcomeKind.InProgress)
@@ -94,7 +183,7 @@ public partial class CommandController
             return false;
         }
 
-        if (_isGrenadeTargetingMode)
+        if (_isGrenadeTargetingMode && _ordnanceTargetKind == kind)
         {
             SetGrenadeTargetingMode(false);
             return true;
@@ -106,7 +195,7 @@ public partial class CommandController
         }
 
         var snapshot = _simulationHost.CurrentSnapshot;
-        if (!HasAvailableGrenades(snapshot, _selectedSoldierId))
+        if (!HasAvailableOrdnance(kind, snapshot, _selectedSoldierId))
         {
             return false;
         }
@@ -116,13 +205,25 @@ public partial class CommandController
             SetDroneControlMode(false);
         }
 
-        SetGrenadeTargetingMode(true);
+        bool wasTargeting = _isGrenadeTargetingMode;
+        _ordnanceTargetKind = kind;
+        if (wasTargeting)
+        {
+            // Switching ordnance kind while aiming: stay in targeting mode, refresh cursor and HUD.
+            UpdateGrenadeCursor();
+            EmitSignal(SignalName.GrenadeTargetingModeChanged, true);
+        }
+        else
+        {
+            SetGrenadeTargetingMode(true);
+        }
+
         return true;
     }
 
     private bool TryHandleGrenadeClick(Vector2 screenPosition, SimulationSnapshotDto snapshot)
     {
-        if (snapshot == null || !HasAvailableGrenades(snapshot, _selectedSoldierId))
+        if (snapshot == null || !HasAvailableOrdnance(_ordnanceTargetKind, snapshot, _selectedSoldierId))
         {
             SetGrenadeTargetingMode(false);
             return false;
@@ -139,7 +240,7 @@ public partial class CommandController
 
         var hitPos = hit["position"].AsVector3();
         var targetPoint = new Vec3(hitPos.X, 0.0f, hitPos.Z);
-        if (!TryResolveGrenadeThrowCommand(snapshot, _selectedSoldierId, targetPoint, out var command))
+        if (!TryResolveOrdnanceThrowCommand(_ordnanceTargetKind, snapshot, _selectedSoldierId, targetPoint, out var command))
         {
             return false;
         }
@@ -156,12 +257,29 @@ public partial class CommandController
         bool hasHoverTarget,
         Vec3 hoverPoint)
     {
-        if (!isGrenadeTargetingMode || !HasAvailableGrenades(snapshot, selectedSoldierId))
+        return ResolveOrdnanceCursorState(
+            OrdnanceTargetKind.Frag,
+            isGrenadeTargetingMode,
+            snapshot,
+            selectedSoldierId,
+            hasHoverTarget,
+            hoverPoint);
+    }
+
+    public static GrenadeCursorState ResolveOrdnanceCursorState(
+        OrdnanceTargetKind kind,
+        bool isGrenadeTargetingMode,
+        SimulationSnapshotDto snapshot,
+        string selectedSoldierId,
+        bool hasHoverTarget,
+        Vec3 hoverPoint)
+    {
+        if (!isGrenadeTargetingMode || !HasAvailableOrdnance(kind, snapshot, selectedSoldierId))
         {
             return GrenadeCursorState.Default;
         }
 
-        return hasHoverTarget && TryResolveGrenadeThrowCommand(snapshot, selectedSoldierId, hoverPoint, out _)
+        return hasHoverTarget && TryResolveOrdnanceThrowCommand(kind, snapshot, selectedSoldierId, hoverPoint, out _)
             ? GrenadeCursorState.InRange
             : GrenadeCursorState.OutOfRange;
     }
@@ -273,6 +391,11 @@ public partial class CommandController
         }
 
         _isGrenadeTargetingMode = enabled;
+        if (!enabled)
+        {
+            _ordnanceTargetKind = OrdnanceTargetKind.Frag;
+        }
+
         UpdateGrenadeCursor();
         EmitSignal(SignalName.GrenadeTargetingModeChanged, _isGrenadeTargetingMode);
     }
@@ -288,7 +411,7 @@ public partial class CommandController
         if (_simulationHost == null ||
             _simulationHost.MissionOutcome != (int)MissionOutcomeKind.InProgress ||
             string.IsNullOrEmpty(_selectedSoldierId) ||
-            !HasAvailableGrenades(_simulationHost.CurrentSnapshot, _selectedSoldierId))
+            !HasAvailableOrdnance(_ordnanceTargetKind, _simulationHost.CurrentSnapshot, _selectedSoldierId))
         {
             SetGrenadeTargetingMode(false);
             return;
@@ -322,7 +445,8 @@ public partial class CommandController
             }
         }
 
-        var desired = ResolveGrenadeCursorState(
+        var desired = ResolveOrdnanceCursorState(
+            _ordnanceTargetKind,
             _isGrenadeTargetingMode,
             _simulationHost.CurrentSnapshot,
             _selectedSoldierId,
