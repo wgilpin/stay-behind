@@ -143,6 +143,7 @@ public static class RaidLayoutPlanner
         var qrfEntryAnchors = new List<Vec3>();
         var retreatCandidates = new List<RetreatExitCandidate>();
         var lootAnchors = new List<LootAnchorDto>();
+        var tacticalFixtures = new List<TacticalFixtureAnchorDto>();
 
         for (int chunkIdx = 0; chunkIdx < resolvedList.Count; chunkIdx++)
         {
@@ -180,6 +181,15 @@ public static class RaidLayoutPlanner
             {
                 lootAnchors.Add(new LootAnchorDto(loot.NodeId, TransformPoint(origin, rot, loot.LocalPosition)));
             }
+
+            foreach (ChunkTacticalFixtureDescriptor fixture in desc.TacticalFixtures)
+            {
+                tacticalFixtures.Add(new TacticalFixtureAnchorDto(
+                    fixture.NodeId,
+                    fixture.Kind,
+                    TransformPoint(origin, rot, fixture.LocalPosition),
+                    fixture.Label));
+            }
         }
 
         Vec3[] retreatExits = SortRetreatExits(retreatCandidates);
@@ -206,7 +216,8 @@ public static class RaidLayoutPlanner
             retreatExits,
             lootAnchors.ToArray(),
             hasCommsRelay,
-            commsRelayPos);
+            commsRelayPos,
+            tacticalFixtures.ToArray());
     }
 
     public static Vec3 TransformPoint(Vec3 origin, int rotationDegrees, Vec3 localPoint)

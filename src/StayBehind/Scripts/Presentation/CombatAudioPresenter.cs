@@ -85,16 +85,6 @@ public partial class CombatAudioPresenter : Node3D
     public bool HasLoadedCueStream(string cueKey) =>
         !string.IsNullOrEmpty(cueKey) && _streams.ContainsKey(cueKey);
 
-    private static readonly string[] CovertProceduralCueKeys =
-    {
-        "sfx_rifle_suppressed",
-        "sfx_rifle_22lr",
-        "sfx_pistol_9mm",
-        "sfx_dagger_fs",
-        "sfx_corpse_discovered",
-        "sfx_checkin_missed"
-    };
-
     private static readonly (string Key, string Path)[] AudioCuePaths =
     {
         ("sfx_rifle_uk", "res://Assets/Audio/sfx_rifle_uk.wav"),
@@ -296,11 +286,28 @@ public partial class CombatAudioPresenter : Node3D
                 is2DSting = true;
                 return true;
 
+            case SimEventKind.BreachOpened:
+                cueKey = ResolveBreachCueKey(ev.TargetId);
+                is2DSting = false;
+                return true;
+
             default:
                 cueKey = string.Empty;
                 is2DSting = false;
                 return false;
         }
+    }
+
+    private static string ResolveBreachCueKey(string nodeId)
+    {
+        if (!string.IsNullOrEmpty(nodeId) &&
+            (nodeId.Contains("door", StringComparison.OrdinalIgnoreCase) ||
+             nodeId.Contains("pry", StringComparison.OrdinalIgnoreCase)))
+        {
+            return "sfx_breach_pry";
+        }
+
+        return "sfx_breach_wire";
     }
 
     public static Vec3 ResolveAllyRevivedSimPosition(SimulationSnapshotDto snapshot, SimEventDto ev)
@@ -450,67 +457,6 @@ public partial class CombatAudioPresenter : Node3D
         }
     }
 
-    public static byte[] BuildCovertProceduralPcm16Data(string cueKey)
-    {
-        if (string.IsNullOrEmpty(cueKey))
-        {
-            return Array.Empty<byte>();
-        }
-
-        const int sampleRate = 44100;
-        float durationSeconds = cueKey switch
-        {
-            "sfx_rifle_suppressed" => 0.18f,
-            "sfx_rifle_22lr" => 0.14f,
-            "sfx_pistol_9mm" => 0.13f,
-            "sfx_dagger_fs" => 0.11f,
-            "sfx_corpse_discovered" => 0.34f,
-            "sfx_checkin_missed" => 0.42f,
-            _ => 0.0f
-        };
-        if (durationSeconds <= 0.0f)
-        {
-            return Array.Empty<byte>();
-        }
-
-        int frameCount = Math.Max(1, (int)(sampleRate * durationSeconds));
-        var data = new byte[frameCount * 2];
-        uint noiseState = (uint)cueKey.GetHashCode() | 1u;
-
-        for (int i = 0; i < frameCount; i++)
-        {
-            float t = (float)i / sampleRate;
-            float normT = (float)i / frameCount;
-            noiseState ^= noiseState << 13;
-            noiseState ^= noiseState >> 17;
-            noiseState ^= noiseState << 5;
-            float noise = ((noiseState & 0xFFFFu) / 32768.0f) - 1.0f;
-
-            float sample = cueKey switch
-            {
-                "sfx_rifle_suppressed" =>
-                    (MathF.Sin(MathF.Tau * (1120.0f - 620.0f * normT) * t) * 0.45f + noise * 0.55f) * MathF.Exp(-22.0f * t),
-                "sfx_rifle_22lr" =>
-                    (MathF.Sin(MathF.Tau * (680.0f - 280.0f * normT) * t) * 0.50f + noise * 0.32f) * MathF.Exp(-28.0f * t),
-                "sfx_pistol_9mm" =>
-                    (MathF.Sin(MathF.Tau * (440.0f - 190.0f * normT) * t) * 0.55f + noise * 0.25f) * MathF.Exp(-30.0f * t),
-                "sfx_dagger_fs" =>
-                    noise * 0.45f * MathF.Exp(-36.0f * t) + MathF.Sin(MathF.Tau * 240.0f * t) * 0.18f * MathF.Exp(-24.0f * t),
-                "sfx_corpse_discovered" =>
-                    MathF.Sin(MathF.Tau * (520.0f + 160.0f * normT) * t) * 0.48f * MathF.Exp(-6.0f * t),
-                "sfx_checkin_missed" =>
-                    (t < 0.20f ? MathF.Sin(MathF.Tau * 740.0f * t) : MathF.Sin(MathF.Tau * 555.0f * t)) * 0.44f * (1.0f - normT),
-                _ => 0.0f
-            };
-
-            short pcm = (short)Math.Clamp(sample * 24000.0f, short.MinValue, short.MaxValue);
-            data[i * 2] = (byte)(pcm & 0xFF);
-            data[i * 2 + 1] = (byte)((pcm >> 8) & 0xFF);
-        }
-
-        return data;
-    }
-
     private void OnPauseChanged(bool isPaused)
     {
         _areStreamsPaused = isPaused;
@@ -555,6 +501,7 @@ public partial class CombatAudioPresenter : Node3D
                 case SimEventKind.SquadDefeated:
                 case SimEventKind.CorpseDiscovered:
                 case SimEventKind.CheckInMissed:
+                case SimEventKind.BreachOpened:
                     HandleActionOrStingEvent(ev);
                     break;
             }

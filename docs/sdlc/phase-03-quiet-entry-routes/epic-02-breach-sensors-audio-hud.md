@@ -46,3 +46,70 @@
 - **No ambiguous reflection overloads (`AGENTS.md`):** Do **not** overload `CanInteractWithLootNode`, `ShouldDisplayLootNode`, `FormatLootNodeLabelText`, `ResolveContainerPropKind`, `ResolveLabelHeight`, `ResolveShotFiredCueKeys`, `TryResolveActionOrStingCue`, or `BuildCovertProceduralPcm16Data`. Use distinct method names (`CanSoldierInteractWithNode`, `ShouldDisplayTacticalFixture`, `FormatTacticalFixtureLabelText`) for new fixture presenters.
 - **Procedural Audio Reflection Safety (`AGENTS.md`):** `BuildCovertProceduralPcm16Data` in `CombatAudioPresenter.CovertCues.cs` must return managed `byte[]` PCM buffers, wrapped into `AudioStreamWav` inside `LoadStreams()`.
 - **Keep `CombatSfxTests` & `StealthSensorsAndAudioTests` source scans green:** Leave `StepEventsDispatched`, `PauseChanged`, `ResolveShotFiredCueKeys`, `ResolveWoundAndRevivalCueKeys`, `TryResolveActionOrStingCue` (including `CorpseDiscovered`, `CheckInMissed`, `SimEventKind.PatrolRouted`, `"sting_patrol_routed"`), `Active2DPlayerCount`, and `Play2DCue` inside `CombatAudioPresenter.cs` when extracting `CombatAudioPresenter.CovertCues.cs`.
+
+---
+
+## Build note — 2026-11-17
+
+**Result:** green
+
+### Tasks done
+
+- Added `ChunkAnchorKind.WireFenceBreach` (`12`), `ChunkAnchorKind.LockedDoorBreach` (`13`), and `FixtureLabel` export to `ChunkAnchorNode.cs`; added `ChunkTacticalFixtureDescriptor` and a 15-parameter `ChunkDescriptor` constructor overload in `ChunkMetadata.cs` while keeping the 14-parameter constructor intact; and updated `RaidLayoutPlanner.cs` to transform local tactical fixtures into world-space `RaidMapDefinitionDto.TacticalFixtures`.
+- Fixed `SpatialSensorService.TryGetLootNodePosition` / `TryGetInteractTargetPosition` in `SpatialSensorService.cs` to resolve `OrderKind.Interact` targets across `CommsRelay` (when `CanRigRelay`), non-empty `LootNodes`, and `Locked` `TacticalFixtures` (returning `false` once `Open`).
+- Added `CommandController.CanSoldierInteractWithNode` in `CommandController.RaycastAndSelection.cs` and wired `CommandController.cs` `TryResolveLootNodeRightClick` through it so breach right-clicks dispatch `Interact` only when the selected soldier carries the matching `EntryTool` while `CanInteractWithLootNode` remains an unambiguous 2-parameter static method.
+- Split procedural covert PCM synthesis into `CombatAudioPresenter.CovertCues.cs` (adding `"sfx_breach_wire"` and `"sfx_breach_pry"` `byte[]` builders), kept all `CombatSfxTests` / `StealthSensorsAndAudioTests` source-scanned tokens inside `CombatAudioPresenter.cs` (`684` lines), and mapped `SimEventKind.BreachOpened` in `TryResolveActionOrStingCue` and `OnStepEventsDispatched`.
+- Added `ShouldDisplayTacticalFixture`, `FormatTacticalFixtureLabelText`, and `PresentTacticalFixtures` in `LootInteractablePresenter.cs` + `LootInteractablePresenter.Props.cs` (`[CUT WIRE]` / `[PRY DOOR]` markers and `InteractBody` colliders while `Locked`, disabling and freeing `InteractBody` once `Open`, zero `BoxMesh`).
+- Updated `TacticalHud.cs`, `TacticalHud.Formatting.cs`, `TacticalHud.Panels.cs`, and `HideoutScreenController.Formatting.cs` to format `"BREACHING"` progress, `"BRCH"` roster tags, and readable `.22 LR`, `9mm`, `SMOKE`, `THERMITE`, `PE8`, and `CLAYMORE` labels.
+- Added `RaidSceneAssembler.TryOpenBreachObstacle` (`NavigationRegion3D.BakeNavigationMesh(false)`), `FogOfWarRenderer.InvalidateStaticObstacles()` in `FogOfWarRenderer.StaticBake.cs`, and `SimulationHost` `BreachOpened` signal + runtime dispatch in `SimulationHost.cs`.
+
+### Tests added
+
+- `tests/StayBehind.Core.Tests/BreachSensorsAndHudTests.fs` (wired into `StayBehind.Core.Tests.fsproj`):
+  - `BreachSensorsAndHudTests.Planner_SpatialSensorService_and_CommandController_project_and_gate_breach_fixtures_preserving_14arg_ctor`
+  - `BreachSensorsAndHudTests.CombatAudioPresenter_split_LootInteractablePresenter_and_Hud_present_breach_cues_markers_and_covert_loot_labels`
+
+### Suite result
+
+- `/usr/local/share/dotnet/dotnet build StayBehind.sln` -> `Build succeeded. 0 Warning(s) 0 Error(s)`
+- `/usr/local/share/dotnet/dotnet test tests/StayBehind.Core.Tests --no-build` -> `Passed!  - Failed:     0, Passed:   262, Skipped:     0, Total:   262, Duration: 420 ms - StayBehind.Core.Tests.dll (net10.0)`
+
+### Deviations from the plan
+
+- Added `TacticalHud.Panels.cs` to the edited file list alongside `TacticalHud.cs` and `TacticalHud.Formatting.cs` so the `SelectedSearchLabel` / `SelectedSearchBar` visibility guard also displays during `soldier.IsBreaching`.
+- Exposed `SpatialSensorService.TryGetInteractTargetPosition` and `HideoutScreenController.FormatSupplyKindLabel` as `public static` helpers alongside `TryResolveSoldierNavTarget` and `FormatSiteLootIntelText` so both reflection assertions and runtime formatting share a single source of truth without overloading existing methods.
+
+### Follow-ups
+
+- Epic 03 authors physical wire-fence and locked-door obstacle geometry (`breach_node_id` metadata) inside `FarmsteadPoiChunk.tscn` and `RoadsideRelayPoiChunk.tscn` and verifies runtime navmesh + LOS + fog opening headlessly in `RaidHost.tscn`.
+
+### Tooling / Invariant candidates
+
+- **Breach obstacle node contract:** `RaidSceneAssembler.TryOpenBreachObstacle(nodeId)` matches obstacle nodes under `NavigationRegion3D` by `metadata/breach_node_id == nodeId` (or node name `== nodeId`), disables all descendant `CollisionShape3D`s (and clears `CollisionLayer`/`CollisionMask`), hides or rotates the visual node, and re-runs `NavigationRegion3D.BakeNavigationMesh(false)`.
+
+---
+
+## Review — 2026-11-17
+
+**Verdict:** pass
+
+### Acceptance criteria
+
+| AC | Met | Proved by |
+|---|---|---|
+| AC-1 | yes | `BreachSensorsAndHudTests.Planner_SpatialSensorService_and_CommandController_project_and_gate_breach_fixtures_preserving_14arg_ctor` |
+| AC-2 | yes | `BreachSensorsAndHudTests.Planner_SpatialSensorService_and_CommandController_project_and_gate_breach_fixtures_preserving_14arg_ctor` |
+| AC-3 | yes | `BreachSensorsAndHudTests.CombatAudioPresenter_split_LootInteractablePresenter_and_Hud_present_breach_cues_markers_and_covert_loot_labels` |
+| AC-4 | yes | `BreachSensorsAndHudTests.CombatAudioPresenter_split_LootInteractablePresenter_and_Hud_present_breach_cues_markers_and_covert_loot_labels` |
+
+### Drift
+
+None.
+
+### Findings
+
+None.
+
+### Follow-ups
+
+None.

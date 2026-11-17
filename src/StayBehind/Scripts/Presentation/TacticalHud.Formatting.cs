@@ -254,7 +254,7 @@ public partial class TacticalHud
             OrderKind.ReviveAlly => "REV",
             OrderKind.Extract => "EXT",
             OrderKind.RetreatMapEdge => "RET",
-            OrderKind.Interact => s.IsRigging ? "RIG" : (s.IsSearching ? "SRCH" : "LOOT"),
+            OrderKind.Interact => s.IsBreaching ? "BRCH" : (s.IsRigging ? "RIG" : (s.IsSearching ? "SRCH" : "LOOT")),
             _ => "HOLD"
         };
         string flags = FormatSoldierStanceTag(s.Stance);
@@ -348,6 +348,12 @@ public partial class TacticalHud
             SupplyKind.RelayCodes => "Codes",
             SupplyKind.DemoParts => "Demo",
             SupplyKind.Grenades => "Grenades",
+            SupplyKind.Ammo22Lr => ".22 LR",
+            SupplyKind.Ammo9mm => "9mm",
+            SupplyKind.SmokeGrenades => "SMOKE",
+            SupplyKind.ThermiteCharges => "THERMITE",
+            SupplyKind.DelayPe8Charges => "PE8",
+            SupplyKind.ClaymoreMines => "CLAYMORE",
             _ => kind.ToString()
         };
     }

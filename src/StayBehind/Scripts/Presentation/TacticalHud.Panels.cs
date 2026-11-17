@@ -316,7 +316,7 @@ public partial class TacticalHud
 
         if (_selectedSearchLabel != null && _selectedSearchBar != null)
         {
-            bool searching = (soldier.IsSearching || soldier.IsRigging) && soldier.InteractionDurationSeconds > 0.0f;
+            bool searching = (soldier.IsSearching || soldier.IsRigging || soldier.IsBreaching) && soldier.InteractionDurationSeconds > 0.0f;
             _selectedSearchLabel.Visible = searching;
             _selectedSearchBar.Visible = searching;
             if (searching)

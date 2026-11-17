@@ -167,6 +167,79 @@ public partial class RaidSceneAssembler : Node
         return definition;
     }
 
+    public bool TryOpenBreachObstacle(string nodeId)
+    {
+        if (string.IsNullOrWhiteSpace(nodeId))
+        {
+            return false;
+        }
+
+        var navigationRegion = GetNodeOrNull<NavigationRegion3D>(NavigationRegionPath);
+        if (navigationRegion == null)
+        {
+            return false;
+        }
+
+        bool openedAny = false;
+        OpenBreachObstaclesRecursive(navigationRegion, nodeId, ref openedAny);
+        if (openedAny && navigationRegion.IsInsideTree())
+        {
+            navigationRegion.BakeNavigationMesh(false);
+        }
+
+        return openedAny;
+    }
+
+    private static void OpenBreachObstaclesRecursive(Node node, string nodeId, ref bool openedAny)
+    {
+        bool isMatch =
+            (node.HasMeta("breach_node_id") && string.Equals(node.GetMeta("breach_node_id").AsString(), nodeId, StringComparison.Ordinal)) ||
+            string.Equals(node.Name.ToString(), nodeId, StringComparison.Ordinal);
+
+        if (isMatch)
+        {
+            DisableObstacleCollidersRecursive(node);
+            if (node is Node3D n3d)
+            {
+                if (node.HasMeta("open_rotation_y_deg"))
+                {
+                    float openY = node.GetMeta("open_rotation_y_deg").AsSingle();
+                    n3d.RotationDegrees = new Vector3(n3d.RotationDegrees.X, openY, n3d.RotationDegrees.Z);
+                }
+                else
+                {
+                    n3d.Visible = false;
+                }
+            }
+
+            openedAny = true;
+            return;
+        }
+
+        foreach (Node child in node.GetChildren())
+        {
+            OpenBreachObstaclesRecursive(child, nodeId, ref openedAny);
+        }
+    }
+
+    private static void DisableObstacleCollidersRecursive(Node node)
+    {
+        if (node is CollisionShape3D cs)
+        {
+            cs.Disabled = true;
+        }
+        else if (node is CollisionObject3D co)
+        {
+            co.CollisionLayer = 0u;
+            co.CollisionMask = 0u;
+        }
+
+        foreach (Node child in node.GetChildren())
+        {
+            DisableObstacleCollidersRecursive(child);
+        }
+    }
+
     private void ClearAssembledChunks()
     {
         for (int i = 0; i < _assembledChunks.Count; i++)

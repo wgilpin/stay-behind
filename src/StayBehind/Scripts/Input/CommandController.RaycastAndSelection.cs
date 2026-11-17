@@ -526,4 +526,56 @@ public partial class CommandController
 
         return false;
     }
+
+    public static bool CanSoldierInteractWithNode(
+        SimulationSnapshotDto snapshot,
+        string selectedSoldierId,
+        string nodeId)
+    {
+        if (snapshot == null || string.IsNullOrEmpty(nodeId))
+        {
+            return false;
+        }
+
+        if (CanInteractWithLootNode(snapshot, nodeId))
+        {
+            return true;
+        }
+
+        if (string.IsNullOrEmpty(selectedSoldierId) || snapshot.TacticalFixtures == null || snapshot.Soldiers == null)
+        {
+            return false;
+        }
+
+        TacticalFixtureSnapshotDto? matchedFixture = null;
+        for (int i = 0; i < snapshot.TacticalFixtures.Length; i++)
+        {
+            if (snapshot.TacticalFixtures[i].Id == nodeId)
+            {
+                matchedFixture = snapshot.TacticalFixtures[i];
+                break;
+            }
+        }
+
+        if (!matchedFixture.HasValue ||
+            !matchedFixture.Value.IsLocked ||
+            matchedFixture.Value.State != TacticalFixtureStateKind.Locked ||
+            matchedFixture.Value.RequiredTool == EntryToolKind.None)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < snapshot.Soldiers.Length; i++)
+        {
+            var soldier = snapshot.Soldiers[i];
+            if (soldier.Id == selectedSoldierId)
+            {
+                return soldier.Hp > 0 &&
+                       !soldier.IsPinned &&
+                       soldier.EntryTool == matchedFixture.Value.RequiredTool;
+            }
+        }
+
+        return false;
+    }
 }
