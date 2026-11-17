@@ -119,6 +119,73 @@ public partial class ActorPresenter
         return "";
     }
 
+    public static string FormatPatrolStatusSuffixCore(PatrolMemberSnapshotDto patrol)
+    {
+        string suppressionTag = FormatSuppressionTag(patrol.Suppression, patrol.IsPinned);
+        string armourTag = patrol.IsArmoured ? " [ARMOUR]" : "";
+        if (patrol.Posture == PatrolPostureKind.Routing)
+        {
+            return " [ROUTING]" + armourTag + suppressionTag;
+        }
+
+        if (patrol.Posture == PatrolPostureKind.RunningOffMap)
+        {
+            return " [RUNNER!]" + armourTag + suppressionTag;
+        }
+
+        if (patrol.Posture == PatrolPostureKind.FallingBack)
+        {
+            return " [FALLBACK]" + armourTag + suppressionTag;
+        }
+
+        if (patrol.Posture == PatrolPostureKind.Investigating)
+        {
+            return " [INVESTIGATING]" + armourTag + suppressionTag;
+        }
+
+        if (patrol.ShockRemainingSeconds > 0.0f)
+        {
+            return " [SHOCKED]" + armourTag + suppressionTag;
+        }
+
+        if (patrol.Posture == PatrolPostureKind.Patrolling && patrol.Awareness > 0.05f && patrol.Awareness < 1.0f)
+        {
+            return $" [{Mathf.RoundToInt(patrol.Awareness * 100.0f)}%]" + armourTag + suppressionTag;
+        }
+
+        return armourTag + suppressionTag;
+    }
+
+    public static string FormatPatrolNodeStatusSuffix(SimulationSnapshotDto snapshot, PatrolMemberSnapshotDto patrol)
+    {
+        if (patrol.Hp > 0)
+        {
+            return FormatPatrolStatusSuffix(patrol);
+        }
+
+        if (snapshot?.LootNodes != null && !string.IsNullOrEmpty(patrol.Id))
+        {
+            string expectedCorpseId = $"corpse-{patrol.Id}";
+            for (int i = 0; i < snapshot.LootNodes.Length; i++)
+            {
+                var node = snapshot.LootNodes[i];
+                if (node.Kind == LootNodeKind.Corpse
+                    && !node.IsCorpseDiscovered
+                    && string.Equals(node.Id, expectedCorpseId, System.StringComparison.Ordinal))
+                {
+                    if (node.CheckInRemainingSeconds > 0.0f)
+                    {
+                        return $" [CHK {Mathf.CeilToInt(node.CheckInRemainingSeconds)}s]";
+                    }
+
+                    return " [UNDISCOVERED]";
+                }
+            }
+        }
+
+        return "";
+    }
+
     public static string FormatSoldierStatusSuffix(SoldierSnapshotDto soldier)
     {
         string pilotSuffix = soldier.OrderKind == OrderKind.PilotDrone ? " [PILOT]" : "";
