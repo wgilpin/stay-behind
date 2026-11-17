@@ -40,7 +40,8 @@ let private makeWoodlandWaveRaid (parishAlert: int) (anchors: Vec3 list) : Simul
           QrfEntryAnchors = anchors
           RetreatExits = [ Vec3.create 0.0f 0.0f -85.0f ]
           LootAnchors = Map.empty
-          CommsRelayAnchor = None }
+          CommsRelayAnchor = None
+          TacticalFixtures = Map.empty }
     Operation.beginRaidWithMap baseOp mapDef
 
 let private buildFullSightlines (snap: SimulationSnapshotDto) =

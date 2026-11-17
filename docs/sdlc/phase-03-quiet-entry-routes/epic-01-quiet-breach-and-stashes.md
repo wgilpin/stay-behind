@@ -46,3 +46,70 @@
 
 - **Preserve 4-container & content invariants:** `SiteLootDemolitionPrepTests.fs` asserts `4` containers on both `Farmstead` and `RoadsideRelay`, `barn.Contents.[0] = Rations`, `barn.Contents.[1] = Meds`, and zero `Rations`/`Fuel`/`RelayCodes` on `RoadsideRelay`; `ContainerPropsTests.fs` asserts `9` distinct prop kinds across those containers + `CommsRelay`; `StitchedRuralRoutesTests.fs` asserts `4` `LootNodes`. Keeping `TacticalFixtures` in its own map on `SimulationState` (rather than adding breach entries into `LootNodes`) and appending covert bundles at indices `2+` of `loot-barn` and `loot-pharmacy-backroom` keeps every existing test green!
 - **Backwards-compatible `RaidMapDefinitionDto`:** Keep any existing `RaidMapDefinitionDto` constructor signature(s) used by `RaidLayoutPlanner` and Slice 2B tests intact by adding an overload or default empty `TacticalFixtures` array.
+
+---
+
+## Build note — 2026-11-17
+
+**Result:** green
+
+### Tasks done
+
+- Added `TacticalFixtureKind` (`WireFenceBreach = 0`, `LockedDoorBreach = 1`, `ExteriorPe8Target = 2`, `InteriorThermiteTarget = 3`), `TacticalFixtureState`, `TacticalFixture`, `SoldierInteraction.Breaching`, `SimEvent.BreachOpened`, covert `SupplyKind` cases (`Ammo22Lr`, `Ammo9mm`, `SmokeGrenades`, `ThermiteCharges`, `DelayPe8Charges`, `ClaymoreMines`), `SimulationState.TacticalFixtures`, and `RaidMapDefinition.TacticalFixtures` in `Domain.fs`.
+- Created `Sabotage.fs` (wired into `StayBehind.Core.fsproj` after `Grenades.fs`) with `2.0s` breach channel rules gated on `BoltCutters` (`WireFenceBreach`) / `PryBar` (`LockedDoorBreach`) and covert-bundle `ArmouryStock` raid-resolution helpers (`foldArmouryAfterRaid`, `shouldUnpackPocketToHideout`).
+- Wired `OrderInteract` breach validation in `SimulationCommands.fs`, breach approach movement in `SimulationSoldiers.fs`, `Breaching` countdown/cancellation and silent `BreachOpened` emission in `SimulationInteractions.fs`, and `TacticalFixtures` threading in `SimulationPresets.fs`, `Simulation.fs`, and `OperationRaidFold.fs` (keeping `OperationRaidFold.fs` at `714` lines).
+- Seeded covert stash bundles at indices `2+` of `loot-barn` and `3+` of `loot-pharmacy-backroom` in `Logistics.fs`, added `Light` vs. `Heavy` covert classification, in-raid `.22 LR` / `9mm` webbing top-up, and covert side-pouch bergen carry so existing `4`-slot bulk bergen contracts remain intact.
+- Updated `Acoustics.assignDefaultCampaignPatrolArmour` in `Acoustics.fs` to guarantee designated flank-lookout slots (`patrol-4`, `sweep-4`, `sweep-5`, and `lookout` IDs, including chunk-prefixed IDs) are `IsArmoured = false` in both `Bivouac` and `VillageSweep` while core regulars and QRF waves remain `IsArmoured = true`.
+- Projected `TacticalFixtureSnapshotDto`, `TacticalFixtureStateKind`, `TacticalFixtureAnchorDto`, `SimulationSnapshotDto.TacticalFixtures` (preserving 43-arg overload), `SoldierSnapshotDto.IsBreaching`, `SimEventKind.BreachOpened`, and backwards-compatible 14-arg + 15-arg `RaidMapDefinitionDto` struct constructors across `InteropSimulationDtos.fs`, `InteropSimulationSnapshotDto.fs`, `InteropSnapshotMapping.fs`, and `InteropSimulationConfigs.fs`.
+
+### Tests added
+
+- `tests/StayBehind.Core.Tests/QuietBreachAndStashesTests.fs`:
+  - `QuietBreachAndStashesTests.Interact_gates_wire_and_door_breaches_on_BoltCutters_and_PryBar_and_completes_silently_without_QRF`
+  - `QuietBreachAndStashesTests.Covert_stash_bundles_seed_in_locked_containers_and_fold_into_ArmouryStock_under_750_lines`
+
+### Suite result
+
+- `/usr/local/share/dotnet/dotnet build StayBehind.sln` -> `Build succeeded. 0 Warning(s) 0 Error(s)`
+- `/usr/local/share/dotnet/dotnet test tests/StayBehind.Core.Tests --no-build` -> `Passed!  - Failed:     0, Passed:   260, Skipped:     0, Total:   260, Duration: 354 ms - StayBehind.Core.Tests.dll (net10.0)`
+
+### Deviations from the plan
+
+- Converted `RaidMapDefinitionDto` from an F# record struct to an explicit `[<Struct>]` with both a 15-parameter primary constructor (carrying `TacticalFixtures`) and a 14-parameter overload (defaulting `TacticalFixtures` to `Array.empty`) because F# record types prohibit additional constructors (`FS0896`) while `RaidLayoutPlanner.cs` invokes the 14-arg constructor; updated the 3 F# test call sites (`OperationSiteManifestTests.fs`, `LoadoutArmouryTests.fs`, `RaidMapContractsTests.fs`) and 4 `RaidMapDefinition` record literals (`ThreatAudioAndQrfHudTests.fs`, `QrfWaveSpawningTests.fs`, `CorpseDiscoveryTests.fs`, `OperationSiteManifestTests.fs`) accordingly.
+- Treated covert stash bundles (`Ammo22Lr`, `Ammo9mm`, `SmokeGrenades`, `ThermiteCharges`, `DelayPe8Charges`, `ClaymoreMines`) as compact bergen pouch items when `CarryingBergen = true` (while still enforcing single-pocket `Light`-only rules in Fighting Order) so adding 3 covert bundles to `loot-barn` and `loot-pharmacy-backroom` preserves single-pass container emptying and `BergenSlotCapacity = 4` bulk-item assertions in `HideoutArmouryTests` and `ScavengingLogisticsTests`.
+
+### Follow-ups
+
+- Epic 02 wires C# `ChunkAnchorNode`, `ChunkDescriptor`, `RaidLayoutPlanner`, `SpatialSensorService`, `CommandController`, `CombatAudioPresenter.CovertCues.cs`, `LootInteractablePresenter`, `TacticalHud`, `HideoutScreenController`, `RaidSceneAssembler`, and `FogOfWarRenderer` to these `TacticalFixture` contracts.
+- Epic 03 authors physical wire-fence and locked-door breach geometry on `FarmsteadPoiChunk.tscn` and `RoadsideRelayPoiChunk.tscn` and verifies runtime navmesh re-baking headlessly in `RaidHost.tscn`.
+
+### Tooling / Invariant candidates
+
+- **F# `[<Struct>]` DTO Constructor Overloads:** When a C#-consumed `[<Struct>]` DTO in `StayBehind.Core` needs a backwards-compatible constructor overload (while remaining usable as `Nullable<TDto>` in C#), define it as an explicit `[<Struct>] type TDto(...)` with `new(...)` overloads rather than an F# record (`FS0896` forbids extra constructors on records).
+
+---
+
+## Review — 2026-11-17
+
+**Verdict:** pass
+
+### Acceptance criteria
+
+| AC | Met | Proved by |
+|---|---|---|
+| AC-1 | yes | `QuietBreachAndStashesTests.Interact_gates_wire_and_door_breaches_on_BoltCutters_and_PryBar_and_completes_silently_without_QRF` |
+| AC-2 | yes | `QuietBreachAndStashesTests.Covert_stash_bundles_seed_in_locked_containers_and_fold_into_ArmouryStock_under_750_lines` |
+| AC-3 | yes | `QuietBreachAndStashesTests.Covert_stash_bundles_seed_in_locked_containers_and_fold_into_ArmouryStock_under_750_lines` |
+| AC-4 | yes | `QuietBreachAndStashesTests.Interact_gates_wire_and_door_breaches_on_BoltCutters_and_PryBar_and_completes_silently_without_QRF`, `QuietBreachAndStashesTests.Covert_stash_bundles_seed_in_locked_containers_and_fold_into_ArmouryStock_under_750_lines` |
+
+### Drift
+
+None.
+
+### Findings
+
+None.
+
+### Follow-ups
+
+None.

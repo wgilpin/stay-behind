@@ -352,11 +352,20 @@ module internal SimulationSoldiers =
                         ActiveInteraction = None },
                     None
                 else
-                match Map.tryFind nodeId state.LootNodes with
-                | Some node when
-                    not (List.isEmpty node.Contents)
-                    || (node.Kind = LootNodeKind.CommsRelay && canRigRelay state) ->
-                    let dist = Vec3.distance soldier.Position node.Position
+                let interactTargetOpt =
+                    match Map.tryFind nodeId state.LootNodes with
+                    | Some node when
+                        not (List.isEmpty node.Contents)
+                        || (node.Kind = LootNodeKind.CommsRelay && canRigRelay state) ->
+                        Some node.Position
+                    | _ ->
+                        match Map.tryFind nodeId state.TacticalFixtures with
+                        | Some fixture when Sabotage.canBreachFixture soldier fixture ->
+                            Some fixture.Position
+                        | _ -> None
+                match interactTargetOpt with
+                | Some targetPos ->
+                    let dist = Vec3.distance soldier.Position targetPos
                     if dist <= Logistics.DefaultInteractRadius then
                         { soldier with
                             Readiness = nextReadiness
@@ -367,7 +376,7 @@ module internal SimulationSoldiers =
                         let sprintFactor, nextStamina, stillSprinting =
                             stepMovementStamina dt canSprint maxStam availStamina
                         let stepDistance = baseEffectiveMoveSpeed * sprintFactor * dt
-                        let dirToNode = Vec3.normalize (Vec3.sub node.Position soldier.Position)
+                        let dirToNode = Vec3.normalize (Vec3.sub targetPos soldier.Position)
                         let steerAligns = Vec3.dot steer dirToNode > 0.9f
                         let moveDist =
                             if steerAligns && stepDistance >= dist then
@@ -389,7 +398,7 @@ module internal SimulationSoldiers =
                             IsSprinting = false
                             ActiveInteraction = None },
                         None
-                | _ ->
+                | None ->
                     { soldier with
                         Readiness = nextReadiness
                         Stamina = Readiness.regenerateStamina dt maxStam availStamina

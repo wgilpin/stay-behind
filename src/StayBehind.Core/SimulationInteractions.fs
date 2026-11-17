@@ -56,16 +56,17 @@ module internal SimulationInteractions =
         (initialIsRelayRigged: bool)
         (soldiers: Map<ActorId, SoldierState>)
         (lootNodes: Map<NodeId, LootNode>)
+        (tacticalFixtures: Map<NodeId, TacticalFixture>)
         (initialKits: int)
         (initialLootedMeds: int)
         (initialRevEvents: SimEvent list)
-        : Map<ActorId, SoldierState> * Map<NodeId, LootNode> * int * int * bool * SimEvent list =
+        : Map<ActorId, SoldierState> * Map<NodeId, LootNode> * Map<NodeId, TacticalFixture> * int * int * bool * SimEvent list =
         soldiers
         |> Map.fold
-            (fun (accSoldiers, accNodes, accKits, accLootedMeds, accIsRelayRigged, accEvents) soldierId _ ->
+            (fun (accSoldiers, accNodes, accFixtures, accKits, accLootedMeds, accIsRelayRigged, accEvents) soldierId _ ->
                 match Map.tryFind soldierId accSoldiers with
                 | Some soldier when soldier.Hp > 0 && Suppression.isPinned soldier.Suppression ->
-                    Map.add soldierId (Suppression.enforceSoldierPinning soldier) accSoldiers, accNodes, accKits, accLootedMeds, accIsRelayRigged, accEvents
+                    Map.add soldierId (Suppression.enforceSoldierPinning soldier) accSoldiers, accNodes, accFixtures, accKits, accLootedMeds, accIsRelayRigged, accEvents
                 | Some soldier when soldier.Hp > 0 ->
                     match soldier.ActiveOrder with
                     | Interact nodeId ->
@@ -88,15 +89,15 @@ module internal SimulationInteractions =
                                             IsSprinting = false }
                                     let updatedNodes = Map.add nodeId { node with Contents = remaining } accNodes
                                     let nextEvents = LootCollected(soldierId, nodeId, collected.Length) :: accEvents
-                                    Map.add soldierId completedSoldier accSoldiers, updatedNodes, accKits + medsDelta, accLootedMeds + medsDelta, accIsRelayRigged, nextEvents
+                                    Map.add soldierId completedSoldier accSoldiers, updatedNodes, accFixtures, accKits + medsDelta, accLootedMeds + medsDelta, accIsRelayRigged, nextEvents
                                 else
                                     let searchingSoldier =
                                         { soldier with
                                             ActiveInteraction = Some(Searching(nodeId, nextRemaining, total))
                                             IsSprinting = false }
-                                    Map.add soldierId searchingSoldier accSoldiers, accNodes, accKits, accLootedMeds, accIsRelayRigged, accEvents
+                                    Map.add soldierId searchingSoldier accSoldiers, accNodes, accFixtures, accKits, accLootedMeds, accIsRelayRigged, accEvents
                             else
-                                Map.add soldierId { soldier with ActiveInteraction = None } accSoldiers, accNodes, accKits, accLootedMeds, accIsRelayRigged, accEvents
+                                Map.add soldierId { soldier with ActiveInteraction = None } accSoldiers, accNodes, accFixtures, accKits, accLootedMeds, accIsRelayRigged, accEvents
                         | Some node when
                             node.Kind = LootNodeKind.CommsRelay
                             && canRigRelayFrom accNodes accSoldiers cachedLoot stagedDemoParts stagedRelayCodes accIsRelayRigged ->
@@ -114,28 +115,56 @@ module internal SimulationInteractions =
                                             ActiveInteraction = None
                                             IsSprinting = false }
                                     let nextEvents = RelayRigged(soldierId, nodeId) :: accEvents
-                                    Map.add soldierId completedSoldier accSoldiers, accNodes, accKits, accLootedMeds, true, nextEvents
+                                    Map.add soldierId completedSoldier accSoldiers, accNodes, accFixtures, accKits, accLootedMeds, true, nextEvents
                                 else
                                     let riggingSoldier =
                                         { soldier with
                                             ActiveInteraction = Some(RiggingRelay(nodeId, nextRemaining, total))
                                             IsSprinting = false }
-                                    Map.add soldierId riggingSoldier accSoldiers, accNodes, accKits, accLootedMeds, accIsRelayRigged, accEvents
+                                    Map.add soldierId riggingSoldier accSoldiers, accNodes, accFixtures, accKits, accLootedMeds, accIsRelayRigged, accEvents
                             else
-                                Map.add soldierId { soldier with ActiveInteraction = None } accSoldiers, accNodes, accKits, accLootedMeds, accIsRelayRigged, accEvents
+                                Map.add soldierId { soldier with ActiveInteraction = None } accSoldiers, accNodes, accFixtures, accKits, accLootedMeds, accIsRelayRigged, accEvents
                         | _ ->
-                            let cleared =
-                                { soldier with
-                                    ActiveOrder = Hold
-                                    ActiveInteraction = None }
-                            Map.add soldierId cleared accSoldiers, accNodes, accKits, accLootedMeds, accIsRelayRigged, accEvents
+                            match Map.tryFind nodeId accFixtures with
+                            | Some fixture when Sabotage.canBreachFixture soldier fixture ->
+                                if Vec3.distance soldier.Position fixture.Position <= Sabotage.DefaultBreachInteractRadius then
+                                    let total = max 0.01f Sabotage.DefaultBreachDurationSeconds
+                                    let currentRemaining =
+                                        match soldier.ActiveInteraction with
+                                        | Some(Breaching(activeId, rem, _)) when activeId = nodeId -> rem
+                                        | _ -> total
+                                    let nextRemaining = max 0.0f (currentRemaining - dt)
+                                    if nextRemaining <= 1e-5f then
+                                        let completedSoldier =
+                                            { soldier with
+                                                ActiveOrder = Hold
+                                                ActiveInteraction = None
+                                                IsSprinting = false }
+                                        let updatedFixtures =
+                                            Map.add nodeId { fixture with State = TacticalFixtureState.Open } accFixtures
+                                        let nextEvents = BreachOpened(soldierId, nodeId, fixture.Position) :: accEvents
+                                        Map.add soldierId completedSoldier accSoldiers, accNodes, updatedFixtures, accKits, accLootedMeds, accIsRelayRigged, nextEvents
+                                    else
+                                        let breachingSoldier =
+                                            { soldier with
+                                                ActiveInteraction = Some(Breaching(nodeId, nextRemaining, total))
+                                                IsSprinting = false }
+                                        Map.add soldierId breachingSoldier accSoldiers, accNodes, accFixtures, accKits, accLootedMeds, accIsRelayRigged, accEvents
+                                else
+                                    Map.add soldierId { soldier with ActiveInteraction = None } accSoldiers, accNodes, accFixtures, accKits, accLootedMeds, accIsRelayRigged, accEvents
+                            | _ ->
+                                let cleared =
+                                    { soldier with
+                                        ActiveOrder = Hold
+                                        ActiveInteraction = None }
+                                Map.add soldierId cleared accSoldiers, accNodes, accFixtures, accKits, accLootedMeds, accIsRelayRigged, accEvents
                     | _ ->
                         if soldier.ActiveInteraction.IsSome then
-                            Map.add soldierId { soldier with ActiveInteraction = None } accSoldiers, accNodes, accKits, accLootedMeds, accIsRelayRigged, accEvents
+                            Map.add soldierId { soldier with ActiveInteraction = None } accSoldiers, accNodes, accFixtures, accKits, accLootedMeds, accIsRelayRigged, accEvents
                         else
-                            accSoldiers, accNodes, accKits, accLootedMeds, accIsRelayRigged, accEvents
-                | _ -> accSoldiers, accNodes, accKits, accLootedMeds, accIsRelayRigged, accEvents)
-            (soldiers, lootNodes, initialKits, initialLootedMeds, initialIsRelayRigged, initialRevEvents)
+                            accSoldiers, accNodes, accFixtures, accKits, accLootedMeds, accIsRelayRigged, accEvents
+                | _ -> accSoldiers, accNodes, accFixtures, accKits, accLootedMeds, accIsRelayRigged, accEvents)
+            (soldiers, lootNodes, tacticalFixtures, initialKits, initialLootedMeds, initialIsRelayRigged, initialRevEvents)
 
     let stepDrone
         (dt: float32)

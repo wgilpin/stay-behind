@@ -105,6 +105,7 @@ module Simulation =
                     (state.AllowOpenExtraction && not hasWoodlandBase)
                     hasWoodlandBase
                     state.LootNodes
+                    state.TacticalFixtures
                     state.StagedDemolitionParts
                     state.StagedRelayCodes
                     state.IsRelayRigged)
@@ -156,7 +157,7 @@ module Simulation =
             let revivedSoldiers, kitsAfterRevival, revEventsAfterRevival =
                 resolveRevivals rawMovedSoldiers state.FirstAidKits revMoveEvents
 
-            let lootSteppedSoldiers, lootNodesAfterInteractions, kitsAfterLoot, lootedMedsAfterLoot, isRelayRiggedAfterLoot, revEventsAfterLoot =
+            let lootSteppedSoldiers, lootNodesAfterInteractions, tacticalFixturesAfterInteractions, kitsAfterLoot, lootedMedsAfterLoot, isRelayRiggedAfterLoot, revEventsAfterLoot =
                 resolveLootInteractions
                     input.DeltaSeconds
                     stateAfterCommands.TrackAmmo
@@ -166,6 +167,7 @@ module Simulation =
                     stateAfterCommands.IsRelayRigged
                     revivedSoldiers
                     state.LootNodes
+                    state.TacticalFixtures
                     kitsAfterRevival
                     state.LootedMedsIntoKits
                     revEventsAfterRevival
@@ -555,6 +557,7 @@ module Simulation =
                 BergenCache = qrfStep.BergenCache
                 CachedBergenLoot = qrfStep.CachedBergenLoot
                 LootNodes = lootNodesAfterDiscovery
+                TacticalFixtures = tacticalFixturesAfterInteractions
                 FirstAidKits = kitsAfterLoot
                 LootedMedsIntoKits = lootedMedsAfterLoot
                 IsRelayRigged = isRelayRiggedAfterLoot

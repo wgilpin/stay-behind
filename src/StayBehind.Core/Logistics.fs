@@ -11,6 +11,8 @@ module Logistics =
     let CommsRelayPosition = Vec3.create 8.5f 0.0f -14.0f
     let StandardCombatLoadRounds = 60
     let PersonalCarryAmmoCap = 90
+    let PersonalCarry22LrCap = 40
+    let PersonalCarry9mmCap = 35
     let DefaultStartingAmmo556 = 120
     let DefaultStartingFirstAidKits = 2
     let DefaultStartingRations = 2
@@ -79,6 +81,16 @@ module Logistics =
                       yield basePerSoldier + (if i < remainder then 1 else 0) ]
             allocations, totalToAllocate
 
+    let isCovertSupplyKind (kind: SupplyKind) : bool =
+        match kind with
+        | SupplyKind.Ammo22Lr
+        | SupplyKind.Ammo9mm
+        | SupplyKind.SmokeGrenades
+        | SupplyKind.ThermiteCharges
+        | SupplyKind.DelayPe8Charges
+        | SupplyKind.ClaymoreMines -> true
+        | _ -> false
+
     let isLight (kind: SupplyKind) : bool =
         match kind with
         | SupplyKind.Meds
@@ -86,7 +98,11 @@ module Logistics =
         | SupplyKind.Ammo556
         | SupplyKind.Ammo545
         | SupplyKind.RelayCodes
-        | SupplyKind.Grenades -> true
+        | SupplyKind.Grenades
+        | SupplyKind.Ammo22Lr
+        | SupplyKind.Ammo9mm
+        | SupplyKind.SmokeGrenades
+        | SupplyKind.ThermiteCharges -> true
         | _ -> false
 
     let isHeavy (kind: SupplyKind) : bool =
@@ -94,6 +110,10 @@ module Logistics =
 
     let classifyWeight (kind: SupplyKind) : SupplyWeightClass =
         if isLight kind then SupplyWeightClass.Light else SupplyWeightClass.Heavy
+
+    let private bulkBergenBundleCount (bundles: SupplyBundle list) : int =
+        bundles
+        |> List.sumBy (fun b -> if isCovertSupplyKind b.Kind then 0 else 1)
 
     let canCarryBundle
         (carryingBergen: bool)
@@ -104,7 +124,8 @@ module Logistics =
         if bundle.Quantity <= 0 then
             false
         elif carryingBergen then
-            carriedBergenLoot.Length < BergenSlotCapacity
+            isCovertSupplyKind bundle.Kind
+            || bulkBergenBundleCount carriedBergenLoot < BergenSlotCapacity
         else
             isLight bundle.Kind && pocketItem.IsNone
 
@@ -121,6 +142,31 @@ module Logistics =
         (soldier: SoldierState)
         (contents: SupplyBundle list)
         : SoldierState * SupplyBundle list * SupplyBundle list * int =
+        let topUpOrPack
+            (currentRounds: int)
+            (capRounds: int)
+            (applyRounds: SoldierState -> int -> SoldierState)
+            (accSoldier: SoldierState)
+            (collected: SupplyBundle list)
+            (remaining: SupplyBundle list)
+            (accMeds: int)
+            (bundle: SupplyBundle) =
+            let room = max 0 (capRounds - currentRounds)
+            let directTake = min room bundle.Quantity
+            let surplus = bundle.Quantity - directTake
+            let toppedUp = applyRounds accSoldier (currentRounds + directTake)
+            if surplus > 0 then
+                let surplusBundle = { Kind = bundle.Kind; Quantity = surplus }
+                let afterPack, packed = tryAddBundleToSoldier toppedUp surplusBundle
+                if packed then
+                    afterPack, bundle :: collected, remaining, accMeds
+                elif directTake > 0 then
+                    toppedUp, { Kind = bundle.Kind; Quantity = directTake } :: collected, surplusBundle :: remaining, accMeds
+                else
+                    accSoldier, collected, bundle :: remaining, accMeds
+            else
+                toppedUp, bundle :: collected, remaining, accMeds
+
         let finalSoldier, revCollected, revRemaining, medsDelta =
             contents
             |> List.fold
@@ -128,21 +174,39 @@ module Logistics =
                     if bundle.Quantity <= 0 then
                         accSoldier, collected, bundle :: remaining, accMeds
                     elif trackAmmo && matchesCalibre accSoldier.EquippedCalibre bundle.Kind then
-                        let room = max 0 (PersonalCarryAmmoCap - accSoldier.AmmoRounds)
-                        let directTake = min room bundle.Quantity
-                        let surplus = bundle.Quantity - directTake
-                        let toppedUp = { accSoldier with AmmoRounds = accSoldier.AmmoRounds + directTake }
-                        if surplus > 0 then
-                            let surplusBundle = { Kind = bundle.Kind; Quantity = surplus }
-                            let afterPack, packed = tryAddBundleToSoldier toppedUp surplusBundle
-                            if packed then
-                                afterPack, bundle :: collected, remaining, accMeds
-                            elif directTake > 0 then
-                                toppedUp, { Kind = bundle.Kind; Quantity = directTake } :: collected, surplusBundle :: remaining, accMeds
-                            else
-                                accSoldier, collected, bundle :: remaining, accMeds
-                        else
-                            toppedUp, bundle :: collected, remaining, accMeds
+                        topUpOrPack
+                            accSoldier.AmmoRounds
+                            PersonalCarryAmmoCap
+                            (fun s r -> { s with AmmoRounds = r })
+                            accSoldier
+                            collected
+                            remaining
+                            accMeds
+                            bundle
+                    elif trackAmmo
+                         && bundle.Kind = SupplyKind.Ammo22Lr
+                         && accSoldier.Loadout.PrimaryWeapon = PrimaryWeaponKind.Suppressed22Lr then
+                        topUpOrPack
+                            accSoldier.Ammo22LrRounds
+                            PersonalCarry22LrCap
+                            (fun s r -> { s with Ammo22LrRounds = r })
+                            accSoldier
+                            collected
+                            remaining
+                            accMeds
+                            bundle
+                    elif trackAmmo
+                         && bundle.Kind = SupplyKind.Ammo9mm
+                         && accSoldier.Loadout.HasSuppressed9mm then
+                        topUpOrPack
+                            accSoldier.Ammo9mmRounds
+                            PersonalCarry9mmCap
+                            (fun s r -> { s with Ammo9mmRounds = r })
+                            accSoldier
+                            collected
+                            remaining
+                            accMeds
+                            bundle
                     else
                         let nextSoldier, added = tryAddBundleToSoldier accSoldier bundle
                         if added then
@@ -224,10 +288,21 @@ module Logistics =
                     |> List.fold
                         (fun (accSoldiers: Map<ActorId, SoldierState>, remainingLoot: SupplyBundle list) recipientId ->
                             let soldier = Map.find recipientId accSoldiers
-                            let availableSlots = max 0 (BergenSlotCapacity - soldier.CarriedBergenLoot.Length)
-                            let takeCount = min availableSlots remainingLoot.Length
-                            let taken = remainingLoot |> List.take takeCount
-                            let left = remainingLoot |> List.skip takeCount
+                            let mutable slotsLeft = max 0 (BergenSlotCapacity - bulkBergenBundleCount soldier.CarriedBergenLoot)
+                            let revTaken, revLeft =
+                                remainingLoot
+                                |> List.fold
+                                    (fun (taken, left) item ->
+                                        if isCovertSupplyKind item.Kind then
+                                            item :: taken, left
+                                        elif slotsLeft > 0 then
+                                            slotsLeft <- slotsLeft - 1
+                                            item :: taken, left
+                                        else
+                                            taken, item :: left)
+                                    ([], [])
+                            let taken = List.rev revTaken
+                            let left = List.rev revLeft
                             let updated =
                                 { soldier with
                                     CarryingBergen = true
@@ -261,7 +336,10 @@ module Logistics =
                 Label = "Barn Crate"
                 Contents =
                   [ { Kind = SupplyKind.Rations; Quantity = qty r0 1 }
-                    { Kind = SupplyKind.Meds; Quantity = qty r1 1 } ]
+                    { Kind = SupplyKind.Meds; Quantity = qty r1 1 }
+                    { Kind = SupplyKind.Ammo22Lr; Quantity = 15 }
+                    { Kind = SupplyKind.SmokeGrenades; Quantity = 1 }
+                    { Kind = SupplyKind.ClaymoreMines; Quantity = 1 } ]
                 SearchDurationSeconds = DefaultContainerSearchSeconds
                 IsCorpseDiscovered = false
                 CheckInRemainingSeconds = None }
@@ -326,7 +404,10 @@ module Logistics =
                 Contents =
                   [ { Kind = SupplyKind.Meds; Quantity = qty r1 1 }
                     { Kind = SupplyKind.Batteries; Quantity = qty r2 1 }
-                    { Kind = SupplyKind.Grenades; Quantity = 1 } ]
+                    { Kind = SupplyKind.Grenades; Quantity = 1 }
+                    { Kind = SupplyKind.Ammo9mm; Quantity = 12 }
+                    { Kind = SupplyKind.ThermiteCharges; Quantity = 1 }
+                    { Kind = SupplyKind.DelayPe8Charges; Quantity = 1 } ]
                 SearchDurationSeconds = DefaultContainerSearchSeconds
                 IsCorpseDiscovered = false
                 CheckInRemainingSeconds = None }

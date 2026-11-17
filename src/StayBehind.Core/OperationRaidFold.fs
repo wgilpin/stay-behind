@@ -139,6 +139,7 @@ module OperationRaidFold =
         (qrfEntryAnchors: Vec3 list)
         (retreatExits: Vec3 list)
         (lootNodes: Map<NodeId, LootNode>)
+        (tacticalFixtures: Map<NodeId, TacticalFixture>)
         : SimulationState =
         let livingSlots =
             soldierSlots
@@ -315,6 +316,7 @@ module OperationRaidFold =
             Soldiers = hydratedSoldiers
             Patrol = tunedPatrol
             LootNodes = lootNodes
+            TacticalFixtures = tacticalFixtures
             RaidSite = site
             SiteId = siteId
             MapBounds = bounds |> Option.defaultValue baseState.MapBounds
@@ -349,6 +351,7 @@ module OperationRaidFold =
             []
             []
             lootNodes
+            Map.empty
 
     let beginRaidWithMap (op: OperationState) (mapDef: RaidMapDefinition) : SimulationState =
         let effectiveSiteId =
@@ -387,6 +390,7 @@ module OperationRaidFold =
             mapDef.QrfEntryAnchors
             mapDef.RetreatExits
             lootNodes
+            mapDef.TacticalFixtures
 
     let private markSoldierDead (soldier: PersistentSoldier) : PersistentSoldier =
         { soldier with
@@ -419,6 +423,28 @@ module OperationRaidFold =
             []
         | _ -> raid.CachedBergenLoot
 
+    let private livingSurvivorSoldiers (raid: SimulationState) (survivors: ActorId list) : SoldierState list =
+        survivors
+        |> List.distinct
+        |> List.choose (fun id ->
+            match Map.tryFind id raid.Soldiers with
+            | Some s when s.Hp > 0 -> Some s
+            | _ -> None)
+
+    let private recoveredBundlesForRaid
+        (raid: SimulationState)
+        (survivorSoldiers: SoldierState list)
+        (isVictory: bool)
+        : SupplyBundle list =
+        if isVictory then
+            let carriedAndPockets =
+                survivorSoldiers
+                |> List.collect (fun s -> s.CarriedBergenLoot @ Option.toList s.PocketItem)
+            unrecoveredFieldCacheLoot raid @ carriedAndPockets
+        else
+            survivorSoldiers
+            |> List.collect (fun s -> Option.toList s.PocketItem)
+
     let private foldSuppliesAfterRaid
         (op: OperationState)
         (raid: SimulationState)
@@ -434,13 +460,7 @@ module OperationRaidFold =
             max 0 (op.Supplies.DroneBatteries - raid.AllocatedDroneBatteries - raid.CarriedInPocketSupplies.DroneBatteries)
         let baseRelayCodes = max 0 (op.Supplies.RelayCodes - raid.CarriedInPocketSupplies.RelayCodes)
 
-        let survivorSoldiers =
-            survivors
-            |> List.distinct
-            |> List.choose (fun id ->
-                match Map.tryFind id raid.Soldiers with
-                | Some s when s.Hp > 0 -> Some s
-                | _ -> None)
+        let survivorSoldiers = livingSurvivorSoldiers raid survivors
 
         let survivorAmmo556, survivorAmmo545 =
             survivorSoldiers
@@ -456,15 +476,7 @@ module OperationRaidFold =
         let survivorGrenades =
             survivorSoldiers |> List.sumBy (fun s -> max 0 s.Grenades)
 
-        let recoveredBundles =
-            if isVictory then
-                let carriedAndPockets =
-                    survivorSoldiers
-                    |> List.collect (fun s -> s.CarriedBergenLoot @ Option.toList s.PocketItem)
-                unrecoveredFieldCacheLoot raid @ carriedAndPockets
-            else
-                survivorSoldiers
-                |> List.collect (fun s -> Option.toList s.PocketItem)
+        let recoveredBundles = recoveredBundlesForRaid raid survivorSoldiers isVictory
 
         let scavengedGrenades =
             recoveredBundles
@@ -498,21 +510,11 @@ module OperationRaidFold =
         (op: OperationState)
         (raid: SimulationState)
         (survivors: ActorId list)
+        (isVictory: bool)
         : ArmouryStock =
-        let unallocated22Lr = max 0 (op.Armoury.Ammo22Lr - raid.AllocatedAmmo22Lr)
-        let unallocated9mm = max 0 (op.Armoury.Ammo9mm - raid.AllocatedAmmo9mm)
-        let survivorSoldiers =
-            survivors
-            |> List.distinct
-            |> List.choose (fun id ->
-                match Map.tryFind id raid.Soldiers with
-                | Some s when s.Hp > 0 -> Some s
-                | _ -> None)
-        let survivor22Lr = survivorSoldiers |> List.sumBy (fun s -> max 0 s.Ammo22LrRounds)
-        let survivor9mm = survivorSoldiers |> List.sumBy (fun s -> max 0 s.Ammo9mmRounds)
-        { op.Armoury with
-            Ammo22Lr = unallocated22Lr + survivor22Lr
-            Ammo9mm = unallocated9mm + survivor9mm }
+        let survivorSoldiers = livingSurvivorSoldiers raid survivors
+        let recoveredBundles = recoveredBundlesForRaid raid survivorSoldiers isVictory
+        Sabotage.foldArmouryAfterRaid op.Armoury raid.AllocatedAmmo22Lr raid.AllocatedAmmo9mm survivorSoldiers recoveredBundles
 
     let private resolveRosterWithSurvivors
         (op: OperationState)
@@ -540,7 +542,7 @@ module OperationRaidFold =
                             else persistent.MedicalRestDays
                         let keptPocket =
                             match rs.PocketItem with
-                            | Some item when item.Kind = SupplyKind.Grenades -> None
+                            | Some item when Sabotage.shouldUnpackPocketToHideout item.Kind -> None
                             | other -> other
                         { persistent with
                             Hp = hp
@@ -583,7 +585,7 @@ module OperationRaidFold =
                     RelayCodes = max 0 (foldedSupplies.RelayCodes - 1) }
             else
                 foldedSupplies
-        let foldedArmoury = foldArmouryAfterRaid op raid survivors
+        let foldedArmoury = foldArmouryAfterRaid op raid survivors isVictory
         { op with
             Day = if wonOperation then op.Day else nextDay
             Supplies = finalSupplies
@@ -666,7 +668,7 @@ module OperationRaidFold =
                             | Some _ -> markSoldierDead persistent
                             | None -> persistent)
                 let foldedSupplies, foldedGrenades = foldSuppliesAfterRaid op raid [] lostIds false
-                let foldedArmoury = foldArmouryAfterRaid op raid []
+                let foldedArmoury = foldArmouryAfterRaid op raid [] false
                 { op with
                     Day = nextDay
                     HideoutCompromise = nextCompromise

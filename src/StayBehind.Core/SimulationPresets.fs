@@ -416,6 +416,7 @@ module internal SimulationPresets =
                 Logistics.seedFarmsteadContainers config.Seed
             else
                 Map.empty
+          TacticalFixtures = Map.empty
           FirstAidKits = max 0 config.FirstAidKits
           TrackAmmo = config.TrackAmmo
           AllocatedAmmo556 = 0
@@ -562,4 +563,5 @@ module internal SimulationPresets =
             CampfirePosition = campfirePos
             WaypointDwellSeconds = dwellSeconds
             Patrol = tunedPatrol
-            LootNodes = lootNodes }
+            LootNodes = lootNodes
+            TacticalFixtures = def.TacticalFixtures }

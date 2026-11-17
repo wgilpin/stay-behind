@@ -19,6 +19,26 @@ module internal InteropSnapshotMapping =
           IsCorpseDiscovered = node.IsCorpseDiscovered
           CheckInRemainingSeconds = node.CheckInRemainingSeconds |> Option.map (max 0.0f) |> Option.defaultValue 0.0f }
 
+    let toTacticalFixtureSnapshotDto (fixture: TacticalFixture) : TacticalFixtureSnapshotDto =
+        let stateKind, isLocked, isOpen, timerRem =
+            match fixture.State with
+            | TacticalFixtureState.Locked -> TacticalFixtureStateKind.Locked, true, false, 0.0f
+            | TacticalFixtureState.Open -> TacticalFixtureStateKind.Open, false, true, 0.0f
+            | TacticalFixtureState.Intact -> TacticalFixtureStateKind.Intact, false, false, 0.0f
+            | TacticalFixtureState.DelayArmed rem -> TacticalFixtureStateKind.DelayArmed, false, false, max 0.0f rem
+            | TacticalFixtureState.BurningThermite rem -> TacticalFixtureStateKind.BurningThermite, false, false, max 0.0f rem
+            | TacticalFixtureState.DestroyedSilent -> TacticalFixtureStateKind.DestroyedSilent, false, false, 0.0f
+            | TacticalFixtureState.DestroyedBlast -> TacticalFixtureStateKind.DestroyedBlast, false, false, 0.0f
+        { Id = NodeId.value fixture.Id
+          Kind = fixture.Kind
+          Position = fixture.Position
+          Label = fixture.Label
+          State = stateKind
+          RequiredTool = Sabotage.requiredEntryTool fixture.Kind
+          IsLocked = isLocked
+          IsOpen = isOpen
+          TimerRemainingSeconds = timerRem }
+
     let ToSnapshot (state: SimulationState) : SimulationSnapshotDto =
         let soldiers =
             state.Soldiers
@@ -36,11 +56,12 @@ module internal InteropSnapshotMapping =
                     | Interact nodeId -> OrderKind.Interact, Vec3.zero, "", "", NodeId.value nodeId
                     | RetreatMapEdge -> OrderKind.RetreatMapEdge, Vec3.zero, "", "", ""
 
-                let isSearching, isRigging, activeNodeId, remainingSec, durationSec =
+                let isSearching, isRigging, isBreaching, activeNodeId, remainingSec, durationSec =
                     match soldier.ActiveInteraction with
-                    | Some(Searching(nodeId, rem, total)) -> true, false, NodeId.value nodeId, rem, total
-                    | Some(RiggingRelay(nodeId, rem, total)) -> false, true, NodeId.value nodeId, rem, total
-                    | None -> false, false, "", 0.0f, 0.0f
+                    | Some(Searching(nodeId, rem, total)) -> true, false, false, NodeId.value nodeId, rem, total
+                    | Some(RiggingRelay(nodeId, rem, total)) -> false, true, false, NodeId.value nodeId, rem, total
+                    | Some(Breaching(nodeId, rem, total)) -> false, false, true, NodeId.value nodeId, rem, total
+                    | None -> false, false, false, "", 0.0f, 0.0f
 
                 let hasPocketItem, pocketItemDto =
                     match soldier.PocketItem with
@@ -79,6 +100,7 @@ module internal InteropSnapshotMapping =
                   InteractTargetId = interactTargetId
                   IsSearching = isSearching
                   IsRigging = isRigging
+                  IsBreaching = isBreaching
                   ActiveInteractionNodeId = activeNodeId
                   InteractionRemainingSeconds = remainingSec
                   InteractionDurationSeconds = durationSec
@@ -280,6 +302,12 @@ module internal InteropSnapshotMapping =
             | Some rem -> true, max 0.0f rem
             | None -> false, 0.0f
 
+        let tacticalFixtureDtos =
+            state.TacticalFixtures
+            |> Map.toSeq
+            |> Seq.map (snd >> toTacticalFixtureSnapshotDto)
+            |> Seq.toArray
+
         SimulationSnapshotDto(
             state.ElapsedSeconds,
             soldiers,
@@ -323,7 +351,8 @@ module internal InteropSnapshotMapping =
             isQrfWaveActive,
             activeGrenadeDtos,
             hasSiteRadioConfirmTimer,
-            siteRadioConfirmRemainingSeconds)
+            siteRadioConfirmRemainingSeconds,
+            tacticalFixtureDtos)
 
     let private toCommandList (commands: IReadOnlyList<PlayerCommandDto>) : PlayerCommand list =
         if isNull commands then
@@ -540,7 +569,9 @@ module internal InteropSnapshotMapping =
                 | CorpseDiscovered(observerId, corpseNodeId, pos) ->
                     makeEventDto SimEventKind.CorpseDiscovered (ActorId.value observerId) (NodeId.value corpseNodeId) pos pos true 0 0 AcousticTier.LoudUnsuppressed
                 | CheckInMissed(corpseNodeId, postAnchor) ->
-                    makeEventDto SimEventKind.CheckInMissed "" (NodeId.value corpseNodeId) postAnchor postAnchor true 0 0 AcousticTier.LoudUnsuppressed)
+                    makeEventDto SimEventKind.CheckInMissed "" (NodeId.value corpseNodeId) postAnchor postAnchor true 0 0 AcousticTier.LoudUnsuppressed
+                | BreachOpened(actorId, nodeId, pos) ->
+                    makeEventDto SimEventKind.BreachOpened (ActorId.value actorId) (NodeId.value nodeId) pos pos true 0 0 AcousticTier.MeleeSilent)
             |> List.toArray
 
         StepResultDto(nextState, ToSnapshot nextState, eventDtos)

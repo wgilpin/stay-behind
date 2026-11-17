@@ -481,6 +481,18 @@ module internal InteropSimulationConfigs =
                 |> Array.choose (fun a ->
                     if String.IsNullOrWhiteSpace a.NodeId then None else Some(NodeId a.NodeId, a.Position))
                 |> Map.ofArray
+        let tacticalFixtures =
+            if isNull (box dto.TacticalFixtures) then
+                Map.empty
+            else
+                dto.TacticalFixtures
+                |> Array.choose (fun f ->
+                    if String.IsNullOrWhiteSpace f.NodeId then
+                        None
+                    else
+                        let nodeId = NodeId f.NodeId
+                        Some(nodeId, Sabotage.createInitialFixture nodeId f.Kind f.Position f.Label))
+                |> Map.ofArray
         { SiteId = siteId
           Bounds = MapBounds.create dto.Bounds.MinX dto.Bounds.MaxX dto.Bounds.MinZ dto.Bounds.MaxZ
           BaseEntrance = dto.BaseEntranceZone
@@ -492,7 +504,8 @@ module internal InteropSimulationConfigs =
           QrfEntryAnchors = qrfAnchors
           RetreatExits = retreatExits
           LootAnchors = lootAnchors
-          CommsRelayAnchor = if dto.HasCommsRelay then Some dto.CommsRelayAnchor else None }
+          CommsRelayAnchor = if dto.HasCommsRelay then Some dto.CommsRelayAnchor else None
+          TacticalFixtures = tacticalFixtures }
 
     let CreateScenarioFromMapDefinition (definition: RaidMapDefinitionDto) : SimulationState =
         definition |> toRaidMapDefinition |> Simulation.createFromMapDefinition

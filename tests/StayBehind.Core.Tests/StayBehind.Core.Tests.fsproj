@@ -86,6 +86,7 @@
     <Compile Include="WeaponAcousticsTests.fs" />
     <Compile Include="CorpseDiscoveryTests.fs" />
     <Compile Include="StealthSensorsAndAudioTests.fs" />
+    <Compile Include="QuietBreachAndStashesTests.fs" />
   </ItemGroup>
 
   <ItemGroup>

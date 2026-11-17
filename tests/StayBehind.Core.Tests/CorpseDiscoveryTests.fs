@@ -343,7 +343,8 @@ let ``BeginRaid_seeds_mixed_patrol_armour_and_Interop_projects_Investigating_arm
           QrfEntryAnchors = [ Vec3.create 0.0f 0.0f -26.0f ]
           RetreatExits = [ Vec3.create 0.0f 0.0f -26.0f ]
           LootAnchors = Map.empty
-          CommsRelayAnchor = None }
+          CommsRelayAnchor = None
+          TacticalFixtures = Map.empty }
     let mapRaid = Operation.beginRaidWithMap opFarm mapDef
     let mapSnap = Interop.ToSnapshot mapRaid
     Assert.Contains(mapSnap.Patrol, fun p -> p.Id = "patrol-1" && not p.IsArmoured)
