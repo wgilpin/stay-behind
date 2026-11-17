@@ -18,7 +18,8 @@ type PersistentSoldierSnapshotDto =
       Hydration: float32
       Warmth: float32
       Dryness: float32
-      MedicalRestDays: int }
+      MedicalRestDays: int
+      Loadout: SoldierLoadout }
     member this.MaxStamina =
         Readiness.maxStamina
             { Food = this.Food
@@ -73,8 +74,45 @@ type OperationSnapshotDto
         targetSiteContainers: LootNodeSnapshotDto[],
         targetSiteId: string,
         targetRecipePath: string,
-        grenades: int
+        grenades: int,
+        armoury: ArmouryStock
     ) =
+    new
+        (
+            day: int,
+            maxDays: int,
+            firstAidKits: int,
+            weather: WeatherCondition,
+            targetSiteName: string,
+            outcome: OperationOutcomeKind,
+            roster: PersistentSoldierSnapshotDto[],
+            supplies: SupplyStock,
+            availableRifles545: int,
+            parishAlert: int,
+            hideoutCompromise: int,
+            expectedPatrolCount: int,
+            expectedQrfSeconds: int,
+            droneCharge: float32,
+            hasRadioWeatherIntel: bool,
+            hasRadioPatrolIntel: bool,
+            expectedPatrolGoal: PatrolGoalKind,
+            expectedPatrolHp: int,
+            relocationCarryCap: int,
+            currentBulkSupplyUnits: int,
+            wasForcedBugOut: bool,
+            targetSite: RaidSiteKind,
+            targetSiteContainers: LootNodeSnapshotDto[],
+            targetSiteId: string,
+            targetRecipePath: string,
+            grenades: int
+        ) =
+        OperationSnapshotDto(
+            day, maxDays, firstAidKits, weather, targetSiteName, outcome, roster, supplies,
+            availableRifles545, parishAlert, hideoutCompromise, expectedPatrolCount, expectedQrfSeconds,
+            droneCharge, hasRadioWeatherIntel, hasRadioPatrolIntel, expectedPatrolGoal, expectedPatrolHp,
+            relocationCarryCap, currentBulkSupplyUnits, wasForcedBugOut, targetSite, targetSiteContainers,
+            targetSiteId, targetRecipePath, grenades, Loadout.emptyArmouryStock)
+
     new
         (
             day: int,
@@ -535,3 +573,4 @@ type OperationSnapshotDto
     member _.TargetSiteTotalContainerCount =
         if isNull (box targetSiteContainers) then 0 else targetSiteContainers.Length
     member _.Grenades = max 0 grenades
+    member _.Armoury = armoury

@@ -298,12 +298,28 @@ module OperationHideout =
                 match ps.EquippedCalibre with
                 | RifleCalibre.Nato556 ->
                     if availableRifles545 op > 0 then
+                        let nextArmoury = Loadout.returnPrimaryToArmoury ps.Loadout.PrimaryWeapon op.Armoury
+                        let nextLoadout = { ps.Loadout with PrimaryWeapon = PrimaryWeaponKind.Ru545 }
                         { op with
-                            Roster = Map.add actorId { ps with EquippedCalibre = RifleCalibre.Ru545 } op.Roster }
+                            Armoury = nextArmoury
+                            Roster =
+                                Map.add
+                                    actorId
+                                    { ps with
+                                        EquippedCalibre = RifleCalibre.Ru545
+                                        Loadout = nextLoadout }
+                                    op.Roster }
                     else
                         op
                 | RifleCalibre.Ru545 ->
+                    let nextLoadout = { ps.Loadout with PrimaryWeapon = PrimaryWeaponKind.Unsuppressed556 }
                     { op with
-                        Roster = Map.add actorId { ps with EquippedCalibre = RifleCalibre.Nato556 } op.Roster }
+                        Roster =
+                            Map.add
+                                actorId
+                                { ps with
+                                    EquippedCalibre = RifleCalibre.Nato556
+                                    Loadout = nextLoadout }
+                                op.Roster }
                 | _ -> op
             | _ -> op

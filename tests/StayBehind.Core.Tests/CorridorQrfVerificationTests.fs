@@ -383,7 +383,7 @@ let ``Stitched_RoadsideRelay_rigging_spawns_live_Qrf_waves_and_requires_physical
             Assert.True(File.ReadAllLines(fsFile).Length < 750, $"{Path.GetFileName(fsFile)} >= 750 lines")
             Assert.DoesNotContain("Godot", File.ReadAllText(fsFile), StringComparison.OrdinalIgnoreCase)
 
-        Assert.Equal(15, Enum.GetValues(typeof<PlayerCommandKind>).Length)
+        Assert.Equal(16, Enum.GetValues(typeof<PlayerCommandKind>).Length)
 
         let coordType = asm.GetType("StayBehind.CoreBridge.OperationSessionCoordinator", throwOnError = true)
         let hostType = asm.GetType("StayBehind.CoreBridge.SimulationHost", throwOnError = true)

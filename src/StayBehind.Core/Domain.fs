@@ -117,7 +117,11 @@ type SoldierState =
       Cover: CoverSlot option
       WeaponCooldown: float32
       Suppression: float32
-      Grenades: int }
+      Grenades: int
+      Loadout: SoldierLoadout
+      ActiveWeaponSlot: ActiveWeaponSlot
+      Ammo22LrRounds: int
+      Ammo9mmRounds: int }
 
 type PatrolGoalKind =
     | WaypointPatrol = 0
@@ -286,6 +290,8 @@ type SimulationState =
       ActiveGrenades: ActiveGrenade list
       NextGrenadeId: int
       AllocatedGrenades: int
+      AllocatedAmmo22Lr: int
+      AllocatedAmmo9mm: int
       Outcome: MissionOutcome }
 
 type PlayerCommand =
@@ -306,6 +312,7 @@ type PlayerCommand =
     | OrderRetreatMapEdge of actorId: ActorId
     | OrderRetreatSquad
     | ThrowGrenade of actorId: ActorId * targetPos: Vec3
+    | UseKitItem of actorId: ActorId * itemKey: string
 
 type SensorSnapshot =
     { NavSteer: Map<ActorId, Vec3>
@@ -396,7 +403,8 @@ type PersistentSoldier =
       EquippedCalibre: RifleCalibre
       Readiness: ReadinessState
       PocketItem: SupplyBundle option
-      MedicalRestDays: int }
+      MedicalRestDays: int
+      Loadout: SoldierLoadout }
 
 type OperationOutcome =
     | OperationActive
@@ -414,6 +422,7 @@ type OperationState =
       ParishAlert: int
       DroneCharge: float32
       Supplies: SupplyStock
+      Armoury: ArmouryStock
       Weather: WeatherCondition
       TargetSite: RaidSiteId
       Sites: Map<RaidSiteId, SiteIntelState>

@@ -203,7 +203,7 @@ let ``PlayerCommandKind_widens_to_15_with_G_targeting_CommandController_UI_and_e
     let repoRoot = findRepoRoot ()
     let gameDir = Path.Combine(repoRoot, "src", "StayBehind")
 
-    Assert.Equal(15, Enum.GetValues<PlayerCommandKind>().Length)
+    Assert.Equal(16, Enum.GetValues<PlayerCommandKind>().Length)
     Assert.Equal(14, int PlayerCommandKind.ThrowGrenade)
 
     let projectGodot = File.ReadAllText(Path.Combine(gameDir, "project.godot"))

@@ -99,7 +99,7 @@ let ``ActorPresenter_CommandController_TacticalHud_and_HideoutScreenController_p
     Assert.Contains("res://Scripts/Presentation/ActorPresenter.cs", farmsteadTscn)
     Assert.Contains("res://Scripts/Input/CommandController.cs", farmsteadTscn)
 
-    Assert.Equal(15, Enum.GetValues<PlayerCommandKind>().Length)
+    Assert.Equal(16, Enum.GetValues<PlayerCommandKind>().Length)
 
     withStayBehindAssembly (fun _ asm ->
         let actorType = asm.GetType("StayBehind.Presentation.ActorPresenter", throwOnError = true)

@@ -222,7 +222,8 @@ module internal InteropOperation =
                       Hydration = s.Readiness.Hydration
                       Warmth = s.Readiness.Warmth
                       Dryness = s.Readiness.Dryness
-                      MedicalRestDays = s.MedicalRestDays }))
+                      MedicalRestDays = s.MedicalRestDays
+                      Loadout = s.Loadout }))
             |> List.toArray
 
         let targetSiteContainers =
@@ -264,4 +265,5 @@ module internal InteropOperation =
             targetSiteContainers,
             targetSiteId,
             targetRecipePath,
-            op.Grenades)
+            op.Grenades,
+            op.Armoury)

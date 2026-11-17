@@ -81,6 +81,7 @@
     <Compile Include="AmbienceAudioSplitTests.fs" />
     <Compile Include="SuppressionAndPinningTests.fs" />
     <Compile Include="GrenadesAndFinaleTests.fs" />
+    <Compile Include="LoadoutArmouryTests.fs" />
   </ItemGroup>
 
   <ItemGroup>

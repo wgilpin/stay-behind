@@ -54,3 +54,69 @@ A new campaign seeds an `ArmouryStock` pool and explicit Day-1 `SoldierLoadout` 
 - Keep `AmbienceAndUiAudioPresenter*.cs` at exactly 3 files (`AmbienceAudioSplitTests.fs:60`) and every `.fs`/`.cs` file `< 750` lines.
 - For `UseKitItem` in `Simulation.fs` / `SimulationCommands.fs`: avoid bloating `Simulation.fs` (`706L`) by delegating `UseKitItem` handling to a helper in `SimulationCommands.fs` or `Loadout.fs`.
 - Also ensure `PrimaryWeapon = Suppressed22Lr` or `Suppressed556` or `Unsuppressed556` does not break standalone Slice 1 / Slice 2A tests (`Interop.CreateSlice1Scenario` defaults soldiers to `Unsuppressed556` + `ActiveWeaponSlot.Primary`, `TrackAmmo = false`).
+
+---
+
+## Build note — 2026-11-16
+
+**Result:** green
+
+### Tasks done
+
+- Added `src/StayBehind.Core/Loadout.fs` (wired into `StayBehind.Core.fsproj` right after `Primitives.fs`) defining `PrimaryWeaponKind`, `ActiveWeaponSlot`, `EntryToolKind`, `ArmouryStock`, `SoldierLoadout`, Day-1 role presets (`soldier-1..4`), `defaultStartingArmouryStock`, `returnPrimaryToArmoury`, and `tryResolveWeaponSlotSwitch`.
+- Extended `Domain.fs`, `Operation.fs`, `OperationHideout.fs`, `OperationRaidFold.fs`, and `SimulationPresets.fs` with `OperationState.Armoury`, `PersistentSoldier.Loadout`, `SoldierState` loadout/slot/ammo fields (`Loadout`, `ActiveWeaponSlot`, `Ammo22LrRounds`, `Ammo9mmRounds`), `SimulationState.AllocatedAmmo22Lr` / `AllocatedAmmo9mm`, synchronized `toggleSoldierCalibre`, and `resolveRaid` surviving-kit / ammo folding vs. KIA forfeiture.
+- Widened `PlayerCommandKind` from `15` to `16` (`UseKitItem = 15`), added `PlayerCommandDto.UseKitItem` and `PlayerCommand.UseKitItem`, exposed loadout/ammo fields on `SoldierSnapshotDto` and `Armoury`/`Loadout` on `OperationSnapshotDto` / `PersistentSoldierSnapshotDto`, wired `SimulationCommands.fs` weapon-slot switching, and updated `AmbienceAndUiAudioPresenter.DroneAndUi.cs` (`UseKitItem => UiOrderMoveCueKey`) plus all 11 command-count test suites (`15 -> 16`).
+
+### Tests added
+
+- `tests/StayBehind.Core.Tests/LoadoutArmouryTests.fs`:
+  - `Operation_seeds_Day1_presets_ArmouryStock_and_folds_surviving_vs_KIA_kit`
+  - `BeginRaid_hydrates_loadout_weapon_ammo_and_ActiveWeaponSlot_into_SoldierSnapshotDto`
+  - `UseKitItem_switches_ActiveWeaponSlot_for_carried_weapons_and_updates_UI_audio`
+
+### Suite result
+
+- `/usr/local/share/dotnet/dotnet build StayBehind.sln && /usr/local/share/dotnet/dotnet test tests/StayBehind.Core.Tests --no-build`
+- `Build succeeded. 0 Warning(s) 0 Error(s)`
+- `Passed!  - Failed:     0, Passed:   246, Skipped:     0, Total:   246, Duration: 389 ms - StayBehind.Core.Tests.dll (net10.0)`
+
+### Deviations from the plan
+
+- Kept `tryResolveWeaponSlotSwitch` in `Loadout.fs` and placed `SoldierState` mutation in `SimulationCommands.fs` (`Loadout.fs` compiles before `Domain.fs` so `SoldierState` is not yet in scope in `Loadout.fs`).
+- Kept Day-1 `FragGrenades = 1` across `soldier-1..4` matching `OperationState.Grenades = 4` and existing `GrenadesAndFinaleTests` (`Assert.All(..., 1)`), and kept `natoIds` 5.56mm allocation keyed by `EquippedCalibre = Nato556` alongside `.22 LR` / `9mm` allocations so existing Slice 2A/2B `AmmoRounds` assertions remain intact.
+- Surviving soldiers retain their carried `Loadout` kit/unspent ordnance on `PersistentSoldier.Loadout` while returning unspent `.22 LR` / `9mm` rounds to `OperationState.Armoury`, and KIA soldiers forfeit both carried kit and ammo.
+
+### Follow-ups
+
+- Expose Hideout `ArmouryStock` pool display and per-soldier `SoldierLoadout` assignment UI controls in `epic-02-hideout-loadout-assignment-ui`.
+
+### Tooling / Invariant candidates
+
+- Because `Loadout.fs` precedes `Domain.fs` in `StayBehind.Core.fsproj`, keep `Loadout.fs` restricted to `Primitives.fs` + loadout value types and place `SoldierState`/`OperationState` mutations in `SimulationCommands.fs` / `OperationHideout.fs` / `OperationRaidFold.fs`.
+
+---
+
+## Review — 2026-11-16
+
+**Verdict:** pass
+
+### Acceptance criteria
+
+| AC | Met | Proved by |
+|---|---|---|
+| AC-1 | yes | `LoadoutArmouryTests.Operation_seeds_Day1_presets_ArmouryStock_and_folds_surviving_vs_KIA_kit` |
+| AC-2 | yes | `LoadoutArmouryTests.BeginRaid_hydrates_loadout_weapon_ammo_and_ActiveWeaponSlot_into_SoldierSnapshotDto`; `LoadoutArmouryTests.Operation_seeds_Day1_presets_ArmouryStock_and_folds_surviving_vs_KIA_kit` |
+| AC-3 | yes | `LoadoutArmouryTests.UseKitItem_switches_ActiveWeaponSlot_for_carried_weapons_and_updates_UI_audio` |
+| AC-4 | yes | `LoadoutArmouryTests.UseKitItem_switches_ActiveWeaponSlot_for_carried_weapons_and_updates_UI_audio` + 11 command-count suites |
+
+### Drift
+
+None.
+
+### Findings
+
+None.
+
+### Follow-ups
+
+None.

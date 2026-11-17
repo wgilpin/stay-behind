@@ -178,11 +178,41 @@ module OperationRaidFold =
             (List.zip natoIds natoAllocs) @ (List.zip ruIds ruAllocs)
             |> Map.ofList
 
-        let livingSoldierIds = livingSlots |> List.map (fun (_, ps) -> ps.Id)
-        let grenadeAllocs, allocatedGrenades =
-            Logistics.allocateAmmoEvenly (max 0 op.Grenades) livingSoldierIds.Length Logistics.MaxGrenadesPerSoldier
-        let grenadesBySoldier =
-            List.zip livingSoldierIds grenadeAllocs |> Map.ofList
+        let effectiveLoadout (ps: PersistentSoldier) : SoldierLoadout =
+            if ps.EquippedCalibre = RifleCalibre.Ru545 then
+                { ps.Loadout with PrimaryWeapon = PrimaryWeaponKind.Ru545 }
+            else
+                ps.Loadout
+
+        let varmintIds =
+            livingSlots
+            |> List.choose (fun (_, ps) ->
+                if (effectiveLoadout ps).PrimaryWeapon = PrimaryWeaponKind.Suppressed22Lr then
+                    Some ps.Id
+                else
+                    None)
+        let sidearm9mmIds =
+            livingSlots
+            |> List.choose (fun (_, ps) ->
+                if ps.Loadout.HasSuppressed9mm then Some ps.Id else None)
+
+        let ammo22Allocs, allocated22Lr =
+            Logistics.allocateAmmoEvenly (max 0 op.Armoury.Ammo22Lr) varmintIds.Length Loadout.StandardCombatLoad22LrRounds
+        let ammo9mmAllocs, allocated9mm =
+            Logistics.allocateAmmoEvenly (max 0 op.Armoury.Ammo9mm) sidearm9mmIds.Length Loadout.StandardCombatLoad9mmRounds
+
+        let ammo22BySoldier = List.zip varmintIds ammo22Allocs |> Map.ofList
+        let ammo9mmBySoldier = List.zip sidearm9mmIds ammo9mmAllocs |> Map.ofList
+
+        let grenadesBySoldier, allocatedGrenades =
+            livingSlots
+            |> List.fold
+                (fun (accMap, remaining) (_, ps) ->
+                    let requested = min Logistics.MaxGrenadesPerSoldier (max 0 ps.Loadout.FragGrenades)
+                    let granted = min requested remaining
+                    Map.add ps.Id granted accMap, remaining - granted)
+                (Map.empty, max 0 op.Grenades)
+            |> fun (accMap, remaining) -> accMap, max 0 op.Grenades - remaining
 
         let allocatedMeds = max 0 op.Supplies.Meds
         let freeBatteries = max 0 (op.Supplies.DroneBatteries - carriedInPocket.DroneBatteries)
@@ -233,7 +263,10 @@ module OperationRaidFold =
                     let cap = Math.Clamp(ps.RevivedCap, 1, 100)
                     let hp = Math.Clamp(ps.Hp, 1, cap)
                     let ammo = Map.tryFind id ammoBySoldier |> Option.defaultValue 0
+                    let ammo22 = Map.tryFind id ammo22BySoldier |> Option.defaultValue 0
+                    let ammo9 = Map.tryFind id ammo9mmBySoldier |> Option.defaultValue 0
                     let grenades = Map.tryFind id grenadesBySoldier |> Option.defaultValue 0
+                    let loadout = effectiveLoadout ps
                     { soldier with
                         Hp = hp
                         RevivedCap = cap
@@ -242,7 +275,11 @@ module OperationRaidFold =
                         Readiness = ps.Readiness
                         Stamina = Readiness.maxStamina ps.Readiness
                         PocketItem = ps.PocketItem
-                        Grenades = grenades }
+                        Grenades = grenades
+                        Loadout = loadout
+                        ActiveWeaponSlot = ActiveWeaponSlot.Primary
+                        Ammo22LrRounds = ammo22
+                        Ammo9mmRounds = ammo9 }
                 | None -> soldier)
 
         let tunedPatrol =
@@ -287,6 +324,8 @@ module OperationRaidFold =
             StagedRelayCodes = max 0 (op.Supplies.RelayCodes - carriedInPocket.RelayCodes)
             IsRelayRigged = false
             AllocatedGrenades = allocatedGrenades
+            AllocatedAmmo22Lr = allocated22Lr
+            AllocatedAmmo9mm = allocated9mm
             ParishAlert = Math.Clamp(op.ParishAlert, 0, 100) }
 
     let beginRaid (op: OperationState) : SimulationState =
@@ -353,7 +392,8 @@ module OperationRaidFold =
             Hp = 0
             IsDead = true
             PocketItem = None
-            MedicalRestDays = 0 }
+            MedicalRestDays = 0
+            Loadout = Loadout.emptyLoadout }
 
     let private countLostRu545Rifles (op: OperationState) (raid: SimulationState) (lost: ActorId list) : int =
         lost
@@ -453,6 +493,26 @@ module OperationRaidFold =
               RelayCodes = baseRelayCodes + recoveredStock.RelayCodes }
         stock, unallocatedGrenades + survivorGrenades + scavengedGrenades
 
+    let private foldArmouryAfterRaid
+        (op: OperationState)
+        (raid: SimulationState)
+        (survivors: ActorId list)
+        : ArmouryStock =
+        let unallocated22Lr = max 0 (op.Armoury.Ammo22Lr - raid.AllocatedAmmo22Lr)
+        let unallocated9mm = max 0 (op.Armoury.Ammo9mm - raid.AllocatedAmmo9mm)
+        let survivorSoldiers =
+            survivors
+            |> List.distinct
+            |> List.choose (fun id ->
+                match Map.tryFind id raid.Soldiers with
+                | Some s when s.Hp > 0 -> Some s
+                | _ -> None)
+        let survivor22Lr = survivorSoldiers |> List.sumBy (fun s -> max 0 s.Ammo22LrRounds)
+        let survivor9mm = survivorSoldiers |> List.sumBy (fun s -> max 0 s.Ammo9mmRounds)
+        { op.Armoury with
+            Ammo22Lr = unallocated22Lr + survivor22Lr
+            Ammo9mm = unallocated9mm + survivor9mm }
+
     let private resolveRosterWithSurvivors
         (op: OperationState)
         (raid: SimulationState)
@@ -488,7 +548,8 @@ module OperationRaidFold =
                             EquippedCalibre = rs.EquippedCalibre
                             Readiness = Readiness.applyWeatherExposure raid.Weather rs.Readiness
                             PocketItem = keptPocket
-                            MedicalRestDays = nextRestDays }
+                            MedicalRestDays = nextRestDays
+                            Loadout = { rs.Loadout with FragGrenades = min Logistics.MaxGrenadesPerSoldier (max 0 rs.Grenades) } }
                     | _ -> markSoldierDead persistent
                 else
                     match Map.tryFind id raid.Soldiers with
@@ -521,9 +582,11 @@ module OperationRaidFold =
                     RelayCodes = max 0 (foldedSupplies.RelayCodes - 1) }
             else
                 foldedSupplies
+        let foldedArmoury = foldArmouryAfterRaid op raid survivors
         { op with
             Day = if wonOperation then op.Day else nextDay
             Supplies = finalSupplies
+            Armoury = foldedArmoury
             Grenades = foldedGrenades
             Weather = OperationHideout.forecastWeather op.Seed nextDay
             HasRadioWeatherIntel = false
@@ -602,6 +665,7 @@ module OperationRaidFold =
                             | Some _ -> markSoldierDead persistent
                             | None -> persistent)
                 let foldedSupplies, foldedGrenades = foldSuppliesAfterRaid op raid [] lostIds false
+                let foldedArmoury = foldArmouryAfterRaid op raid []
                 { op with
                     Day = nextDay
                     HideoutCompromise = nextCompromise
@@ -610,6 +674,7 @@ module OperationRaidFold =
                     WasForcedBugOut = false
                     Sites = nextSites
                     Supplies = foldedSupplies
+                    Armoury = foldedArmoury
                     Grenades = foldedGrenades
                     Weather = OperationHideout.forecastWeather op.Seed nextDay
                     HasRadioWeatherIntel = false

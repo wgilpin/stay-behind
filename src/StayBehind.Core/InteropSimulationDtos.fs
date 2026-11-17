@@ -185,7 +185,18 @@ type SoldierSnapshotDto =
       AmmoRounds: int
       Suppression: float32
       IsPinned: bool
-      Grenades: int }
+      Grenades: int
+      PrimaryWeapon: PrimaryWeaponKind
+      ActiveWeaponSlot: ActiveWeaponSlot
+      HasSuppressed9mm: bool
+      HasFsDagger: bool
+      EntryTool: EntryToolKind
+      Ammo22LrRounds: int
+      Ammo9mmRounds: int
+      SmokeGrenades: int
+      DelayPe8Charges: int
+      ThermiteCharges: int
+      ClaymoreMines: int }
 
 [<Struct>]
 type ActiveGrenadeDto =
@@ -319,6 +330,7 @@ type PlayerCommandKind =
     | RetrieveBergens = 12
     | RetreatMapEdge = 13
     | ThrowGrenade = 14
+    | UseKitItem = 15
 
 [<Struct>]
 type PlayerCommandDto =
@@ -326,6 +338,12 @@ type PlayerCommandDto =
       ActorId: string
       Destination: Vec3
       TargetId: string }
+    static member UseKitItem(actorId: string, itemKey: string) : PlayerCommandDto =
+        { Kind = PlayerCommandKind.UseKitItem
+          ActorId = actorId
+          Destination = Vec3.zero
+          TargetId = if isNull itemKey then "" else itemKey }
+
     static member ThrowGrenade(actorId: string, targetPosition: Vec3) : PlayerCommandDto =
         { Kind = PlayerCommandKind.ThrowGrenade
           ActorId = actorId

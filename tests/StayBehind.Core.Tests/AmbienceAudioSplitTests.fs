@@ -78,7 +78,7 @@ let ``AmbienceAndUiAudioPresenter_partial_files_and_all_repo_source_files_stay_u
         let relPath = Path.GetRelativePath(scriptsDir, csFile)
         Assert.True(lineCount < 750, $"Expected {relPath} strictly < 750 lines, found {lineCount}")
 
-    // AC-3: .tscn script bindings and zero BoxMesh + PlayerCommandKind = 15 invariant
+    // AC-3: .tscn script bindings and zero BoxMesh + PlayerCommandKind = 16 invariant
     for sceneRelPath in
         [ Path.Combine("Scenes", "Maps", "FarmsteadSlice1.tscn")
           Path.Combine("Scenes", "Maps", "RoadsideRelay.tscn")
@@ -87,7 +87,7 @@ let ``AmbienceAndUiAudioPresenter_partial_files_and_all_repo_source_files_stay_u
         Assert.Contains("res://Scripts/Presentation/AmbienceAndUiAudioPresenter.cs", tscnText)
         Assert.DoesNotContain("BoxMesh", tscnText)
 
-    Assert.Equal(15, Enum.GetValues<PlayerCommandKind>().Length)
+    Assert.Equal(16, Enum.GetValues<PlayerCommandKind>().Length)
 
     // AC-3: Compiled StayBehind.dll reflection contracts without AmbiguousMatchException
     withStayBehindAssembly (fun _ asm ->
