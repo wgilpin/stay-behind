@@ -42,3 +42,19 @@ or `dropped`. This file records issues. It never records stage status.
 **Lands in:** fixed on main
 
 Added procedural grenade / out-of-range slashed-grenade custom cursors (`Input.SetCustomMouseCursor`, `ResolveGrenadeCursorState`, `BuildGrenadeCursorRgba32`) and click-to-throw for both left-click and right-click in `src/StayBehind/Scripts/Input/CommandController.Grenades.cs` and `CommandController.RaycastAndSelection.cs` (HUD prompt in `TacticalHud.Formatting.cs`); verified by `ISS_5_grenade_targeting_cursor_shows_grenade_in_range_diagonal_slash_out_of_range_and_throws_on_click` in `tests/StayBehind.Core.Tests/GrenadesAndFinaleTests.fs`.
+
+## ISS-6 — Add whole-team selection and group move orders for living squadmates
+
+**Raised:** 2026-11-17
+**Status:** open
+**Lands in:** unplanned
+
+`CommandController.cs` / `CommandController.RaycastAndSelection.cs`, `ActorPresenter.cs`, and `TacticalHud.Panels.cs` currently track only a single `_selectedSoldierId` and issue one `Move` command at a time; multi-selection and squad formation offsets were deferred in Slice 1 (`epic-03-selection-and-orders.md`). Requires multi-soldier selection, multi-ring presentation, HUD handling, and staggered group `Move` orders.
+
+## ISS-7 — Add Godot EditorPlugin POI scenario-variation slice (custom bounds/sockets, jittered/edge patrols, K-of-N loot & objectives, static/live playtest)
+
+**Raised:** 2026-11-17
+**Status:** open
+**Lands in:** unplanned (entire new slice)
+
+Dedicated new slice (post–Slice 2C), explored in [.exploration/poi-scenario-editor-plugin.md](../../.exploration/poi-scenario-editor-plugin.md): rescope from a custom map painter to a Godot `EditorPlugin` on top of Godot's built-in 3D editor, adding a custom POI/socket starter, 3D markers with jitter radii, edge entries, K-of-N loot/objective pools (`Assassinate`, `Destroy/Sabotage`), spawn validation (allowing locked interiors), and **Test Population** (static) + **Test Playthrough** modes.
