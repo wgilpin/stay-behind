@@ -640,8 +640,8 @@ anchors_preset = 2
 anchor_top = 1.0
 anchor_bottom = 1.0
 offset_left = 20.0
-offset_top = -370.0
-offset_right = 340.0
+offset_top = -430.0
+offset_right = 376.0
 offset_bottom = -20.0
 grow_vertical = 0
 mouse_filter = 2
@@ -730,6 +730,80 @@ mouse_filter = 2
 theme_override_colors/font_color = Color(0.88, 0.92, 0.85, 1)
 theme_override_font_sizes/font_size = 16
 text = "FIRST AID: 2"
+
+[node name="SelectedKitBar" type="VBoxContainer" parent="BottomLeft/SelectedSoldierCard/MarginContainer/CardStack"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="KitWeaponsRow" type="HBoxContainer" parent="BottomLeft/SelectedSoldierCard/MarginContainer/CardStack/SelectedKitBar"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="KitPrimaryButton" type="Button" parent="BottomLeft/SelectedSoldierCard/MarginContainer/CardStack/SelectedKitBar/KitWeaponsRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+mouse_filter = 0
+toggle_mode = true
+theme_override_font_sizes/font_size = 13
+tooltip_text = "Switch to primary rifle"
+text = "M4 5.56"
+
+[node name="KitSidearmButton" type="Button" parent="BottomLeft/SelectedSoldierCard/MarginContainer/CardStack/SelectedKitBar/KitWeaponsRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+mouse_filter = 0
+toggle_mode = true
+theme_override_font_sizes/font_size = 13
+tooltip_text = "Switch to suppressed 9mm sidearm"
+text = "9MM"
+
+[node name="KitDaggerButton" type="Button" parent="BottomLeft/SelectedSoldierCard/MarginContainer/CardStack/SelectedKitBar/KitWeaponsRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+mouse_filter = 0
+toggle_mode = true
+theme_override_font_sizes/font_size = 13
+tooltip_text = "Switch to Fairbairn-Sykes dagger"
+text = "DAGGER"
+
+[node name="KitGearRow" type="HBoxContainer" parent="BottomLeft/SelectedSoldierCard/MarginContainer/CardStack/SelectedKitBar"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="KitEntryToolLabel" type="Label" parent="BottomLeft/SelectedSoldierCard/MarginContainer/CardStack/SelectedKitBar/KitGearRow"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.82, 0.9, 0.78, 1)
+theme_override_font_sizes/font_size = 13
+text = "TOOL: NONE"
+
+[node name="KitOrdnanceRow" type="HBoxContainer" parent="BottomLeft/SelectedSoldierCard/MarginContainer/CardStack/SelectedKitBar"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="KitFragButton" type="Button" parent="BottomLeft/SelectedSoldierCard/MarginContainer/CardStack/SelectedKitBar/KitOrdnanceRow"]
+layout_mode = 2
+focus_mode = 0
+mouse_filter = 0
+toggle_mode = true
+theme_override_font_sizes/font_size = 13
+tooltip_text = "Aim frag grenade (G)"
+text = "FRAG x1"
+
+[node name="KitOrdnanceLabel" type="Label" parent="BottomLeft/SelectedSoldierCard/MarginContainer/CardStack/SelectedKitBar/KitOrdnanceRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.88, 0.88, 0.72, 1)
+theme_override_font_sizes/font_size = 13
+text = "ORD: NONE"
 
 [node name="SelectedPocketLabel" type="Label" parent="BottomLeft/SelectedSoldierCard/MarginContainer/CardStack"]
 layout_mode = 2

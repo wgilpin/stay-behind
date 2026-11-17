@@ -368,6 +368,7 @@ public partial class TacticalHud : CanvasLayer
         if (_roeHoldButton != null) _roeHoldButton.Pressed -= OnRoeHoldPressed;
         if (_roeTightButton != null) _roeTightButton.Pressed -= OnRoeTightPressed;
         if (_roeFreeButton != null) _roeFreeButton.Pressed -= OnRoeFreePressed;
+        UnbindKitBarNodes();
         if (_returnToHideoutButton != null) _returnToHideoutButton.Pressed -= OnReturnToHideoutPressed;
         if (_retreatReturnToHideoutButton != null) _retreatReturnToHideoutButton.Pressed -= OnReturnToHideoutPressed;
         if (_scatterReturnToHideoutButton != null) _scatterReturnToHideoutButton.Pressed -= OnReturnToHideoutPressed;

@@ -224,6 +224,7 @@ public partial class TacticalHud
         if (snapshot == null || string.IsNullOrEmpty(_selectedSoldierId))
         {
             _selectedSoldierCard.Visible = false;
+            UpdateSelectedKitBar(null);
             return;
         }
 
@@ -240,11 +241,13 @@ public partial class TacticalHud
         if (!found.HasValue || found.Value.Hp <= 0)
         {
             _selectedSoldierCard.Visible = false;
+            UpdateSelectedKitBar(null);
             return;
         }
 
         var soldier = found.Value;
         _selectedSoldierCard.Visible = true;
+        UpdateSelectedKitBar(soldier);
 
         if (_selectedNameLabel != null)
         {
