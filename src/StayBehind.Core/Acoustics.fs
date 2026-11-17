@@ -1,0 +1,104 @@
+namespace StayBehind.Core
+
+open System
+
+module Acoustics =
+    let Varmint22LrRangeMeters = 75.0f
+    let Sidearm9mmRangeMeters = 12.0f
+    let DaggerFsRangeMeters = 2.2f
+    let SuppressedSupersonicRadiusMeters = 32.0f
+    let SuppressedSupersonicMaskRadiusMeters = 12.0f
+    let SubsonicSilentRadiusMeters = 4.0f
+    let MeleeSilentRadiusMeters = 1.5f
+    let DefaultInvestigateAwareness = 0.65f
+    let DefaultInvestigateDurationSeconds = 12.0f
+    let Armoured22LrChipDamage = 5
+    let SilentKillDamage = 100
+    let SidearmAlertedDamage = 35
+
+    let tierForSoldier (soldier: SoldierState) : AcousticTier =
+        match soldier.ActiveWeaponSlot with
+        | ActiveWeaponSlot.DaggerFs -> AcousticTier.MeleeSilent
+        | ActiveWeaponSlot.Sidearm9mm -> AcousticTier.SubsonicSilent
+        | ActiveWeaponSlot.Primary ->
+            match soldier.Loadout.PrimaryWeapon with
+            | PrimaryWeaponKind.Suppressed22Lr -> AcousticTier.SubsonicSilent
+            | PrimaryWeaponKind.Suppressed556 -> AcousticTier.SuppressedSupersonic
+            | _ -> AcousticTier.LoudUnsuppressed
+        | _ -> AcousticTier.LoudUnsuppressed
+
+    let hearingRadius (tier: AcousticTier) : float32 =
+        match tier with
+        | AcousticTier.LoudUnsuppressed -> Single.PositiveInfinity
+        | AcousticTier.SuppressedSupersonic -> SuppressedSupersonicRadiusMeters
+        | AcousticTier.SubsonicSilent -> SubsonicSilentRadiusMeters
+        | AcousticTier.MeleeSilent -> MeleeSilentRadiusMeters
+        | _ -> Single.PositiveInfinity
+
+    let effectiveWeaponRange (baseWeaponRange: float32) (weather: WeatherCondition) (soldier: SoldierState) : float32 =
+        match soldier.ActiveWeaponSlot with
+        | ActiveWeaponSlot.DaggerFs -> DaggerFsRangeMeters
+        | ActiveWeaponSlot.Sidearm9mm -> Sidearm9mmRangeMeters
+        | ActiveWeaponSlot.Primary ->
+            match soldier.Loadout.PrimaryWeapon with
+            | PrimaryWeaponKind.Suppressed22Lr -> Varmint22LrRangeMeters * Weather.sightMultiplier weather
+            | _ -> baseWeaponRange
+        | _ -> baseWeaponRange
+
+    let effectiveSoldierSightRange (maxSightRange: float32) (weather: WeatherCondition) (soldier: SoldierState) : float32 =
+        let baseSight = Weather.effectiveSightRange weather maxSightRange
+        if soldier.Loadout.PrimaryWeapon = PrimaryWeaponKind.Suppressed22Lr then
+            max baseSight (Varmint22LrRangeMeters * Weather.sightMultiplier weather)
+        else
+            baseSight
+
+    let canSoldierAttackWithActiveWeapon (trackAmmo: bool) (soldier: SoldierState) : bool =
+        match soldier.ActiveWeaponSlot with
+        | ActiveWeaponSlot.DaggerFs -> true
+        | ActiveWeaponSlot.Sidearm9mm -> not trackAmmo || soldier.Ammo9mmRounds > 0
+        | ActiveWeaponSlot.Primary ->
+            match soldier.Loadout.PrimaryWeapon with
+            | PrimaryWeaponKind.Suppressed22Lr -> not trackAmmo || soldier.Ammo22LrRounds > 0
+            | _ -> Combat.canSoldierFire trackAmmo soldier.AmmoRounds
+        | _ -> Combat.canSoldierFire trackAmmo soldier.AmmoRounds
+
+    let consumeActiveWeaponAmmo (trackAmmo: bool) (soldier: SoldierState) : SoldierState =
+        match soldier.ActiveWeaponSlot with
+        | ActiveWeaponSlot.DaggerFs -> soldier
+        | ActiveWeaponSlot.Sidearm9mm ->
+            { soldier with Ammo9mmRounds = Combat.consumeShotAmmo trackAmmo soldier.Ammo9mmRounds }
+        | ActiveWeaponSlot.Primary ->
+            match soldier.Loadout.PrimaryWeapon with
+            | PrimaryWeaponKind.Suppressed22Lr ->
+                { soldier with Ammo22LrRounds = Combat.consumeShotAmmo trackAmmo soldier.Ammo22LrRounds }
+            | _ ->
+                { soldier with AmmoRounds = Combat.consumeShotAmmo trackAmmo soldier.AmmoRounds }
+        | _ ->
+            { soldier with AmmoRounds = Combat.consumeShotAmmo trackAmmo soldier.AmmoRounds }
+
+    let isTargetUnalerted (target: PatrolMemberState) : bool =
+        target.Awareness < 1.0f
+        && target.Posture <> Engaging
+        && target.Posture <> FallingBack
+        && target.Posture <> Routing
+        && target.Posture <> RunningOffMap
+
+    let resolveWeaponAttackDamage (baseWeaponDamage: int) (soldier: SoldierState) (target: PatrolMemberState) : int =
+        match soldier.ActiveWeaponSlot with
+        | ActiveWeaponSlot.DaggerFs -> SilentKillDamage
+        | ActiveWeaponSlot.Sidearm9mm ->
+            if isTargetUnalerted target then SilentKillDamage else SidearmAlertedDamage
+        | ActiveWeaponSlot.Primary ->
+            match soldier.Loadout.PrimaryWeapon with
+            | PrimaryWeaponKind.Suppressed22Lr ->
+                if target.IsArmoured then Armoured22LrChipDamage else SilentKillDamage
+            | _ -> baseWeaponDamage
+        | _ -> baseWeaponDamage
+
+    let isGuaranteedStealthStrike (soldier: SoldierState) (target: PatrolMemberState) : bool =
+        match soldier.ActiveWeaponSlot with
+        | ActiveWeaponSlot.DaggerFs -> true
+        | ActiveWeaponSlot.Sidearm9mm -> isTargetUnalerted target
+        | ActiveWeaponSlot.Primary when soldier.Loadout.PrimaryWeapon = PrimaryWeaponKind.Suppressed22Lr ->
+            isTargetUnalerted target
+        | _ -> false

@@ -8,11 +8,12 @@ module internal SimulationSoldiers =
         (state: SimulationState)
         (sightlines: Map<ActorId * ActorId, SightlineSample>)
         (patrol: Map<ActorId, PatrolMemberState>)
-        (soldierId: ActorId)
+        (soldier: SoldierState)
         (targetId: ActorId)
         : bool =
-        let effectiveSightRange = Weather.effectiveSightRange state.Weather state.MaxSightRange
-        Ai.tryGetEngageableTarget soldierId targetId state.WeaponRange effectiveSightRange sightlines patrol
+        let weaponRange = Acoustics.effectiveWeaponRange state.WeaponRange state.Weather soldier
+        let soldierSightRange = Acoustics.effectiveSoldierSightRange state.MaxSightRange state.Weather soldier
+        Ai.tryGetEngageableTarget soldier.Id targetId weaponRange soldierSightRange sightlines patrol
         |> Option.isSome
 
     let normalizedSteer (navSteers: Map<ActorId, Vec3>) (actorId: ActorId) : Vec3 * bool =
@@ -144,7 +145,7 @@ module internal SimulationSoldiers =
                         IsSprinting = false },
                     None
             | AttackTarget targetId ->
-                if canEngageTarget state sensors.Sightlines state.Patrol soldier.Id targetId then
+                if canEngageTarget state sensors.Sightlines state.Patrol soldier targetId then
                     { soldier with
                         Readiness = nextReadiness
                         Stamina = Readiness.regenerateStamina dt maxStam availStamina
@@ -157,7 +158,15 @@ module internal SimulationSoldiers =
                             let sprintFactor, nextStamina, stillSprinting =
                                 stepMovementStamina dt canSprint maxStam availStamina
                             let stepDistance = baseEffectiveMoveSpeed * sprintFactor * dt
-                            let nextPos = Vec3.add soldier.Position (Vec3.scale stepDistance steer)
+                            let distToTarget = Vec3.distance soldier.Position target.Position
+                            let desiredStop =
+                                max state.ArrivalRadius (Acoustics.effectiveWeaponRange state.WeaponRange state.Weather soldier * 0.5f)
+                            let moveDist =
+                                if distToTarget > desiredStop && stepDistance > distToTarget - desiredStop then
+                                    distToTarget - desiredStop
+                                else
+                                    stepDistance
+                            let nextPos = Vec3.add soldier.Position (Vec3.scale moveDist steer)
                             { soldier with
                                 Position = nextPos
                                 Readiness = nextReadiness
@@ -402,141 +411,9 @@ module internal SimulationSoldiers =
                     IsSprinting = false },
                 None
 
-    let resolveRevivals
-        (soldiers: Map<ActorId, SoldierState>)
-        (initialKits: int)
-        (initialRevEvents: SimEvent list)
-        : Map<ActorId, SoldierState> * int * SimEvent list =
-        soldiers
-        |> Map.fold
-            (fun (accSoldiers, accKits, accEvents) rescuerId _ ->
-                match Map.tryFind rescuerId accSoldiers with
-                | Some rescuer when rescuer.Hp > 0 ->
-                    match rescuer.ActiveOrder with
-                    | ReviveAlly allyId ->
-                        if accKits <= 0 || rescuerId = allyId then
-                            Map.add rescuerId { rescuer with ActiveOrder = Hold } accSoldiers, accKits, accEvents
-                        else
-                            match Map.tryFind allyId accSoldiers with
-                            | Some ally when ally.Hp <= 0 ->
-                                if Vec3.distance rescuer.Position ally.Position <= DefaultRevivalRange then
-                                    let restoredHp = min Combat.DefaultRevivedHpCap ally.RevivedCap
-                                    let revivedAlly =
-                                        { ally with
-                                            Hp = restoredHp
-                                            RevivedCap = restoredHp
-                                            IsSprinting = false
-                                            ActiveOrder = Hold
-                                            Cover = None }
-                                    let updatedRescuer =
-                                        { rescuer with
-                                            ActiveOrder = Hold
-                                            IsSprinting = false }
-                                    let nextSoldiers =
-                                        accSoldiers
-                                        |> Map.add allyId revivedAlly
-                                        |> Map.add rescuerId updatedRescuer
-                                    nextSoldiers, accKits - 1, AllyRevived(rescuerId, allyId, restoredHp) :: accEvents
-                                else
-                                    accSoldiers, accKits, accEvents
-                            | _ ->
-                                Map.add rescuerId { rescuer with ActiveOrder = Hold } accSoldiers, accKits, accEvents
-                    | _ -> accSoldiers, accKits, accEvents
-                | _ -> accSoldiers, accKits, accEvents)
-            (soldiers, initialKits, initialRevEvents)
-
-    let resolveLootInteractions
-        (dt: float32)
-        (trackAmmo: bool)
-        (cachedLoot: SupplyBundle list)
-        (stagedDemoParts: int)
-        (stagedRelayCodes: int)
-        (initialIsRelayRigged: bool)
-        (soldiers: Map<ActorId, SoldierState>)
-        (lootNodes: Map<NodeId, LootNode>)
-        (initialKits: int)
-        (initialLootedMeds: int)
-        (initialRevEvents: SimEvent list)
-        : Map<ActorId, SoldierState> * Map<NodeId, LootNode> * int * int * bool * SimEvent list =
-        soldiers
-        |> Map.fold
-            (fun (accSoldiers, accNodes, accKits, accLootedMeds, accIsRelayRigged, accEvents) soldierId _ ->
-                match Map.tryFind soldierId accSoldiers with
-                | Some soldier when soldier.Hp > 0 && Suppression.isPinned soldier.Suppression ->
-                    Map.add soldierId (Suppression.enforceSoldierPinning soldier) accSoldiers, accNodes, accKits, accLootedMeds, accIsRelayRigged, accEvents
-                | Some soldier when soldier.Hp > 0 ->
-                    match soldier.ActiveOrder with
-                    | Interact nodeId ->
-                        match Map.tryFind nodeId accNodes with
-                        | Some node when not (List.isEmpty node.Contents) ->
-                            if Vec3.distance soldier.Position node.Position <= Logistics.DefaultInteractRadius then
-                                let total = max 0.01f node.SearchDurationSeconds
-                                let currentRemaining =
-                                    match soldier.ActiveInteraction with
-                                    | Some(Searching(activeId, rem, _)) when activeId = nodeId -> rem
-                                    | _ -> total
-                                let nextRemaining = max 0.0f (currentRemaining - dt)
-                                if nextRemaining <= 0.0f then
-                                    let lootedSoldier, collected, remaining, medsDelta =
-                                        Logistics.transferLootToSoldierWithAmmo trackAmmo soldier node.Contents
-                                    let completedSoldier =
-                                        { lootedSoldier with
-                                            ActiveOrder = Hold
-                                            ActiveInteraction = None
-                                            IsSprinting = false }
-                                    let updatedNodes = Map.add nodeId { node with Contents = remaining } accNodes
-                                    let nextEvents = LootCollected(soldierId, nodeId, collected.Length) :: accEvents
-                                    Map.add soldierId completedSoldier accSoldiers, updatedNodes, accKits + medsDelta, accLootedMeds + medsDelta, accIsRelayRigged, nextEvents
-                                else
-                                    let searchingSoldier =
-                                        { soldier with
-                                            ActiveInteraction = Some(Searching(nodeId, nextRemaining, total))
-                                            IsSprinting = false }
-                                    Map.add soldierId searchingSoldier accSoldiers, accNodes, accKits, accLootedMeds, accIsRelayRigged, accEvents
-                            else
-                                Map.add soldierId { soldier with ActiveInteraction = None } accSoldiers, accNodes, accKits, accLootedMeds, accIsRelayRigged, accEvents
-                        | Some node when
-                            node.Kind = LootNodeKind.CommsRelay
-                            && canRigRelayFrom accNodes accSoldiers cachedLoot stagedDemoParts stagedRelayCodes accIsRelayRigged ->
-                            if Vec3.distance soldier.Position node.Position <= Logistics.DefaultInteractRadius then
-                                let total = max 0.01f node.SearchDurationSeconds
-                                let currentRemaining =
-                                    match soldier.ActiveInteraction with
-                                    | Some(RiggingRelay(activeId, rem, _)) when activeId = nodeId -> rem
-                                    | _ -> total
-                                let nextRemaining = max 0.0f (currentRemaining - dt)
-                                if nextRemaining <= 0.0f then
-                                    let completedSoldier =
-                                        { soldier with
-                                            ActiveOrder = Hold
-                                            ActiveInteraction = None
-                                            IsSprinting = false }
-                                    let nextEvents = RelayRigged(soldierId, nodeId) :: accEvents
-                                    Map.add soldierId completedSoldier accSoldiers, accNodes, accKits, accLootedMeds, true, nextEvents
-                                else
-                                    let riggingSoldier =
-                                        { soldier with
-                                            ActiveInteraction = Some(RiggingRelay(nodeId, nextRemaining, total))
-                                            IsSprinting = false }
-                                    Map.add soldierId riggingSoldier accSoldiers, accNodes, accKits, accLootedMeds, accIsRelayRigged, accEvents
-                            else
-                                Map.add soldierId { soldier with ActiveInteraction = None } accSoldiers, accNodes, accKits, accLootedMeds, accIsRelayRigged, accEvents
-                        | _ ->
-                            let cleared =
-                                { soldier with
-                                    ActiveOrder = Hold
-                                    ActiveInteraction = None }
-                            Map.add soldierId cleared accSoldiers, accNodes, accKits, accLootedMeds, accIsRelayRigged, accEvents
-                    | _ ->
-                        if soldier.ActiveInteraction.IsSome then
-                            Map.add soldierId { soldier with ActiveInteraction = None } accSoldiers, accNodes, accKits, accLootedMeds, accIsRelayRigged, accEvents
-                        else
-                            accSoldiers, accNodes, accKits, accLootedMeds, accIsRelayRigged, accEvents
-                | _ -> accSoldiers, accNodes, accKits, accLootedMeds, accIsRelayRigged, accEvents)
-            (soldiers, lootNodes, initialKits, initialLootedMeds, initialIsRelayRigged, initialRevEvents)
-
     let isPatrolMemberSpotted
         (maxSightRange: float32)
+        (weather: WeatherCondition)
         (droneReconRadius: float32)
         (drone: DroneState option)
         (soldiers: Map<ActorId, SoldierState>)
@@ -549,8 +426,9 @@ module internal SimulationSoldiers =
                 if soldier.Hp <= 0 then
                     false
                 else
+                    let soldierSightRange = Acoustics.effectiveSoldierSightRange maxSightRange weather soldier
                     match Map.tryFind (soldierId, patrolId) sightlines with
-                    | Some sample -> sample.HasLineOfSight && sample.Distance >= 0.0f && sample.Distance <= maxSightRange
+                    | Some sample -> sample.HasLineOfSight && sample.Distance >= 0.0f && sample.Distance <= soldierSightRange
                     | None -> false)
 
         let spottedByDrone =
@@ -562,78 +440,6 @@ module internal SimulationSoldiers =
             | _ -> false
 
         spottedBySoldier || spottedByDrone
-
-    let stepDrone
-        (dt: float32)
-        (weather: WeatherCondition)
-        (soldiers: Map<ActorId, SoldierState>)
-        (droneOpt: DroneState option)
-        : DroneState option =
-        droneOpt
-        |> Option.map (fun drone ->
-            let operatorOpt = Map.tryFind drone.OperatorId soldiers
-            let groundedAtOperatorOrCurrent (fallbackPos: Vec3) =
-                let groundedPos =
-                    operatorOpt
-                    |> Option.bind (fun op -> if op.Hp > 0 then Some op.Position else None)
-                    |> Option.defaultValue fallbackPos
-                { drone with
-                    Position = groundedPos
-                    TargetPosition = groundedPos
-                    Battery = 0.0f
-                    FlightMode = DroneFlightMode.Grounded }
-
-            if not (Weather.canFlyDrone weather) then
-                groundDronePreservingBattery soldiers drone
-            else
-                let maxRange = Weather.droneMaxRange weather DefaultDroneMaxRange
-                let drainRate = DefaultDroneBatteryDrainPerSecond * Weather.droneBatteryDrainMultiplier weather
-                match drone.FlightMode with
-                | DroneFlightMode.Grounded ->
-                    match operatorOpt with
-                    | Some op when op.Hp > 0 ->
-                        { drone with
-                            Position = op.Position
-                            TargetPosition = op.Position }
-                    | _ -> drone
-                | DroneFlightMode.Piloted ->
-                    let nextBattery = max 0.0f (drone.Battery - drainRate * dt)
-                    match operatorOpt with
-                    | Some op when op.Hp > 0 && isPilotDroneOrder op.ActiveOrder ->
-                        let clampedTarget =
-                            clampDroneTarget op.Position maxRange DefaultDroneMapBounds drone.TargetPosition
-                        let currentFlat = Vec3.flattenXZ drone.Position
-                        let delta = Vec3.sub clampedTarget currentFlat
-                        let dist = Vec3.length delta
-                        let stepDist = DefaultDroneMoveSpeed * dt
-                        let movedPos =
-                            if dist <= stepDist || dist <= 1e-4f then
-                                clampedTarget
-                            else
-                                Vec3.add currentFlat (Vec3.scale (stepDist / dist) delta)
-                        let finalPos = clampDroneTarget op.Position maxRange DefaultDroneMapBounds movedPos
-                        if nextBattery <= 0.0f then
-                            groundedAtOperatorOrCurrent finalPos
-                        else
-                            { drone with
-                                Position = finalPos
-                                TargetPosition = clampedTarget
-                                Battery = nextBattery }
-                    | _ ->
-                        if nextBattery <= 0.0f then
-                            groundedAtOperatorOrCurrent drone.Position
-                        else
-                            { drone with
-                                FlightMode = DroneFlightMode.HoverLocked
-                                TargetPosition = drone.Position
-                                Battery = nextBattery }
-                | DroneFlightMode.HoverLocked ->
-                    let nextBattery = max 0.0f (drone.Battery - drainRate * dt)
-                    if nextBattery <= 0.0f then
-                        groundedAtOperatorOrCurrent drone.Position
-                    else
-                        { drone with Battery = nextBattery }
-                | _ -> drone)
 
     let snapSoldierCover
         (state: SimulationState)
@@ -647,7 +453,7 @@ module internal SimulationSoldiers =
             match soldier.ActiveOrder with
             | Hold -> { soldier with Cover = Map.tryFind soldier.Id sensors.AdjacentCover }
             | PilotDrone _ -> { soldier with Cover = Map.tryFind soldier.Id sensors.AdjacentCover }
-            | AttackTarget targetId when canEngageTarget state sensors.Sightlines patrol soldier.Id targetId ->
+            | AttackTarget targetId when canEngageTarget state sensors.Sightlines patrol soldier targetId ->
                 { soldier with Cover = Map.tryFind soldier.Id sensors.AdjacentCover }
             | _ -> { soldier with Cover = None }
 
@@ -661,23 +467,28 @@ module internal SimulationSoldiers =
         (accRng: DeterministicRng)
         (accEvents: SimEvent list)
         : SoldierState * Map<ActorId, PatrolMemberState> * Map<NodeId, LootNode> * DeterministicRng * SimEvent list =
+        let weaponRange = Acoustics.effectiveWeaponRange state.WeaponRange state.Weather soldier
         let hit, rngAfterShot =
-            Combat.resolveShotWithAccuracyForStance
-                soldier.Position
-                target.Position
-                target.Cover
-                sightline.TargetCover
-                target.Stance
-                sightline.Distance
-                state.WeaponRange
-                (Readiness.accuracyMultiplier soldier.Readiness * Suppression.accuracyMultiplier soldier.Suppression)
-                accRng
+            if Acoustics.isGuaranteedStealthStrike soldier target then
+                true, accRng
+            else
+                Combat.resolveShotWithAccuracyForStance
+                    soldier.Position
+                    target.Position
+                    target.Cover
+                    sightline.TargetCover
+                    target.Stance
+                    sightline.Distance
+                    weaponRange
+                    (Readiness.accuracyMultiplier soldier.Readiness * Suppression.accuracyMultiplier soldier.Suppression)
+                    accRng
 
         let shotEv = ShotFired(soldier.Id, target.Id, soldier.Position, target.Position, hit)
 
         let nextPatrol, nextLootNodes, eventsAfterHit =
             if hit then
-                let nextHp, appliedDamage, downedNow = Combat.applyDamage target.Hp state.WeaponDamage
+                let damage = Acoustics.resolveWeaponAttackDamage state.WeaponDamage soldier target
+                let nextHp, appliedDamage, downedNow = Combat.applyDamage target.Hp damage
                 let updatedTarget =
                     { target with
                         Hp = nextHp
@@ -695,8 +506,8 @@ module internal SimulationSoldiers =
             else
                 accPatrol, accLootNodes, shotEv :: accEvents
 
+        let ammoUpdatedSoldier = Acoustics.consumeActiveWeaponAmmo state.TrackAmmo soldier
         let updatedSoldier =
-            { soldier with
-                WeaponCooldown = state.SoldierWeaponCooldownSeconds
-                AmmoRounds = Combat.consumeShotAmmo state.TrackAmmo soldier.AmmoRounds }
+            { ammoUpdatedSoldier with
+                WeaponCooldown = state.SoldierWeaponCooldownSeconds }
         updatedSoldier, nextPatrol, nextLootNodes, rngAfterShot, eventsAfterHit

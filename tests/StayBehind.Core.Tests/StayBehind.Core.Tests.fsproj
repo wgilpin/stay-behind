@@ -83,6 +83,7 @@
     <Compile Include="GrenadesAndFinaleTests.fs" />
     <Compile Include="LoadoutArmouryTests.fs" />
     <Compile Include="TacticalKitBarTests.fs" />
+    <Compile Include="WeaponAcousticsTests.fs" />
   </ItemGroup>
 
   <ItemGroup>

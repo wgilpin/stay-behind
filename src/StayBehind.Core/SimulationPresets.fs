@@ -334,7 +334,10 @@ module internal SimulationPresets =
                   KnownThreatPosition = None
                   FallbackTarget = None
                   IsQrfMember = false
-                  Suppression = 0.0f })
+                  Suppression = 0.0f
+                  IsArmoured = false
+                  PostAnchor = spawn.SpawnPosition
+                  InvestigateTarget = None })
             |> Map.ofList
 
         { ElapsedSeconds = 0.0f

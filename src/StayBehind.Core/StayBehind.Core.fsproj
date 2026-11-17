@@ -14,13 +14,16 @@
     <Compile Include="Weather.fs" />
     <Compile Include="Logistics.fs" />
     <Compile Include="Combat.fs" />
+    <Compile Include="Acoustics.fs" />
     <Compile Include="Suppression.fs" />
     <Compile Include="Grenades.fs" />
     <Compile Include="Ai.fs" />
     <Compile Include="SimulationPresets.fs" />
     <Compile Include="SimulationCommands.fs" />
+    <Compile Include="SimulationInteractions.fs" />
     <Compile Include="SimulationSoldiers.fs" />
     <Compile Include="QrfWave.fs" />
+    <Compile Include="SimulationPatrolAlert.fs" />
     <Compile Include="SimulationPatrol.fs" />
     <Compile Include="Simulation.fs" />
     <Compile Include="SiteManifest.fs" />
