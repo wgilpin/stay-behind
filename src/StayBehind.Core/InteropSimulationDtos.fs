@@ -489,6 +489,8 @@ type SimEventKind =
       | BreachOpened = 21
       | SmokeThrown = 22
       | SmokeDissipated = 23
+      | ClaymoreEmplaced = 24
+      | ClaymoreDetonated = 25
 
 type TacticalFixtureStateKind =
     | Locked = 0

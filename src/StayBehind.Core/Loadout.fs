@@ -247,6 +247,18 @@ module Loadout =
         not (String.IsNullOrWhiteSpace itemKey)
         && String.Equals(itemKey.Trim(), "smoke", StringComparison.OrdinalIgnoreCase)
 
+    let private matchesKey (expected: string) (itemKey: string) : bool =
+        not (String.IsNullOrWhiteSpace itemKey)
+        && String.Equals(itemKey.Trim(), expected, StringComparison.OrdinalIgnoreCase)
+
+    let isClaymoreTripwireKitKey (itemKey: string) : bool = matchesKey "claymore:tripwire" itemKey
+    let isClaymoreCommandKitKey (itemKey: string) : bool = matchesKey "claymore:command" itemKey
+    let isClaymoreDetonateKitKey (itemKey: string) : bool = matchesKey "claymore:detonate" itemKey
+
+    /// Kit keys routed as `UseKitItemAt` (need a world target).
+    let isPositionedKitKey (itemKey: string) : bool =
+        isSmokeKitKey itemKey || isClaymoreTripwireKitKey itemKey || isClaymoreCommandKitKey itemKey
+
     let tryResolveWeaponSlotSwitch (loadout: SoldierLoadout) (itemKey: string) : ActiveWeaponSlot option =
         match tryParseUseKitWeaponSlot itemKey with
         | Some slot when canUseWeaponSlot loadout slot -> Some slot

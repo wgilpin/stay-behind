@@ -297,6 +297,18 @@ module internal InteropSnapshotMapping =
                   TotalSeconds = g.TotalSeconds })
             |> List.toArray
 
+        let claymoreDtos : EmplacedClaymoreDto[] =
+            state.EmplacedClaymores
+            |> List.map (fun m ->
+                { Id = m.Id
+                  OwnerId = ActorId.value m.OwnerId
+                  Position = m.Position
+                  Facing = m.Facing
+                  Mode = m.Mode
+                  IsArmed = m.ArmingRemainingSeconds <= 0.0f
+                  ArmingRemainingSeconds = m.ArmingRemainingSeconds })
+            |> List.toArray
+
         let smokeCloudDtos : ActiveSmokeCloudDto[] =
             state.ActiveSmokeClouds
             |> List.filter (fun c -> c.FuseRemainingSeconds <= 0.0f)
@@ -365,7 +377,8 @@ module internal InteropSnapshotMapping =
             hasSiteRadioConfirmTimer,
             siteRadioConfirmRemainingSeconds,
             tacticalFixtureDtos,
-            smokeCloudDtos)
+            smokeCloudDtos,
+            claymoreDtos)
 
     let private toCommandList (commands: IReadOnlyList<PlayerCommandDto>) : PlayerCommand list =
         if isNull commands then
@@ -377,7 +390,7 @@ module internal InteropSnapshotMapping =
                   | PlayerCommandKind.ThrowGrenade when not (String.IsNullOrWhiteSpace c.ActorId) ->
                       yield ThrowGrenade(ActorId c.ActorId, c.Destination)
                   | PlayerCommandKind.UseKitItem when not (String.IsNullOrWhiteSpace c.ActorId) && not (String.IsNullOrWhiteSpace c.TargetId) ->
-                      if Loadout.isSmokeKitKey c.TargetId then
+                      if Loadout.isPositionedKitKey c.TargetId then
                           yield UseKitItemAt(ActorId c.ActorId, c.TargetId, c.Destination)
                       else
                           yield UseKitItem(ActorId c.ActorId, c.TargetId)
@@ -591,7 +604,11 @@ module internal InteropSnapshotMapping =
                 | SmokeThrown(cloudId, throwerId, origin, target) ->
                     makeEventDto SimEventKind.SmokeThrown (ActorId.value throwerId) (cloudId.ToString()) origin target true cloudId 0 AcousticTier.MeleeSilent
                 | SmokeDissipated(cloudId, pos) ->
-                    makeEventDto SimEventKind.SmokeDissipated "" (cloudId.ToString()) pos pos true cloudId 0 AcousticTier.MeleeSilent)
+                    makeEventDto SimEventKind.SmokeDissipated "" (cloudId.ToString()) pos pos true cloudId 0 AcousticTier.MeleeSilent
+                | ClaymoreEmplaced(mineId, ownerId, pos, facing, _) ->
+                    makeEventDto SimEventKind.ClaymoreEmplaced (ActorId.value ownerId) (mineId.ToString()) pos facing true mineId 0 AcousticTier.MeleeSilent
+                | ClaymoreDetonated(mineId, ownerId, pos) ->
+                    makeEventDto SimEventKind.ClaymoreDetonated (ActorId.value ownerId) (mineId.ToString()) pos pos true mineId 0 AcousticTier.LoudUnsuppressed)
             |> List.toArray
 
         StepResultDto(nextState, ToSnapshot nextState, eventDtos)

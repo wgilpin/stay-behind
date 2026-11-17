@@ -92,7 +92,7 @@ module Simulation =
         SimulationPresets.tunePatrolForGoal arrivalRadius patrolGoal campfirePosition patrolHp patrol
     let canRigRelay (state: SimulationState) : bool = SimulationCommands.canRigRelay state
 
-    let private stepInProgress (state: SimulationState) (input: StepInput) : SimulationState * SimEvent list =
+    let private stepInProgress (state: SimulationState) (revPreEvents: SimEvent list) (input: StepInput) : SimulationState * SimEvent list =
         let hasWoodlandBase = hasWoodlandBaseEntrance state.BaseEntrance
         let rawSoldiersAfterStandard, droneAfterCommands, bergenCacheAfterCommands, cachedLootAfterCommands, weatherAfterCommands, roeAfterCommands, activeGrenadesAfterCommands, nextGrenadeIdAfterCommands, revStandardCommandEvents =
             input.Commands
@@ -109,7 +109,7 @@ module Simulation =
                     state.StagedDemolitionParts
                     state.StagedRelayCodes
                     state.IsRelayRigged)
-                (state.Soldiers, state.Drone, state.BergenCache, state.CachedBergenLoot, state.Weather, state.Roe, state.ActiveGrenades, state.NextGrenadeId, [])
+                (state.Soldiers, state.Drone, state.BergenCache, state.CachedBergenLoot, state.Weather, state.Roe, state.ActiveGrenades, state.NextGrenadeId, revPreEvents)
 
         let rawSoldiersWithCommands, cloudsAfterCommands, nextSmokeCloudIdAfterCommands, revCommandEvents =
             AmbushOrdnance.applyPositionedKitCommands
@@ -587,4 +587,5 @@ module Simulation =
             state, []
         else
             let maskedInput = { input with Sensors = AmbushOrdnance.maskSightlines state input.Sensors }
-            stepInProgress state maskedInput
+            let stateAfterClaymores, revClaymoreEvents = AmbushClaymores.step state input.Commands input.DeltaSeconds
+            stepInProgress stateAfterClaymores revClaymoreEvents maskedInput
