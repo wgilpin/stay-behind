@@ -199,3 +199,40 @@ let ``Detonation_raises_loud_alert_and_QRF_like_frag`` () =
     Assert.Equal(fragDet.AcousticTier, det.AcousticTier)
     Assert.Contains(boom.Events, fun e -> e.Kind = SimEventKind.QrfTriggered)
     Assert.Equal(boom.Snapshot.HasQrfTimer, r.Snapshot.HasQrfTimer)
+
+
+[<Fact>]
+let ``UseKitItemAt_aimed_claymore_key_preserves_explicit_facing_regardless_of_soldier_direction`` () =
+    let st0 = scenario [ "soldier-1", v 0.0f 0.0f ] [ "patrol-1", v 0.0f -60.0f ] |> withClaymores 2
+    // Mine at (2,0): old behaviour faces +X (away from soldier); explicit aim faces -Z.
+    let key = ClaymoreAim.encodeAimedKitKey "claymore:tripwire" (v 0.0f -2.0f)
+    let placed = step st0 0.0f [ PlayerCommandDto.UseKitItemAt("soldier-1", key, v 2.0f 0.0f) ]
+    let m = Assert.Single(placed.State.EmplacedClaymores)
+    Assert.Equal(2.0f, m.Position.X, 3)
+    Assert.Equal(0.0f, m.Facing.X, 3)
+    Assert.Equal(-1.0f, m.Facing.Z, 3)
+    Assert.Equal(ClaymoreTriggerMode.Tripwire, m.Mode)
+    Assert.Contains(placed.Events, fun e -> e.Kind = SimEventKind.ClaymoreEmplaced)
+    // Command mode, aimed back toward the soldier.
+    let cmdKey = ClaymoreAim.encodeAimedKitKey "claymore:command" (v -3.0f 0.0f)
+    let placed2 = step placed.State 0.0f [ PlayerCommandDto.UseKitItemAt("soldier-1", cmdKey, v 0.0f 2.0f) ]
+    let m2 = placed2.State.EmplacedClaymores |> List.find (fun x -> x.Mode = ClaymoreTriggerMode.Command)
+    Assert.Equal(-1.0f, m2.Facing.X, 3)
+    Assert.Equal(0.0f, m2.Facing.Z, 3)
+
+[<Fact>]
+let ``UseKitItemAt_aimed_claymore_keeps_range_check_and_falls_back_on_zero_or_malformed_facing`` () =
+    let st0 = scenario [ "soldier-1", v 0.0f 0.0f ] [ "patrol-1", v 0.0f -60.0f ] |> withClaymores 3
+    // Out of 3m range: rejected, mine not consumed.
+    let far = step st0 0.0f [ PlayerCommandDto.UseKitItemAt("soldier-1", ClaymoreAim.encodeAimedKitKey "claymore:tripwire" (v 0.0f 1.0f), v 0.0f 3.5f) ]
+    Assert.Empty(far.State.EmplacedClaymores)
+    // Zero facing: old away-from-soldier facing (+X for a mine at (2,0)).
+    let zero = step st0 0.0f [ PlayerCommandDto.UseKitItemAt("soldier-1", ClaymoreAim.encodeAimedKitKey "claymore:tripwire" (v 0.0f 0.0f), v 2.0f 0.0f) ]
+    let mz = Assert.Single(zero.State.EmplacedClaymores)
+    Assert.Equal(1.0f, mz.Facing.X, 3)
+    // Malformed suffix is not positioned: ignored, no mine.
+    let bad = step st0 0.0f [ PlayerCommandDto.UseKitItemAt("soldier-1", "claymore:tripwire@nonsense", v 2.0f 0.0f) ]
+    Assert.Empty(bad.State.EmplacedClaymores)
+    // Plain key still works (backwards compatible) and codec round-trips.
+    Assert.Equal(Some("claymore:command", v 0.5f 0.25f), ClaymoreAim.tryDecodeAimedKitKey (ClaymoreAim.encodeAimedKitKey "claymore:command" (v 0.5f 0.25f)))
+    Assert.Equal("smoke", ClaymoreAim.encodeAimedKitKey "smoke" (v 1.0f 0.0f))

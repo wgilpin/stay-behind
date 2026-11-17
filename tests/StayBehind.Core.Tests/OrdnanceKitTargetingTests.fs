@@ -191,3 +191,78 @@ let ``Right_click_and_Esc_cancel_smoke_and_claymore_targeting_only_when_targetin
         Assert.False(shouldCancel 0 true false)
         Assert.True(shouldCancel 0 true true)
         Assert.False(shouldCancel 0 false true))
+
+
+[<Fact>]
+let ``Claymore_two_click_first_click_locks_position_without_command_second_click_dispatches_aimed_facing`` () =
+    let snap = snapOf (scenario 1)
+    withStayBehindAssembly (fun _ asm ->
+        let cmd = asm.GetType("StayBehind.PlayerInput.CommandController", throwOnError = true)
+        let kindType = cmd.GetNestedType("OrdnanceTargetKind", BindingFlags.Public)
+        let click = cmd.GetMethod("ResolveClaymoreClick", BindingFlags.Public ||| BindingFlags.Static)
+        let cursor = cmd.GetMethod("ResolveClaymoreStepCursorState", BindingFlags.Public ||| BindingFlags.Static)
+        let facingOf = cmd.GetMethod("ResolveClaymoreAimFacing", BindingFlags.Public ||| BindingFlags.Static)
+        Assert.NotNull(click)
+        for (kindValue, key) in [ (2, "claymore:tripwire"); (3, "claymore:command") ] do
+            let kind = Enum.ToObject(kindType, kindValue)
+            let run (hasLock: bool) (locked: Vec3) (point: Vec3) =
+                let args : obj[] = [| kind; box snap; box "soldier-1"; box hasLock; box locked; box point; null; null |]
+                let outcome = Convert.ToInt32(click.Invoke(null, args))
+                outcome, args.[6] :?> Vec3, args.[7] :?> PlayerCommandDto
+            // Click 1 in range: locks position, sends nothing.
+            let o1, locked, c1 = run false (v 0.0f 0.0f) (v 1.0f 2.0f)
+            Assert.Equal(1, o1)
+            Assert.Equal(1.0f, locked.X)
+            Assert.Equal(2.0f, locked.Z)
+            Assert.Equal(PlayerCommandKind.MoveSoldier, c1.Kind) // default(struct) => no command produced
+            Assert.True(String.IsNullOrEmpty c1.TargetId)
+            // Click 1 out of range: ignored.
+            let oFar, _, _ = run false (v 0.0f 0.0f) (v 0.0f 3.5f)
+            Assert.Equal(0, oFar)
+            // Click 2: dispatch locked position + normalised facing toward second click.
+            let o2, _, c2 = run true locked (v 1.0f 12.0f)
+            Assert.Equal(2, o2)
+            Assert.Equal(PlayerCommandKind.UseKitItem, c2.Kind)
+            Assert.Equal(1.0f, c2.Destination.X)
+            Assert.Equal(2.0f, c2.Destination.Z)
+            match ClaymoreAim.tryDecodeAimedKitKey c2.TargetId with
+            | Some(baseKey, f) ->
+                Assert.Equal(key, baseKey)
+                Assert.Equal(0.0f, f.X, 4)
+                Assert.Equal(1.0f, f.Z, 4)
+            | None -> failwith "expected aimed kit key"
+            // Aim click diagonal => unit length.
+            let _, _, cd = run true locked (v 4.0f 6.0f)
+            let f = (ClaymoreAim.tryDecodeAimedKitKey cd.TargetId).Value |> snd
+            Assert.Equal(1.0f, sqrt (f.X * f.X + f.Z * f.Z), 4)
+            // Exact locked point: falls back to away-from-soldier (soldier at origin, mine at (1,2)).
+            let fb = facingOf.Invoke(null, [| box locked; box locked; box (v 0.0f 0.0f) |]) :?> Vec3
+            Assert.Equal(1.0f / sqrt 5.0f, fb.X, 4)
+            Assert.Equal(2.0f / sqrt 5.0f, fb.Z, 4)
+            // Mine on the soldier and aimed at itself: default +Z.
+            let fd = facingOf.Invoke(null, [| box (v 0.0f 0.0f); box (v 0.0f 0.0f); box (v 0.0f 0.0f) |]) :?> Vec3
+            Assert.Equal(1.0f, fd.Z)
+            // Cursor: grenade placement cursor before the lock, aim cursor (3) after.
+            let cur (hasLock: bool) =
+                Convert.ToInt32(cursor.Invoke(null, [| kind; box true; box hasLock; box snap; box "soldier-1"; box true; box (v 0.0f 2.0f) |]))
+            Assert.Equal(1, cur false)
+            Assert.Equal(3, cur true)
+            // Not targeting: default regardless of lock.
+            Assert.Equal(0, Convert.ToInt32(cursor.Invoke(null, [| kind; box false; box true; box snap; box "soldier-1"; box true; box (v 0.0f 2.0f) |]))))
+
+[<Fact>]
+let ``Claymore_cancel_input_applies_in_both_steps_and_aimed_command_never_for_frag_or_smoke`` () =
+    let snap = snapOf (scenario 1)
+    withStayBehindAssembly (fun _ asm ->
+        let cmd = asm.GetType("StayBehind.PlayerInput.CommandController", throwOnError = true)
+        let kindType = cmd.GetNestedType("OrdnanceTargetKind", BindingFlags.Public)
+        let cancel = cmd.GetMethod("ShouldCancelOrdnanceTargetingOnInput", BindingFlags.Public ||| BindingFlags.Static)
+        let click = cmd.GetMethod("ResolveClaymoreClick", BindingFlags.Public ||| BindingFlags.Static)
+        // Cancel resolver is step-independent: right-click (false) and Esc (true) cancel position and aim steps alike.
+        for kind in [ 2; 3 ] do
+            for isEscape in [ false; true ] do
+                Assert.True(cancel.Invoke(null, [| box true; Enum.ToObject(kindType, kind); box isEscape |]) :?> bool)
+        // Frag/Smoke clicks are never routed through the two-click resolver.
+        for kind in [ 0; 1 ] do
+            let args : obj[] = [| Enum.ToObject(kindType, kind); box snap; box "soldier-1"; box false; box (v 0.0f 0.0f); box (v 0.0f 1.0f); null; null |]
+            Assert.Equal(0, Convert.ToInt32(click.Invoke(null, args))))
