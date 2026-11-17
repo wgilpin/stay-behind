@@ -40,7 +40,8 @@ Updated: 2026-11-17
   - [ ] epic-01-smoke-sightline-tracer — merged 2026-11-17
   - [ ] epic-02-claymore-core-bridge — merged 2026-11-17
   - [ ] epic-03-claymore-kit-targeting — merged 2026-11-17
-  - [ ] epic-04-ordnance-vfx-audio — pending
+  - [ ] epic-04-ordnance-vfx-audio — merged 2026-11-17
+  - [ ] epic-05-claymore-two-click-facing — pending
 
 - [ ] 04-two-mode-sabotage — pending
 

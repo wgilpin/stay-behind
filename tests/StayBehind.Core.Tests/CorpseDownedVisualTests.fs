@@ -130,7 +130,7 @@ let ``ISS_29_LootInteractablePresenter_omits_CylinderMesh_marker_for_Corpse_whil
 let ``ISS_29_ActorPresenter_colours_downed_patrol_torso_red_and_keeps_living_patrol_normal`` () =
     let repoRoot = findRepoRoot ()
     let presenterPath = Path.Combine(repoRoot, "src", "StayBehind", "Scripts", "Presentation", "ActorPresenter.cs")
-    let presenterText = File.ReadAllText(presenterPath)
+    let presenterText = File.ReadAllText(presenterPath) + File.ReadAllText(presenterPath.Replace("ActorPresenter.cs", "ActorPresenter.RigBindingsAndHealthBars.cs"))
 
     Assert.DoesNotContain("BoxMesh", presenterText)
     Assert.Contains("preparePatrolDownedTorso: true", presenterText)

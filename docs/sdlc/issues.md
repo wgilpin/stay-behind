@@ -58,3 +58,27 @@ Added procedural grenade / out-of-range slashed-grenade custom cursors (`Input.S
 **Lands in:** unplanned (entire new slice)
 
 Dedicated new slice (post–Slice 2C), explored in [.exploration/poi-scenario-editor-plugin.md](../../.exploration/poi-scenario-editor-plugin.md): rescope from a custom map painter to a Godot `EditorPlugin` on top of Godot's built-in 3D editor, adding a custom POI/socket starter, 3D markers with jitter radii, edge entries, K-of-N loot/objective pools (`Assassinate`, `Destroy/Sabotage`), spawn validation (allowing locked interiors), and **Test Population** (static) + **Test Playthrough** modes.
+
+## ISS-8 — Split over-cap source files left by Phase 05
+
+**Raised:** 2026-11-17
+**Status:** open
+**Lands in:** unplanned
+
+From Phase 05 reviews (epics 01-03). `SimulationCommands.fs` (619), `InteropSimulationDtos.fs` (633) and `InteropSnapshotMapping.fs` (614) are over the 600-line hard cap. `TacticalHud.cs` (594) and `RaycastAndSelection.cs` (586) are close. Check tests that read exact paths before splitting.
+
+## ISS-9 — Update Phase 05 docs and tests after the build
+
+**Raised:** 2026-11-17
+**Status:** open
+**Lands in:** unplanned
+
+From Phase 05 reviews. `architecture.md` L76 names `CommandController.KitActions.cs`, but targeting lives in `CommandController.Grenades.cs`, `.Claymores.cs` and `.OrdnanceCursor.cs`. L97 lacks `FuseRemainingSeconds` on `ActiveSmokeCloud`. L98 gives `ClaymoreTriggerMode` Command=0, Tripwire=1, but the code has Tripwire=0, Command=1. L19 and L78 omit `AmbushClaymores.fs`. Also add tests for the Claymore snapshot DTO fields, a patrol that moves into tripwire range, and a headless Godot check of the kit buttons. Godot needs an import pass to make `.uid` files for the new C# partials.
+
+## ISS-10 — Claymore emplacement uses a single click instead of a two-click position-then-aim flow with target cursor
+
+**Raised:** 2026-11-17
+**Status:** scheduled
+**Lands in:** epic-05-claymore-two-click-facing
+
+`CommandController.Claymores.cs` / `CommandController.Grenades.cs` and `AmbushClaymores.fs` (`emplaceOne`) currently emplace a Claymore on a single click facing away from the soldier. Requires a two-click flow: select Claymore (grenade placement cursor) → click 1 in 3m range sets position and switches to a target/aim cursor → click 2 aims the mine's facing and dispatches emplacement.

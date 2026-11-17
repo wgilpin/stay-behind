@@ -450,7 +450,7 @@ let ``SpatialSensorService_and_ActorPresenter_sync_patrol_facing_and_awareness_s
     let repoRoot = findRepoRoot ()
     let gameDir = Path.Combine(repoRoot, "src", "StayBehind")
     let sensorText = File.ReadAllText(Path.Combine(gameDir, "Scripts", "Sensors", "SpatialSensorService.cs"))
-    let presenterText = File.ReadAllText(Path.Combine(gameDir, "Scripts", "Presentation", "ActorPresenter.cs"))
+    let presenterText = File.ReadAllText(Path.Combine(gameDir, "Scripts", "Presentation", "ActorPresenter.cs")) + File.ReadAllText(Path.Combine(gameDir, "Scripts", "Presentation", "ActorPresenter.RigBindingsAndHealthBars.cs"))
 
     Assert.Contains("IsPatrolDetectingSoldier", sensorText)
     Assert.Contains("patrol.Awareness", sensorText)

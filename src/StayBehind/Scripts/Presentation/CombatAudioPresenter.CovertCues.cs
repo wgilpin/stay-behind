@@ -1,3 +1,4 @@
+using StayBehind.Core;
 using System;
 
 namespace StayBehind.Presentation;
@@ -13,8 +14,30 @@ public partial class CombatAudioPresenter
         "sfx_corpse_discovered",
         "sfx_checkin_missed",
         "sfx_breach_wire",
-        "sfx_breach_pry"
+        "sfx_breach_pry",
+        "sfx_smoke_pop",
+        "sfx_claymore_arm",
+        "sfx_claymore_blast"
     };
+
+    public static bool TryResolveCovertOrdnanceCue(SimEventKind kind, out string cueKey)
+    {
+        switch (kind)
+        {
+            case SimEventKind.SmokeThrown:
+                cueKey = "sfx_smoke_pop";
+                return true;
+            case SimEventKind.ClaymoreEmplaced:
+                cueKey = "sfx_claymore_arm";
+                return true;
+            case SimEventKind.ClaymoreDetonated:
+                cueKey = "sfx_claymore_blast";
+                return true;
+            default:
+                cueKey = string.Empty;
+                return false;
+        }
+    }
 
     public static byte[] BuildCovertProceduralPcm16Data(string cueKey)
     {
@@ -34,6 +57,9 @@ public partial class CombatAudioPresenter
             "sfx_checkin_missed" => 0.42f,
             "sfx_breach_wire" => 0.22f,
             "sfx_breach_pry" => 0.32f,
+            "sfx_smoke_pop" => 0.30f,
+            "sfx_claymore_arm" => 0.09f,
+            "sfx_claymore_blast" => 0.65f,
             _ => 0.0f
         };
         if (durationSeconds <= 0.0f)
@@ -75,6 +101,13 @@ public partial class CombatAudioPresenter
                 "sfx_breach_pry" =>
                     (MathF.Sin(MathF.Tau * (190.0f + 130.0f * normT) * t) * 0.54f
                      + (t > 0.16f ? noise * 0.42f * MathF.Exp(-28.0f * (t - 0.16f)) : noise * 0.16f)) * (1.0f - 0.65f * normT),
+                "sfx_smoke_pop" =>
+                    (MathF.Sin(MathF.Tau * (260.0f - 140.0f * normT) * t) * 0.40f + noise * 0.45f) * MathF.Exp(-9.0f * t),
+                "sfx_claymore_arm" =>
+                    MathF.Sin(MathF.Tau * 1900.0f * t) * 0.50f * MathF.Exp(-55.0f * t)
+                    + MathF.Sin(MathF.Tau * 1250.0f * t) * 0.30f * MathF.Exp(-40.0f * t),
+                "sfx_claymore_blast" =>
+                    (MathF.Sin(MathF.Tau * (120.0f - 70.0f * normT) * t) * 0.60f + noise * 0.50f) * MathF.Exp(-7.0f * t),
                 _ => 0.0f
             };
 

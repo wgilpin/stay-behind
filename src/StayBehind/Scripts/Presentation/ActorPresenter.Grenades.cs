@@ -241,5 +241,6 @@ public partial class ActorPresenter
             _activeExplosions[i].Root.QueueFree();
         }
         _activeExplosions.Clear();
+        ResetCovertOrdnanceCaches();
     }
 }
