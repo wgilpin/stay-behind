@@ -385,7 +385,7 @@ let ``Prone_sightline_height_animation_library_and_hotkey_wiring_are_configured`
     Assert.Contains("MetaPressed", cmdText)
     Assert.Contains("AltPressed", cmdText)
 
-    let presenterText = File.ReadAllText(Path.Combine(repoRoot, "src", "StayBehind", "Scripts", "Presentation", "ActorPresenter.cs"))
+    let presenterText = File.ReadAllText(Path.Combine(repoRoot, "src", "StayBehind", "Scripts", "Presentation", "ActorPresenter.cs")) + File.ReadAllText(Path.Combine(repoRoot, "src", "StayBehind", "Scripts", "Presentation", "ActorPresenter.RigBindingsAndHealthBars.cs"))
     Assert.Contains("parameters/crawl/crawl_speed_scale/scale", presenterText)
     Assert.Contains(" [PRONE]", presenterText)
 

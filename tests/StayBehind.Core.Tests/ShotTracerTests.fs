@@ -78,7 +78,7 @@ let private readSegment (segObj: obj) =
 let ``ISS_28_ActorPresenter_replaces_BoxMesh_tracer_with_fine_CylinderMesh_and_animates_in_Process`` () =
     let repoRoot = findRepoRoot ()
     let presenterPath = Path.Combine(repoRoot, "src", "StayBehind", "Scripts", "Presentation", "ActorPresenter.cs")
-    let presenterText = File.ReadAllText(presenterPath)
+    let presenterText = File.ReadAllText(presenterPath) + File.ReadAllText(presenterPath.Replace("ActorPresenter.cs", "ActorPresenter.RigBindingsAndHealthBars.cs"))
 
     Assert.DoesNotContain("BoxMesh", presenterText)
 

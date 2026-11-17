@@ -212,7 +212,7 @@ let ``Soldier_and_Patrol_actors_replace_capsules_with_SkeletonProfileHumanoid_gl
 
     // 6. AC-4: ActorPresenter drives CharacterRig yaw and AnimationTree idle/move transitions
     let presenterPath = Path.Combine(repoRoot, "src", "StayBehind", "Scripts", "Presentation", "ActorPresenter.cs")
-    let presenterText = File.ReadAllText(presenterPath)
+    let presenterText = File.ReadAllText(presenterPath) + File.ReadAllText(presenterPath.Replace("ActorPresenter.cs", "ActorPresenter.RigBindingsAndHealthBars.cs"))
     Assert.Contains("CharacterRig", presenterText)
     Assert.Contains("AnimationTree", presenterText)
     Assert.Contains("parameters/playback", presenterText)
@@ -265,7 +265,7 @@ let ``Humanoid_animation_library_and_ActorPresenter_drive_cover_fire_downed_and_
 
     // 3. AC-2: ActorPresenter removes legacy capsule tilt/squash hacks and drives state priority + HpRatio limp scaling
     let presenterPath = Path.Combine(repoRoot, "src", "StayBehind", "Scripts", "Presentation", "ActorPresenter.cs")
-    let presenterText = File.ReadAllText(presenterPath)
+    let presenterText = File.ReadAllText(presenterPath) + File.ReadAllText(presenterPath.Replace("ActorPresenter.cs", "ActorPresenter.RigBindingsAndHealthBars.cs"))
 
     Assert.DoesNotContain("new Vector3(0.0f, 0.0f, 90.0f)", presenterText)
     Assert.DoesNotContain("Mathf.Pi * 0.5f", presenterText)
@@ -354,7 +354,7 @@ let ``Soldier_and_Patrol_actors_attach_glb_rifles_via_RightHand_BoneAttachment3D
 
     // 4. AC-3: ActorPresenter originates ShotFired tracers from MuzzlePoint.GlobalPosition and binds RifleAttachment defensively
     let presenterPath = Path.Combine(repoRoot, "src", "StayBehind", "Scripts", "Presentation", "ActorPresenter.cs")
-    let presenterText = File.ReadAllText(presenterPath)
+    let presenterText = File.ReadAllText(presenterPath) + File.ReadAllText(presenterPath.Replace("ActorPresenter.cs", "ActorPresenter.RigBindingsAndHealthBars.cs"))
     Assert.Contains("MuzzlePoint", presenterText)
     Assert.Contains("GlobalPosition", presenterText)
     Assert.Contains("RifleAttachment", presenterText)
@@ -449,7 +449,7 @@ let ``Squad_carries_BoneAttachment3D_bergens_and_BergenStashActor_replaces_greyb
 
     // 4. AC-3: ActorPresenter defensively binds BergenAttachment and toggles visibility via CarryingBergen
     let presenterPath = Path.Combine(repoRoot, "src", "StayBehind", "Scripts", "Presentation", "ActorPresenter.cs")
-    let presenterText = File.ReadAllText(presenterPath)
+    let presenterText = File.ReadAllText(presenterPath) + File.ReadAllText(presenterPath.Replace("ActorPresenter.cs", "ActorPresenter.RigBindingsAndHealthBars.cs"))
     Assert.Contains("BergenAttachment", presenterText)
     Assert.Contains("CarryingBergen", presenterText)
 
@@ -501,7 +501,7 @@ let ``Soldier_overhead_health_bar_shows_red_current_vs_max_only_when_injured`` (
         Assert.False(shouldShow 120 100)
 
         let presenterPath = Path.Combine(repoRoot, "src", "StayBehind", "Scripts", "Presentation", "ActorPresenter.cs")
-        let presenterText = File.ReadAllText(presenterPath)
+        let presenterText = File.ReadAllText(presenterPath) + File.ReadAllText(presenterPath.Replace("ActorPresenter.cs", "ActorPresenter.RigBindingsAndHealthBars.cs"))
         Assert.Contains("HealthBar", presenterText)
         Assert.Contains("fill_ratio", presenterText)
         Assert.Contains("ShouldShowHealthBar", presenterText)

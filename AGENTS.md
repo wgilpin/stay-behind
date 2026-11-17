@@ -19,3 +19,4 @@
 - **Headless Multi-Scene Navmesh Sync:** In sequential `--script` scene checks sharing one `World3D` navigation map RID, wait until `NavigationServer3D.map_get_iteration_id` strictly increases above its pre-load value rather than checking `> 0`.
 - F# compile order: a module that uses `SimulationPresets` must come after it in `StayBehind.Core.fsproj`.
 - **Positioned kit keys:** add new keys to `Loadout.isPositionedKitKey` so `Interop` routes them to `UseKitItemAt`; new `SimulationSnapshotDto` arrays go on as trailing ctor args and older arities stay as overloads.
+- **Presenter source scans:** tests forbid the text `BoxMesh` in every `ActorPresenter*.cs` file, even in comments, and read `ActorPresenter.cs` by exact path, so run the full suite after moving code out of it.
