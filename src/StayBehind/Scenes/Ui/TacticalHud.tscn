@@ -797,6 +797,15 @@ theme_override_font_sizes/font_size = 13
 tooltip_text = "Aim frag grenade (G)"
 text = "FRAG x1"
 
+[node name="KitSmokeButton" type="Button" parent="BottomLeft/SelectedSoldierCard/MarginContainer/CardStack/SelectedKitBar/KitOrdnanceRow"]
+layout_mode = 2
+focus_mode = 0
+mouse_filter = 0
+toggle_mode = true
+theme_override_font_sizes/font_size = 13
+tooltip_text = "Aim smoke grenade (16m)"
+text = "SMOKE x0"
+
 [node name="KitOrdnanceLabel" type="Label" parent="BottomLeft/SelectedSoldierCard/MarginContainer/CardStack/SelectedKitBar/KitOrdnanceRow"]
 layout_mode = 2
 size_flags_horizontal = 3

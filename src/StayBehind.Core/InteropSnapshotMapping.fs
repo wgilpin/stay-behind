@@ -297,6 +297,18 @@ module internal InteropSnapshotMapping =
                   TotalSeconds = g.TotalSeconds })
             |> List.toArray
 
+        let smokeCloudDtos : ActiveSmokeCloudDto[] =
+            state.ActiveSmokeClouds
+            |> List.filter (fun c -> c.FuseRemainingSeconds <= 0.0f)
+            |> List.map (fun c ->
+                { Id = c.Id
+                  ThrowerId = ActorId.value c.ThrowerId
+                  Center = c.Center
+                  Radius = c.Radius
+                  RemainingSeconds = c.RemainingSeconds
+                  TotalSeconds = c.TotalSeconds })
+            |> List.toArray
+
         let hasSiteRadioConfirmTimer, siteRadioConfirmRemainingSeconds =
             match state.SiteRadioConfirmRemainingSeconds with
             | Some rem -> true, max 0.0f rem
@@ -352,7 +364,8 @@ module internal InteropSnapshotMapping =
             activeGrenadeDtos,
             hasSiteRadioConfirmTimer,
             siteRadioConfirmRemainingSeconds,
-            tacticalFixtureDtos)
+            tacticalFixtureDtos,
+            smokeCloudDtos)
 
     let private toCommandList (commands: IReadOnlyList<PlayerCommandDto>) : PlayerCommand list =
         if isNull commands then
@@ -364,7 +377,10 @@ module internal InteropSnapshotMapping =
                   | PlayerCommandKind.ThrowGrenade when not (String.IsNullOrWhiteSpace c.ActorId) ->
                       yield ThrowGrenade(ActorId c.ActorId, c.Destination)
                   | PlayerCommandKind.UseKitItem when not (String.IsNullOrWhiteSpace c.ActorId) && not (String.IsNullOrWhiteSpace c.TargetId) ->
-                      yield UseKitItem(ActorId c.ActorId, c.TargetId)
+                      if Loadout.isSmokeKitKey c.TargetId then
+                          yield UseKitItemAt(ActorId c.ActorId, c.TargetId, c.Destination)
+                      else
+                          yield UseKitItem(ActorId c.ActorId, c.TargetId)
                   | PlayerCommandKind.MoveSoldier ->
                       yield MoveSoldier(ActorId c.ActorId, c.Destination)
                   | PlayerCommandKind.AttackTarget when not (String.IsNullOrWhiteSpace c.TargetId) ->
@@ -571,7 +587,11 @@ module internal InteropSnapshotMapping =
                 | CheckInMissed(corpseNodeId, postAnchor) ->
                     makeEventDto SimEventKind.CheckInMissed "" (NodeId.value corpseNodeId) postAnchor postAnchor true 0 0 AcousticTier.LoudUnsuppressed
                 | BreachOpened(actorId, nodeId, pos) ->
-                    makeEventDto SimEventKind.BreachOpened (ActorId.value actorId) (NodeId.value nodeId) pos pos true 0 0 AcousticTier.MeleeSilent)
+                    makeEventDto SimEventKind.BreachOpened (ActorId.value actorId) (NodeId.value nodeId) pos pos true 0 0 AcousticTier.MeleeSilent
+                | SmokeThrown(cloudId, throwerId, origin, target) ->
+                    makeEventDto SimEventKind.SmokeThrown (ActorId.value throwerId) (cloudId.ToString()) origin target true cloudId 0 AcousticTier.MeleeSilent
+                | SmokeDissipated(cloudId, pos) ->
+                    makeEventDto SimEventKind.SmokeDissipated "" (cloudId.ToString()) pos pos true cloudId 0 AcousticTier.MeleeSilent)
             |> List.toArray
 
         StepResultDto(nextState, ToSnapshot nextState, eventDtos)

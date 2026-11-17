@@ -550,7 +550,8 @@ module internal SimulationCommands =
                 nextSoldiers, nextDrone, bergenCache, cachedLoot, weather, roe, revEvents
             else
                 soldiers, droneOpt, bergenCache, cachedLoot, weather, roe, revEvents
-        | ThrowGrenade _ ->
+        | ThrowGrenade _
+        | UseKitItemAt _ ->
             soldiers, droneOpt, bergenCache, cachedLoot, weather, roe, revEvents
         | UseKitItem(actorId, itemKey) ->
             let nextSoldiers =

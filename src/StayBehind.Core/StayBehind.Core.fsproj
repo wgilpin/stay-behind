@@ -20,6 +20,7 @@
     <Compile Include="Sabotage.fs" />
     <Compile Include="Ai.fs" />
     <Compile Include="SimulationPresets.fs" />
+    <Compile Include="AmbushOrdnance.fs" />
     <Compile Include="SimulationCommands.fs" />
     <Compile Include="SimulationInteractions.fs" />
     <Compile Include="SimulationSoldiers.fs" />
@@ -32,6 +33,7 @@
     <Compile Include="OperationRaidFold.fs" />
     <Compile Include="Operation.fs" />
     <Compile Include="InteropSimulationDtos.fs" />
+    <Compile Include="InteropOrdnanceDtos.fs" />
     <Compile Include="InteropSimulationSnapshotDto.fs" />
     <Compile Include="InteropOperationDtos.fs" />
     <Compile Include="InteropSnapshotMapping.fs" />
