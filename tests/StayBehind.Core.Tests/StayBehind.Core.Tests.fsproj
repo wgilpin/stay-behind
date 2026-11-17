@@ -91,6 +91,7 @@
     <Compile Include="UpgradedPoiRoutesTests.fs" />
     <Compile Include="SmokeSightlineTests.fs" />
     <Compile Include="ClaymoreAmbushTests.fs" />
+    <Compile Include="OrdnanceKitTargetingTests.fs" />
   </ItemGroup>
 
   <ItemGroup>

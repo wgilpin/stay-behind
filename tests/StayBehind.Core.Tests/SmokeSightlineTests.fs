@@ -289,7 +289,6 @@ let ``Kit_bar_smoke_button_enters_16m_targeting_and_dispatches_UseKitItemAt`` ()
 
         // Cancel paths: Esc/clear-selection and right-click both leave targeting without a command.
         let cs = File.ReadAllText(Path.Combine(repoRoot, "src", "StayBehind", "Scripts", "Input", "CommandController.cs"))
-        Assert.Contains("_ordnanceTargetKind == OrdnanceTargetKind.Smoke", cs)
-        Assert.Contains("SetGrenadeTargetingMode(false);\n            return true;", cs.Replace("\r\n", "\n"))
+        Assert.Contains("ShouldCancelOrdnanceTargetingOnInput(_isGrenadeTargetingMode, _ordnanceTargetKind, isEscape: false)", cs)
         let sel = File.ReadAllText(Path.Combine(repoRoot, "src", "StayBehind", "Scripts", "Input", "CommandController.RaycastAndSelection.cs"))
         Assert.Contains("SetGrenadeTargetingMode(false)", sel))

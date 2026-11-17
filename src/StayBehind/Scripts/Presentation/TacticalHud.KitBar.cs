@@ -220,6 +220,7 @@ public partial class TacticalHud
 
     private void BindKitBarNodes()
     {
+        BindKitOrdnanceNodes();
         _selectedKitBar = GetNodeOrNull<Control>(SelectedKitBarPath);
         _kitPrimaryButton = GetNodeOrNull<Button>(KitPrimaryButtonPath);
         _kitSidearmButton = GetNodeOrNull<Button>(KitSidearmButtonPath);
@@ -239,6 +240,7 @@ public partial class TacticalHud
 
     private void UnbindKitBarNodes()
     {
+        UnbindKitOrdnanceNodes();
         if (_kitPrimaryButton != null) _kitPrimaryButton.Pressed -= OnKitPrimaryPressed;
         if (_kitSidearmButton != null) _kitSidearmButton.Pressed -= OnKitSidearmPressed;
         if (_kitDaggerButton != null) _kitDaggerButton.Pressed -= OnKitDaggerPressed;
@@ -255,8 +257,10 @@ public partial class TacticalHud
     private void UpdateSelectedKitBar(SoldierSnapshotDto? soldier)
     {
         bool smokeTargeting = _commandController != null && _commandController.IsSmokeTargetingMode;
+        bool otherOrdnanceTargeting = smokeTargeting ||
+            (_commandController != null && _commandController.IsClaymoreTargetingMode);
         var state = soldier.HasValue
-            ? BuildSelectedKitBarState(soldier.Value, _isGrenadeTargetingMode && !smokeTargeting)
+            ? BuildSelectedKitBarState(soldier.Value, _isGrenadeTargetingMode && !otherOrdnanceTargeting)
             : default;
 
         if (_selectedKitBar != null)
@@ -278,6 +282,8 @@ public partial class TacticalHud
             bool smokeEnabled = IsKitSmokeButtonEnabled(soldier.Value);
             ApplyKitButtonState(_kitSmokeButton, FormatKitSmokeButtonText(soldier.Value), smokeEnabled, smokeTargeting && smokeEnabled);
         }
+
+        UpdateKitClaymoreButtons(_kitBarSnapshot, soldier);
 
         if (_kitEntryToolLabel != null)
         {
