@@ -43,7 +43,12 @@ Updated: 2026-11-17
   - [x] epic-04-ordnance-vfx-audio — merged 2026-11-17
   - [x] epic-05-claymore-two-click-facing — merged 2026-11-17
 
-- [ ] 04-two-mode-sabotage — pending
+- [ ] 04-two-mode-sabotage — in progress
+  - [ ] epic-01-pe8-ghost-timer-core — pending
+  - [ ] epic-02-silent-thermite-core — pending
+  - [ ] epic-03-offmap-resolution-fold — pending
+  - [ ] epic-04-sabotage-bridge-hud — pending
+  - [ ] epic-05-sabotage-fixture-scenes — pending
 
 ## Notes for a fresh session
 
