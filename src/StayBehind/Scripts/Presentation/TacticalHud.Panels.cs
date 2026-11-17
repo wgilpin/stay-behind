@@ -224,6 +224,7 @@ public partial class TacticalHud
 
     private void UpdateSelectedSoldierCard(SimulationSnapshotDto snapshot)
     {
+        _kitBarSnapshot = snapshot;
         if (_selectedSoldierCard == null)
         {
             return;
