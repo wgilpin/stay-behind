@@ -24,7 +24,7 @@ Updated: 2026-11-16
 - [ ] 01-loadout-kit-bar — in progress
   - [x] epic-01-loadout-armoury-and-use-kit-item — merged 2026-11-16
   - [x] epic-02-hideout-loadout-assignment-ui — merged 2026-11-16
-  - [ ] epic-03-tactical-kit-bar-and-iss2-fix — pending
+  - [x] epic-03-tactical-kit-bar-and-iss2-fix — reviewed 2026-11-16
 
 - [ ] 02-acoustics-corpse-discovery — pending
 

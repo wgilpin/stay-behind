@@ -14,7 +14,7 @@ or `dropped`. This file records issues. It never records stage status.
 ## ISS-2 — Grounding a HoverLocked drone via G loses priority when selected soldier holds grenades
 
 **Raised:** 2026-11-16
-**Status:** open
-**Lands in:** unplanned
+**Status:** fixed
+**Lands in:** epic-03-tactical-kit-bar-and-iss2-fix
 
-`CommandController.cs` (`epic-03-grenades-command-vfx-and-finale`) routes `G` (`throw_grenade` / `ground_drone`) through `HandleToggleGrenadeTargeting()` before the fallback `HandleGroundDrone()`, so a `HoverLocked` drone (`_isDroneControlMode == false`) cannot be grounded with `G` while the selected soldier has grenades.
+`CommandController.cs` (`epic-03-grenades-command-vfx-and-finale`) routes `G` (`throw_grenade` / `ground_drone`) through `HandleToggleGrenadeTargeting()` before the fallback `HandleGroundDrone()`, so a `HoverLocked` drone (`_isDroneControlMode == false`) cannot be grounded with `G` while the selected soldier has grenades. Fixed in `CommandController.KitActions.cs` (`HandleGKeyPressed` / `ResolveGKeyAction`) so `HandleGroundDrone()` runs before `HandleRetrieveBergens()` and `HandleToggleGrenadeTargeting()`.

@@ -44,3 +44,69 @@ When the player clicks a living squadmate during a raid, `SelectedSoldierCard` d
 - Keep `CommandController.cs` (`686L`) well under `750` lines by placing kit-action resolution/dispatch and `ResolveGKeyAction` helpers in `CommandController.KitActions.cs`, only touching the `G`-key dispatch branch in `CommandController.cs`.
 - Do NOT break `Key.Key1` / `Key.Key2` / `Key.Key3` (`WeaponsHold`, `WeaponsTight`, `WeaponsFree` ROE hotkeys in `CommandController.cs:156-170`) — keep kit bar mouse-clickable (and optional non-conflicting shortcuts if needed, or button-driven).
 - Note `AGENTS.md`: run headless Godot `--script` outside the sandbox with `HOME=/tmp/godot_home`.
+
+---
+
+## Build note — 2026-11-16
+
+**Result:** green
+
+### Tasks done
+
+- Added `src/StayBehind/Scripts/Input/CommandController.KitActions.cs` with pure `TryResolveUseKitWeaponCommand` and `ResolveGKeyAction` (`GKeyActionKind`) helpers plus `HandleUseKitWeapon`, `HandleSelectKitWeaponSlot`, `HandleUseKitFragGrenade`, and `HandleGKeyPressed` (`HandleGroundDrone` -> `HandleRetrieveBergens` -> `HandleToggleGrenadeTargeting`).
+- Updated `src/StayBehind/Scripts/Input/CommandController.cs` so `G` (`throw_grenade` / `ground_drone`) routes through `HandleGKeyPressed()`, fixing `ISS-2` while preserving `Key.Key1` / `Key.Key2` / `Key.Key3` ROE hotkeys and keeping `CommandController.cs` at `683` lines (`< 750`).
+- Updated `docs/sdlc/issues.md` to mark `ISS-2` as `fixed` landing in `epic-03-tactical-kit-bar-and-iss2-fix`.
+- Added `src/StayBehind/Scripts/Presentation/TacticalHud.KitBar.cs` with `SelectedKitBarState`, `BuildSelectedKitBarState`, kit formatting helpers, active/inactive/disabled `StyleBoxFlat` overrides, read-only kit strip properties, and button click wiring into `CommandController.HandleUseKitWeapon` / `HandleUseKitFragGrenade`, wired via `TacticalHud.BannersAndWiring.cs`, `TacticalHud.Panels.cs`, and `TacticalHud.cs`.
+- Added `SelectedKitBar` (`KitWeaponsRow` with `KitPrimaryButton`, `KitSidearmButton`, `KitDaggerButton`; `KitGearRow` with `KitEntryToolLabel`; `KitOrdnanceRow` with `KitFragButton`, `KitOrdnanceLabel`) to `src/StayBehind/Scenes/Ui/TacticalHud.tscn` with `mouse_filter = 0` and `focus_mode = 0` on all buttons, `mouse_filter = 2` on all non-button controls, and zero `BoxMesh`.
+
+### Tests added
+
+- `tests/StayBehind.Core.Tests/TacticalKitBarTests.fs` (registered in `tests/StayBehind.Core.Tests/StayBehind.Core.Tests.fsproj`):
+  - `TacticalHud_kit_bar_renders_carried_kit_enforces_mouse_filter_and_dispatches_UseKitItem`
+  - `CommandController_G_key_grounds_HoverLocked_drone_before_grenade_targeting_ISS2`
+
+### Suite result
+
+- `/usr/local/share/dotnet/dotnet build StayBehind.sln && /usr/local/share/dotnet/dotnet test tests/StayBehind.Core.Tests --no-build`
+- `Build succeeded. 0 Warning(s) 0 Error(s)`
+- `Passed!  - Failed:     0, Passed:   250, Skipped:     0, Total:   250, Duration: 328 ms - StayBehind.Core.Tests.dll (net10.0)`
+- Batched headless Godot check (`HOME=/tmp/godot_home /Applications/Godot_mono.app/Contents/MacOS/Godot --headless --path src/StayBehind --script /tmp/verify_epic03_headless.gd`): `HEADLESS_EPIC03_OK` (instantiated `HideoutScreen.tscn`, `TacticalHud.tscn`, and `RaidHost.tscn`, verified `SelectedKitBar` `mouse_filter`/`focus_mode`, `KitFragButton` toggle, and `HandleGKeyPressed` drone-grounding priority over grenade targeting).
+
+### Deviations from the plan
+
+- Kept all kit-strip formatting helpers (`FormatKitPrimaryWeaponText`, `FormatKitSidearmText`, `FormatKitEntryToolText`, `FormatKitOrdnanceSummaryText`) inside `TacticalHud.KitBar.cs` instead of modifying `TacticalHud.Formatting.cs`, and added the 1-line bind/update hooks in `TacticalHud.BannersAndWiring.cs` and `TacticalHud.Panels.cs`.
+
+### Follow-ups
+
+- None.
+
+### Tooling / Invariant candidates
+
+- None.
+
+---
+
+## Review — 2026-11-16
+
+**Verdict:** pass
+
+### Acceptance criteria
+
+| AC | Met | Proved by |
+|---|---|---|
+| AC-1 | yes | `TacticalKitBarTests.TacticalHud_kit_bar_renders_carried_kit_enforces_mouse_filter_and_dispatches_UseKitItem` |
+| AC-2 | yes | `TacticalKitBarTests.TacticalHud_kit_bar_renders_carried_kit_enforces_mouse_filter_and_dispatches_UseKitItem` + `ShadersAtmosphereTests` + headless Godot (`HEADLESS_EPIC03_OK`) |
+| AC-3 | yes | `TacticalKitBarTests.TacticalHud_kit_bar_renders_carried_kit_enforces_mouse_filter_and_dispatches_UseKitItem` |
+| AC-4 | yes | `TacticalKitBarTests.CommandController_G_key_grounds_HoverLocked_drone_before_grenade_targeting_ISS2` |
+
+### Drift
+
+None.
+
+### Findings
+
+None.
+
+### Follow-ups
+
+None.

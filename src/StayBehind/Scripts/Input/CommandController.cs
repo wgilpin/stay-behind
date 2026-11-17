@@ -126,10 +126,7 @@ public partial class CommandController : Node
 
         if ((IsActionOrKeyPressed(@event, "throw_grenade", Key.G) ||
              IsActionOrKeyPressed(@event, "ground_drone", Key.G)) &&
-            ((_isDroneControlMode && HandleGroundDrone()) ||
-             HandleRetrieveBergens() ||
-             HandleToggleGrenadeTargeting() ||
-             HandleGroundDrone()))
+            HandleGKeyPressed())
         {
             GetViewport()?.SetInputAsHandled();
             return;

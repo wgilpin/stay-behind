@@ -58,6 +58,7 @@ public partial class TacticalHud
         _selectedBergenLootLabel = GetNodeOrNull<Label>(SelectedBergenLootLabelPath);
         _selectedSearchLabel = GetNodeOrNull<Label>(SelectedSearchLabelPath);
         _selectedSearchBar = GetNodeOrNull<ProgressBar>(SelectedSearchBarPath);
+        BindKitBarNodes();
     }
 
     private void InitializeDefaultHudState()
