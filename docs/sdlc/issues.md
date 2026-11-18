@@ -117,7 +117,7 @@ From the DC-10 playtest. Patrols surround the mast, so there is no way to plant 
 ## ISS-14 — Replace woodland exit golf flag/ring with a 1.5m hinged grass-topped shaft hatch and entry/exit climb sequences
 
 **Raised:** 2026-11-18
-**Status:** scheduled
+**Status:** fixed 2026-11-18
 **Lands in:** epic-07-hideout-hatch-entry-exit
 
 `BaseEntrancePresenter.cs` currently renders a green `PerimeterRing` and flag (`MarkerPost`, `MarkerBeaconCap`, `MarkerPennant`) with soldiers visible at spawn from frame 0. Replace it with a `1.5m × 1.5m` hinged, grass-topped shaft hatch that starts closed with soldiers hidden, swings open for all 4 soldiers to climb quickly out at raid start then closes, and opens for survivors to climb down and closes when extracted back at the hideout.

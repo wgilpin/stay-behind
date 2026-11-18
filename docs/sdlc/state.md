@@ -51,7 +51,7 @@ Updated: 2026-11-18
   - [x] epic-04-sabotage-bridge-hud — merged 2026-11-18
   - [x] epic-05-sabotage-fixture-scenes — merged 2026-11-18 (DC-10 partial, user override)
   - [x] epic-06-whole-squad-selection — merged 2026-11-18
-  - [x] epic-07-hideout-hatch-entry-exit — reviewed 2026-11-18
+  - [x] epic-07-hideout-hatch-entry-exit — merged 2026-11-18
 
 ## Notes for a fresh session
 
