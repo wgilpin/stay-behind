@@ -67,6 +67,7 @@ public partial class ActorPresenter
     {
         PresentSmokeClouds(snapshot);
         PresentClaymores(snapshot, events);
+        PresentSabotageFixtures(snapshot, events);
     }
 
     private void PresentSmokeClouds(SimulationSnapshotDto snapshot)
@@ -295,5 +296,6 @@ public partial class ActorPresenter
         }
         _claymoreNodes.Clear();
         _claymoreFacings.Clear();
+        ResetSabotageFixtureCaches();
     }
 }

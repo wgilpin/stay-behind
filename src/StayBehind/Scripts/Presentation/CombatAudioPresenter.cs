@@ -297,6 +297,12 @@ public partial class CombatAudioPresenter : Node3D
                 is2DSting = false;
                 return TryResolveCovertOrdnanceCue(ev.Kind, out cueKey);
 
+            case SimEventKind.Pe8Armed:
+            case SimEventKind.ThermiteStarted:
+            case SimEventKind.FixtureDestroyed:
+                is2DSting = false;
+                return TryResolveSabotageCue(ev.Kind, ev.AcousticTier, out cueKey);
+
             default:
                 cueKey = string.Empty;
                 is2DSting = false;
@@ -417,6 +423,9 @@ public partial class CombatAudioPresenter : Node3D
                 case SimEventKind.SmokeThrown:
                 case SimEventKind.ClaymoreEmplaced:
                 case SimEventKind.ClaymoreDetonated:
+                case SimEventKind.Pe8Armed:
+                case SimEventKind.ThermiteStarted:
+                case SimEventKind.FixtureDestroyed:
                     HandleActionOrStingEvent(ev);
                     break;
             }

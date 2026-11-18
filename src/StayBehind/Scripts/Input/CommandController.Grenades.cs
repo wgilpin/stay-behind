@@ -19,6 +19,8 @@ public partial class CommandController
         Smoke = 1,
         ClaymoreTripwire = 2,
         ClaymoreCommand = 3,
+        Pe8 = 4,
+        Thermite = 5,
     }
 
     private OrdnanceTargetKind _ordnanceTargetKind = OrdnanceTargetKind.Frag;
@@ -86,6 +88,11 @@ public partial class CommandController
         if (IsClaymoreTargetKind(kind))
         {
             return AmbushClaymores.EmplaceRangeMeters;
+        }
+
+        if (IsSabotageTargetKind(kind))
+        {
+            return Sabotage.PlantRangeMeters;
         }
 
         return kind == OrdnanceTargetKind.Smoke

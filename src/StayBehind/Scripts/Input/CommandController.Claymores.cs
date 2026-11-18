@@ -19,12 +19,13 @@ public partial class CommandController
     /// only Smoke/Claymore targeting (Frag right-click keeps its existing throw behaviour).
     /// </summary>
     public static bool ShouldCancelOrdnanceTargetingOnInput(bool isTargetingMode, OrdnanceTargetKind kind, bool isEscape) =>
-        isTargetingMode && (isEscape || kind == OrdnanceTargetKind.Smoke || IsClaymoreTargetKind(kind));
+        isTargetingMode && (isEscape || kind == OrdnanceTargetKind.Smoke || IsClaymoreTargetKind(kind) || IsSabotageTargetKind(kind));
 
     public static string ResolveOrdnanceKitKey(OrdnanceTargetKind kind) => kind switch
     {
         OrdnanceTargetKind.ClaymoreTripwire => ClaymoreTripwireKitKey,
         OrdnanceTargetKind.ClaymoreCommand => ClaymoreCommandKitKey,
+        OrdnanceTargetKind.Pe8 or OrdnanceTargetKind.Thermite => ResolveSabotageKitKey(kind),
         _ => "smoke",
     };
 
@@ -32,6 +33,7 @@ public partial class CommandController
     {
         OrdnanceTargetKind.Frag => soldier.Grenades,
         OrdnanceTargetKind.Smoke => soldier.SmokeGrenades,
+        OrdnanceTargetKind.Pe8 or OrdnanceTargetKind.Thermite => ResolveSabotageCarriedCount(kind, soldier),
         _ => soldier.ClaymoreMines,
     };
 

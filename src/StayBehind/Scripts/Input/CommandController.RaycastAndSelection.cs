@@ -522,7 +522,7 @@ public partial class CommandController
             {
                 if (nodes[i].Kind == LootNodeKind.CommsRelay)
                 {
-                    return snapshot.CanRigRelay;
+                    return false; // PE8/thermite kit items plant sabotage; Interact no longer rigs the relay.
                 }
 
                 return nodes[i].Contents != null && nodes[i].Contents.Length > 0;

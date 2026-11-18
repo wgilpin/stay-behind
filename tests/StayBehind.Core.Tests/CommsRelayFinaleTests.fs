@@ -337,18 +337,18 @@ let ``LootInteractablePresenter_CommandController_and_TacticalHud_present_CommsR
         let relayDto = readySnap.LootNodes |> Array.find (fun n -> n.Id = "relay-comms")
         Assert.True(shouldDisplay.Invoke(null, [| box relayDto |]) :?> bool)
 
-        Assert.Equal("[LOCKED: NEED DEMO+CODES]", formatLabel.Invoke(null, [| box relayDto; box lockedSnap |]) :?> string)
-        Assert.Equal("[RIG CHARGES]", formatLabel.Invoke(null, [| box relayDto; box readySnap |]) :?> string)
+        Assert.Equal("[NEED PE8 OR THERMITE]", formatLabel.Invoke(null, [| box relayDto; box lockedSnap |]) :?> string)
+        Assert.Equal("[PLANT PE8 / THERMITE]", formatLabel.Invoke(null, [| box relayDto; box readySnap |]) :?> string)
         Assert.Equal("[RIGGED — EXTRACT!]", formatLabel.Invoke(null, [| box relayDto; box riggedSnap |]) :?> string)
 
         Assert.False(canInteract.Invoke(null, [| box lockedSnap; box "relay-comms" |]) :?> bool)
-        Assert.True(canInteract.Invoke(null, [| box readySnap; box "relay-comms" |]) :?> bool)
+        Assert.False(canInteract.Invoke(null, [| box readySnap; box "relay-comms" |]) :?> bool)
         Assert.False(canInteract.Invoke(null, [| box riggedSnap; box "relay-comms" |]) :?> bool)
 
         Assert.Equal("", formatObjective.Invoke(null, [| box (Interop.ToSnapshot (Interop.CreateScenario { BaseMoveSpeed = 5.0f; ArrivalRadius = 0.25f; Spawns = [||] })) |]) :?> string)
-        Assert.Equal("RELAY: NEED DEMO + CODES", formatObjective.Invoke(null, [| box lockedSnap |]) :?> string)
-        Assert.Equal("RELAY: RIG CHARGES", formatObjective.Invoke(null, [| box readySnap |]) :?> string)
-        Assert.Equal("RELAY: RIGGED — EXTRACT!", formatObjective.Invoke(null, [| box riggedSnap |]) :?> string)
+        Assert.Equal("RELAY: NO CHARGE CARRIED", formatObjective.Invoke(null, [| box lockedSnap |]) :?> string)
+        Assert.Equal("RELAY: READY — PLANT CHARGE", formatObjective.Invoke(null, [| box readySnap |]) :?> string)
+        Assert.Equal("RELAY: PE8 ARMED 60s — EXTRACT!", formatObjective.Invoke(null, [| box riggedSnap |]) :?> string)
     )
 
 [<Fact>]

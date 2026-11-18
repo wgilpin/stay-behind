@@ -96,6 +96,7 @@
     <Compile Include="SabotagePe8Tests.fs" />
     <Compile Include="SabotageThermiteTests.fs" />
     <Compile Include="SabotageResolutionTests.fs" />
+    <Compile Include="SabotageBridgeHudTests.fs" />
   </ItemGroup>
 
   <ItemGroup>
