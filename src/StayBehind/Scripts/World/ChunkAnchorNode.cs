@@ -21,6 +21,8 @@ public enum ChunkAnchorKind
     PatrolWaypoint = 11,
     WireFenceBreach = 12,
     LockedDoorBreach = 13,
+    ExteriorPe8Target = 14,
+    InteriorThermiteTarget = 15,
 }
 
 /// <summary>
@@ -143,6 +145,20 @@ public partial class ChunkAnchorNode : Marker3D
                     tacticalFixtures.Add(new ChunkTacticalFixtureDescriptor(
                         id,
                         TacticalFixtureKind.LockedDoorBreach,
+                        localPos,
+                        anchor.FixtureLabel));
+                    break;
+                case ChunkAnchorKind.ExteriorPe8Target:
+                    tacticalFixtures.Add(new ChunkTacticalFixtureDescriptor(
+                        id,
+                        TacticalFixtureKind.ExteriorPe8Target,
+                        localPos,
+                        anchor.FixtureLabel));
+                    break;
+                case ChunkAnchorKind.InteriorThermiteTarget:
+                    tacticalFixtures.Add(new ChunkTacticalFixtureDescriptor(
+                        id,
+                        TacticalFixtureKind.InteriorThermiteTarget,
                         localPos,
                         anchor.FixtureLabel));
                     break;

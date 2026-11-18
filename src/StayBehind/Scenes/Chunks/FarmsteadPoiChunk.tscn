@@ -1,4 +1,4 @@
-[gd_scene load_steps=38 format=3 uid="uid://c8farmsteadpoichunk01"]
+[gd_scene load_steps=40 format=3 uid="uid://c8farmsteadpoichunk01"]
 
 [ext_resource type="Script" path="res://Scripts/World/ChunkAnchorNode.cs" id="1_anchor"]
 [ext_resource type="Material" path="res://Assets/Environment/mat_uk_pasture_grass.tres" id="2_grass"]
@@ -104,6 +104,18 @@ material = ExtResource("13_timber")
 top_radius = 0.075
 bottom_radius = 0.09
 height = 1.55
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_vehicle_body"]
+material = ExtResource("14_iron")
+top_radius = 0.5
+bottom_radius = 0.5
+height = 2.6
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_vehicle_wheel"]
+material = ExtResource("13_timber")
+top_radius = 0.45
+bottom_radius = 0.45
+height = 0.3
 
 [node name="FarmsteadPoi" type="Node3D"]
 metadata/chunk_id = "farmstead_poi"
@@ -363,7 +375,34 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.85, 0, -12.35)
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -11.2, 0.775, -16.8)
 mesh = SubResource("CylinderMesh_lookout_post")
 
+[node name="PatrolVehicleBody" type="MeshInstance3D" parent="FarmsteadProps"]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, -7, 0.85, -5)
+mesh = SubResource("CylinderMesh_vehicle_body")
+
+[node name="PatrolVehicleWheelNorthWest" type="MeshInstance3D" parent="FarmsteadProps"]
+transform = Transform3D(0, 1, 0, -1, 0, 0, 0, 0, 1, -7.6, 0.45, -5.9)
+mesh = SubResource("CylinderMesh_vehicle_wheel")
+
+[node name="PatrolVehicleWheelNorthEast" type="MeshInstance3D" parent="FarmsteadProps"]
+transform = Transform3D(0, 1, 0, -1, 0, 0, 0, 0, 1, -6.4, 0.45, -5.9)
+mesh = SubResource("CylinderMesh_vehicle_wheel")
+
+[node name="PatrolVehicleWheelSouthWest" type="MeshInstance3D" parent="FarmsteadProps"]
+transform = Transform3D(0, 1, 0, -1, 0, 0, 0, 0, 1, -7.6, 0.45, -4.1)
+mesh = SubResource("CylinderMesh_vehicle_wheel")
+
+[node name="PatrolVehicleWheelSouthEast" type="MeshInstance3D" parent="FarmsteadProps"]
+transform = Transform3D(0, 1, 0, -1, 0, 0, 0, 0, 1, -6.4, 0.45, -4.1)
+mesh = SubResource("CylinderMesh_vehicle_wheel")
+
 [node name="Anchors" type="Node3D" parent="."]
+
+[node name="VehicleThermiteAnchor" type="Marker3D" parent="Anchors"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7, 0, -5)
+script = ExtResource("1_anchor")
+Kind = 15
+AnchorId = "farm-vehicle"
+FixtureLabel = "Patrol Vehicle"
 
 [node name="SouthSocket" type="Marker3D" parent="Anchors"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 30)

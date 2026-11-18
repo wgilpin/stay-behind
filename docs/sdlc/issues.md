@@ -89,3 +89,19 @@ From Phase 05 reviews. `architecture.md` L76 names `CommandController.KitActions
 **Lands in:** epic-05-claymore-two-click-facing
 
 `CommandController.Claymores.cs` / `CommandController.Grenades.cs` and `AmbushClaymores.fs` (`emplaceOne`) currently emplace a Claymore on a single click facing away from the soldier. Requires a two-click flow: select Claymore (grenade placement cursor) → click 1 in 3m range sets position and switches to a target/aim cursor → click 2 aims the mine's facing and dispatches emplacement.
+
+## ISS-11 — Phase 04 review follow-ups
+
+**Raised:** 2026-11-18
+**Status:** open
+**Lands in:** unplanned
+
+From Phase 04 reviews. HUD label and colour use PE8-only `CanRigRelay`, so a thermite-only carrier sees "[NEED PE8 OR THERMITE]" (`LootInteractablePresenter.cs`, `TacticalHud.Panels.cs`). `SpatialSensorService.TryGetInteractTargetPosition` still offers the relay node. `spotBurning` lets non-responders or QRF members start the radio call, and a wrecked fixture can restart a cancelled call. The 1.5x QRF slowdown covers the first countdown only. The relay rack rigs the relay when the burn starts, but AC-5 of epic 02 says "destroyed". PE8 and thermite charges are not consumed from the Armoury when planted. Update architecture.md for the 15-point post-blast alert bonus and the rack-win rule.
+
+## ISS-12 — No quiet route to the Roadside Relay mast, and PE8 fuse may be too short
+
+**Raised:** 2026-11-18
+**Status:** open
+**Lands in:** unplanned
+
+From the DC-10 playtest. Patrols surround the mast, so there is no way to plant PE8 without engaging them. The 60s fuse ran out before the squad reached the woodland base, so the off-map extract path is hard to reach. Check the patrol layout and bypass routes in RoadsideRelayPoiChunk.tscn and tune Sabotage.Pe8DelaySeconds. Also: the hideout screen still shows the old DEMO PARTS / RELAY CODES line.
