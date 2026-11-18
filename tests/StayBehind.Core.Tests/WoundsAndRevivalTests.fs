@@ -241,3 +241,60 @@ let ``ReviveAlly_is_rejected_without_kits_or_on_invalid_targets_and_enforces_Rev
     Assert.Equal(25, s2Second.Hp)
     Assert.Equal(25, s2Second.RevivedCap)
     Assert.Equal(0, secondReviveStep.Snapshot.FirstAidKits)
+
+[<Fact>]
+let ``ISS_13_injured_soldier_move_speed_floors_at_twenty_five_percent_of_max_speed`` () =
+    let baseConfig = Interop.DefaultSurvivalConfig()
+    let config : SurvivalScenarioConfigDto =
+        { baseConfig with
+            BaseMoveSpeed = 4.0f
+            StartCarryingBergens = false
+            Soldiers =
+                [| { Id = "soldier-1"; Position = Vec3.create -6.0f 0.0f 0.0f }
+                   { Id = "soldier-2"; Position = Vec3.create -2.0f 0.0f 0.0f }
+                   { Id = "soldier-3"; Position = Vec3.create 2.0f 0.0f 0.0f }
+                   { Id = "soldier-4"; Position = Vec3.create 6.0f 0.0f 0.0f } |]
+            Patrol = Array.empty }
+
+    let seeded = Interop.CreateSurvivalScenario config
+    let woundedSoldiers =
+        seeded.Soldiers
+        |> Map.map (fun (ActorId id) s ->
+            match id with
+            | "soldier-1" -> { s with Hp = 100 }
+            | "soldier-2" -> { s with Hp = 10 }
+            | "soldier-3" -> { s with Hp = 1 }
+            | "soldier-4" -> { s with Hp = 0 }
+            | _ -> s)
+    let state = { seeded with Soldiers = woundedSoldiers }
+
+    let initialSnapshot = Interop.ToSnapshot state
+    let s2Init = initialSnapshot.Soldiers |> Array.find (fun s -> s.Id = "soldier-2")
+    let s3Init = initialSnapshot.Soldiers |> Array.find (fun s -> s.Id = "soldier-3")
+    Assert.Equal(0.10f, s2Init.HpRatio, 4)
+    Assert.Equal(0.01f, s3Init.HpRatio, 4)
+
+    let commands =
+        [| PlayerCommandDto.Move("soldier-1", Vec3.create -6.0f 0.0f 20.0f)
+           PlayerCommandDto.Move("soldier-2", Vec3.create -2.0f 0.0f 20.0f)
+           PlayerCommandDto.Move("soldier-3", Vec3.create 2.0f 0.0f 20.0f)
+           PlayerCommandDto.Move("soldier-4", Vec3.create 6.0f 0.0f 20.0f) |]
+
+    let sensors =
+        SensorSnapshotDto(
+            [| { ActorId = "soldier-1"; Steer = Vec3.create 0.0f 0.0f 1.0f }
+               { ActorId = "soldier-2"; Steer = Vec3.create 0.0f 0.0f 1.0f }
+               { ActorId = "soldier-3"; Steer = Vec3.create 0.0f 0.0f 1.0f }
+               { ActorId = "soldier-4"; Steer = Vec3.create 0.0f 0.0f 1.0f } |])
+
+    let step = Interop.Step state 1.0f commands sensors
+    let s1After = step.Snapshot.Soldiers |> Array.find (fun s -> s.Id = "soldier-1")
+    let s2After = step.Snapshot.Soldiers |> Array.find (fun s -> s.Id = "soldier-2")
+    let s3After = step.Snapshot.Soldiers |> Array.find (fun s -> s.Id = "soldier-3")
+    let s4After = step.Snapshot.Soldiers |> Array.find (fun s -> s.Id = "soldier-4")
+
+    Assert.Equal(4.0f, s1After.Position.Z, 4)
+    Assert.Equal(1.0f, s2After.Position.Z, 4)
+    Assert.Equal(1.0f, s3After.Position.Z, 4)
+    Assert.Equal(0.0f, s4After.Position.Z, 4)
+    Assert.Equal(OrderKind.Hold, s4After.OrderKind)

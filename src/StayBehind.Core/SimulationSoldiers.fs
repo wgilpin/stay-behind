@@ -95,7 +95,7 @@ module internal SimulationSoldiers =
                 state.BaseMoveSpeed
                 * bergenMultiplier
                 * stanceMultiplier
-                * Combat.hpRatio soldier.Hp
+                * Combat.moveSpeedMultiplier soldier.Hp
                 * Suppression.moveSpeedMultiplier soldier.Suppression
             let steer, hasSteer = normalizedSteer sensors.NavSteer soldier.Id
 

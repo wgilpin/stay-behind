@@ -7,6 +7,7 @@ module Combat =
     let DefaultWeaponCooldownSeconds = 0.75f
     let DefaultWeaponDamage = 25
     let DefaultRevivedHpCap = 25
+    let MinInjuredMoveSpeedMultiplier = 0.25f
     let DefaultFirstAidKits = Logistics.DefaultStartingFirstAidKits
     let CoverAlignmentThreshold = 0.35f
 
@@ -199,6 +200,12 @@ module Combat =
 
     let hpRatio (hp: int) : float32 =
         Math.Clamp(float32 hp / 100.0f, 0.0f, 1.0f)
+
+    let moveSpeedMultiplier (hp: int) : float32 =
+        if hp <= 0 then
+            0.0f
+        else
+            max MinInjuredMoveSpeedMultiplier (hpRatio hp)
 
     let applyHealing (currentHp: int) (revivedCap: int) (amount: int) : int =
         let cap = Math.Clamp(revivedCap, 0, 100)

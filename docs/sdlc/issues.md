@@ -105,3 +105,11 @@ From Phase 04 reviews. HUD label and colour use PE8-only `CanRigRelay`, so a the
 **Lands in:** unplanned
 
 From the DC-10 playtest. Patrols surround the mast, so there is no way to plant PE8 without engaging them. The 60s fuse ran out before the squad reached the woodland base, so the off-map extract path is hard to reach. Check the patrol layout and bypass routes in RoadsideRelayPoiChunk.tscn and tune Sabotage.Pe8DelaySeconds. Also: the hideout screen still shows the old DEMO PARTS / RELAY CODES line.
+
+## ISS-13 — Injured soldiers below 25 HP move slower than 25% of max speed
+
+**Raised:** 2026-11-18
+**Status:** fixed 2026-11-18
+**Lands in:** fixed on main
+
+`SimulationSoldiers.fs` multiplied `baseEffectiveMoveSpeed` by `Combat.hpRatio soldier.Hp` (`Hp / 100.0f`) with no lower bound, so soldiers below 25 HP slowed down toward 1% speed. Added `Combat.MinInjuredMoveSpeedMultiplier` (`0.25f`) and `Combat.moveSpeedMultiplier` (`max(0.25, Hp / 100)` for living soldiers, keeping snapshot `HpRatio` unchanged), wired in `src/StayBehind.Core/SimulationSoldiers.fs`, and verified by `ISS_13_injured_soldier_move_speed_floors_at_twenty_five_percent_of_max_speed` in `tests/StayBehind.Core.Tests/WoundsAndRevivalTests.fs`.
