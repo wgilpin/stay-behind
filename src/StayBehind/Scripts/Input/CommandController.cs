@@ -83,6 +83,11 @@ public partial class CommandController : Node
 
     public override void _UnhandledInput(InputEvent @event)
     {
+        if (_simulationHost != null && _simulationHost.IsHatchIntroActive)
+        {
+            return;
+        }
+
         if (@event.IsActionPressed("clear_selection") ||
             (@event is InputEventKey keyEvent && keyEvent.Pressed && !keyEvent.Echo && keyEvent.Keycode == Key.Escape))
         {

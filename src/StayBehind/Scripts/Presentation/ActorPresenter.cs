@@ -278,6 +278,11 @@ public partial class ActorPresenter : Node3D
                 maxHp: SoldierMaxHp);
         }
 
+        if (_activeHatchSequence != null && _activeHatchSequence.ShouldOverrideSoldiers)
+        {
+            ApplyHatchSequence(_activeHatchSequence);
+        }
+
         for (int i = 0; i < snapshot.Patrol.Length; i++)
         {
             var patrol = snapshot.Patrol[i];
