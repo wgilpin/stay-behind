@@ -464,8 +464,39 @@ module internal SimulationSoldiers =
                 { soldier with Cover = Map.tryFind soldier.Id sensors.AdjacentCover }
             | _ -> { soldier with Cover = None }
 
+    let private usesCovertOrRaidAmbushRules (state: SimulationState) (soldier: SoldierState) : bool =
+        state.TrackAmmo
+        || state.EnableQrfTimer
+        || Option.isSome state.BaseEntrance
+        || soldier.ActiveWeaponSlot <> ActiveWeaponSlot.Primary
+        || soldier.Loadout.PrimaryWeapon <> PrimaryWeaponKind.Unsuppressed556
+
+    let isUnseenAmbushStrike
+        (state: SimulationState)
+        (effectiveSightRange: float32)
+        (sightlines: Map<ActorId * ActorId, SightlineSample>)
+        (patrolEligibleForAmbush: bool)
+        (wasSprintingBeforeStep: bool)
+        (soldier: SoldierState)
+        (target: PatrolMemberState)
+        : bool =
+        let isDeliberate =
+            not wasSprintingBeforeStep
+            && not soldier.IsSprinting
+            && not (Suppression.isPinned soldier.Suppression)
+        if not isDeliberate || not patrolEligibleForAmbush || not (Acoustics.isTargetUnsuspecting target) then
+            false
+        elif Ai.usesTacticalAwareness state.PatrolGoal && usesCovertOrRaidAmbushRules state soldier then
+            not (Ai.canPatrolMemberSeeSoldier effectiveSightRange state.Weather sightlines target soldier)
+        else
+            Acoustics.isGuaranteedStealthStrike soldier target
+
     let resolveSoldierShot
         (state: SimulationState)
+        (effectiveSightRange: float32)
+        (sightlines: Map<ActorId * ActorId, SightlineSample>)
+        (patrolEligibleForAmbush: bool)
+        (wasSprintingBeforeStep: bool)
         (soldier: SoldierState)
         (target: PatrolMemberState)
         (sightline: SightlineSample)
@@ -475,8 +506,36 @@ module internal SimulationSoldiers =
         (accEvents: SimEvent list)
         : SoldierState * Map<ActorId, PatrolMemberState> * Map<NodeId, LootNode> * DeterministicRng * SimEvent list =
         let weaponRange = Acoustics.effectiveWeaponRange state.WeaponRange state.Weather soldier
+        let isDeliberate =
+            not wasSprintingBeforeStep
+            && not soldier.IsSprinting
+            && not (Suppression.isPinned soldier.Suppression)
+        let isAmbushStrike =
+            isUnseenAmbushStrike
+                state
+                effectiveSightRange
+                sightlines
+                patrolEligibleForAmbush
+                wasSprintingBeforeStep
+                soldier
+                target
+        let canSubsonicSilenceWitness =
+            soldier.ActiveWeaponSlot = ActiveWeaponSlot.Sidearm9mm
+            || (soldier.ActiveWeaponSlot = ActiveWeaponSlot.Primary
+                && soldier.Loadout.PrimaryWeapon = PrimaryWeaponKind.Suppressed22Lr
+                && not target.IsArmoured)
+        let isSubsonicWitnessSilencing =
+            isDeliberate
+            && patrolEligibleForAmbush
+            && canSubsonicSilenceWitness
+            && target.Posture = Investigating
+            && Acoustics.isTargetUnalerted target
+            && not (Ai.canPatrolMemberSeeSoldier effectiveSightRange state.Weather sightlines target soldier)
+        let isGuaranteedMelee =
+            soldier.ActiveWeaponSlot = ActiveWeaponSlot.DaggerFs
+            && isDeliberate
         let hit, rngAfterShot =
-            if Acoustics.isGuaranteedStealthStrike soldier target then
+            if isAmbushStrike || isSubsonicWitnessSilencing || isGuaranteedMelee then
                 true, accRng
             else
                 Combat.resolveShotWithAccuracyForStance
@@ -494,7 +553,7 @@ module internal SimulationSoldiers =
 
         let nextPatrol, nextLootNodes, eventsAfterHit =
             if hit then
-                let damage = Acoustics.resolveWeaponAttackDamage state.WeaponDamage soldier target
+                let damage = Acoustics.resolveShotDamage isAmbushStrike isSubsonicWitnessSilencing state.WeaponDamage soldier target
                 let nextHp, appliedDamage, downedNow = Combat.applyDamage target.Hp damage
                 let updatedTarget =
                     { target with

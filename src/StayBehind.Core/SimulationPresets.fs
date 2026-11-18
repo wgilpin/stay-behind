@@ -401,6 +401,7 @@ module internal SimulationPresets =
           QrfWaveState = Dormant
           QrfWaveCount = 0
           SiteRadioConfirmRemainingSeconds = None
+          AmbushAlertElapsedSeconds = None
           ParishAlert = 0
           EscapedRunnerIds = []
           PatrolFallbackState = PatrolFallbackState.NotTriggered

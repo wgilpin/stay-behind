@@ -320,6 +320,7 @@ type SimulationState =
       QrfWaveState: QrfWaveState
       QrfWaveCount: int
       SiteRadioConfirmRemainingSeconds: float32 option
+      AmbushAlertElapsedSeconds: float32 option
       ParishAlert: int
       EscapedRunnerIds: ActorId list
       PatrolFallbackState: PatrolFallbackState
