@@ -8,6 +8,7 @@
 - **Raid fold:** `OperationRaidFold.fs` (714 lines, over cap) is split first, then resolves an armed PE8 off-map (victory plus post-blast Parish Alert) and a silent thermite win (no alert).
 - **Bridge (C#):** `Interop` DTO and mapping, `CommandController` PE8/thermite targeting, `TacticalHud` kit bar and relay objective text, presenter and audio cues, reflection tests.
 - **Scenes:** `RoadsideRelayPoiChunk.tscn` and `FarmsteadPoiChunk.tscn` gain sabotage fixture anchors and props; headless Godot check.
+- **Squad group selection & orders (`ISS-6`):** `SquadFormation.fs` computes staggered group move offsets, while `CommandController.GroupSelection.cs`, `ActorPresenter.Selection.cs`, and `TacticalHud.GroupSelection.cs` (`TacticalHud.tscn`) add `Tab` / `SelectAllSquadButton` whole-squad selection, `Shift+LMB` multi-select toggle, multi-ring highlights, HUD group summary, and group `Move` / `AttackTarget` / stance / sprint dispatch.
 
 ## Done criteria
 
@@ -21,6 +22,7 @@
 - **DC-8** — The snapshot exposes fixture state and timers and per-soldier charges. The kit bar shows `PE8` and `THERMITE` buttons that enter targeting and dispatch `UseKitItemAt`. The relay objective text reflects both modes. `SimEventKind` appends `26..28` after `ClaymoreDetonated = 25`. Presenters and audio add cues without `BoxMesh`.
 - **DC-9** — The upgraded Roadside Relay chunk has a mast PE8 fixture, a relay rack thermite fixture behind the backroom door, and a generator fixture. The Farmstead chunk has a patrol vehicle fixture. The assembled raid map definition lists them with the right `TacticalFixtureKind`, and a headless Godot check loads both chunks.
 - **DC-10** — Manual playtest: plant PE8 on the relay mast and extract, then plant thermite on the relay rack and generator and extract. The checks are in `test-plan.md`.
+- **DC-11** — Pressing `Tab` (`select_all_squad`) or clicking `SelectAllSquadButton` selects all living squadmates (`Shift+LMB` toggles individual squadmates, plain `LMB` selects one, `Esc` / empty-ground `LMB` clears all), renders `SelectionRing` and roster highlights (`>`) across all selected living soldiers, shows a `SQUAD SELECTED` card with `SelectedKitBar` hidden when 2+ soldiers are selected, and dispatches staggered group `MoveSoldier` formation offsets on terrain right-click (plus group `AttackTarget`, nearest-operator `Revive`/`Interact`, and group `C`/`X`/`Shift` stance/sprint) while keeping `PlayerCommandKind` at 16 cases.
 
 ## Not in this phase
 
@@ -33,6 +35,7 @@ Changes to smoke grenades or Claymore mines (Phase 05). Regional map, dogs, came
 3. `epic-03-offmap-resolution-fold.md` — branch `epic-03-offmap-resolution-fold`. Splits `OperationRaidFold.fs`, resolves victory and post-blast alert off-map.
 4. `epic-04-sabotage-bridge-hud.md` — branch `epic-04-sabotage-bridge-hud`. Interop DTO, kit bar, targeting, relay text, presenters, audio.
 5. `epic-05-sabotage-fixture-scenes.md` — branch `epic-05-sabotage-fixture-scenes`. Chunk scene authoring and headless check. Independent of epics 03 and 04; needs epic 01 only for fixture IDs.
+6. `epic-06-whole-squad-selection.md` — branch `epic-06-whole-squad-selection`. Whole-squad and multi-soldier selection (`ISS-6`), multi-ring presentation, HUD group summary, and staggered formation group `Move` / `AttackTarget` orders. Independent of epic 05.
 
 ## Risks
 
