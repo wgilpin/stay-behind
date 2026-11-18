@@ -75,7 +75,7 @@ module Interop =
         InteropSnapshotMapping.ToSnapshot state
 
     let PreviewCommands (state: SimulationState) (commands: IReadOnlyList<PlayerCommandDto>) : SimulationSnapshotDto =
-        InteropSnapshotMapping.PreviewCommands state commands
+        InteropStepMapping.PreviewCommands state commands
 
     let CreateScenario (config: ScenarioConfigDto) : SimulationState =
         InteropSimulationConfigs.CreateScenario config
@@ -104,7 +104,7 @@ module Interop =
         (commands: IReadOnlyList<PlayerCommandDto>)
         (sensors: SensorSnapshotDto)
         : StepResultDto =
-        InteropSnapshotMapping.Step state deltaSeconds commands sensors
+        InteropStepMapping.Step state deltaSeconds commands sensors
 
     let StageBreachOperator (state: SimulationState) (actorId: string) (pos: Vec3) : SimulationState =
         let aid = ActorId actorId

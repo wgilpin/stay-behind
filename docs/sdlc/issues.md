@@ -62,10 +62,17 @@ Dedicated new slice (post–Slice 2C), explored in [.exploration/poi-scenario-ed
 ## ISS-8 — Split over-cap source files left by Phase 05
 
 **Raised:** 2026-11-17
-**Status:** open
-**Lands in:** unplanned
+**Status:** fixed 2026-11-18
+**Lands in:** fixed on working branch
 
 From Phase 05 reviews (epics 01-03). `SimulationCommands.fs` (619), `InteropSimulationDtos.fs` (633) and `InteropSnapshotMapping.fs` (614) are over the 600-line hard cap. `TacticalHud.cs` (594) and `RaycastAndSelection.cs` (586) are close. Check tests that read exact paths before splitting.
+
+Split all five files below 400 lines while keeping existing `TacticalHud.cs` and `CommandController.RaycastAndSelection.cs` test/scene contracts intact:
+- `SimulationCommands.fs` (249) + `SimulationSquadCommands.fs` (316)
+- `InteropSimulationDtos.fs` (218) + `InteropScenarioConfigDtos.fs` (201) + `InteropCommandDtos.fs` (146)
+- `InteropSnapshotMapping.fs` (207) + `InteropActorSnapshotMapping.fs` (162) + `InteropStepMapping.fs` (240)
+- `TacticalHud.cs` (360) + `TacticalHud.NodePaths.cs` (241)
+- `CommandController.RaycastAndSelection.cs` (275) + `CommandController.RightClickResolution.cs` (318)
 
 ## ISS-9 — Update Phase 05 docs and tests after the build
 

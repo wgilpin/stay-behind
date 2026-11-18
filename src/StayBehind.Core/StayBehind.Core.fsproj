@@ -24,6 +24,7 @@
     <Compile Include="AmbushOrdnance.fs" />
     <Compile Include="AmbushClaymores.fs" />
     <Compile Include="SabotageFixtures.fs" />
+    <Compile Include="SimulationSquadCommands.fs" />
     <Compile Include="SimulationCommands.fs" />
     <Compile Include="SimulationInteractions.fs" />
     <Compile Include="SimulationSoldiers.fs" />
@@ -37,12 +38,16 @@
     <Compile Include="OperationRaidFold.fs" />
     <Compile Include="Operation.fs" />
     <Compile Include="InteropEventDtos.fs" />
+    <Compile Include="InteropScenarioConfigDtos.fs" />
+    <Compile Include="InteropCommandDtos.fs" />
     <Compile Include="InteropSimulationDtos.fs" />
     <Compile Include="InteropOrdnanceDtos.fs" />
     <Compile Include="InteropSimulationSnapshotDto.fs" />
     <Compile Include="InteropOperationDtos.fs" />
     <Compile Include="InteropFixtureMapping.fs" />
+    <Compile Include="InteropActorSnapshotMapping.fs" />
     <Compile Include="InteropSnapshotMapping.fs" />
+    <Compile Include="InteropStepMapping.fs" />
     <Compile Include="InteropSimulationConfigs.fs" />
     <Compile Include="InteropOperation.fs" />
     <Compile Include="Interop.fs" />
