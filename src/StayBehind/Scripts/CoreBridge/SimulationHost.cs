@@ -64,6 +64,9 @@ public partial class SimulationHost : Node
     [Export]
     public NodePath FogOfWarRendererPath { get; set; } = new("../FogOfWarRenderer");
 
+    [Export]
+    public NodePath BaseEntrancePresenterPath { get; set; } = new("../BaseEntrancePresenter");
+
     private readonly List<PlayerCommandDto> _pendingCommands = new();
     private SimulationState _state;
     private SpatialSensorService _sensorService;
@@ -248,6 +251,7 @@ public partial class SimulationHost : Node
     {
         _sensorService = GetNode<SpatialSensorService>(SensorServicePath);
         _actorPresenter = GetNode<ActorPresenter>(ActorPresenterPath);
+        ResolveBaseEntrancePresenter();
 
         string scenePath = IsInsideTree()
             ? (GetTree()?.CurrentScene?.SceneFilePath ?? Owner?.SceneFilePath ?? SceneFilePath)
@@ -273,8 +277,10 @@ public partial class SimulationHost : Node
         IsCampaignRaid = boot.IsCampaignRaid;
         _campaignRaidResolved = false;
 
-        _actorPresenter.Present(Interop.ToSnapshot(_state), System.Array.Empty<SimEventDto>());
+        var initialSnapshot = Interop.ToSnapshot(_state);
+        _actorPresenter.Present(initialSnapshot, System.Array.Empty<SimEventDto>());
         EmitSignal(SignalName.SnapshotChanged);
+        InitializeHatchSequenceOnBoot(initialSnapshot);
     }
 
     public static bool TryCompleteCampaignRaid(
@@ -327,9 +333,14 @@ public partial class SimulationHost : Node
         }
     }
 
+    public override void _Process(double delta)
+    {
+        StepHatchSequence((float)delta);
+    }
+
     public override void _PhysicsProcess(double delta)
     {
-        if (_state == null || _isPaused || MissionOutcome != (int)MissionOutcomeKind.InProgress)
+        if (_state == null || _isPaused || IsHatchIntroActive || MissionOutcome != (int)MissionOutcomeKind.InProgress)
         {
             return;
         }
@@ -369,6 +380,11 @@ public partial class SimulationHost : Node
             }
             else if (result.Events[i].Kind == SimEventKind.SquadExtracted)
             {
+                if (result.Snapshot.HasBaseEntrance)
+                {
+                    StartHatchExtraction(result.Snapshot);
+                }
+
                 EmitSignal(
                     SignalName.SquadExtracted,
                     result.Snapshot.ExtractedSoldierIds.Length,

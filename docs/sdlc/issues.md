@@ -113,3 +113,11 @@ From the DC-10 playtest. Patrols surround the mast, so there is no way to plant 
 **Lands in:** fixed on main
 
 `SimulationSoldiers.fs` multiplied `baseEffectiveMoveSpeed` by `Combat.hpRatio soldier.Hp` (`Hp / 100.0f`) with no lower bound, so soldiers below 25 HP slowed down toward 1% speed. Added `Combat.MinInjuredMoveSpeedMultiplier` (`0.25f`) and `Combat.moveSpeedMultiplier` (`max(0.25, Hp / 100)` for living soldiers, keeping snapshot `HpRatio` unchanged), wired in `src/StayBehind.Core/SimulationSoldiers.fs`, and verified by `ISS_13_injured_soldier_move_speed_floors_at_twenty_five_percent_of_max_speed` in `tests/StayBehind.Core.Tests/WoundsAndRevivalTests.fs`.
+
+## ISS-14 — Replace woodland exit golf flag/ring with a 1.5m hinged grass-topped shaft hatch and entry/exit climb sequences
+
+**Raised:** 2026-11-18
+**Status:** scheduled
+**Lands in:** epic-07-hideout-hatch-entry-exit
+
+`BaseEntrancePresenter.cs` currently renders a green `PerimeterRing` and flag (`MarkerPost`, `MarkerBeaconCap`, `MarkerPennant`) with soldiers visible at spawn from frame 0. Replace it with a `1.5m × 1.5m` hinged, grass-topped shaft hatch that starts closed with soldiers hidden, swings open for all 4 soldiers to climb quickly out at raid start then closes, and opens for survivors to climb down and closes when extracted back at the hideout.
