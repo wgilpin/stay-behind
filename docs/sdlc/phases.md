@@ -1,53 +1,43 @@
-# Phases — Stay-Behind UK (Slice 2C)
+# Phases — Stay-Behind UK (Slice 2D: Seeded Persistent Parish & Garrison Attrition)
 
-Slice 2C starts with an end-to-end tracer from Hideout per-soldier loadouts and `UseKitItem` (`15 → 16`) to an interactive tactical kit bar (Phase 01), splits near-cap F# files and replaces global gunshot alerts with three-tier weapon acoustics, body armour, and corpse-discovery windows (Phase 02), adds `BoltCutters`/`PryBar` breaches and runtime navmesh re-baking on upgraded `Farmstead` and `RoadsideRelay` chunks (Phase 03), adds visual break-contact smoke and directional Claymore mines (Phase 05, built before Phase 04), and finishes by layering delayed exterior PE8 and silent interior thermite sabotage onto those routes (Phase 04).
+Slice 2D starts with an end-to-end tracer generating a frozen `180m × 240m` parish blueprint (`WoodlandBase`, roads, BUA closed shells, and namespaced `Farmstead` + `RoadsideRelay` POIs) onto one unified navigation canvas (Phase 01), layers Day-1 pre-war town fog, hidden occupation discovery, persistent breaches/wreckage/`FieldStashes`, and scavenge cottages (Phase 02), adds the far-side `RussianGarrison` compound with localised alerts and physical `8`-man armoured QRF columns (Phase 03), and finishes with the `28`-troop `GarrisonReserve`, Comms/Fuel/HQ sabotage multipliers, `0`-troop sector victory, and `100%` OB destruction (Phase 04).
 
-## Phase 01 — Explicit Loadouts & Selected-Soldier Kit Bar
+## Phase 01 — Seeded Parish Canvas & Multi-POI Village Tracer
 
-**Goal:** Wire `ArmouryStock` and explicit per-soldier `SoldierLoadout` (with 4 Day-1 role presets) from `HideoutScreen` through `UseKitItem` (`PlayerCommandKind` `15 → 16`) to an interactive kit strip on `SelectedSoldierCard` for weapon switching, while fixing `ISS-2`.
+**Goal:** Split `OperationSession.cs` and `SimulationHost.cs`, generate a deterministic `180m × 240m` `ParishBlueprint` (`OperationState.Parish = Some ...`, `MaxDays = 14`), and assemble roads, BUA closed shells/hedges, `WoodlandBase`, and namespaced `Farmstead` + `RoadsideRelay` POIs under one unified `NavigationRegion3D`.
 
-**Works after this phase:** Assign each operator's primary rifle, `9mm` sidearm, F-S dagger, entry tool, and ordnance on `HideoutScreen`, click any living squadmate in-raid to view their carried kit strip, switch active weapons (`Primary`, `Sidearm9mm`, `DaggerFs`), and ground hover-locked drones cleanly without `G`-key collisions.
+**Works after this phase:** Launch a 14-day Parish campaign from `HideoutScreen`, climb out of the woodland hatch onto a consistent seeded village-and-lanes map whose buildings and roads stay frozen across sorties, and pathfind/fight/extract across both POIs without breaking legacy `Operation.createNew()` tests.
 
-**Not in this phase:** Three-tier gunshot acoustics, body armour, corpse discovery, quiet entry breaches, timed PE8 or thermite sabotage, smoke grenades, or Claymore mines.
+**Not in this phase:** Pre-filled Day-1 town fog, hidden occupation prop gating, `FieldStashes`, `ScavengeCottageChunk`, `RussianGarrisonPoiChunk`, `8`-man QRF, or `GarrisonReserve` attrition.
 
 **Depends on:** nothing
 
-## Phase 02 — Three-Tier Acoustics, Armour & Corpse Discovery
+## Phase 02 — Pre-War Town Fog, Occupation Recce & Field Stashes
 
-**Goal:** Split `SimulationPatrol.fs`, `SimulationSoldiers.fs`, and `Simulation.fs` (`< 750` lines) and replace map-wide gunshot alerts with three-tier weapon acoustics, `IsArmoured` regulars vs. unarmoured lookouts, and corpse-discovery / missed-check-in alert windows.
+**Goal:** Split `FogOfWarRenderer.cs`, pre-fill `_exploredGrid = 1.0f` on parish maps while gating `occupation_only` props/crates behind live LOS and persistent `DiscoveredOccupationIds`, persist open breaches/wrecked fixtures and Fighting-Order `FieldStashes`, and add enterable `ScavengeCottageChunk`s.
 
-**Works after this phase:** Dispatch unarmoured sentries silently with `.22 LR` inside `75m`, suppressed `9mm` inside `12m`, or F-S daggers inside `2.2m` without starting QRF, watch `.22 LR` glance off armoured regulars, mask shooter origin with suppressed `5.56mm`, and race corpse-LOS and missed-check-in windows before patrols sweep the post.
+**Works after this phase:** Walk out into a visible dimmed pre-war parish to recce unknown Russian fortifications and scavenge `2–3` village cottages (remembering spotted fixed installations tomorrow), reuse previously cut wire/pried doors, and leave forward `FieldStashes` on the map when extracting in Fighting Order.
 
-**Not in this phase:** Quiet fence/door breaching, POI chunk geometry upgrades, two-mode PE8/thermite sabotage, visual smoke grenades, or Claymore mines.
+**Not in this phase:** `RussianGarrisonPoiChunk`, localised POI alert scoping, `8`-man armoured QRF waves, `28`-troop `GarrisonReserve` attrition, or `100%` OB bunker destruction.
 
 **Depends on:** Phase 01
 
-## Phase 03 — Quiet Entry Breaches & Upgraded POI Routes
+## Phase 03 — Russian Garrison Compound, Localised Alerts & 8-Man QRF
 
-**Goal:** Add `BoltCutters` (wire fences) and `PryBar` (locked doors) quiet breaching with obstacle-collider disable and `~12 ms` runtime `BakeNavigationMesh(false)` across upgraded `Farmstead` and `RoadsideRelay` chunks containing flanking bypasses, unarmoured lookout posts, and locked covert stashes.
+**Goal:** Split `QrfWave.fs`, author `RussianGarrisonPoiChunk.tscn` on the opposite parish fringe (`>= 150m` from `WoodlandBase`), scope gunfire/blast alerts locally by distance, and march `8`-man body-armoured QRF waves (`MaxLivingActiveEnemies = 20`) physically down the roads from the Garrison gate.
 
-**Works after this phase:** Order an operator carrying `BoltCutters` or a `PryBar` to breach perimeter wire or locked outbuilding doors quietly, pathfind and see cleanly through the opened gap inside `RaidHost`, eliminate unarmoured lookouts along flanking lanes, and scavenge scarce covert resupply from locked rooms.
+**Works after this phase:** Hit outlying cottages or the farmstead without psychically alerting sentries `200m` away, scout the fortified Russian Garrison across town, and face lethal `8`-man armoured QRF detachments marching physically from the Garrison gate with real geographic transit time.
 
-**Not in this phase:** Delay-fuzed PE8 ghost timers, silent thermite equipment burns, visual smoke grenades, or Claymore mines.
+**Not in this phase:** Finite `28`-troop `GarrisonReserve` depletion, Comms/Fuel/HQ sabotage multipliers, `0`-troop sector victory, or `100%` OB compromise destruction.
 
 **Depends on:** Phase 01, Phase 02
 
-## Phase 05 — Visual Smoke & Claymore Ambush Ordnance
+## Phase 04 — Garrison Reserve Attrition, Sabotage Multipliers & OB Destruction
 
-**Goal:** Add visual break-contact smoke grenades (masking `SensorSnapshot.Sightlines` in F# and clearing C# pursuit holds) and emplaced command/tripwire Claymores (`60°` directional shrapnel/suppression cones) with VFX and audio cues.
+**Goal:** Wire the shared `28`-troop `GarrisonReserve`, Comms (`+35s` delay) / Fuel (`8 → 4`, slower) / Garrison HQ (`-10` reserve) sabotage modifiers, `0`-troop sector victory, overnight vs. hot-extraction `100%` OB bunker blow-up, and `HideoutScreen` parish intel and lethal compromise warnings.
 
-**Works after this phase:** Select smoke or Claymores on an operator's kit bar to throw visual smoke walls that sever patrol, drone, and base-exposure sightlines during withdrawal, emplace tripwire Claymores along QRF pursuit corridors, or fire command Claymores via clacker to open ambushes across the Slice 2C loop built so far (re-checked against PE8 and thermite sabotage once Phase 04 lands).
+**Works after this phase:** Play the complete 14-day Slice 2D parish tour—bleed a Day-1-suicidal garrison down through recce, forward stashes, Comms/Fuel/HQ sabotage, and ambushes until `0` remaining troops wins the sector, or lose the OB and its stockpile at `100%` compromise.
 
-**Not in this phase:** Slice 3 regional OS map, dedicated depot/checkpoint POIs, Tier 1–3 buried caches, and anti-armour; Slice 4 grey-man towns and DPX9 cuts; Slice 5 guard dogs, cameras, floodlights, night vision, and thermal smoke-blocking.
+**Not in this phase:** Godot `EditorPlugin` UI (`ISS-7`), walkable BUA shell interiors, Slice 5 day/night/NVG/thermals, or Slice 3–4 multi-district OS travel and grey-man crowds.
 
 **Depends on:** Phase 01, Phase 02, Phase 03
-
-## Phase 04 — Delay-Fuzed PE8 & Silent Thermite Sabotage
-
-**Goal:** Replace single-mode instant-QRF relay rigging with two-mode sabotage driven from soldier loadouts: exterior `DelayPe8` ghost timers and interior `SilentThermite` silent burns on breached relay cabinets, generators, and patrol vehicles.
-
-**Works after this phase:** Rig the exterior relay mast with `DelayPe8` and extract at the woodland base before detonation (resolving campaign victory and post-blast alert off-map without an in-raid QRF fight), or breach inside to burn relay racks, generators, and patrol vehicles with `SilentThermite` with zero blast alarm unless spotted.
-
-**Not in this phase:** Changes to visual break-contact smoke grenades or command/tripwire Claymore mines (built earlier in Phase 05).
-
-**Depends on:** Phase 01, Phase 02, Phase 03, Phase 05

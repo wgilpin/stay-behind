@@ -1,29 +1,28 @@
-# Stay-Behind UK (Slice 2C: Covert Sabotage, Acoustics & Ambush Ordnance)
+# Stay-Behind UK (Slice 2D: Seeded Persistent Parish & Garrison Attrition)
 
 ## Problem
 
-In Slice 2B, every contact becomes a loud rifle skirmish, every demolition triggers an immediate blast alarm, and actions rely on scattered hotkeys instead of visible per-soldier loadouts. Squads cannot remove sentries silently, slip through wire fences or locked doors, rig exterior targets on delay timers, burn enclosed equipment silently, screen withdrawals with smoke, or mine pursuit corridors. That undercuts covert sabotage over stand-up attrition.
+In Slice 2C, raids launch into isolated single-target corridors where the woodland hatch teleports 120m south of whichever site was picked on a menu. Narrow corridors block lateral flanking, 4-man QRF waves can be farmed in stand-up fights, and menu-chosen raids prevent walking out purely to recce and scavenge, dodging roving foot patrols, stashing kit forward, and working multiple targets around one town over two weeks.
 
 ## Who it is for
 
-Me — a solo developer building this for my own enjoyment. If silent kills, body discovery, and acoustics play like brittle instant-fail stealth puzzles instead of creating tense windows to silence witnesses, pop smoke, or fall back across a mine, I will rethink detection pacing before building the regional map.
+Me — a solo developer building this for my own enjoyment. If walking out of the same woodland hatch across ten days feels like a tedious commute, or bleeding down the Russian garrison feels flat, I will rethink parish scale before building the regional map.
 
 ## The smallest thing that proves it
 
-Upgraded Farmstead and Roadside Relay raids — stocked from a finite Auxiliary armoury pool and scarce locked-room loot — support covert infiltration, two-mode sabotage, and prepared ambushes against human patrols:
+A compact (`~200m × 240m`), seed-generated persistent parish map supports a multi-week tour from one woodland OB hatch:
 
-- **Selected-soldier kit UI**: Clicking a squadmate displays their carried weapons, entry tools, and ordnance so you can click (or slot-select) an item to switch weapons or use tools, charges, smoke, and mines directly.
-- **Three-tier acoustics, unseen ambush lethality & body discovery**: Deliberate unseen ambush shots kill unsuspecting sentries in one hit across all weapons (including `.22 LR` headshots on armoured guards, within a brief opening-volley window). Unsuppressed rifles start QRF escalation immediately, shocking nearby/in-LOS mates into `Engaging` while sending distant unseen patrols into sector `Investigating`; suppressed `5.56mm` carbines mask shooter origin while keeping a `~32m` supersonic crack; and subsonic `.22 LR` (inside `75m`, deflecting off body armour once alerted), suppressed `9mm` sidearms, and F-S daggers kill silently (and silence unspotted `Investigating` witnesses) until a patrolmate finds the body or missed check-in.
-- **Quiet entry**: Bolt cutters and pry bars open silent paths through wire fences and locked doors.
-- **Delayed exterior blast vs. silent interior burn**: Delay-fuzed PE8 rigs exposed targets (like the relay mast) on a long timer so the squad extracts before detonation (still raising post-blast alert). Silent thermite destroys enclosed equipment (relay cabinets, generators, patrol vehicles) with no blast alarm unless spotted.
-- **Smoke & ambush mines**: Visual smoke grenades sever sightlines to break contact, and command or tripwire Claymores initiate ambushes or blunt QRF pursuit.
+- **Seeded persistent parish**: Sector start generates country roads, a built-up area lined with closed house shells and hedges, non-overlapping POIs (`Farmstead`, `RoadsideRelay`, enterable scavenge cottages), the woodland OB hatch on one fringe, and a Russian QRF base opposite. Every road, building, hedge, and POI stays at fixed coordinates across all sorties.
+- **Known town, hidden occupation**: Pre-war roads, hedges, farms, and buildings start visible in dimmed fog on Day 1, while Russian fortifications, vehicles, loot crates, and patrols stay hidden until seen—with spotted fixed installations remembered across days.
+- **Persistent field state**: Cut wire, pried doors, looted containers, wrecked targets, and dropped bergen/supply stashes persist across sorties instead of vanishing on extraction, while pack limits and weather readiness drain pace each trip.
+- **Far-side QRF garrison & sector win/loss**: Strong QRF detachments march physically from the Russian base, making Day 1 wave-farming suicidal. Infrastructure sabotage and patrol attrition drain the finite garrison until reducing QRF strength to zero wins the sector; 100% OB compromise blows up the bunker and its stockpile, forfeiting the sector.
 
 ## Out of scope
 
-- Guard dogs, CCTV cameras, shootable floodlights, and thermal smoke-blocking (Slice 5).
-- Dedicated third raid sites (fuel depots, checkpoints), the regional map, cell seeding, Tier 1–3 caches, and anti-armour weapons (Slice 3).
-- Grey-man towns, recruitment, psych profiles, and specialist DPX9 cutting math (Slice 4).
-- Spatial grid inventory or redesigning Slice 2A/2B readiness, hideout signatures, extraction exposure, or suppression rules.
+- Custom Godot `EditorPlugin` map-authoring UI (`ISS-7`).
+- Walkable interiors for procedural BUA filler houses.
+- Day/night cycles, daylight street exposure, NVGs, and thermals (Slice 5).
+- Multi-district 1:50,000 OS travel UI, cell seeding, and civilian crowds/recruitment (Slices 3–4).
 
 ## Open questions
 

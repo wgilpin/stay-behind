@@ -1,0 +1,131 @@
+# Issues — Stay-Behind UK
+
+One line per issue, newest last. Status is `open`, `scheduled`, `fixed`,
+or `dropped`. This file records issues. It never records stage status.
+
+## ISS-1 — Support sampling multiple HeightMapShape3D nodes across stitched chunks in FogOfWarRenderer
+
+**Raised:** 2026-11-16
+**Status:** fixed
+**Lands in:** epic-02-multi-chunk-occlusion-and-planner
+
+`CollectStaticCollidersRecursive` in `src/StayBehind/Scripts/Presentation/FogOfWarRenderer.StaticBake.cs` tracks only a single `HeightMapShape3D` (`epic-02-dynamic-bounds-sensor-fog-split`). If multiple stitched chunks use `HeightMapShape3D` terrain colliders, only the last heightmap is sampled across the whole fog grid.
+
+## ISS-2 — Grounding a HoverLocked drone via G loses priority when selected soldier holds grenades
+
+**Raised:** 2026-11-16
+**Status:** fixed
+**Lands in:** epic-03-tactical-kit-bar-and-iss2-fix
+
+`CommandController.cs` (`epic-03-grenades-command-vfx-and-finale`) routes `G` (`throw_grenade` / `ground_drone`) through `HandleToggleGrenadeTargeting()` before the fallback `HandleGroundDrone()`, so a `HoverLocked` drone (`_isDroneControlMode == false`) cannot be grounded with `G` while the selected soldier has grenades. Fixed in `CommandController.KitActions.cs` (`HandleGKeyPressed` / `ResolveGKeyAction`) so `HandleGroundDrone()` runs before `HandleRetrieveBergens()` and `HandleToggleGrenadeTargeting()`.
+
+## ISS-3 — Replace primitive symmetrical woodland tree meshes in WoodlandBaseChunk.tscn with varied low-poly UK tree assets
+
+**Raised:** 2026-11-17
+**Status:** fixed
+**Lands in:** unplanned
+
+`src/StayBehind/Scenes/Chunks/WoodlandBaseChunk.tscn` (`WoodlandTrees`) renders 8 symmetrically placed `CylinderMesh` / `SphereMesh` / cone trees (asserted by `tests/StayBehind.Core.Tests/NavStitchSpikeTests.fs`). Replaced with procedural CC0 `.glb` UK deciduous/conifer variants (`uk_oak_tree.glb`, `uk_beech_tree.glb`, `uk_scots_pine.glb` with separate `Trunk` and elevated `Canopy` meshes) and 13 irregularly placed `StaticBody3D` trees.
+
+## ISS-4 — Make trees fade semi-transparently when soldiers or spotted/in-LOS patrols are behind them
+
+**Raised:** 2026-11-17
+**Status:** fixed
+**Lands in:** unplanned
+
+`src/StayBehind/Scripts/Presentation/BuildingOcclusionController.Discovery.cs` (`ShouldExcludeFromBuildingOcclusion`, asserted by `tests/StayBehind.Core.Tests/MultiChunkOcclusionAndPlannerTests.fs`) excluded `"Trees"` and `"Tree*"` from camera occlusion transparency, leaving soldiers and spotted patrols hidden behind canopies. Removed the tree name exclusion and added `IsTreeGroupContainer` descent through `Trees` group containers so each `StaticBody3D` tree fades individually.
+
+## ISS-5 — Grenade targeting mode lacks a grenade mouse cursor, out-of-range diagonal slash, and click-to-throw on left-click
+
+**Raised:** 2026-11-17
+**Status:** fixed 2026-11-17
+**Lands in:** fixed on main
+
+Added procedural grenade / out-of-range slashed-grenade custom cursors (`Input.SetCustomMouseCursor`, `ResolveGrenadeCursorState`, `BuildGrenadeCursorRgba32`) and click-to-throw for both left-click and right-click in `src/StayBehind/Scripts/Input/CommandController.Grenades.cs` and `CommandController.RaycastAndSelection.cs` (HUD prompt in `TacticalHud.Formatting.cs`); verified by `ISS_5_grenade_targeting_cursor_shows_grenade_in_range_diagonal_slash_out_of_range_and_throws_on_click` in `tests/StayBehind.Core.Tests/GrenadesAndFinaleTests.fs`.
+
+## ISS-6 — Add whole-team selection and group move orders for living squadmates
+
+**Raised:** 2026-11-17
+**Status:** open
+**Lands in:** unplanned
+
+`CommandController.cs` / `CommandController.RaycastAndSelection.cs`, `ActorPresenter.cs`, and `TacticalHud.Panels.cs` currently track only a single `_selectedSoldierId` and issue one `Move` command at a time; multi-selection and squad formation offsets were deferred in Slice 1 (`epic-03-selection-and-orders.md`). Requires multi-soldier selection, multi-ring presentation, HUD handling, and staggered group `Move` orders.
+
+## ISS-7 — Add Godot EditorPlugin POI scenario-variation slice (custom bounds/sockets, jittered/edge patrols, K-of-N loot & objectives, static/live playtest)
+
+**Raised:** 2026-11-17
+**Status:** open
+**Lands in:** unplanned (entire new slice)
+
+Dedicated new slice (post–Slice 2C), explored in [.exploration/poi-scenario-editor-plugin.md](../../.exploration/poi-scenario-editor-plugin.md): rescope from a custom map painter to a Godot `EditorPlugin` on top of Godot's built-in 3D editor, adding a custom POI/socket starter, 3D markers with jitter radii, edge entries, K-of-N loot/objective pools (`Assassinate`, `Destroy/Sabotage`), spawn validation (allowing locked interiors), and **Test Population** (static) + **Test Playthrough** modes.
+
+## ISS-8 — Split over-cap source files left by Phase 05
+
+**Raised:** 2026-11-17
+**Status:** fixed 2026-11-18
+**Lands in:** fixed on working branch
+
+From Phase 05 reviews (epics 01-03). `SimulationCommands.fs` (619), `InteropSimulationDtos.fs` (633) and `InteropSnapshotMapping.fs` (614) are over the 600-line hard cap. `TacticalHud.cs` (594) and `RaycastAndSelection.cs` (586) are close. Check tests that read exact paths before splitting.
+
+Split all five files below 400 lines while keeping existing `TacticalHud.cs` and `CommandController.RaycastAndSelection.cs` test/scene contracts intact:
+- `SimulationCommands.fs` (249) + `SimulationSquadCommands.fs` (316)
+- `InteropSimulationDtos.fs` (218) + `InteropScenarioConfigDtos.fs` (201) + `InteropCommandDtos.fs` (146)
+- `InteropSnapshotMapping.fs` (207) + `InteropActorSnapshotMapping.fs` (162) + `InteropStepMapping.fs` (240)
+- `TacticalHud.cs` (360) + `TacticalHud.NodePaths.cs` (241)
+- `CommandController.RaycastAndSelection.cs` (275) + `CommandController.RightClickResolution.cs` (318)
+
+## ISS-9 — Update Phase 05 docs and tests after the build
+
+**Raised:** 2026-11-17
+**Status:** open
+**Lands in:** unplanned
+
+From Phase 05 reviews. `architecture.md` L76 names `CommandController.KitActions.cs`, but targeting lives in `CommandController.Grenades.cs`, `.Claymores.cs` and `.OrdnanceCursor.cs`. L97 lacks `FuseRemainingSeconds` on `ActiveSmokeCloud`. L98 gives `ClaymoreTriggerMode` Command=0, Tripwire=1, but the code has Tripwire=0, Command=1. L19 and L78 omit `AmbushClaymores.fs`. Also add tests for the Claymore snapshot DTO fields, a patrol that moves into tripwire range, and a headless Godot check of the kit buttons. Godot needs an import pass to make `.uid` files for the new C# partials.
+
+## ISS-10 — Claymore emplacement uses a single click instead of a two-click position-then-aim flow with target cursor
+
+**Raised:** 2026-11-17
+**Status:** scheduled
+**Lands in:** epic-05-claymore-two-click-facing
+
+`CommandController.Claymores.cs` / `CommandController.Grenades.cs` and `AmbushClaymores.fs` (`emplaceOne`) currently emplace a Claymore on a single click facing away from the soldier. Requires a two-click flow: select Claymore (grenade placement cursor) → click 1 in 3m range sets position and switches to a target/aim cursor → click 2 aims the mine's facing and dispatches emplacement.
+
+## ISS-11 — Phase 04 review follow-ups
+
+**Raised:** 2026-11-18
+**Status:** open
+**Lands in:** unplanned
+
+From Phase 04 reviews. HUD label and colour use PE8-only `CanRigRelay`, so a thermite-only carrier sees "[NEED PE8 OR THERMITE]" (`LootInteractablePresenter.cs`, `TacticalHud.Panels.cs`). `SpatialSensorService.TryGetInteractTargetPosition` still offers the relay node. `spotBurning` lets non-responders or QRF members start the radio call, and a wrecked fixture can restart a cancelled call. The 1.5x QRF slowdown covers the first countdown only. The relay rack rigs the relay when the burn starts, but AC-5 of epic 02 says "destroyed". PE8 and thermite charges are not consumed from the Armoury when planted. Update architecture.md for the 15-point post-blast alert bonus and the rack-win rule.
+
+## ISS-12 — No quiet route to the Roadside Relay mast, and PE8 fuse may be too short
+
+**Raised:** 2026-11-18
+**Status:** open
+**Lands in:** unplanned
+
+From the DC-10 playtest. Patrols surround the mast, so there is no way to plant PE8 without engaging them. The 60s fuse ran out before the squad reached the woodland base, so the off-map extract path is hard to reach. Check the patrol layout and bypass routes in RoadsideRelayPoiChunk.tscn and tune Sabotage.Pe8DelaySeconds. Also: the hideout screen still shows the old DEMO PARTS / RELAY CODES line.
+
+## ISS-13 — Injured soldiers below 25 HP move slower than 25% of max speed
+
+**Raised:** 2026-11-18
+**Status:** fixed 2026-11-18
+**Lands in:** fixed on main
+
+`SimulationSoldiers.fs` multiplied `baseEffectiveMoveSpeed` by `Combat.hpRatio soldier.Hp` (`Hp / 100.0f`) with no lower bound, so soldiers below 25 HP slowed down toward 1% speed. Added `Combat.MinInjuredMoveSpeedMultiplier` (`0.25f`) and `Combat.moveSpeedMultiplier` (`max(0.25, Hp / 100)` for living soldiers, keeping snapshot `HpRatio` unchanged), wired in `src/StayBehind.Core/SimulationSoldiers.fs`, and verified by `ISS_13_injured_soldier_move_speed_floors_at_twenty_five_percent_of_max_speed` in `tests/StayBehind.Core.Tests/WoundsAndRevivalTests.fs`.
+
+## ISS-14 — Replace woodland exit golf flag/ring with a 1.5m hinged grass-topped shaft hatch and entry/exit climb sequences
+
+**Raised:** 2026-11-18
+**Status:** fixed 2026-11-18
+**Lands in:** epic-07-hideout-hatch-entry-exit
+
+`BaseEntrancePresenter.cs` currently renders a green `PerimeterRing` and flag (`MarkerPost`, `MarkerBeaconCap`, `MarkerPennant`) with soldiers visible at spawn from frame 0. Replace it with a `1.5m × 1.5m` hinged, grass-topped shaft hatch that starts closed with soldiers hidden, swings open for all 4 soldiers to climb quickly out at raid start then closes, and opens for survivors to climb down and closes when extracted back at the hideout.
+
+## ISS-15 — Add confirm-scrub prompt, same-day return, and 3-tier extraction banners/stings at woodland base
+
+**Raised:** 2026-11-18
+**Status:** fixed 2026-11-18
+**Lands in:** epic-08-sortie-scrub-and-extraction-tiers
+
+Extracting immediately at `BaseEntranceZone` (`Simulation.fs`, `OperationRaidFold.fs`, `TacticalHud.Panels.cs`, `CombatAudioPresenter.cs`) triggers `MISSION COMPLETE — EXTRACTED` with `sting_mission_victory.wav` and advances `op.Day` with zero overnight hunger/cold cost. Require `"Confirm scrub sortie"` on untouched woodland exits without advancing `op.Day`, and split extraction presentation across `SORTIE SCRUBBED — RETURNED TO HIDEOUT`, `WITHDRAWN TO HIDEOUT`, and `MISSION COMPLETE — EXTRACTED`.
