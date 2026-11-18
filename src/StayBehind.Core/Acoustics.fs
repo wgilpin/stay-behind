@@ -12,7 +12,11 @@ module Acoustics =
     let MeleeSilentRadiusMeters = 1.5f
     let DefaultInvestigateAwareness = 0.65f
     let DefaultInvestigateDurationSeconds = 12.0f
+    let AmbushMaxTargetAwareness = 0.25f
+    let AmbushVolleyWindowSeconds = 0.4f
+    let DistantGunshotSectorJitterMeters = 15.0f
     let Armoured22LrChipDamage = 5
+    let AlertedUnarmoured22LrDamage = 20
     let SilentKillDamage = 100
     let SidearmAlertedDamage = 35
     let DefaultCorpseCheckInSeconds = Logistics.DefaultCorpseCheckInSeconds
@@ -85,17 +89,32 @@ module Acoustics =
         && target.Posture <> Routing
         && target.Posture <> RunningOffMap
 
-    let resolveWeaponAttackDamage (baseWeaponDamage: int) (soldier: SoldierState) (target: PatrolMemberState) : int =
-        match soldier.ActiveWeaponSlot with
-        | ActiveWeaponSlot.DaggerFs -> SilentKillDamage
-        | ActiveWeaponSlot.Sidearm9mm ->
-            if isTargetUnalerted target then SilentKillDamage else SidearmAlertedDamage
-        | ActiveWeaponSlot.Primary ->
-            match soldier.Loadout.PrimaryWeapon with
-            | PrimaryWeaponKind.Suppressed22Lr ->
-                if target.IsArmoured then Armoured22LrChipDamage else SilentKillDamage
+    let isTargetUnsuspecting (target: PatrolMemberState) : bool =
+        target.Posture = Patrolling
+        && target.Awareness < AmbushMaxTargetAwareness
+
+    let resolveShotDamage
+        (isAmbushStrike: bool)
+        (isSubsonicWitnessSilencing: bool)
+        (baseWeaponDamage: int)
+        (soldier: SoldierState)
+        (target: PatrolMemberState)
+        : int =
+        if isAmbushStrike || isSubsonicWitnessSilencing then
+            SilentKillDamage
+        else
+            match soldier.ActiveWeaponSlot with
+            | ActiveWeaponSlot.DaggerFs -> SilentKillDamage
+            | ActiveWeaponSlot.Sidearm9mm -> SidearmAlertedDamage
+            | ActiveWeaponSlot.Primary ->
+                match soldier.Loadout.PrimaryWeapon with
+                | PrimaryWeaponKind.Suppressed22Lr ->
+                    if target.IsArmoured then Armoured22LrChipDamage else AlertedUnarmoured22LrDamage
+                | _ -> baseWeaponDamage
             | _ -> baseWeaponDamage
-        | _ -> baseWeaponDamage
+
+    let resolveWeaponAttackDamage (baseWeaponDamage: int) (soldier: SoldierState) (target: PatrolMemberState) : int =
+        resolveShotDamage (isTargetUnsuspecting target) false baseWeaponDamage soldier target
 
     let isGuaranteedStealthStrike (soldier: SoldierState) (target: PatrolMemberState) : bool =
         match soldier.ActiveWeaponSlot with

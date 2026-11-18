@@ -30,7 +30,7 @@ Updated: 2026-11-18
   - [x] epic-01-weapon-profiles-acoustics — merged 2026-11-17
   - [x] epic-02-corpse-checkin-windows — merged 2026-11-17
   - [x] epic-03-sensors-audio-hud — merged 2026-11-17
-  - [ ] epic-04-ambush-lethality-alert — pending
+  - [x] epic-04-ambush-lethality-alert — reviewed 2026-11-18
 
 - [x] 03-quiet-entry-routes — done
   - [x] epic-01-quiet-breach-and-stashes — merged 2026-11-17

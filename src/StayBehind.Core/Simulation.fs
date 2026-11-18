@@ -6,6 +6,8 @@ module Simulation =
     open SimulationInteractions
     open SimulationSoldiers
     open SimulationPatrolAlert
+    open SimulationPatrolFallback
+    open SimulationCorpseAlert
     open SimulationPatrol
 
     let DefaultBaseMoveSpeed = SimulationPresets.DefaultBaseMoveSpeed
@@ -243,6 +245,9 @@ module Simulation =
                 else
                     false
 
+            let wasAlertedBeforeShots = isPatrolCombatAlerted spottedPatrol
+            let patrolEligibleForAmbush = isAmbushVolleyEligible input.DeltaSeconds state.AmbushAlertElapsedSeconds spottedPatrol
+
             let firedSoldiers, patrolAfterSoldierFireRaw, lootNodesAfterShots, rngAfterSoldierFireRaw, revAfterSoldierFire =
                 movedSoldiersAfterDrone
                 |> Map.fold
@@ -277,8 +282,10 @@ module Simulation =
 
                         match maybeTarget with
                         | Some(target, sightline) ->
+                            let wasSprinting =
+                                soldiersBeforeStep |> Map.tryFind id |> Option.exists (fun s -> s.IsSprinting)
                             let updatedSoldier, nextPatrol, nextLootNodes, rngAfterShot, eventsAfterHit =
-                                resolveSoldierShot stateAfterCommands soldier target sightline accPatrol accLootNodes accRng accEvents
+                                resolveSoldierShot stateAfterCommands effectiveSightRange input.Sensors.Sightlines patrolEligibleForAmbush wasSprinting soldier target sightline accPatrol accLootNodes accRng accEvents
                             Map.add id updatedSoldier accSoldiers, nextPatrol, nextLootNodes, rngAfterShot, eventsAfterHit
                         | None -> Map.add id soldier accSoldiers, accPatrol, accLootNodes, accRng, accEvents)
                     (Map.empty, spottedPatrol, lootNodesAfterInteractions, state.Rng, revEventsAfterLoot)
@@ -306,6 +313,8 @@ module Simulation =
             let patrolAfterSoldierFireRaw2, rngAfterSoldierFire =
                 applyAcousticEvents
                     (Ai.usesTacticalAwareness stateAfterCommands.PatrolGoal)
+                    effectiveSightRange
+                    input.Sensors.Sightlines
                     categorizedShots
                     patrolAfterSoldierSuppression
                     rngAfterSoldierFireRaw
@@ -556,6 +565,8 @@ module Simulation =
                 QrfWaveState = qrfStep.QrfWaveState
                 QrfWaveCount = qrfStep.QrfWaveCount
                 SiteRadioConfirmRemainingSeconds = finalSiteRadioConfirm
+                AmbushAlertElapsedSeconds =
+                    stepAmbushAlertElapsed input.DeltaSeconds state.AmbushAlertElapsedSeconds wasAlertedBeforeShots qrfStep.Patrol
                 EscapedRunnerIds = escapedRunnerIdsAfterStep
                 PatrolFallbackState = nextFallbackState
                 FallbackElapsedSeconds = nextFallbackElapsed

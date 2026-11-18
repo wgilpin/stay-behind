@@ -31,6 +31,8 @@
     <Compile Include="SimulationSoldiers.fs" />
     <Compile Include="QrfWave.fs" />
     <Compile Include="SimulationPatrolAlert.fs" />
+    <Compile Include="SimulationPatrolFallback.fs" />
+    <Compile Include="SimulationCorpseAlert.fs" />
     <Compile Include="SimulationPatrol.fs" />
     <Compile Include="Simulation.fs" />
     <Compile Include="SiteManifest.fs" />

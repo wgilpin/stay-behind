@@ -391,6 +391,26 @@ module Ai =
         |> Seq.sortBy (fun (soldierState, sample) -> sample.Distance, ActorId.value soldierState.Id)
         |> Seq.tryHead
 
+    let canPatrolMemberSeeSoldier
+        (effectiveSightRange: float32)
+        (weather: WeatherCondition)
+        (sightlines: Map<ActorId * ActorId, SightlineSample>)
+        (target: PatrolMemberState)
+        (soldier: SoldierState)
+        : bool =
+        let detectionRange = effectiveSoldierDetectionRange weather effectiveSightRange soldier
+        match tryFindEngageableSightline target.Id soldier.Id detectionRange sightlines with
+        | Some sample ->
+            let band, _ =
+                classifyVisionCone
+                    target.Position
+                    target.Facing
+                    soldier.Position
+                    sample.Distance
+                    detectionRange
+            band <> VisionConeBand.Blind
+        | None -> false
+
     let selectNearestConeVisibleSoldierTarget
         (memberState: PatrolMemberState)
         (effectiveSightRange: float32)

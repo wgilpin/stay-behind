@@ -116,19 +116,40 @@ let ``ActiveWeaponSlot_profiles_enforce_range_ammo_consumption_dagger_stalk_and_
     Assert.Contains(step22Kill.Events, fun e -> e.Kind = SimEventKind.ActorDamaged && e.ActorId = "patrol-1" && e.Damage = 60 && e.RemainingHp = 0)
     Assert.Contains(step22Kill.Events, fun e -> e.Kind = SimEventKind.ActorDowned && e.ActorId = "patrol-1")
 
-    // 2. .22 LR at 60m against body-armoured regular deals only 5 chip damage, consumes 1 round, and immediately alerts target
+    // 2a. .22 LR at 60m against unsuspecting body-armoured regular lands a 100-damage headshot kill (DC-7 refinement)
     let state22Armoured =
         baseCovertTestState
             [ "soldier-2", Vec3.create 0.0f 0.0f 30.0f, s2Loadout, ActiveWeaponSlot.Primary, 0, 10, 5 ]
             [ "patrol-1", Vec3.create 0.0f 0.0f -30.0f, true ]
-    let step22Chip = Interop.Step state22Armoured 0.25f [| PlayerCommandDto.Attack("soldier-2", "patrol-1") |] sensors60m
-    let p1ArmouredAfter = step22Chip.Snapshot.Patrol |> Array.find (fun p -> p.Id = "patrol-1")
-    let s2AfterChip = step22Chip.Snapshot.Soldiers |> Array.find (fun s -> s.Id = "soldier-2")
+    let step22Headshot = Interop.Step state22Armoured 0.25f [| PlayerCommandDto.Attack("soldier-2", "patrol-1") |] sensors60m
+    let p1ArmouredHeadshot = step22Headshot.Snapshot.Patrol |> Array.find (fun p -> p.Id = "patrol-1")
+    let s2AfterHeadshot = step22Headshot.Snapshot.Soldiers |> Array.find (fun s -> s.Id = "soldier-2")
+    Assert.Equal(0, p1ArmouredHeadshot.Hp)
+    Assert.Equal(9, s2AfterHeadshot.Ammo22LrRounds)
+    Assert.Contains(step22Headshot.Events, fun e -> e.Kind = SimEventKind.ActorDowned && e.ActorId = "patrol-1")
+
+    // 2b. .22 LR at 60m against an alerted (Investigating) body-armoured regular deflects off torso armour for 5 chip damage and escalates to Engaging
+    let mutable state22AlertedArmoured =
+        { state22Armoured with
+            Patrol =
+                state22Armoured.Patrol
+                |> Map.map (fun _ p -> { p with Posture = PatrolPosture.Investigating; Awareness = 0.65f; InvestigateTarget = Some(Vec3.zero, 10.0f) }) }
+    let mutable chipSnap : SimulationSnapshotDto option = None
+    let mutable chipEvents : SimEventDto[] = Array.empty
+    let mutable chipTicks = 0
+    while chipSnap.IsNone && chipTicks < 20 do
+        chipTicks <- chipTicks + 1
+        let step22Chip = Interop.Step state22AlertedArmoured 0.6f [| PlayerCommandDto.Attack("soldier-2", "patrol-1") |] sensors60m
+        state22AlertedArmoured <- step22Chip.State
+        if step22Chip.Events |> Array.exists (fun e -> e.Kind = SimEventKind.ActorDamaged && e.ActorId = "patrol-1") then
+            chipSnap <- Some step22Chip.Snapshot
+            chipEvents <- step22Chip.Events
+    Assert.True(chipSnap.IsSome, "Expected .22 LR hit on alerted armoured sentry within 20 ticks")
+    let p1ArmouredAfter = chipSnap.Value.Patrol |> Array.find (fun p -> p.Id = "patrol-1")
     Assert.Equal(55, p1ArmouredAfter.Hp)
-    Assert.Equal(9, s2AfterChip.Ammo22LrRounds)
     Assert.Equal(1.0f, p1ArmouredAfter.Awareness, 4)
     Assert.Equal(PatrolPostureKind.Engaging, p1ArmouredAfter.Posture)
-    Assert.Contains(step22Chip.Events, fun e -> e.Kind = SimEventKind.ActorDamaged && e.ActorId = "patrol-1" && e.Damage = 5)
+    Assert.Contains(chipEvents, fun e -> e.Kind = SimEventKind.ActorDamaged && e.ActorId = "patrol-1" && e.Damage = 5)
 
     // 3. Sidearm9mm closes from 16m to <= 12m before firing, consumes 1 Ammo9mmRounds, and deals 100 damage vs. unalerted sentry
     let mutable state9mm =
@@ -224,7 +245,8 @@ let ``AcousticTiers_distinguish_loud_QRF_suppressed_masked_investigation_and_sil
                 baseState.Patrol
                 |> Map.change (ActorId "patrol-1") (Option.map (fun p -> { p with Hp = targetHp })) }
 
-    // 1. AC-3a: Unsuppressed556 (LoudUnsuppressed) alerts both 18m and 55m patrols to Engaging (Awareness = 1.0) and triggers QRF
+    // 1. AC-3a (refined by DC-7): Unsuppressed556 (LoudUnsuppressed) alerts nearby mate (8m <= 14m from target) to Engaging,
+    //    puts distant unseen 55m patrol into sector Investigating (Awareness = 0.65), and triggers QRF
     let loudState = makeQrfSpreadState PrimaryWeaponKind.Unsuppressed556 35
     let sight10m = SensorSnapshotDto(Array.empty, [| makeSightline "soldier-1" "patrol-1" 10.0f |])
     let loudStep = Interop.Step loudState 0.25f [| PlayerCommandDto.Attack("soldier-1", "patrol-1") |] sight10m
@@ -232,8 +254,9 @@ let ``AcousticTiers_distinguish_loud_QRF_suppressed_masked_investigation_and_sil
     let p3Loud = loudStep.Snapshot.Patrol |> Array.find (fun p -> p.Id = "patrol-3")
     Assert.Equal(1.0f, p2Loud.Awareness, 4)
     Assert.Equal(PatrolPostureKind.Engaging, p2Loud.Posture)
-    Assert.Equal(1.0f, p3Loud.Awareness, 4)
-    Assert.Equal(PatrolPostureKind.Engaging, p3Loud.Posture)
+    Assert.Equal(Acoustics.DefaultInvestigateAwareness, p3Loud.Awareness, 4)
+    Assert.Equal(PatrolPostureKind.Investigating, p3Loud.Posture)
+    Assert.False(p3Loud.HasKnownThreat)
     Assert.Equal(QrfPhaseKind.Countdown, loudStep.Snapshot.QrfPhase)
     Assert.Contains(loudStep.Events, fun e -> e.Kind = SimEventKind.QrfTriggered)
 

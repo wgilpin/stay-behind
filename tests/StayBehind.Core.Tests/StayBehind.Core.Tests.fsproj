@@ -99,6 +99,7 @@
     <Compile Include="SabotageBridgeHudTests.fs" />
     <Compile Include="WholeSquadSelectionTests.fs" />
     <Compile Include="SabotageFixtureScenesTests.fs" />
+    <Compile Include="AmbushLethalityAndAlertTests.fs" />
   </ItemGroup>
 
   <ItemGroup>
