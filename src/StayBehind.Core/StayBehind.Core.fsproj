@@ -21,6 +21,7 @@
     <Compile Include="Sabotage.fs" />
     <Compile Include="Ai.fs" />
     <Compile Include="SimulationPresets.fs" />
+    <Compile Include="SquadFormation.fs" />
     <Compile Include="AmbushOrdnance.fs" />
     <Compile Include="AmbushClaymores.fs" />
     <Compile Include="SabotageFixtures.fs" />

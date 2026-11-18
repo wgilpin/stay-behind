@@ -65,10 +65,7 @@ public partial class CommandController : Node
 
     public override void _Process(double delta)
     {
-        if (!string.IsNullOrEmpty(_selectedSoldierId) && !IsSoldierAlive(_selectedSoldierId))
-        {
-            ClearSelection();
-        }
+        SyncLivingSelectionInProcess();
 
         if (_isDroneControlMode && _simulationHost != null)
         {
@@ -179,11 +176,17 @@ public partial class CommandController : Node
             return;
         }
 
+        if (IsUnmodifiedActionOrKey(@event, "select_all_squad", Key.Tab) && SelectAllLivingSoldiers())
+        {
+            GetViewport()?.SetInputAsHandled();
+            return;
+        }
+
         if (@event is InputEventMouseButton mouseEvent && mouseEvent.Pressed)
         {
             if (mouseEvent.ButtonIndex == MouseButton.Left)
             {
-                HandleLeftClickAt(mouseEvent.Position);
+                HandleLeftClickWithModifiers(mouseEvent.Position, mouseEvent.ShiftPressed);
                 GetViewport()?.SetInputAsHandled();
             }
             else if (mouseEvent.ButtonIndex == MouseButton.Right && HandleRightClickAt(mouseEvent.Position))
@@ -421,20 +424,20 @@ public partial class CommandController : Node
 
     public bool HandleRightClickAt(Vector2 screenPosition)
     {
-        if (string.IsNullOrEmpty(_selectedSoldierId) ||
+        SyncLivingSelectionInProcess();
+        if (_selectedSoldierIds.Count == 0 ||
             _simulationHost == null ||
             _simulationHost.MissionOutcome != (int)MissionOutcomeKind.InProgress)
         {
             return false;
         }
 
-        if (!IsSoldierAlive(_selectedSoldierId))
+        var snapshot = _simulationHost.CurrentSnapshot;
+        if (_selectedSoldierIds.Count > 1)
         {
-            ClearSelection();
-            return false;
+            return HandleGroupRightClickWorld(screenPosition, snapshot);
         }
 
-        var snapshot = _simulationHost.CurrentSnapshot;
         if (_isDroneControlMode)
         {
             return TryHandleDroneRightClick(screenPosition, snapshot);

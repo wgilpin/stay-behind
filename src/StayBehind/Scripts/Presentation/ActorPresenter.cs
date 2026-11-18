@@ -117,8 +117,10 @@ public partial class ActorPresenter : Node3D
 
     public void SetSelectedSoldier(string selectedSoldierId)
     {
-        _selectedSoldierId = string.IsNullOrEmpty(selectedSoldierId) ? null : selectedSoldierId;
-        UpdateSelectionRings();
+        SetSelectedSoldiers(
+            string.IsNullOrEmpty(selectedSoldierId)
+                ? System.Array.Empty<string>()
+                : new[] { selectedSoldierId });
     }
 
     public Node3D GetSoldierNode(string id)

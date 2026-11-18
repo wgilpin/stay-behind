@@ -293,12 +293,26 @@ layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 4
 
-[node name="RosterHeaderLabel" type="Label" parent="TopRight/SquadRosterPanel/MarginContainer/RosterStack"]
+[node name="RosterHeaderRow" type="HBoxContainer" parent="TopRight/SquadRosterPanel/MarginContainer/RosterStack"]
 layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="RosterHeaderLabel" type="Label" parent="TopRight/SquadRosterPanel/MarginContainer/RosterStack/RosterHeaderRow"]
+layout_mode = 2
+size_flags_horizontal = 3
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.78, 0.86, 0.76, 1)
 theme_override_font_sizes/font_size = 15
 text = "SQUAD ROSTER"
+
+[node name="SelectAllSquadButton" type="Button" parent="TopRight/SquadRosterPanel/MarginContainer/RosterStack/RosterHeaderRow"]
+layout_mode = 2
+focus_mode = 0
+mouse_filter = 0
+theme_override_font_sizes/font_size = 12
+tooltip_text = "Select All Living Squadmates (Tab)"
+text = "ALL [TAB]"
 
 [node name="SquadRow0" type="Label" parent="TopRight/SquadRosterPanel/MarginContainer/RosterStack"]
 layout_mode = 2
@@ -928,7 +942,7 @@ layout_mode = 2
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.86, 0.9, 0.84, 1)
 theme_override_font_sizes/font_size = 14
-text = "LMB Select | RMB Order | SPACE Pause | B Bergens | C Stance | X Prone | SHIFT Sprint | Q/G Drone | V Weather | P Goal | E Extract | R Retreat | 1/2/3 ROE"
+text = "LMB Select | TAB All Squad | RMB Order | SPACE Pause | B Bergens | C Stance | X Prone | SHIFT Sprint | Q/G Drone | V Weather | P Goal | E Extract | R Retreat | 1/2/3 ROE"
 horizontal_alignment = 2
 
 [node name="DroneFeedPanel" type="PanelContainer" parent="."]

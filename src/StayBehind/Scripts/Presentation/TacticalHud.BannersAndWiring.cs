@@ -59,6 +59,7 @@ public partial class TacticalHud
         _selectedSearchLabel = GetNodeOrNull<Label>(SelectedSearchLabelPath);
         _selectedSearchBar = GetNodeOrNull<ProgressBar>(SelectedSearchBarPath);
         BindKitBarNodes();
+        BindGroupSelectionNodes();
     }
 
     private void InitializeDefaultHudState()
@@ -159,7 +160,7 @@ public partial class TacticalHud
 
     private void OnSelectionChanged(string actorId)
     {
-        _selectedSoldierId = string.IsNullOrEmpty(actorId) ? null : actorId;
+        SyncSelectedSoldiersFromController(actorId);
         if (_simulationHost != null)
         {
             var snapshot = _simulationHost.CurrentSnapshot;

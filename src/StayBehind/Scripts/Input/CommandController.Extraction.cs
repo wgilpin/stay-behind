@@ -6,25 +6,16 @@ public partial class CommandController
 {
     public bool HandleCacheBergens()
     {
-        if (string.IsNullOrEmpty(_selectedSoldierId) ||
+        SyncLivingSelectionInProcess();
+        if (_selectedSoldierIds.Count == 0 ||
             _simulationHost == null ||
-            _simulationHost.MissionOutcome != (int)MissionOutcomeKind.InProgress)
+            _simulationHost.MissionOutcome != (int)MissionOutcomeKind.InProgress ||
+            _simulationHost.HasBergenCache)
         {
             return false;
         }
 
-        if (!IsSoldierAlive(_selectedSoldierId))
-        {
-            ClearSelection();
-            return false;
-        }
-
-        if (_simulationHost.HasBergenCache)
-        {
-            return false;
-        }
-
-        _simulationHost.EnqueueCommand(PlayerCommandDto.CacheBergens(_selectedSoldierId));
+        _simulationHost.EnqueueCommand(PlayerCommandDto.CacheBergens(_selectedSoldierIds[0]));
         return true;
     }
 

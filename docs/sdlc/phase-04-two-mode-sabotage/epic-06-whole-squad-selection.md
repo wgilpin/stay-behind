@@ -42,3 +42,75 @@ Box/marquee drag-rectangle selection, custom numbered control groups (`Ctrl+1..9
 - Give all new public C# methods distinct names (`SetSelectedSoldiers`, `SelectAllLivingSoldiers`, `ToggleSoldierInSelection`, `ResolveGroupRightClickCommands`, `ResolveGroupStanceCommands`, `ResolveGroupSprintCommands`, `ShouldShowSelectionRing`) so `Type.GetMethod(name, flags)` in `PresenterInputSplitTests` never hits `AmbiguousMatchException`.
 - Project each staggered formation offset individually through `ProjectOntoNavMesh` in `CommandController` so formation slots near walls, sheds, or hedgerows snap cleanly onto walkable `NavigationRegion3D` polygons.
 - Independent of `epic-05-sabotage-fixture-scenes` (touches zero POI chunk `.tscn` scenes).
+
+---
+
+## Build note — 2026-11-18
+
+**Result:** green
+
+### Tasks done
+
+- Added pure F# `src/StayBehind.Core/SquadFormation.fs` (`GroupMemberOrigin`, `GroupMoveSlot`, `SquadFormation.computeGroupMoveDestinations`) computing deterministic ~`1.8m` staggered lateral/depth formation slots oriented along the group centroid → target XZ direction, shifting the formation anchor inward near `MapBounds` edges so slots stay distinct without collapsing onto boundaries, and returning exact zero-offset target positions for single-soldier selection.
+- Added `select_all_squad` (`Tab`) in `src/StayBehind/project.godot` and multi-soldier selection/order routing in `CommandController.GroupSelection.cs` (`269L`) and `CommandController.GroupOrders.cs` (`373L`), wired into `CommandController.cs`, `CommandController.RaycastAndSelection.cs`, `CommandController.Stance.cs`, and `CommandController.Extraction.cs`:
+  - `Tab` / `SelectAllLivingSoldiers` selects all living squadmates in roster order; `Shift+LMB` toggles individual living squadmates; plain `LMB` selects a single squadmate; `Esc` or unshifted empty-ground `LMB` clears all selection; `_Process` prunes `0`-HP casualties without clearing surviving selected squadmates; entering multi-selection (`Count > 1`) cancels active drone control and ordnance targeting modes.
+  - Right-click in multi-selection dispatches staggered `MoveSoldier` commands (each projected individually onto `NavigationRegion3D`), group `AttackTarget` focus fire on spotted living patrols, and single-operator `Revive` / `Interact` to the nearest eligible selected living soldier; `C` / `X` / `Shift` (`ResolveGroupCycleStanceCommands`, `ResolveGroupToggleProneCommands`, `ResolveGroupToggleSprintCommands`) apply stance and sprint across eligible selected living soldiers.
+- Extracted `src/StayBehind/Scripts/Presentation/ActorPresenter.Selection.cs` (`143L`, shrinking `ActorPresenter.PatrolAndProps.cs` to `478L`) with `SetSelectedSoldiers`, `ShouldShowSelectionRing`, and multi-ring `UpdateSelectionRings` (zero prohibited mesh primitives).
+- Added `src/StayBehind/Scripts/Presentation/TacticalHud.GroupSelection.cs` (`294L`) and updated `TacticalHud.tscn`, `TacticalHud.Panels.cs`, `TacticalHud.BannersAndWiring.cs`, and `TacticalHud.cs`: added `SelectAllSquadButton` (`ALL [TAB]`, `mouse_filter = 0`, `focus_mode = 0`) under `RosterHeaderRow` (`mouse_filter = 2`), added `TAB All Squad` to `ControlLegendLabel`, highlighted all selected living rows (`>`) in `SquadRosterPanel`, and rendered a `SQUAD SELECTED` summary on `SelectedSoldierCard` with `SelectedKitBar` hidden whenever 2+ living soldiers are selected.
+- Ran headless Godot `--import` and `TacticalHud.tscn` load verification, keeping the `.cs.uid` files for the 4 new C# partial files.
+
+### Tests added
+
+- `tests/StayBehind.Core.Tests/WholeSquadSelectionTests.fs`:
+  - `SquadFormation_computes_distinct_clamped_offsets_and_steps_living_group_to_non_overlapping_positions`
+  - `Group_selection_selects_living_toggles_shift_click_prunes_casualties_and_cancels_single_operator_modes`
+  - `Group_right_click_and_stance_sprint_resolve_group_move_focus_fire_and_nearest_single_operator_actions`
+  - `ActorPresenter_and_TacticalHud_render_multi_rings_roster_button_and_group_card_without_BoxMesh_or_mouse_filter_regressions`
+
+### Suite result
+
+- `/usr/local/share/dotnet/dotnet build StayBehind.sln` → `Build succeeded. 0 Warning(s) 0 Error(s)`
+- `/usr/local/share/dotnet/dotnet test tests/StayBehind.Core.Tests --no-build` → `Passed!  - Failed:     0, Passed:   309, Skipped:     0, Total:   309, Duration: 406 ms - StayBehind.Core.Tests.dll (net10.0)`
+- `HOME=/tmp/godot_home /Applications/Godot_mono.app/Contents/MacOS/Godot --headless --path src/StayBehind res://Scenes/Ui/TacticalHud.tscn --quit` → exited `0`.
+
+### Deviations from the plan
+
+- Split C# group input into `CommandController.GroupSelection.cs` (`269L`) and `CommandController.GroupOrders.cs` (`373L`, with group stance/sprint resolvers co-located in `CommandController.Stance.cs` at `240L`) so every newly added source file stays strictly below the `400`-line soft limit as well as the `600`-line hard cap.
+
+### Follow-ups
+
+- Update `ISS-6` status in `docs/sdlc/issues.md` after popping the stashed `epic-05` working tree so `issues.md` does not conflict with stashed `ISS-11` notes.
+
+### Tooling / Invariant candidates
+
+- `SmokeSightlineTests` scans `CommandController.RaycastAndSelection.cs` for literal `SetGrenadeTargetingMode(false)` in `ClearSelection()`.
+
+---
+
+## Review — 2026-11-18
+
+**Verdict:** pass with follow-ups
+
+### Acceptance criteria
+
+| AC | Met | Proved by |
+|---|---|---|
+| AC-1 | yes | `WholeSquadSelectionTests.Group_selection_selects_living_toggles_shift_click_prunes_casualties_and_cancels_single_operator_modes` |
+| AC-2 | yes | `WholeSquadSelectionTests.SquadFormation_computes_distinct_clamped_offsets_and_steps_living_group_to_non_overlapping_positions` |
+| AC-3 | yes | `WholeSquadSelectionTests.Group_right_click_and_stance_sprint_resolve_group_move_focus_fire_and_nearest_single_operator_actions` |
+| AC-4 | yes | `WholeSquadSelectionTests.ActorPresenter_and_TacticalHud_render_multi_rings_roster_button_and_group_card_without_BoxMesh_or_mouse_filter_regressions` |
+
+### Drift
+
+None.
+
+### Findings
+
+1. `src/StayBehind/Scripts/Input/CommandController.cs:291` & `CommandController.KitActions.cs:32` *(low)* — `HandleRetrieveBergens` and `ResolveGKeyAction` still read single `_selectedSoldierId`, so pressing `G` near cached bergens while 2+ squadmates are selected does nothing (right-clicking `BergenCache` in multi-selection already retrieves with the nearest selected squadmate).
+2. `src/StayBehind/Scripts/Input/CommandController.GroupOrders.cs:232` & `CommandController.Stance.cs:195` *(low)* — Enqueuing `N` per-soldier group `MoveSoldier` / `AttackTarget` / `SetStance` / `SetSprint` commands invokes `SimulationHost.CommandEnqueued` `N` times in one frame, triggering `N` simultaneous plays of the same UI order cue across `AmbienceAndUiAudioPresenter._uiPool`.
+
+### Follow-ups
+
+1. Extend `HandleRetrieveBergens` / `ResolveGKeyAction` to check any selected living soldier within `DefaultExtractionRadius` when `_selectedSoldierIds.Count > 1`.
+2. Deduplicate same-frame identical UI order SFX cues in `AmbienceAndUiAudioPresenter` if stacked group-order clicks sound louder than single-soldier orders in desktop play.
+3. Mark `ISS-6` fixed in `docs/sdlc/issues.md` after popping/landing the stashed `epic-05` working tree.

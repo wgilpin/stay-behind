@@ -164,7 +164,10 @@ public partial class TacticalHud
             }
 
             var s = snapshot.Soldiers[i];
-            bool isSelected = !string.IsNullOrEmpty(_selectedSoldierId) && s.Id == _selectedSoldierId;
+            bool isSelected =
+                s.Hp > 0 &&
+                (IsRosterSoldierSelected(_selectedSoldierIds, s.Id) ||
+                 (!string.IsNullOrEmpty(_selectedSoldierId) && s.Id == _selectedSoldierId));
             row.Text = FormatSquadRosterRowText(s, isSelected, droneOp);
             row.AddThemeColorOverride(
                 "font_color",
@@ -174,6 +177,8 @@ public partial class TacticalHud
 
             row.Visible = true;
         }
+
+        UpdateSelectAllSquadButtonHighlight(snapshot);
     }
 
     private void UpdateFirstAidStatus(int kits)
@@ -226,6 +231,11 @@ public partial class TacticalHud
     {
         _kitBarSnapshot = snapshot;
         if (_selectedSoldierCard == null)
+        {
+            return;
+        }
+
+        if (snapshot != null && TryApplyGroupSelectedSoldierCard(snapshot))
         {
             return;
         }
