@@ -33,6 +33,7 @@
     <Compile Include="Simulation.fs" />
     <Compile Include="SiteManifest.fs" />
     <Compile Include="OperationHideout.fs" />
+    <Compile Include="OperationRaidResolution.fs" />
     <Compile Include="OperationRaidFold.fs" />
     <Compile Include="Operation.fs" />
     <Compile Include="InteropEventDtos.fs" />

@@ -12,6 +12,8 @@ module Sabotage =
     /// Fixture id of the interior relay rack; burning it marks the relay sabotaged.
     let RelayRackThermiteFixtureId = "relay-rack-thermite"
     let ThermiteBurnSeconds = 8.0f
+    /// Parish Alert added when an armed relay-mast PE8 is resolved as detonated off-map at the fold.
+    let PostBlastAlertBonus = 15
     /// Multiplier on the QRF countdown once a generator or patrol vehicle is destroyed.
     let QrfDegradeFactor = 1.5f
 

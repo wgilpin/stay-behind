@@ -40,3 +40,54 @@ HUD, DTOs, scenes. Changing campaign victory rules beyond the relay.
 - The fold currently subtracts 1 `DemolitionParts` and 1 `RelayCodes` on a win. Leave this unchanged.
 - Raid fold must not mutate `IsRelayRigged = false` ordering at lines near 328 (new raid init).
 - Split step must leave every moved function with the same name and module path or update all call sites, tests included.
+
+## Build note
+
+Built 2026-11-18. Suite: `/usr/local/share/dotnet/dotnet test tests/StayBehind.Core.Tests --no-build` → Passed 300, Failed 0, Skipped 0 (297 before, plus 3 new).
+
+### Tasks done
+- Split `OperationRaidFold.fs` (714 → 470 lines). Moved `markSoldierDead`, `countLostRu545Rifles`, `unrecoveredFieldCacheLoot`, `livingSurvivorSoldiers`, `recoveredBundlesForRaid`, `foldSuppliesAfterRaid`, `foldArmouryAfterRaid`, `resolveRosterWithSurvivors` and `computeAlertAndCompromise` into the new `OperationRaidResolution.fs` (249 lines, module `OperationRaidResolution`, compiled before `OperationRaidFold.fs`). Moved helpers are now public. `OperationRaidFold.resolveRaid`, `beginRaid` and `Operation.*` keep their names and paths. The only source-text scan (`OperationSiteManifestTests`) needs `OperationRaidFold.fs` to exist and every file under 750 lines. Both hold.
+- `Sabotage.PostBlastAlertBonus = 15`.
+- `OperationRaidResolution.isRelayRigged`: the win reads `raid.IsRelayRigged` or the fixtures (mast `DelayArmed`/`DestroyedBlast`, rack `BurningThermite`/`DestroyedSilent`).
+- `OperationRaidResolution.postBlastAlertBonus`: bonus only when the mast is still `DelayArmed` at the fold. The `Victory` branch of `resolveRaid` adds it (clamped to 100) only when the fold produced `OperationVictory`.
+
+### Tests added (3)
+- `SabotageResolutionTests.Extract_with_armed_relay_pe8_resolves_blast_off_map_to_victory_with_post_blast_alert` (AC-1)
+- `SabotageResolutionTests.Extract_with_thermited_relay_rack_wins_with_no_alert_bonus` (AC-2)
+- `SabotageResolutionTests.Wiped_squad_never_wins_and_unrecovered_charges_are_forfeited` (AC-3, AC-4)
+
+### Deviations / decisions
+- The epic calls the fold `Operation.foldRaid`. The real entry point is `Operation.resolveRaid`, and the tests use it.
+- The bonus value 15 is my choice (the spec leaves it open). It is added only at the `Victory` fold, not for retreat or scatter even when the mast is armed.
+- An in-raid `DestroyedBlast` mast wins but gets no extra bonus, per the epic notes (its alert comes through the normal blast path).
+- AC-4 is covered by existing behaviour: the fold only returns charges and ammo from living survivors, so KIA-carried kit is dropped. The test pins it. The Armoury holds no PE8 or thermite stock, so these charges never come back.
+
+### Follow-ups
+- `computeAlertAndCompromise` gives no alert delta for a silent win. If a patrol saw the burn, the alert comes only via the existing QRF paths.
+- `OperationRaidFold.fs` is 470 lines. `buildHydratedRaidState` (about 200 lines) is a good next split target.
+
+### Tooling / Invariant candidates
+- `OperationRaidFold.fs` is split. Raid outcome, supplies, armoury and alert folding now live in `OperationRaidResolution.fs`. Put new fold rules there.
+- Fold tests build a raid with `Operation.beginRaid`, clear `TacticalFixtures` and `IsRelayRigged`, then set `Outcome = Victory(extracted, lost)`. The fold reads fixtures too, so no stepping is needed.
+- When splitting files with python, check CRLF versus LF first (`file`) and replace names only after slicing lines.
+
+## Review
+
+Verdict: pass with follow-ups (reviewed 2026-11-18)
+
+| AC | Met | Test |
+|---|---|---|
+| AC-1 | yes | SabotageResolutionTests.Extract_with_armed_relay_pe8_resolves_blast_off_map_to_victory_with_post_blast_alert |
+| AC-2 | yes | SabotageResolutionTests.Extract_with_thermited_relay_rack_wins_with_no_alert_bonus |
+| AC-3 | yes | SabotageResolutionTests.Wiped_squad_never_wins_and_unrecovered_charges_are_forfeited |
+| AC-4 | yes | same test as AC-3 (KIA-carried charge not returned) |
+
+Suite: Passed 300, Failed 0, Skipped 0.
+
+Drift: None. The split of OperationRaidFold.fs is behaviour-identical.
+
+Follow-ups:
+1. Build note line counts are stale: OperationRaidResolution.fs is 271 lines and OperationRaidFold.fs is 476.
+2. A rack still BurningThermite at extraction counts as a win. State this in the epic and architecture.
+3. PostBlastAlertBonus = 15 is the builder choice. Record it in architecture.
+4. PE8 and thermite charges are not decremented in the Armoury when planted, so "forfeited" holds only vacuously. Decide if consumption is intended later.
