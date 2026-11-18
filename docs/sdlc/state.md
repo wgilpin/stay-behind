@@ -1,62 +1,39 @@
 # SDLC state
 
-Project: Stay-Behind UK (Slice 2C)
+Project: Stay-Behind UK (Slice 2D)
 Updated: 2026-11-18
 
 ## Stack
 
 - Language: F# 9 + C# 14 on .NET 10 (`net10.0`, SDK `10.0.404` pinned via `global.json`)
 - Framework: Godot 4.7.2-stable (.NET edition, macOS Arm64, Jolt Physics 3D)
-- Database: None (in-memory immutable F# `OperationState` and `SimulationState`; static JSON `MapRecipe` files)
+- Database: None (in-memory immutable F# `OperationState`, `ParishSectorState`, and `SimulationState`)
 - Tests: xUnit via .NET CLI, build with `/usr/local/share/dotnet/dotnet build StayBehind.sln` and run with `/usr/local/share/dotnet/dotnet test tests/StayBehind.Core.Tests --no-build`
 - Deploy: Local macOS Arm64 desktop run (`/Applications/Godot_mono.app/Contents/MacOS/Godot --path src/StayBehind`)
 
 ## Stages
 
-- concept: approved 2026-11-16
+- concept: approved 2026-11-18
 - explore: skipped
-- architecture: approved 2026-11-16
+- architecture: approved 2026-11-18
 - design: pending
-- phases: approved 2026-11-16
+- phases: approved 2026-11-18
 
 ## Phases
 
-- [x] 01-loadout-kit-bar — done
-  - [x] epic-01-loadout-armoury-and-use-kit-item — merged 2026-11-16
-  - [x] epic-02-hideout-loadout-assignment-ui — merged 2026-11-16
-  - [x] epic-03-tactical-kit-bar-and-iss2-fix — merged 2026-11-16
+- [ ] 01-seeded-parish-canvas — in progress
+  - [ ] epic-01-parish-blueprint-core — pending
+  - [ ] epic-02-parish-session-planner — pending
+  - [ ] epic-03-parish-canvas-assembly — pending
 
-- [x] 02-acoustics-corpse-discovery — done
-  - [x] epic-01-weapon-profiles-acoustics — merged 2026-11-17
-  - [x] epic-02-corpse-checkin-windows — merged 2026-11-17
-  - [x] epic-03-sensors-audio-hud — merged 2026-11-17
-  - [x] epic-04-ambush-lethality-alert — merged 2026-11-18
+- [ ] 02-fog-and-recce — pending
 
-- [x] 03-quiet-entry-routes — done
-  - [x] epic-01-quiet-breach-and-stashes — merged 2026-11-17
-  - [x] epic-02-breach-sensors-audio-hud — merged 2026-11-17
-  - [x] epic-03-upgraded-poi-chunk-routes — merged 2026-11-17
+- [ ] 03-garrison-and-qrf — pending
 
-- [x] 05-smoke-and-claymores — done
-  - [x] epic-01-smoke-sightline-tracer — merged 2026-11-17
-  - [x] epic-02-claymore-core-bridge — merged 2026-11-17
-  - [x] epic-03-claymore-kit-targeting — merged 2026-11-17
-  - [x] epic-04-ordnance-vfx-audio — merged 2026-11-17
-  - [x] epic-05-claymore-two-click-facing — merged 2026-11-17
-
-- [x] 04-two-mode-sabotage — done
-  - [x] epic-01-pe8-ghost-timer-core — merged 2026-11-17
-  - [x] epic-02-silent-thermite-core — merged 2026-11-17
-  - [x] epic-03-offmap-resolution-fold — merged 2026-11-18
-  - [x] epic-04-sabotage-bridge-hud — merged 2026-11-18
-  - [x] epic-05-sabotage-fixture-scenes — merged 2026-11-18 (DC-10 partial, user override)
-  - [x] epic-06-whole-squad-selection — merged 2026-11-18
-  - [x] epic-07-hideout-hatch-entry-exit — merged 2026-11-18
-  - [x] epic-08-sortie-scrub-and-extraction-tiers — merged 2026-11-18
+- [ ] 04-attrition-and-ob — pending
 
 ## Notes for a fresh session
 
-- Completed Slice 1, 2A, and 2B artifacts are archived in `docs/sdlc-slice-1/`, `docs/sdlc-slice-2a/`, and `docs/sdlc-slice-2b/`.
-- `docs/sdlc/issues.md` retains `ISS-1` (fixed) and `ISS-2` (fixed in Phase 01); both are asserted by tests.
-- Full north-star design lives in `docs/stay-behind full concept.md`.
-- Phase 05 is built before Phase 04 (reordered 2026-11-17). Phase 04 appends its `SimEventKind` values after Phase 05's.
+- Completed Slice 1, 2A, 2B, and 2C artifacts are archived in `docs/sdlc-slice-1/`, `docs/sdlc-slice-2a/`, `docs/sdlc-slice-2b/`, and `docs/sdlc-slice-2c/`.
+- `docs/sdlc/issues.md` retains `ISS-1` and `ISS-2` (fixed); both are asserted by tests.
+- Pre-slice product exploration lives in `.exploration/seeded-persistent-parish-sector.md`; full north-star design lives in `docs/stay-behind full concept.md`.
