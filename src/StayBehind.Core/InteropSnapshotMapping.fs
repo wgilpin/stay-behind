@@ -204,4 +204,8 @@ module internal InteropSnapshotMapping =
             siteRadioConfirmRemainingSeconds,
             tacticalFixtureDtos,
             smokeCloudDtos,
-            claymoreDtos)
+            claymoreDtos,
+            SortieResolution.isUntouchedSortie state,
+            SortieResolution.canScrubSortie state,
+            state.IsSortieScrubbed,
+            SortieResolution.classifyExtractionTier state)

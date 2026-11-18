@@ -368,9 +368,13 @@ public partial class TacticalHud
     {
         bool visible = snapshot != null && snapshot.Outcome == MissionOutcomeKind.Victory;
         UpdateBanner(_missionCompleteBanner, visible);
-        if (visible && _extractionSummaryLabel != null)
+        if (visible)
         {
-            _extractionSummaryLabel.Text = FormatVictoryExtractionSummaryText(snapshot);
+            ApplyExtractionBannerTierStyle(snapshot.ExtractionTier);
+            if (_extractionSummaryLabel != null)
+            {
+                _extractionSummaryLabel.Text = FormatVictoryExtractionSummaryText(snapshot);
+            }
         }
     }
 }

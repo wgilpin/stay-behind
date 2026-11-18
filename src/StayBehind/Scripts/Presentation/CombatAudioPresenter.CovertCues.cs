@@ -1,4 +1,6 @@
+using Godot;
 using StayBehind.Core;
+using StayBehind.Sensors;
 using System;
 
 namespace StayBehind.Presentation;
@@ -153,5 +155,41 @@ public partial class CombatAudioPresenter
         }
 
         return data;
+    }
+
+    private Vector3 ResolveShooterWorldPosition(string actorId, Vec3 fallbackPos)
+    {
+        if (_actorPresenter != null && !string.IsNullOrEmpty(actorId))
+        {
+            Node3D actorNode = _actorPresenter.GetSoldierNode(actorId) ?? _actorPresenter.GetPatrolNode(actorId);
+            if (actorNode != null)
+            {
+                if (actorNode.FindChild("MuzzlePoint", recursive: true, owned: false) is Node3D muzzle)
+                {
+                    return muzzle.GlobalPosition;
+                }
+
+                return actorNode.GlobalPosition + new Vector3(0.0f, 1.1f, 0.0f);
+            }
+        }
+
+        float groundY = SpatialSensorService.SampleTerrainHeight(GetWorld3D()?.DirectSpaceState, fallbackPos.X, fallbackPos.Z);
+        return new Vector3(fallbackPos.X, groundY + 1.1f, fallbackPos.Z);
+    }
+
+    private Vector3 ResolveTargetWorldPosition(Vec3 targetPos)
+    {
+        float groundY = SpatialSensorService.SampleTerrainHeight(GetWorld3D()?.DirectSpaceState, targetPos.X, targetPos.Z);
+        return new Vector3(targetPos.X, groundY + 0.9f, targetPos.Z);
+    }
+
+    private bool IsPositionOnScreen(Vector3 worldPos)
+    {
+        if (_camera == null)
+        {
+            return false;
+        }
+
+        return _camera.IsPositionInFrustum(worldPos);
     }
 }

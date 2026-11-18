@@ -590,8 +590,10 @@ module Simulation =
         if state.Outcome <> InProgress then
             state, []
         else
-            let maskedInput = { input with Sensors = AmbushOrdnance.maskSightlines state input.Sensors }
-            let stateAfterClaymores, revClaymoreEvents = AmbushClaymores.step state input.Commands input.DeltaSeconds
+            let stateAfterScrub = SortieResolution.applyScrubCommand state input.Commands
+            let maskedInput = { input with Sensors = AmbushOrdnance.maskSightlines stateAfterScrub input.Sensors }
+            let stateAfterClaymores, revClaymoreEvents = AmbushClaymores.step stateAfterScrub input.Commands input.DeltaSeconds
             let stateAfterSabotage, revSabotageEvents = SabotageFixtures.step stateAfterClaymores input.Commands input.DeltaSeconds
             let stateAfterStep, events = stepInProgress stateAfterSabotage (revSabotageEvents @ revClaymoreEvents) maskedInput
-            SabotageFixtures.spotBurning maskedInput.Sensors.Sightlines stateAfterStep, events
+            let spottedState = SabotageFixtures.spotBurning maskedInput.Sensors.Sightlines stateAfterStep
+            SortieResolution.finalizeStepActivity spottedState events, events

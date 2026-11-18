@@ -454,6 +454,74 @@ text = "PATROL ELIMINATED"
 horizontal_alignment = 1
 vertical_alignment = 1
 
+[node name="ScrubSortieBanner" type="PanelContainer" parent="TopCenter/BannerStack"]
+visible = false
+layout_mode = 2
+size_flags_horizontal = 4
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_pause_banner")
+
+[node name="MarginContainer" type="MarginContainer" parent="TopCenter/BannerStack/ScrubSortieBanner"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 18
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 18
+theme_override_constants/margin_bottom = 8
+
+[node name="BannerContent" type="VBoxContainer" parent="TopCenter/BannerStack/ScrubSortieBanner/MarginContainer"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="ScrubSortiePromptLabel" type="Label" parent="TopCenter/BannerStack/ScrubSortieBanner/MarginContainer/BannerContent"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.96, 0.84, 0.36, 1)
+theme_override_font_sizes/font_size = 20
+text = "CONFIRM SCRUB SORTIE?"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="ScrubSortieDetailLabel" type="Label" parent="TopCenter/BannerStack/ScrubSortieBanner/MarginContainer/BannerContent"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.88, 0.92, 0.88, 1)
+theme_override_font_sizes/font_size = 15
+text = "NO ACTION TAKEN — RETURN TO HIDEOUT ON SAME DAY"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="ScrubSortieButtonRow" type="HBoxContainer" parent="TopCenter/BannerStack/ScrubSortieBanner/MarginContainer/BannerContent"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 10
+alignment = 1
+
+[node name="ConfirmScrubSortieButton" type="Button" parent="TopCenter/BannerStack/ScrubSortieBanner/MarginContainer/BannerContent/ScrubSortieButtonRow"]
+layout_mode = 2
+focus_mode = 0
+mouse_filter = 0
+theme_override_colors/font_color = Color(0.92, 0.98, 0.92, 1)
+theme_override_colors/font_hover_color = Color(1, 1, 0.96, 1)
+theme_override_font_sizes/font_size = 15
+theme_override_styles/normal = SubResource("StyleBoxFlat_return_btn_normal")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_return_btn_pressed")
+theme_override_styles/hover = SubResource("StyleBoxFlat_return_btn_hover")
+text = "SCRUB SORTIE"
+
+[node name="CancelScrubSortieButton" type="Button" parent="TopCenter/BannerStack/ScrubSortieBanner/MarginContainer/BannerContent/ScrubSortieButtonRow"]
+layout_mode = 2
+focus_mode = 0
+mouse_filter = 0
+theme_override_colors/font_color = Color(0.92, 0.98, 0.92, 1)
+theme_override_colors/font_hover_color = Color(1, 1, 0.96, 1)
+theme_override_font_sizes/font_size = 15
+theme_override_styles/normal = SubResource("StyleBoxFlat_return_btn_normal")
+theme_override_styles/pressed = SubResource("StyleBoxFlat_return_btn_pressed")
+theme_override_styles/hover = SubResource("StyleBoxFlat_return_btn_hover")
+text = "CANCEL"
+
 [node name="SquadWipedBanner" type="PanelContainer" parent="TopCenter/BannerStack"]
 visible = false
 layout_mode = 2

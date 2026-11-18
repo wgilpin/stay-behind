@@ -79,6 +79,7 @@ public partial class CommandController : Node
         }
 
         SyncGrenadeTargetingState();
+        SyncScrubSortiePromptState();
     }
 
     public override void _UnhandledInput(InputEvent @event)
@@ -91,6 +92,13 @@ public partial class CommandController : Node
         if (@event.IsActionPressed("clear_selection") ||
             (@event is InputEventKey keyEvent && keyEvent.Pressed && !keyEvent.Echo && keyEvent.Keycode == Key.Escape))
         {
+            if (_isScrubSortiePromptOpen)
+            {
+                CancelScrubSortiePrompt();
+                GetViewport()?.SetInputAsHandled();
+                return;
+            }
+
             if (ShouldCancelOrdnanceTargetingOnInput(_isGrenadeTargetingMode, _ordnanceTargetKind, isEscape: true))
             {
                 SetGrenadeTargetingMode(false);
@@ -199,15 +207,6 @@ public partial class CommandController : Node
                 GetViewport()?.SetInputAsHandled();
             }
         }
-    }
-
-    private static bool IsActionOrKeyPressed(InputEvent @event, string actionName, Key key)
-    {
-        return @event.IsActionPressed(actionName, allowEcho: false) ||
-            (@event is InputEventKey keyEv &&
-             keyEv.Pressed &&
-             !keyEv.Echo &&
-             (keyEv.Keycode == key || keyEv.PhysicalKeycode == key));
     }
 
     public bool HandleToggleDroneControl()
@@ -411,6 +410,11 @@ public partial class CommandController : Node
             return false;
         }
 
+        if (TryInterceptUntouchedExtractOrConfirm(_simulationHost.CurrentSnapshot))
+        {
+            return true;
+        }
+
         _simulationHost.EnqueueCommand(PlayerCommandDto.ExtractSquad());
         return true;
     }
@@ -529,6 +533,12 @@ public partial class CommandController : Node
                 out var command);
             if (outcome == RightClickStepOutcome.IssueCommand)
             {
+                if (IsBaseEntranceExtractCommand(snapshot, command) && ShouldPromptScrubSortie(snapshot))
+                {
+                    SetScrubSortiePromptOpen(true);
+                    return true;
+                }
+
                 _simulationHost.EnqueueCommand(command);
                 return true;
             }

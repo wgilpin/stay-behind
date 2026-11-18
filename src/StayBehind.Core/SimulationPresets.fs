@@ -446,6 +446,10 @@ module internal SimulationPresets =
           AllocatedGrenades = 0
           AllocatedAmmo22Lr = 0
           AllocatedAmmo9mm = 0
+          StartingSoldierHp = soldiers |> Map.map (fun _ s -> s.Hp)
+          StartingDroneBattery = initialDrone |> Option.map (fun d -> d.Battery) |> Option.defaultValue 0.0f
+          HasSortieActivity = false
+          IsSortieScrubbed = false
           Outcome = InProgress }
 
     let tunePatrolForGoal

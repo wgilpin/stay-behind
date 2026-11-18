@@ -445,6 +445,19 @@ public partial class TacticalHud
         int extractedCount = snapshot.ExtractedSoldierIds != null ? snapshot.ExtractedSoldierIds.Length : 0;
         int lostCount = snapshot.LostSoldierIds != null ? snapshot.LostSoldierIds.Length : 0;
         string baseSummary = $"EXTRACTED: {extractedCount} | LOST: {lostCount}";
+        if (snapshot.ExtractionTier == SortieExtractionTier.SortieScrubbed && snapshot.IsSortieScrubbed)
+        {
+            baseSummary += " | SAME DAY";
+        }
+        else
+        {
+            int haulUnits = CountExtractedHaulUnits(snapshot);
+            if (haulUnits > 0)
+            {
+                baseSummary += $" | HAUL: {haulUnits}";
+            }
+        }
+
         if (!snapshot.HasBaseExposure)
         {
             return baseSummary;
