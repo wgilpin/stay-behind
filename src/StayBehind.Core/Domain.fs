@@ -361,7 +361,16 @@ type SimulationState =
       AllocatedGrenades: int
       AllocatedAmmo22Lr: int
       AllocatedAmmo9mm: int
+      StartingSoldierHp: Map<ActorId, int>
+      StartingDroneBattery: float32
+      HasSortieActivity: bool
+      IsSortieScrubbed: bool
       Outcome: MissionOutcome }
+
+type SortieExtractionTier =
+    | SortieScrubbed = 0
+    | WithdrawnToHideout = 1
+    | MissionComplete = 2
 
 type PlayerCommand =
     | MoveSoldier of actorId: ActorId * destination: Vec3

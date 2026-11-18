@@ -99,6 +99,15 @@ public partial class CommandController
         return false;
     }
 
+    private static bool IsActionOrKeyPressed(InputEvent @event, string actionName, Key key)
+    {
+        return @event.IsActionPressed(actionName, allowEcho: false) ||
+            (@event is InputEventKey keyEv &&
+             keyEv.Pressed &&
+             !keyEv.Echo &&
+             (keyEv.Keycode == key || keyEv.PhysicalKeycode == key));
+    }
+
     private Godot.Collections.Dictionary RaycastFromScreen(
         Vector2 screenPosition,
         uint collisionMask,

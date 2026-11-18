@@ -329,6 +329,10 @@ module OperationRaidFold =
             AllocatedGrenades = allocatedGrenades
             AllocatedAmmo22Lr = allocated22Lr
             AllocatedAmmo9mm = allocated9mm
+            StartingSoldierHp = hydratedSoldiers |> Map.map (fun _ s -> s.Hp)
+            StartingDroneBattery = seededDrone |> Option.map (fun d -> d.Battery) |> Option.defaultValue 0.0f
+            HasSortieActivity = false
+            IsSortieScrubbed = false
             ParishAlert = Math.Clamp(op.ParishAlert, 0, 100) }
 
     let beginRaid (op: OperationState) : SimulationState =
@@ -441,23 +445,34 @@ module OperationRaidFold =
                     Roster = nextRoster
                     Outcome = OperationOutcome.OperationDefeat }
             | Victory(extracted, lost) ->
-                let nextAlert, nextCompromise = OperationRaidResolution.computeAlertAndCompromise op raid
-                let nextDroneCharge =
-                    match raid.Drone with
-                    | Some d -> Math.Clamp(d.Battery, 0.0f, 1.0f)
-                    | None -> Math.Clamp(op.DroneCharge, 0.0f, 1.0f)
-                let folded = OperationRaidResolution.resolveRosterWithSurvivors op raid extracted lost true
-                let offMapAlert =
-                    if folded.Outcome = OperationOutcome.OperationVictory then
-                        OperationRaidResolution.postBlastAlertBonus raid
+                if raid.IsSortieScrubbed && SortieResolution.isUntouchedSortie raid && List.isEmpty lost then
+                    let exposureDelta =
+                        raid.BaseExposure
+                        |> Option.map (fun e -> max 0 e.CompromiseDelta)
+                        |> Option.defaultValue 0
+                    if exposureDelta > 0 then
+                        { op with HideoutCompromise = Math.Clamp(op.HideoutCompromise + exposureDelta, 0, 100) }
+                        |> OperationHideout.resolveForcedBugOutIfNeeded
                     else
-                        0
-                { folded with
-                    HideoutCompromise = nextCompromise
-                    ParishAlert = Math.Clamp(nextAlert + offMapAlert, 0, 100)
-                    DroneCharge = nextDroneCharge
-                    Sites = nextSites }
-                |> OperationHideout.resolveForcedBugOutIfNeeded
+                        op
+                else
+                    let nextAlert, nextCompromise = OperationRaidResolution.computeAlertAndCompromise op raid
+                    let nextDroneCharge =
+                        match raid.Drone with
+                        | Some d -> Math.Clamp(d.Battery, 0.0f, 1.0f)
+                        | None -> Math.Clamp(op.DroneCharge, 0.0f, 1.0f)
+                    let folded = OperationRaidResolution.resolveRosterWithSurvivors op raid extracted lost true
+                    let offMapAlert =
+                        if folded.Outcome = OperationOutcome.OperationVictory then
+                            OperationRaidResolution.postBlastAlertBonus raid
+                        else
+                            0
+                    { folded with
+                        HideoutCompromise = nextCompromise
+                        ParishAlert = Math.Clamp(nextAlert + offMapAlert, 0, 100)
+                        DroneCharge = nextDroneCharge
+                        Sites = nextSites }
+                    |> OperationHideout.resolveForcedBugOutIfNeeded
             | RetreatedMapEdge(retreated, lost) ->
                 let nextAlert, nextCompromise = OperationRaidResolution.computeAlertAndCompromise op raid
                 { OperationRaidResolution.resolveRosterWithSurvivors op raid retreated lost false with

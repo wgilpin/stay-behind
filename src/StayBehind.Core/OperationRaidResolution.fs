@@ -130,13 +130,7 @@ module OperationRaidResolution =
 
     /// The relay counts as sabotaged from the recorded flag or from the fixtures, so a fold never depends on step ordering.
     let isRelayRigged (raid: SimulationState) : bool =
-        raid.IsRelayRigged
-        || (raid.TacticalFixtures
-            |> Map.exists (fun id f ->
-                match NodeId.value id, f.State with
-                | id, (DelayArmed _ | DestroyedBlast) when id = Sabotage.RelayMastPe8FixtureId -> true
-                | id, (BurningThermite _ | DestroyedSilent) when id = Sabotage.RelayRackThermiteFixtureId -> true
-                | _ -> false))
+        SortieResolution.isPrimarySabotageComplete raid
 
     /// A relay-mast PE8 still on its fuse at the fold is resolved as detonated off-map.
     /// An in-raid `DestroyedBlast` already raised its alert through the normal blast path, so it adds nothing here.

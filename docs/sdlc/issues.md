@@ -121,3 +121,11 @@ From the DC-10 playtest. Patrols surround the mast, so there is no way to plant 
 **Lands in:** epic-07-hideout-hatch-entry-exit
 
 `BaseEntrancePresenter.cs` currently renders a green `PerimeterRing` and flag (`MarkerPost`, `MarkerBeaconCap`, `MarkerPennant`) with soldiers visible at spawn from frame 0. Replace it with a `1.5m × 1.5m` hinged, grass-topped shaft hatch that starts closed with soldiers hidden, swings open for all 4 soldiers to climb quickly out at raid start then closes, and opens for survivors to climb down and closes when extracted back at the hideout.
+
+## ISS-15 — Add confirm-scrub prompt, same-day return, and 3-tier extraction banners/stings at woodland base
+
+**Raised:** 2026-11-18
+**Status:** fixed 2026-11-18
+**Lands in:** epic-08-sortie-scrub-and-extraction-tiers
+
+Extracting immediately at `BaseEntranceZone` (`Simulation.fs`, `OperationRaidFold.fs`, `TacticalHud.Panels.cs`, `CombatAudioPresenter.cs`) triggers `MISSION COMPLETE — EXTRACTED` with `sting_mission_victory.wav` and advances `op.Day` with zero overnight hunger/cold cost. Require `"Confirm scrub sortie"` on untouched woodland exits without advancing `op.Day`, and split extraction presentation across `SORTIE SCRUBBED — RETURNED TO HIDEOUT`, `WITHDRAWN TO HIDEOUT`, and `MISSION COMPLETE — EXTRACTED`.

@@ -227,6 +227,12 @@ public partial class CommandController
             return false;
         }
 
+        if (IsBaseEntranceExtractBatch(snapshot, commands) && ShouldPromptScrubSortie(snapshot))
+        {
+            SetScrubSortiePromptOpen(true);
+            return true;
+        }
+
         for (int i = 0; i < commands.Length; i++)
         {
             var cmd = commands[i];

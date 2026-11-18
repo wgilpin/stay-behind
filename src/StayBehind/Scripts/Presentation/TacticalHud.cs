@@ -105,8 +105,10 @@ public partial class TacticalHud : CanvasLayer
         {
             _commandController.SelectionChanged += OnSelectionChanged;
             _commandController.GrenadeTargetingModeChanged += OnGrenadeTargetingModeChanged;
+            _commandController.ScrubSortiePromptChanged += OnScrubSortiePromptChanged;
             SyncSelectedSoldiersFromController(_commandController.SelectedSoldierId);
             _isGrenadeTargetingMode = _commandController.IsGrenadeTargetingMode;
+            UpdateScrubSortieBanner(_commandController.IsScrubSortiePromptOpen);
         }
 
         if (_simulationHost != null)
@@ -136,6 +138,7 @@ public partial class TacticalHud : CanvasLayer
         if (_roeFreeButton != null) _roeFreeButton.Pressed -= OnRoeFreePressed;
         UnbindKitBarNodes();
         UnbindGroupSelectionNodes();
+        UnbindScrubSortieNodes();
         if (_returnToHideoutButton != null) _returnToHideoutButton.Pressed -= OnReturnToHideoutPressed;
         if (_retreatReturnToHideoutButton != null) _retreatReturnToHideoutButton.Pressed -= OnReturnToHideoutPressed;
         if (_scatterReturnToHideoutButton != null) _scatterReturnToHideoutButton.Pressed -= OnReturnToHideoutPressed;
@@ -145,6 +148,7 @@ public partial class TacticalHud : CanvasLayer
         {
             _commandController.SelectionChanged -= OnSelectionChanged;
             _commandController.GrenadeTargetingModeChanged -= OnGrenadeTargetingModeChanged;
+            _commandController.ScrubSortiePromptChanged -= OnScrubSortiePromptChanged;
         }
 
         if (_simulationHost != null)
@@ -258,6 +262,7 @@ public partial class TacticalHud : CanvasLayer
         bool isRetreated = snapshot.Outcome == MissionOutcomeKind.Retreated;
         bool isScattered = snapshot.Outcome == MissionOutcomeKind.Scattered;
         UpdateBanner(_patrolRoutedBanner, snapshot.IsPatrolRouted && inProgress);
+        SyncScrubSortieBannerWithSnapshot(snapshot);
         UpdateBanner(_squadWipedBanner, snapshot.Outcome == MissionOutcomeKind.Defeat);
         UpdateMissionCompleteBanner(snapshot);
         UpdateSquadRetreatedBanner(

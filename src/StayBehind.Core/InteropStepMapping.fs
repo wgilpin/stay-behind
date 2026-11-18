@@ -101,7 +101,11 @@ module internal InteropStepMapping =
         | AllyRevived(rescuerId, allyId, restoredHp) ->
             makeEventDto SimEventKind.AllyRevived (ActorId.value rescuerId) (ActorId.value allyId) Vec3.zero Vec3.zero false 0 restoredHp AcousticTier.LoudUnsuppressed
         | SquadExtracted(extracted, lost) ->
-            makeEventDto SimEventKind.SquadExtracted (String.Join(",", extracted |> List.map ActorId.value)) (String.Join(",", lost |> List.map ActorId.value)) Vec3.zero Vec3.zero true extracted.Length lost.Length AcousticTier.LoudUnsuppressed
+            let tier = SortieResolution.classifyExtractionTier nextState
+            let isMissionComplete = tier = SortieExtractionTier.MissionComplete
+            let acousticTier =
+                if isMissionComplete then AcousticTier.LoudUnsuppressed else AcousticTier.MeleeSilent
+            makeEventDto SimEventKind.SquadExtracted (String.Join(",", extracted |> List.map ActorId.value)) (String.Join(",", lost |> List.map ActorId.value)) Vec3.zero (Vec3.create (float32 (int tier)) 0.0f 0.0f) isMissionComplete extracted.Length lost.Length acousticTier
         | SquadRetreatedMapEdge(retreated, lost) ->
             makeEventDto SimEventKind.SquadRetreatedMapEdge (String.Join(",", retreated |> List.map ActorId.value)) (String.Join(",", lost |> List.map ActorId.value)) Vec3.zero Vec3.zero true retreated.Length lost.Length AcousticTier.LoudUnsuppressed
         | RunnerEscaped(actorId, pos) ->

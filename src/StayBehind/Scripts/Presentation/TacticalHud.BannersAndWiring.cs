@@ -33,6 +33,7 @@ public partial class TacticalHud
         if (_retreatReturnToHideoutButton != null) _retreatReturnToHideoutButton.Pressed += OnReturnToHideoutPressed;
         if (_scatterReturnToHideoutButton != null) _scatterReturnToHideoutButton.Pressed += OnReturnToHideoutPressed;
         if (_defeatReturnToHideoutButton != null) _defeatReturnToHideoutButton.Pressed += OnReturnToHideoutPressed;
+        BindScrubSortieNodes();
     }
 
     private void BindSelectedCardAndRosterNodes()
@@ -67,6 +68,7 @@ public partial class TacticalHud
         UpdatePauseBanner(false);
         UpdateBanner(_qrfCountdownBanner, false);
         UpdateBanner(_patrolRoutedBanner, false);
+        UpdateBanner(_scrubSortieBanner, false);
         UpdateBanner(_squadWipedBanner, false);
         UpdateBanner(_missionCompleteBanner, false);
         UpdateBanner(_squadRetreatedBanner, false);
@@ -363,9 +365,13 @@ public partial class TacticalHud
     private void UpdateMissionCompleteBanner(bool visible, int extractedCount, int lostCount)
     {
         UpdateBanner(_missionCompleteBanner, visible);
-        if (visible && _extractionSummaryLabel != null)
+        if (visible)
         {
-            _extractionSummaryLabel.Text = $"EXTRACTED: {extractedCount} | LOST: {lostCount}";
+            ApplyExtractionBannerTierStyle(SortieExtractionTier.MissionComplete);
+            if (_extractionSummaryLabel != null)
+            {
+                _extractionSummaryLabel.Text = $"EXTRACTED: {extractedCount} | LOST: {lostCount}";
+            }
         }
     }
 

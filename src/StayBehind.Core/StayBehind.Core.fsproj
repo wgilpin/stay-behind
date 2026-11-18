@@ -25,6 +25,7 @@
     <Compile Include="AmbushOrdnance.fs" />
     <Compile Include="AmbushClaymores.fs" />
     <Compile Include="SabotageFixtures.fs" />
+    <Compile Include="SortieResolution.fs" />
     <Compile Include="SimulationSquadCommands.fs" />
     <Compile Include="SimulationCommands.fs" />
     <Compile Include="SimulationInteractions.fs" />
