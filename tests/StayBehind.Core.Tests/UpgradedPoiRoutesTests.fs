@@ -10,7 +10,7 @@ open System.Text.RegularExpressions
 open StayBehind.Core
 open Xunit
 
-let private findRepoRoot () =
+let internal findRepoRoot () =
     let rec walk (dir: DirectoryInfo) =
         if isNull dir then
             failwith "Could not locate repository root containing StayBehind.sln"
@@ -21,7 +21,7 @@ let private findRepoRoot () =
 
     walk (DirectoryInfo(AppContext.BaseDirectory))
 
-type private StayBehindAssemblyContext(assemblyDir: string) =
+type internal StayBehindAssemblyContext(assemblyDir: string) =
     inherit AssemblyLoadContext(isCollectible = true)
 
     override _.Load(assemblyName: AssemblyName) : Assembly =
@@ -34,7 +34,7 @@ type private StayBehindAssemblyContext(assemblyDir: string) =
             else
                 null
 
-let private withStayBehindAssembly (action: string -> Assembly -> unit) =
+let internal withStayBehindAssembly (action: string -> Assembly -> unit) =
     let repoRoot = findRepoRoot ()
     let binDir = Path.Combine(repoRoot, "src", "StayBehind", ".godot", "mono", "temp", "bin", "Debug")
     let stayBehindDll = Path.Combine(binDir, "StayBehind.dll")
@@ -46,13 +46,13 @@ let private withStayBehindAssembly (action: string -> Assembly -> unit) =
     finally
         loadCtx.Unload()
 
-type private TscnNode =
+type internal TscnNode =
     { Name: string
       NodeType: string
       Parent: string
       Body: string }
 
-let private parseTscnNodes (tscnText: string) : TscnNode list =
+let internal parseTscnNodes (tscnText: string) : TscnNode list =
     let headerRx =
         Regex(
             """^\[node name="([^"]+)"(?:\s+type="([^"]+)")?(?:\s+parent="([^"]*)")?[^\]]*\]""",
@@ -69,7 +69,7 @@ let private parseTscnNodes (tscnText: string) : TscnNode list =
                 Parent = m.Groups.[3].Value
                 Body = tscnText.Substring(startIdx, endIdx - startIdx) } ]
 
-let private parseSubResourceBlocks (tscnText: string) : Map<string, string * string> =
+let internal parseSubResourceBlocks (tscnText: string) : Map<string, string * string> =
     let rx = Regex("""\[sub_resource\s+type="([^"]+)"\s+id="([^"]+)"\]""")
     let matches = rx.Matches(tscnText)
     [ for i in 0 .. matches.Count - 1 do
@@ -79,7 +79,7 @@ let private parseSubResourceBlocks (tscnText: string) : Map<string, string * str
           yield m.Groups.[2].Value, (m.Groups.[1].Value, tscnText.Substring(startIdx, endIdx - startIdx)) ]
     |> Map.ofList
 
-let private tryParseVector3Transform (body: string) : Vec3 option =
+let internal tryParseVector3Transform (body: string) : Vec3 option =
     let m =
         Regex.Match(
             body,
@@ -95,7 +95,7 @@ let private tryParseVector3Transform (body: string) : Vec3 option =
                 (float32 (Double.Parse(m.Groups.[3].Value, CultureInfo.InvariantCulture)))
         )
 
-let private tryParseVector3Field (body: string) (key: string) : Vec3 option =
+let internal tryParseVector3Field (body: string) (key: string) : Vec3 option =
     let m =
         Regex.Match(
             body,
@@ -111,7 +111,7 @@ let private tryParseVector3Field (body: string) (key: string) : Vec3 option =
                 (float32 (Double.Parse(m.Groups.[3].Value, CultureInfo.InvariantCulture)))
         )
 
-let private nodeLocalCenter (parentOrigins: Map<string, Vec3>) (node: TscnNode) : Vec3 =
+let internal nodeLocalCenter (parentOrigins: Map<string, Vec3>) (node: TscnNode) : Vec3 =
     let parentPos =
         match node.Parent with
         | ""
@@ -120,7 +120,7 @@ let private nodeLocalCenter (parentOrigins: Map<string, Vec3>) (node: TscnNode) 
     let localPos = tryParseVector3Transform node.Body |> Option.defaultValue Vec3.zero
     Vec3.add parentPos localPos
 
-let private buildParentOrigins (nodes: TscnNode list) : Map<string, Vec3> =
+let internal buildParentOrigins (nodes: TscnNode list) : Map<string, Vec3> =
     let mutable parentOrigins = Map.ofList [ ".", Vec3.zero ]
     let fullPath (n: TscnNode) =
         match n.Parent with
@@ -132,21 +132,21 @@ let private buildParentOrigins (nodes: TscnNode list) : Map<string, Vec3> =
         parentOrigins <- parentOrigins |> Map.add (fullPath n) origin
     parentOrigins
 
-let private tryGetIntProp (body: string) (key: string) : int option =
+let internal tryGetIntProp (body: string) (key: string) : int option =
     let m = Regex.Match(body, $@"(?m)^{Regex.Escape(key)}\s*=\s*(-?\d+)\s*$")
     if m.Success then Some(Int32.Parse(m.Groups.[1].Value, CultureInfo.InvariantCulture)) else None
 
-let private tryGetStringProp (body: string) (key: string) : string option =
+let internal tryGetStringProp (body: string) (key: string) : string option =
     let m = Regex.Match(body, $@"(?m)^{Regex.Escape(key)}\s*=\s*""([^""]*)""\s*$")
     if m.Success then Some(m.Groups.[1].Value) else None
 
-let private fullNodePath (n: TscnNode) =
+let internal fullNodePath (n: TscnNode) =
     match n.Parent with
     | "" -> "."
     | "." -> n.Name
     | p -> p + "/" + n.Name
 
-let private extractDescriptorWithFixtures (chunkId: string) (scenePath: string) (tscnText: string) (asm: Assembly) : obj =
+let internal extractDescriptorWithFixtures (chunkId: string) (scenePath: string) (tscnText: string) (asm: Assembly) : obj =
     let nodes = parseTscnNodes tscnText
     let parentOrigins = buildParentOrigins nodes
 
@@ -221,6 +221,10 @@ let private extractDescriptorWithFixtures (chunkId: string) (scenePath: string) 
                 tacticalFixtures.Add(Activator.CreateInstance(fixtureType, [| box anchorId; box TacticalFixtureKind.WireFenceBreach; box pos; box fixtureLabel |]))
             | 13 ->
                 tacticalFixtures.Add(Activator.CreateInstance(fixtureType, [| box anchorId; box TacticalFixtureKind.LockedDoorBreach; box pos; box fixtureLabel |]))
+            | 14 ->
+                tacticalFixtures.Add(Activator.CreateInstance(fixtureType, [| box anchorId; box TacticalFixtureKind.ExteriorPe8Target; box pos; box fixtureLabel |]))
+            | 15 ->
+                tacticalFixtures.Add(Activator.CreateInstance(fixtureType, [| box anchorId; box TacticalFixtureKind.InteriorThermiteTarget; box pos; box fixtureLabel |]))
             | _ -> ()
         | _ -> ()
 
@@ -243,7 +247,7 @@ let private extractDescriptorWithFixtures (chunkId: string) (scenePath: string) 
            box scenePath
            mkArr fixtureType (Seq.toList tacticalFixtures) |])
 
-let private parseBoxShapeSize (subResources: Map<string, string * string>) (nodeBody: string) : Vec3 option =
+let internal parseBoxShapeSize (subResources: Map<string, string * string>) (nodeBody: string) : Vec3 option =
     let m = Regex.Match(nodeBody, """SubResource\("([^"]+)"\)""")
     if not m.Success then
         None
@@ -262,7 +266,7 @@ let private parseBoxShapeSize (subResources: Map<string, string * string>) (node
                 None
         | _ -> None
 
-let private assertBreachObstacleContract
+let internal assertBreachObstacleContract
     (tscnName: string)
     (tscnText: string)
     (expectedWireId: string)
@@ -400,8 +404,9 @@ let ``Farmstead_and_RoadsideRelay_chunks_author_wire_and_door_breaches_compliant
         let farmDef = planMethod.Invoke(null, [| farmRecipe; box descriptorsArr |]) :?> RaidMapDefinitionDto
         let relayDef = planMethod.Invoke(null, [| relayRecipe; box descriptorsArr |]) :?> RaidMapDefinitionDto
 
-        Assert.Equal(2, farmDef.TacticalFixtures.Length)
-        Assert.Equal(2, relayDef.TacticalFixtures.Length)
+        // Wire + door breaches plus the Phase 04 sabotage fixtures (farm vehicle; relay mast, rack, generator).
+        Assert.Equal(3, farmDef.TacticalFixtures.Length)
+        Assert.Equal(5, relayDef.TacticalFixtures.Length)
         Assert.Equal(4, farmDef.LootAnchors.Length)
         Assert.Equal(4, relayDef.LootAnchors.Length)
         Assert.Equal(6, farmDef.BivouacPatrolSpawns.Length)

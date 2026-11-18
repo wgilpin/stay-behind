@@ -1,4 +1,4 @@
-[gd_scene load_steps=43 format=3 uid="uid://c8roadsiderelaypoichunk01"]
+[gd_scene load_steps=47 format=3 uid="uid://c8roadsiderelaypoichunk01"]
 
 [ext_resource type="Script" path="res://Scripts/World/ChunkAnchorNode.cs" id="1_anchor"]
 [ext_resource type="Material" path="res://Assets/Environment/mat_uk_pasture_grass.tres" id="2_grass"]
@@ -128,6 +128,30 @@ material = ExtResource("13_timber")
 top_radius = 0.075
 bottom_radius = 0.09
 height = 1.55
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_relay_rack"]
+material = ExtResource("14_iron")
+top_radius = 0.34
+bottom_radius = 0.34
+height = 1.8
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_generator_body"]
+material = ExtResource("14_iron")
+top_radius = 0.5
+bottom_radius = 0.5
+height = 0.95
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_generator_exhaust"]
+material = ExtResource("14_iron")
+top_radius = 0.05
+bottom_radius = 0.06
+height = 0.7
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_mast_pe8_pad"]
+material = ExtResource("13_timber")
+top_radius = 0.28
+bottom_radius = 0.28
+height = 0.3
 
 [node name="RoadsideRelayPoi" type="Node3D"]
 metadata/chunk_id = "roadside_relay_poi"
@@ -383,7 +407,44 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6.8, 0, -6.5)
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 17.6, 0.775, -9)
 mesh = SubResource("CylinderMesh_lookout_post")
 
+[node name="RelayRackProp" type="MeshInstance3D" parent="RoadsideProps"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -13.4, 0.9, -1.2)
+mesh = SubResource("CylinderMesh_relay_rack")
+
+[node name="SiteGeneratorProp" type="MeshInstance3D" parent="RoadsideProps"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8, 0.475, -5.5)
+mesh = SubResource("CylinderMesh_generator_body")
+
+[node name="SiteGeneratorExhaust" type="MeshInstance3D" parent="RoadsideProps"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8.3, 1.3, -5.5)
+mesh = SubResource("CylinderMesh_generator_exhaust")
+
+[node name="MastPe8Pad" type="MeshInstance3D" parent="RoadsideProps"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12.9, 0.15, -14.9)
+mesh = SubResource("CylinderMesh_mast_pe8_pad")
+
 [node name="Anchors" type="Node3D" parent="."]
+
+[node name="MastPe8Anchor" type="Marker3D" parent="Anchors"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12.9, 0, -14.9)
+script = ExtResource("1_anchor")
+Kind = 14
+AnchorId = "relay-mast-pe8"
+FixtureLabel = "Relay Mast"
+
+[node name="RackThermiteAnchor" type="Marker3D" parent="Anchors"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -13.4, 0, -1.2)
+script = ExtResource("1_anchor")
+Kind = 15
+AnchorId = "relay-rack-thermite"
+FixtureLabel = "Relay Rack"
+
+[node name="GeneratorThermiteAnchor" type="Marker3D" parent="Anchors"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8, 0, -5.5)
+script = ExtResource("1_anchor")
+Kind = 15
+AnchorId = "relay-generator"
+FixtureLabel = "Site Generator"
 
 [node name="SouthSocket" type="Marker3D" parent="Anchors"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 30)

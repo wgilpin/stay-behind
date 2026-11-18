@@ -98,6 +98,7 @@
     <Compile Include="SabotageResolutionTests.fs" />
     <Compile Include="SabotageBridgeHudTests.fs" />
     <Compile Include="WholeSquadSelectionTests.fs" />
+    <Compile Include="SabotageFixtureScenesTests.fs" />
   </ItemGroup>
 
   <ItemGroup>
