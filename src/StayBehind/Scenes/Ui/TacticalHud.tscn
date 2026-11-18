@@ -223,7 +223,7 @@ layout_mode = 2
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.95, 0.78, 0.34, 1)
 theme_override_font_sizes/font_size = 15
-text = "RELAY: NEED DEMO + CODES"
+text = "RELAY: NO CHARGE CARRIED"
 
 [node name="RoeStatusLabel" type="Label" parent="TopLeft/SquadStatusPanel/MarginContainer/StatusStack"]
 layout_mode = 2
@@ -834,6 +834,26 @@ visible = false
 theme_override_font_sizes/font_size = 13
 tooltip_text = "Fire command Claymores"
 text = "CLACKER"
+
+[node name="KitPe8Button" type="Button" parent="BottomLeft/SelectedSoldierCard/MarginContainer/CardStack/SelectedKitBar/KitOrdnanceRow"]
+layout_mode = 2
+focus_mode = 0
+mouse_filter = 0
+toggle_mode = true
+visible = false
+theme_override_font_sizes/font_size = 13
+tooltip_text = "Plant delay-fuzed PE8 on an exterior target (3m)"
+text = "PE8"
+
+[node name="KitThermiteButton" type="Button" parent="BottomLeft/SelectedSoldierCard/MarginContainer/CardStack/SelectedKitBar/KitOrdnanceRow"]
+layout_mode = 2
+focus_mode = 0
+mouse_filter = 0
+toggle_mode = true
+visible = false
+theme_override_font_sizes/font_size = 13
+tooltip_text = "Plant silent thermite on an interior target (3m)"
+text = "THERMITE"
 
 [node name="KitOrdnanceLabel" type="Label" parent="BottomLeft/SelectedSoldierCard/MarginContainer/CardStack/SelectedKitBar/KitOrdnanceRow"]
 layout_mode = 2

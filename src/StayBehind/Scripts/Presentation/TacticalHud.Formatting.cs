@@ -273,25 +273,8 @@ public partial class TacticalHud
         return $"SOLDIER: {soldier.Id}{sprintTag}{suppressionTag}";
     }
 
-    public static string FormatRelayObjectiveText(SimulationSnapshotDto snapshot)
-    {
-        if (snapshot == null || !snapshot.HasCommsRelay)
-        {
-            return "";
-        }
-
-        if (snapshot.IsRelayRigged)
-        {
-            return "RELAY: RIGGED — EXTRACT!";
-        }
-
-        if (snapshot.CanRigRelay)
-        {
-            return "RELAY: RIG CHARGES";
-        }
-
-        return "RELAY: NEED DEMO + CODES";
-    }
+    public static string FormatRelayObjectiveText(SimulationSnapshotDto snapshot) =>
+        ResolveRelayObjectiveText(snapshot);
 
     public static string FormatCalibreLabel(RifleCalibre calibre)
     {

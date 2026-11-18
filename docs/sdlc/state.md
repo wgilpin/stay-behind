@@ -47,7 +47,7 @@ Updated: 2026-11-17
   - [x] epic-01-pe8-ghost-timer-core — merged 2026-11-17
   - [x] epic-02-silent-thermite-core — merged 2026-11-17
   - [x] epic-03-offmap-resolution-fold — merged 2026-11-18
-  - [ ] epic-04-sabotage-bridge-hud — pending
+  - [x] epic-04-sabotage-bridge-hud — merged 2026-11-18
   - [ ] epic-05-sabotage-fixture-scenes — pending
 
 ## Notes for a fresh session

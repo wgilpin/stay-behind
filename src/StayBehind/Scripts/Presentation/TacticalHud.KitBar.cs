@@ -258,7 +258,7 @@ public partial class TacticalHud
     {
         bool smokeTargeting = _commandController != null && _commandController.IsSmokeTargetingMode;
         bool otherOrdnanceTargeting = smokeTargeting ||
-            (_commandController != null && _commandController.IsClaymoreTargetingMode);
+            (_commandController != null && (_commandController.IsClaymoreTargetingMode || _commandController.IsSabotageTargetingMode));
         var state = soldier.HasValue
             ? BuildSelectedKitBarState(soldier.Value, _isGrenadeTargetingMode && !otherOrdnanceTargeting)
             : default;

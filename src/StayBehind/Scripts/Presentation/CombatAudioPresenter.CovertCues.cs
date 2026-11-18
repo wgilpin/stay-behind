@@ -17,8 +17,32 @@ public partial class CombatAudioPresenter
         "sfx_breach_pry",
         "sfx_smoke_pop",
         "sfx_claymore_arm",
-        "sfx_claymore_blast"
+        "sfx_claymore_blast",
+        "sfx_pe8_arm",
+        "sfx_thermite_hiss",
+        "sfx_fixture_blast",
+        "sfx_fixture_collapse"
     };
+
+    /// <summary>Sabotage cues; a destroyed fixture is a blast when its acoustic tier is loud, else a quiet collapse.</summary>
+    public static bool TryResolveSabotageCue(SimEventKind kind, AcousticTier tier, out string cueKey)
+    {
+        switch (kind)
+        {
+            case SimEventKind.Pe8Armed:
+                cueKey = "sfx_pe8_arm";
+                return true;
+            case SimEventKind.ThermiteStarted:
+                cueKey = "sfx_thermite_hiss";
+                return true;
+            case SimEventKind.FixtureDestroyed:
+                cueKey = tier == AcousticTier.LoudUnsuppressed ? "sfx_fixture_blast" : "sfx_fixture_collapse";
+                return true;
+            default:
+                cueKey = string.Empty;
+                return false;
+        }
+    }
 
     public static bool TryResolveCovertOrdnanceCue(SimEventKind kind, out string cueKey)
     {
@@ -60,6 +84,10 @@ public partial class CombatAudioPresenter
             "sfx_smoke_pop" => 0.30f,
             "sfx_claymore_arm" => 0.09f,
             "sfx_claymore_blast" => 0.65f,
+            "sfx_pe8_arm" => 0.20f,
+            "sfx_thermite_hiss" => 0.55f,
+            "sfx_fixture_blast" => 0.85f,
+            "sfx_fixture_collapse" => 0.30f,
             _ => 0.0f
         };
         if (durationSeconds <= 0.0f)
@@ -108,6 +136,14 @@ public partial class CombatAudioPresenter
                     + MathF.Sin(MathF.Tau * 1250.0f * t) * 0.30f * MathF.Exp(-40.0f * t),
                 "sfx_claymore_blast" =>
                     (MathF.Sin(MathF.Tau * (120.0f - 70.0f * normT) * t) * 0.60f + noise * 0.50f) * MathF.Exp(-7.0f * t),
+                "sfx_pe8_arm" =>
+                    (t < 0.08f || (t > 0.12f && t < 0.2f) ? MathF.Sin(MathF.Tau * 1450.0f * t) * 0.45f : 0.0f),
+                "sfx_thermite_hiss" =>
+                    noise * 0.30f * MathF.Min(1.0f, t * 30.0f) * (1.0f - 0.6f * normT),
+                "sfx_fixture_blast" =>
+                    (MathF.Sin(MathF.Tau * (95.0f - 55.0f * normT) * t) * 0.65f + noise * 0.55f) * MathF.Exp(-5.5f * t),
+                "sfx_fixture_collapse" =>
+                    (MathF.Sin(MathF.Tau * (150.0f - 80.0f * normT) * t) * 0.45f + noise * 0.20f) * MathF.Exp(-12.0f * t),
                 _ => 0.0f
             };
 

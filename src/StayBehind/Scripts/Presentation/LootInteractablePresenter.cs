@@ -71,10 +71,10 @@ public partial class LootInteractablePresenter : Node3D
 
             if (snapshot != null && snapshot.CanRigRelay)
             {
-                return "[RIG CHARGES]";
+                return "[PLANT PE8 / THERMITE]";
             }
 
-            return "[LOCKED: NEED DEMO+CODES]";
+            return "[NEED PE8 OR THERMITE]";
         }
 
         int count = nodeDto.Contents != null ? nodeDto.Contents.Length : 0;

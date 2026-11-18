@@ -42,6 +42,7 @@ public partial class TacticalHud
         if (_kitClaymoreTripButton != null) _kitClaymoreTripButton.Pressed += OnKitClaymoreTripPressed;
         if (_kitClaymoreCommandButton != null) _kitClaymoreCommandButton.Pressed += OnKitClaymoreCommandPressed;
         if (_kitClackerButton != null) _kitClackerButton.Pressed += OnKitClackerPressed;
+        BindKitSabotageNodes();
     }
 
     private void UnbindKitOrdnanceNodes()
@@ -49,6 +50,7 @@ public partial class TacticalHud
         if (_kitClaymoreTripButton != null) _kitClaymoreTripButton.Pressed -= OnKitClaymoreTripPressed;
         if (_kitClaymoreCommandButton != null) _kitClaymoreCommandButton.Pressed -= OnKitClaymoreCommandPressed;
         if (_kitClackerButton != null) _kitClackerButton.Pressed -= OnKitClackerPressed;
+        UnbindKitSabotageNodes();
     }
 
     private void OnKitClaymoreTripPressed() => _commandController?.HandleUseKitClaymoreTripwire();
@@ -82,5 +84,7 @@ public partial class TacticalHud
             _kitClackerButton.Visible = showClacker;
             if (showClacker) ApplyKitButtonState(_kitClackerButton, "CLACKER", true, false);
         }
+
+        UpdateKitSabotageButtons(soldier);
     }
 }

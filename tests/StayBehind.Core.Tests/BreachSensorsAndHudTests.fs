@@ -292,9 +292,9 @@ let ``Planner_SpatialSensorService_and_CommandController_project_and_gate_breach
         Assert.False(canInteract lockedSnap "soldier-4" "breach-farm-wire")
         Assert.False(canInteract lockedSnap "soldier-4" "breach-farm-barn-door")
 
-        // Open breach cannot be interacted with; CommsRelay & LootNode respect CanRigRelay / non-empty contents
+        // Open breach cannot be interacted with; CommsRelay is no longer interactable (sabotage is planted via PE8/thermite kit items); LootNode needs non-empty contents
         Assert.False(canInteract relayReadySnap "soldier-1" "breach-farm-wire")
-        Assert.True(canInteract relayReadySnap "soldier-4" "relay-comms")
+        Assert.False(canInteract relayReadySnap "soldier-4" "relay-comms")
         Assert.True(canInteract relayReadySnap "soldier-4" "loot-barn")
 
         // Right-click raycast candidate resolution dispatches Interact only for matching tool
