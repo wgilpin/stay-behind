@@ -1,7 +1,7 @@
 # SDLC state
 
 Project: Stay-Behind UK (Slice 2C)
-Updated: 2026-11-17
+Updated: 2026-11-18
 
 ## Stack
 
@@ -49,6 +49,7 @@ Updated: 2026-11-17
   - [x] epic-03-offmap-resolution-fold — merged 2026-11-18
   - [x] epic-04-sabotage-bridge-hud — merged 2026-11-18
   - [ ] epic-05-sabotage-fixture-scenes — pending
+  - [ ] epic-06-whole-squad-selection — pending
 
 ## Notes for a fresh session
 

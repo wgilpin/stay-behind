@@ -14,6 +14,7 @@
 | DC-8 | `SabotageBridgeHudTests.Snapshot_exposes_fixture_states_timers_and_soldier_charges` + `SabotageBridgeHudTests.SimEventKind_appends_26_to_28_after_ClaymoreDetonated_and_events_map` + `SabotageBridgeHudTests.Kit_bar_shows_pe8_and_thermite_buttons_and_dispatches_UseKitItemAt` (reflection on `StayBehind.dll`) + `SabotageBridgeHudTests.Relay_objective_text_covers_both_modes` + `SabotageBridgeHudTests.Sabotage_presenter_and_audio_cues_build_without_BoxMesh` + `TacticalKitBarTests` + `OrdnanceKitTargetingTests` + `AmbienceAndUiSfxTests` | automated |
 | DC-9 | `SabotageFixtureScenesTests.Roadside_and_Farmstead_chunks_declare_sabotage_fixture_anchors_with_expected_kinds` + `SabotageFixtureScenesTests.Planner_lists_sabotage_fixtures_in_map_definition` + headless `verify_sabotage_fixtures.gd` (batched scene load) | automated |
 | DC-10 | Manual desktop playtest (steps below) | manual |
+| DC-11 | `WholeSquadSelectionTests.SquadFormation_computes_distinct_clamped_offsets_and_steps_living_group_to_non_overlapping_positions` + `WholeSquadSelectionTests.Group_selection_selects_living_toggles_shift_click_prunes_casualties_and_cancels_single_operator_modes` + `WholeSquadSelectionTests.Group_right_click_and_stance_sprint_resolve_group_move_focus_fire_and_nearest_single_operator_actions` + `WholeSquadSelectionTests.ActorPresenter_and_TacticalHud_render_multi_rings_roster_button_and_group_card_without_BoxMesh_or_mouse_filter_regressions` + existing `SquadOrderTests`, `PresenterInputSplitTests`, `TacticalKitBarTests`, `AmbienceAndUiSfxTests` | automated |
 
 ## Gaps
 
@@ -42,3 +43,4 @@ None.
 - Deterministic `SimulationState` fixtures: soldier-3 style loadout (`DelayPe8Charges = 1`, `ThermiteCharges = 1`), hand-set counts (0, 1) for rejection cases, fixtures `relay-mast-pe8`, `relay-rack-thermite`, `relay-generator`, `farm-vehicle` placed at 2.9 m and 3.1 m from the soldier.
 - Hand-built `SensorSnapshot.Sightlines` for patrol↔fixture pairs, with and without a live smoke cloud across the segment.
 - `Operation.createNew ()` campaign raids on `RoadsideRelay` for the fold tests, with the squad extracted, wiped, and partly KIA.
+- Four-soldier `SimulationState` / `SimulationSnapshotDto` fixtures (all 4 living, mixed living + `0`-HP casualties, and near-boundary `MapBounds` destinations) for `WholeSquadSelectionTests`.
