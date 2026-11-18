@@ -19,20 +19,13 @@ public partial class CommandController
 
     public void SelectSoldier(string actorId)
     {
-        var nextSelected = string.IsNullOrEmpty(actorId) ? null : actorId;
-        if (_selectedSoldierId != nextSelected && _isDroneControlMode)
+        if (string.IsNullOrEmpty(actorId))
         {
-            SetDroneControlMode(false);
+            ClearSelection();
+            return;
         }
 
-        if (_selectedSoldierId != nextSelected && _isGrenadeTargetingMode)
-        {
-            SetGrenadeTargetingMode(false);
-        }
-
-        _selectedSoldierId = nextSelected;
-        _actorPresenter?.SetSelectedSoldier(_selectedSoldierId);
-        EmitSignal(SignalName.SelectionChanged, _selectedSoldierId ?? "");
+        ApplySelectedSoldierIds(new[] { actorId }, forceEmit: true);
     }
 
     public void ClearSelection()
@@ -47,12 +40,15 @@ public partial class CommandController
             SetGrenadeTargetingMode(false);
         }
 
-        _selectedSoldierId = null;
-        _actorPresenter?.SetSelectedSoldier(null);
-        EmitSignal(SignalName.SelectionChanged, "");
+        ApplySelectedSoldierIds(System.Array.Empty<string>(), forceEmit: true);
     }
 
     public bool HandleLeftClickAt(Vector2 screenPosition)
+    {
+        return HandleLeftClickWithModifiers(screenPosition, shiftPressed: false);
+    }
+
+    public bool HandleLeftClickWithModifiers(Vector2 screenPosition, bool shiftPressed)
     {
         if (_isGrenadeTargetingMode && _simulationHost != null)
         {
@@ -79,6 +75,11 @@ public partial class CommandController
                 string actorId = ExtractActorId(collider);
                 if (!string.IsNullOrEmpty(actorId) && IsSoldierAlive(actorId))
                 {
+                    if (shiftPressed)
+                    {
+                        return ToggleSoldierInSelection(actorId);
+                    }
+
                     SelectSoldier(actorId);
                     return true;
                 }
@@ -90,7 +91,11 @@ public partial class CommandController
             break;
         }
 
-        ClearSelection();
+        if (!shiftPressed)
+        {
+            ClearSelection();
+        }
+
         return false;
     }
 

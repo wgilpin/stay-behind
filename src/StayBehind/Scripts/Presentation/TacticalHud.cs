@@ -105,7 +105,7 @@ public partial class TacticalHud : CanvasLayer
         {
             _commandController.SelectionChanged += OnSelectionChanged;
             _commandController.GrenadeTargetingModeChanged += OnGrenadeTargetingModeChanged;
-            _selectedSoldierId = _commandController.SelectedSoldierId;
+            SyncSelectedSoldiersFromController(_commandController.SelectedSoldierId);
             _isGrenadeTargetingMode = _commandController.IsGrenadeTargetingMode;
         }
 
@@ -135,6 +135,7 @@ public partial class TacticalHud : CanvasLayer
         if (_roeTightButton != null) _roeTightButton.Pressed -= OnRoeTightPressed;
         if (_roeFreeButton != null) _roeFreeButton.Pressed -= OnRoeFreePressed;
         UnbindKitBarNodes();
+        UnbindGroupSelectionNodes();
         if (_returnToHideoutButton != null) _returnToHideoutButton.Pressed -= OnReturnToHideoutPressed;
         if (_retreatReturnToHideoutButton != null) _retreatReturnToHideoutButton.Pressed -= OnReturnToHideoutPressed;
         if (_scatterReturnToHideoutButton != null) _scatterReturnToHideoutButton.Pressed -= OnReturnToHideoutPressed;

@@ -49,7 +49,7 @@ Updated: 2026-11-18
   - [x] epic-03-offmap-resolution-fold — merged 2026-11-18
   - [x] epic-04-sabotage-bridge-hud — merged 2026-11-18
   - [ ] epic-05-sabotage-fixture-scenes — pending
-  - [ ] epic-06-whole-squad-selection — pending
+  - [x] epic-06-whole-squad-selection — merged 2026-11-18
 
 ## Notes for a fresh session
 
