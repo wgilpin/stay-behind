@@ -370,4 +370,37 @@ public partial class SimulationHost
     {
         EnqueueCommand(PlayerCommandDto.CacheBergens(actorId));
     }
+
+    public void EnqueueUseKitItemAtForTest(string actorId, string kitKey, Vector3 targetPosition)
+    {
+        EnqueueCommand(PlayerCommandDto.UseKitItemAt(actorId, kitKey, new Vec3(targetPosition.X, targetPosition.Y, targetPosition.Z)));
+    }
+
+    public void StagePatrolMemberForTest(string patrolId, Vector3 position)
+    {
+        if (_state == null || string.IsNullOrWhiteSpace(patrolId))
+        {
+            return;
+        }
+
+        _pendingCommands.Clear();
+        _state = Interop.StagePatrolMemberForTest(_state, patrolId, new Vec3(position.X, position.Y, position.Z));
+        var snapshot = Interop.ToSnapshot(_state);
+        _actorPresenter?.Present(snapshot, System.Array.Empty<SimEventDto>());
+        EmitSignal(SignalName.SnapshotChanged);
+    }
+
+    public void EliminateRemainingEnemyForceForTest()
+    {
+        if (_state == null)
+        {
+            return;
+        }
+
+        _pendingCommands.Clear();
+        _state = Interop.EliminateRemainingEnemyForceForTest(_state);
+        var snapshot = Interop.ToSnapshot(_state);
+        _actorPresenter?.Present(snapshot, System.Array.Empty<SimEventDto>());
+        EmitSignal(SignalName.SnapshotChanged);
+    }
 }

@@ -246,7 +246,9 @@ public partial class HideoutScreenController
 
         if (!snapshot.HasRadioPatrolIntel)
         {
-            return "PATROL: UNCONFIRMED [USE RADIO TRANSMIT]";
+            return snapshot.IsParishOperation
+                ? $"PATROL: UNCONFIRMED [USE RADIO TRANSMIT] | {FormatQrfForecastText(snapshot.ExpectedQrfSeconds)}"
+                : "PATROL: UNCONFIRMED [USE RADIO TRANSMIT]";
         }
 
         string goalLabel = FormatPatrolGoalLabel(snapshot.ExpectedPatrolGoal);
