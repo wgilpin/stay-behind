@@ -110,6 +110,7 @@
     <Compile Include="ScavengeCottageSceneTests.fs" />
     <Compile Include="LocalAlertsAndParishQrfTests.fs" />
     <Compile Include="GarrisonPlannerAndBridgeTests.fs" />
+    <Compile Include="RussianGarrisonSceneTests.fs" />
   </ItemGroup>
 
   <ItemGroup>

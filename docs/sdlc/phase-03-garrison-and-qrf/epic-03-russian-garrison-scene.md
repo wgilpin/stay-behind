@@ -34,3 +34,56 @@
 - **Gate & `parishWaveStaggerOffsets` alignment:** Author `RussianGarrisonPoiChunk.tscn` (`rotation = 180` in `ParishGenerator` on the north fringe `Z ≈ -86`, so local `+Z` or `-Z` after `180°` rotation faces south `+Z` toward town!) with a `>= 6.5m`-wide unobstructed gate apron around `QrfEntryAnchor` so all `8` staggered QRF spawn offsets land on clear road navmesh!
 - **POI Patrol Anchor IDs (`AGENTS.md`):** Give `BivouacPatrolSpawn` anchors `patrol-1..4` and `SweepPatrolSpawn` anchors `sweep-1..4` so `CountPatrolIds` never renames campfire warmers.
 - **Breached occupation obstacles (`AGENTS.md`):** On nodes carrying both `metadata/breach_node_id` and `metadata/occupation_id`, `TryOpenBreachObstacle` sets `metadata/breach_opened = true` so `OccupationVisibilityController` never re-shows opened wire/doors.
+
+## Build note — 2026-11-19
+
+### Tasks done
+- Authored `src/StayBehind/Scenes/Chunks/RussianGarrisonPoiChunk.tscn` (`60m × 60m`, `[-30..30]`, `metadata/chunk_id = "russian_garrison_poi"`, zero `BoxMesh`) with an unobstructed `9m` road-facing main gate + `qrf-garrison-gate` `QrfEntryAnchor`, sandbagged guard posts (`metadata/occupation_id`), east flank `WireFenceBreach` (`breach-garrison-wire` + `occ-garrison-wire`), enterable `GarrisonHqBuilding` (`RoofCutawayController`, front & side doorway clearances `2.0m` wide × `2.5m` high, `LockedDoorBreach` side door `breach-garrison-door`), `garrison-fuel-depot` (`InteriorThermiteTarget`), `garrison-hq-dump` (`ExteriorPe8Target`), `loot-garrison-armoury` & `loot-garrison-stores` `LootAnchor`s, and `4` distinct armoured sentry spawns (`patrol-1..2`, `sweep-1..2`).
+- Registered `ParishIds.RussianGarrisonPoiChunkId` in `ParishSceneAssembler.BuildParishChunkSceneCatalog()`, switched `PlaceChunk(..., blueprint.RussianGarrison, ..., required: true)`, and exposed `garrison_origin`, `garrison_qrf_anchor`, and `has_garrison_qrf_anchor` in `GetAssembledSummaryForTest()` (`src/StayBehind/Scripts/World/ParishSceneAssembler.cs`, `371` lines).
+- Added `Interop.StageOperatorKeepPatrol` (`src/StayBehind.Core/Interop.fs`) and `SimulationHost.StageOperatorForCombatTest`, `GetPatrolPosition`, and `IsPatrolArmoured` (`src/StayBehind/Scripts/CoreBridge/SimulationHost.Queries.cs`, `373` lines) to support live headless QRF & patrol-posture checks without clearing `Patrol`.
+
+### Tests added
+- `tests/StayBehind.Core.Tests/RussianGarrisonSceneTests.fs` (registered in `tests/StayBehind.Core.Tests/StayBehind.Core.Tests.fsproj`):
+  - `RussianGarrisonPoiChunk_authors_gate_breaches_HQ_lintel_sabotage_fixtures_occupation_tags_and_zero_BoxMesh` (`AC-1`)
+  - `Headless_RaidHost_mounts_RussianGarrison_routes_8_man_QRF_down_parish_road_and_keeps_distant_POIs_unalerted` (`AC-2`, `AC-3`)
+
+### Suite
+- Command: `/usr/local/share/dotnet/dotnet build StayBehind.sln && /usr/local/share/dotnet/dotnet test tests/StayBehind.Core.Tests --no-build`
+- Output: `Passed!  - Failed:     0, Passed:   349, Skipped:     0, Total:   349, Duration: 4 s - StayBehind.Core.Tests.dll (net10.0)`
+
+### Deviations from the plan
+- Added `Interop.StageOperatorKeepPatrol` (`src/StayBehind.Core/Interop.fs`) and `SimulationHost.StageOperatorForCombatTest` / `GetPatrolPosition` / `IsPatrolArmoured` (`src/StayBehind/Scripts/CoreBridge/SimulationHost.Queries.cs`) because existing `Interop.StageBreachOperator` sets `Patrol = Map.empty` and cannot be used when testing live distant POI patrol postures and `8`-man QRF spawning/movement in `RaidHost.tscn`.
+- Authored `2` `BivouacPatrolSpawn` (`patrol-1..2`) and `2` `SweepPatrolSpawn` (`sweep-1..2`) anchors (`4` total, satisfying `>= 4`) in `RussianGarrisonPoiChunk.tscn` so Day-1 parish raids start with `12` living sentries (`6` Farmstead + `4` RoadsideRelay + `2` Garrison), leaving `8` capacity under `ParishMaxLivingActiveEnemies = 20` for all `8` Wave-1 QRF troopers to spawn.
+
+### Follow-ups
+- None.
+
+### Tooling / Invariant candidates
+- `Interop.StageBreachOperator` / `SimulationHost.StageOperatorForBreachTest` resets `Patrol = Map.empty`; headless tests inspecting live patrol postures or QRF waves must use `StageOperatorForCombatTest` (`StageOperatorKeepPatrol`).
+- Keep total Day-1 `BivouacPatrolSpawn` count across mounted Parish POI chunks at `<= 12` (`6` Farmstead + `4` RoadsideRelay + `2` Garrison) so `ParishMaxLivingActiveEnemies` (`20`) always preserves capacity for an `8`-man Wave-1 QRF column.
+
+---
+
+## Review — 2026-11-19
+
+**Verdict:** pass
+
+### Acceptance criteria
+
+| AC | Met | Proved by |
+|---|---|---|
+| AC-1 | yes | `RussianGarrisonSceneTests.RussianGarrisonPoiChunk_authors_gate_breaches_HQ_lintel_sabotage_fixtures_occupation_tags_and_zero_BoxMesh` |
+| AC-2 | yes | `RussianGarrisonSceneTests.Headless_RaidHost_mounts_RussianGarrison_routes_8_man_QRF_down_parish_road_and_keeps_distant_POIs_unalerted` |
+| AC-3 | yes | `RussianGarrisonSceneTests.Headless_RaidHost_mounts_RussianGarrison_routes_8_man_QRF_down_parish_road_and_keeps_distant_POIs_unalerted` |
+
+### Drift
+
+None.
+
+### Findings
+
+None.
+
+### Follow-ups
+
+None.

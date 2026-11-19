@@ -85,6 +85,20 @@ public partial class SimulationHost
         EmitSignal(SignalName.SnapshotChanged);
     }
 
+    public void StageOperatorForCombatTest(string actorId, Vector3 position)
+    {
+        if (_state == null || string.IsNullOrWhiteSpace(actorId))
+        {
+            return;
+        }
+
+        _pendingCommands.Clear();
+        _state = Interop.StageOperatorKeepPatrol(_state, actorId, new Vec3(position.X, position.Y, position.Z));
+        var snapshot = Interop.ToSnapshot(_state);
+        _actorPresenter?.Present(snapshot, System.Array.Empty<SimEventDto>());
+        EmitSignal(SignalName.SnapshotChanged);
+    }
+
     public bool IsTacticalFixtureOpen(string nodeId)
     {
         var fixtures = CurrentSnapshot.TacticalFixtures;
@@ -216,6 +230,12 @@ public partial class SimulationHost
 
     public int GetPatrolPosture(string patrolId) =>
         TryGetPatrolMember(patrolId, out var p) ? (int)p.Posture : -1;
+
+    public Vector3 GetPatrolPosition(string patrolId) =>
+        TryGetPatrolMember(patrolId, out var p) ? new Vector3(p.Position.X, p.Position.Y, p.Position.Z) : Vector3.Zero;
+
+    public bool IsPatrolArmoured(string patrolId) =>
+        TryGetPatrolMember(patrolId, out var p) && p.IsArmoured;
 
     public void FinishHatchAndStepForTest(float seconds)
     {

@@ -119,6 +119,17 @@ module Interop =
                         ActiveInteraction = None }))
             Patrol = Map.empty }
 
+    let StageOperatorKeepPatrol (state: SimulationState) (actorId: string) (pos: Vec3) : SimulationState =
+        let aid = ActorId actorId
+        { state with
+            Soldiers =
+                state.Soldiers
+                |> Map.change aid (Option.map (fun s ->
+                    { s with
+                        Position = pos
+                        ActiveOrder = Hold
+                        ActiveInteraction = None })) }
+
     let CreateNewOperation () : OperationState =
         InteropOperation.CreateNewOperation ()
 
