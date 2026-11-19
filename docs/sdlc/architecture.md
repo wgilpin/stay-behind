@@ -1,40 +1,47 @@
-# Architecture — Stay-Behind UK (Slice 2D: Seeded Persistent Parish & Garrison Attrition)
+# Architecture — Stay-Behind UK (Slice 2E: Realistic Enemy Awareness & Patrol Behaviour)
 
 ## Goals
 
-- Extend the pure-F# `OperationState` → `SimulationState` core ([ADR 0001](file:///Users/will/projects/stay-behind/docs/adr/0001-fsharp-core-sensor-snapshot.md)) and unified runtime navigation host ([ADR 0003](file:///Users/will/projects/stay-behind/docs/adr/0003-multi-chunk-navigation-stitching.md)) with a deterministic, seed-generated `180m × 240m` persistent parish map (`WoodlandBase`,country roads, BUA closed house shells, placed POIs, and an opposite-side `RussianGarrison`).
-- Support multi-week (`14`-day) parish persistence in pure F#—pre-war town geography visible in dimmed fog on Day 1 with Russian occupation/loot props hidden until first LOS, persistent cut breaches/wrecked fixtures/looted containers/forward `FieldStashes`, and a shared `28`-troop `GarrisonReserve` dispatching `8`-man armoured QRF waves until sabotage and attrition reduce total enemy strength to `0` (or `100%` OB compromise destroys the bunker).
-- Keep all parish generation, non-overlap geometry math, occupation discovery, stash persistence, garrison attrition, and OB destruction deterministic and testable in milliseconds via `dotnet test` while preserving 100% of Slice 1–2C test suites via an opt-in `Parish: ParishSectorState option` seam.
+- Replace omniscient/timer-driven enemy awareness and telepathic alarms inside the pure-F# simulation core ([ADR 0001](file:///Users/will/projects/stay-behind/docs/adr/0001-fsharp-core-sensor-snapshot.md)) with strictly physical per-sentry perception: stationary `Bivouac` post discipline, narrower vision cones with slower spotting, prone-class (`0.25x`) corpse visibility, and zero missed check-in timers.
+- Route all non-loud threat realisations (corpse discovery, close-huddle witness alert, and silent/suppressed visual contact before any unsuppressed shot is fired) through a per-sentry physical alarm chain (*walk over → inspect → realise → move to cover/crouch → radio transmission* with an audible radio call cue) that cancels cleanly if the caller is killed mid-transmission, and direct QRF to the call/incident location unless a living enemy currently spots the squad.
+- Scope deliberate unseen one-shot lethality locally per target/group—including `Investigating` (`Awareness < 1.0`) and `IsArmoured` targets—while snapping mates within `~5.5m` or with active cone LOS to a shot/dropping comrade straight to `Awareness = 1.0` so tight groups require coordinated squad volleys.
 
 ## Constraints
 
 - Solo developer on macOS Arm64; keep `net10.0` (SDK `10.0.404` in `global.json`), `/usr/local/share/dotnet/dotnet`, Godot `4.7.2-stable` .NET, Jolt Physics 3D, zero `GodotSharp` in `StayBehind.Core`, and zero new NuGet packages.
-- Enforce the `400`-line soft / `600`-line hard file cap (`AGENTS.md`): keep new parish modules under `400` lines and split touched over-cap files (`FogOfWarRenderer.cs` `703L`, `OperationSession.cs` `711L`, `SimulationHost.cs` `658L`, `QrfWave.fs` `590L`, `OperationRaidFold.fs` `491L`) on first touch after checking `tests/StayBehind.Core.Tests/` and `.tscn` bindings for hardcoded paths or source-text scans.
-- Preserve existing test invariants: `PlayerCommandKind = 16` cases unchanged, zero `BoxMesh` anywhere in scenes or procedural builders (use `ArrayMesh`, `PrismMesh`, `QuadMesh`, `CylinderMesh`, or `.glb` for road strips, BUA house shells, garden walls, and Garrison structures), exact partial-file counts on `AmbienceAndUiAudioPresenter*.cs` (`3`) and `ThreatAudioPresenter*.cs` (`2`), trailing constructor overloads on `[<Struct>]` snapshot DTOs, non-button HUD controls at `mouse_filter = 2`, and dedicated epics separating `.tscn` scene authoring from F#/C# core logic.
+- Enforce the `400`-line soft / `600`-line hard file cap (`AGENTS.md`): `SimulationPresets.fs` (`596L`), `SimulationSoldiers.fs` (`594L`), `Simulation.fs` (`589L`), `CombatAudioPresenter.cs` (`564L`), `Ai.fs` (`521L`), and `SimulationPatrolAlert.fs` (`392L`) are at or near the cap and must have cohesive helpers extracted before adding new logic.
+- Preserve existing test & reflection invariants: `PlayerCommandKind = 16` cases unchanged, zero `BoxMesh` anywhere, exact partial-file counts on `ThreatAudioPresenter*.cs` (`2`) and `AmbienceAndUiAudioPresenter*.cs` (`3`), trailing enum/DTO additions only (`SimEventKind.CheckInMissed` retained as an unused enum case for reflection/source-scan compatibility while adding `SimEventKind.RadioCallStarted`), managed `byte[]` PCM synthesis for procedural audio cues, and `docs/sdlc/issues.md` preserved in `docs/sdlc/`.
 
 ## Approaches considered
 
-1. **Continuous `180m × 240m` Parish Canvas + Placed POI Sub-Scenes + Procedural Road/BUA Ribbon Stamper:**
-   Pure F# `ParishGenerator.fs` rolls a frozen `ParishBlueprint` from the sector seed (`WoodlandBase` on one fringe, `RussianGarrisonChunk` opposite `>= 150m` away, `1–2` country road polylines, a BUA polygon, non-overlapping AABB placements of `FarmsteadPoiChunk`, `RoadsideRelayPoiChunk`, and `2–3` compact enterable `ScavengeCottageChunk`s beside roads, plus closed UK house shells and garden hedges stamped along remaining BUA road frontages). At raid boot, `ParishSceneAssembler` lays one `180m × 240m` flat ground collider under `RaidHost/NavigationRegion3D`, instances road meshes, BUA shells, and POI chunks, pre-fills `FogOfWarRenderer._exploredGrid = 1.0f`, hides undiscovered occupation props, applies persistent open breaches/wreckage, and calls `NavigationRegion3D.BakeNavigationMesh(false)`.
-   - *Trade-off:* Adds `ParishSceneAssembler` alongside [RaidSceneAssembler.cs](file:///Users/will/projects/stay-behind/src/StayBehind/Scripts/World/RaidSceneAssembler.cs) and suppresses embedded chunk base ground quads where needed, *but* avoids authoring combinatoric `60m` road/BUA `.tscn` tiles in Godot, eliminates checkerboard streets, reuses playtested `Farmstead` and `RoadsideRelay` chunks directly, and keeps 100% of layout/collision/persistence math in fast pure-F# unit tests.
-2. **`3 × 4` Grid Mosaic of `60m × 60m` Chunks (`MapRecipe` Generator):**
-   Generate a runtime `MapRecipe` snapping every road, BUA street, and POI onto a rigid `3 × 4` checkerboard of `60m` socketed chunks assembled by `RaidSceneAssembler`.
-   - *Trade-off:* Reuses `RaidSceneAssembler` socket validation unchanged, *but* forces `60m`-spaced checkerboard roads and requires hand-building straight, corner, T-junction, and crossroads BUA `.tscn` chunks in the Godot editor.
-3. **100% Procedural Geometry (POIs and interiors built in C# code):**
-   Construct every building, compound wall, doorway, and interior procedurally from F# room boxes in C#, dropping `.tscn` POI chunks altogether.
-   - *Trade-off:* Zero Godot `.tscn` work even for the Russian Garrison and scavenge cottages, *but* discards existing `Farmstead` and `RoadsideRelay` cutaway buildings/breach doors and re-introduces procedural doorway/camera bugs.
+1. **Per-Sentry Physical Alarm State Machine (`PatrolAlarmPhase` DU on `PatrolMemberState`) + `QrfDispatchOrigin` on `SimulationState`:**
+   Keep `PatrolPosture` (`Patrolling`, `Investigating`, `Engaging`, `FallingBack`, `Routing`, `RunningOffMap`, `EscapedOffMap`) intact for presenter/DTO compatibility, and add an internal F# `PatrolAlarmPhase` DU on `PatrolMemberState` (`NoAlarm` | `ApproachingCorpse` | `InspectingCorpse` | `SeekingRadioCover` | `TransmittingRadio`). Remove corpse `CheckInRemainingSeconds` ticking, global `SiteRadioConfirmRemainingSeconds`, and `QrfWave`'s instant `Awareness >= 1.0` QRF trigger (`patrolConfirmedThisStep`). QRF triggers *only* when a living sentry finishes `TransmittingRadio` or when a `LoudUnsuppressed` shot (including patrol return fire) / blast occurs, recording `QrfDispatchOrigin: Vec3 option` so QRF marches to and holds at the call/incident coordinates unless a living enemy currently has cone LOS on a squadmate.
+   - *Trade-off:* Requires updating Slice 2B/2D corpse check-in and instant-alert xUnit tests, *but* eliminates every telepathic alarm path in one unified model, keeps `PatrolPostureKind` C# interop stable, and is 100% deterministic in millisecond pure-F# tests.
+2. **Global Site-Level Multi-Stage Timer (`SimulationState` Counter):**
+   Keep a single map-wide timer on `SimulationState` (extending `SiteRadioConfirmRemainingSeconds` from `6s` to `~15s`) whenever any corpse is seen or any guard alerts, cancelling only if all alerted witnesses across the entire map die.
+   - *Trade-off:* Smaller diff in `Domain.fs`, *but* fails on the `180m × 240m` Parish map when two POIs have unrelated activity, cannot tie the radio call to a specific sentry moving into cover or emit a positional 3D/on-screen radio cue, and still teleports corpse discovery from max range without walking over.
+3. **Godot SceneTree `Timer` / C# Presenter-Driven Inspection & Radio Logic:**
+   Drive sentry inspection delays, cover movement, and radio call cancellation inside C# `ActorPresenter` / `SpatialSensorService` and push a `RadioCompleted` sensor flag into F#.
+   - *Trade-off:* Easy to hook directly to audio nodes, *but* violates [ADR 0001](file:///Users/will/projects/stay-behind/docs/adr/0001-fsharp-core-sensor-snapshot.md) by moving authoritative tactical rules into Godot C# scripts and makes fast headless xUnit verification impossible.
 
 ## Recommended approach
 
-**Approach 1 — Continuous `180m × 240m` Parish Canvas + Placed POI Sub-Scenes + Procedural Road/BUA Ribbon Stamper, backed by `Parish: ParishSectorState option` on `OperationState`.** The deciding factor is keeping layout generation, non-overlap invariants, and 14-day garrison/stash persistence 100% in pure testable F# without wrestling with Godot's editor to build combinatoric road tiles, while reusing existing POI chunks and preserving every legacy Slice 1–2C test.
+**Approach 1 — Per-Sentry Physical Alarm State Machine in pure F# + `QrfDispatchOrigin` incident routing + procedural radio call cue in `CombatAudioPresenter.CovertCues.cs`.** The deciding factor is keeping every perception, lethality, close-huddle, radio-interception, and QRF-routing rule 100% deterministic and testable in `StayBehind.Core` without breaking C# `PatrolPostureKind` presenter contracts or touching `.tscn` scenes.
 
-- **Keep:** `OperationSession` autoload and `SensorSnapshot` push boundary ([ADR 0001](file:///Users/will/projects/stay-behind/docs/adr/0001-fsharp-core-sensor-snapshot.md)), legacy `SiteManifest` + `RaidSceneAssembler` ([ADR 0002](file:///Users/will/projects/stay-behind/docs/adr/0002-config-driven-chunk-assembly.md)) for existing `Operation.createNew()` tests, unified runtime `NavigationRegion3D.BakeNavigationMesh(false)` ([ADR 0003](file:///Users/will/projects/stay-behind/docs/adr/0003-multi-chunk-navigation-stitching.md)), and all Slice 2A–2C readiness, loadout, acoustics, breach, PE8/thermite sabotage, smoke, and Claymore mechanics.
+- **Keep:** `SensorSnapshot` sightline/cover push boundary ([ADR 0001](file:///Users/will/projects/stay-behind/docs/adr/0001-fsharp-core-sensor-snapshot.md)), `NearbyCover` candidate probing in `SpatialSensorService.Cover.cs` (extending threat-position lookup so sentries in `SeekingRadioCover` also receive nearby cover candidates), `NightClock.sightMultiplierForLight` range-only dawn scaling, and existing acoustic hearing radii (`SubsonicSilent = 4m`, `MeleeSilent = 1.5m`, `SuppressedSupersonic = 32m`, `LoudUnsuppressed = ∞`).
 - **Add:**
-  - *Pure F# (`StayBehind.Core`):* `ParishTypes.fs`, `ParishGenerator.fs` (seeded roads, BUA polygon, non-overlapping POI + BUA shell placement, daily patrol route rolling), `ParishGarrison.fs` (`28`-troop `GarrisonReserve`, `8`-man armoured QRF waves, relay/fuel/HQ sabotage modifiers, `0`-troop sector victory), and `ParishFold.fs` (multi-POI container/fixture/breach persistence, discovered occupation IDs, Fighting-Order `BergenCache` → persistent `FieldStash` conversion, and overnight vs. hot-extraction `100%` OB destruction).
-  - *Godot C# & Chunks (`StayBehind`):* `ParishSceneAssembler.cs` + `ParishGeometryBuilder.cs` (`ArrayMesh`/`PrismMesh` roads, closed BUA house shells, garden hedges), `OccupationVisibilityController.cs` (hides `occupation_only` props/crates/fixtures until live LOS or `DiscoveredOccupationIds` membership), plus `RussianGarrisonPoiChunk.tscn` and `ScavengeCottageChunk.tscn`.
-- **Change / Split (`< 400`–`600` lines):**
-  - Split `FogOfWarRenderer.cs` (`703L`), `OperationSession.cs` (`711L`), and `SimulationHost.cs` (`658L`) into cohesive partials before wiring parish pre-explored fog (`_exploredGrid = 1.0f`), parish raid boot, pre-opened persistent breaches, and live occupation-discovery events.
-  - Update `HideoutScreenController` when `IsParishOperation = true` to replace the legacy `Farmstead`/`RoadsideRelay` target cycler with parish sector status (Day `N/14`, discovered targets/intel summary, `GarrisonReserve` estimate, and overnight `100%` OB-compromise lethal warning).
+  - *Pure F# (`StayBehind.Core`, all `< 400L`):*
+    - `AiVision.fs` (extracted from `Ai.fs`): tightened forward/peripheral vision cone thresholds, slower distance-and-stance awareness gain curve, and shared ground-concealment (`0.25x`) detection multiplier for both `SoldierStance.Prone` and `LootNodeKind.Corpse`.
+    - `SimulationPatrolTuning.fs` (extracted from `SimulationPresets.fs`): keeps all `Bivouac` POI sentries stationary at their `PostAnchor` (`RestStance` / warm idle, zero waypoint pacing) while leaving `VillageSweep` patrols walking sweeping loops.
+    - `SimulationAmbush.fs` (extracted from `SimulationSoldiers.fs` & `SimulationPatrolAlert.fs`): per-target unseen one-shot lethality (`Awareness < 1.0`, shooter unseen by target, deliberate non-sprinting/non-pinned shot -> `100` lethal damage regardless of `Investigating` or `IsArmoured`) + close-huddle witness escalation (any living mate within `~5.5m` of a shot/downed comrade or with active cone LOS to that comrade snaps immediately to `Awareness = 1.0` and enters `SeekingRadioCover`).
+    - `SimulationRadioAlarm.fs` (replaces `CheckInMissed` / global `SiteRadioConfirmRemainingSeconds` logic in `SimulationCorpseAlert.fs`): steps per-sentry `ApproachingCorpse → InspectingCorpse → SeekingRadioCover → TransmittingRadio` (and routes silent/suppressed newly `Awareness = 1.0` sentries into `SeekingRadioCover → TransmittingRadio` when QRF is still `Dormant`), emitting `SimEvent.RadioCallStarted(callerId, pos)` when transmission starts and returning `Some callPos` only if the caller survives to `0.0s`.
+  - *Audio & Interop (`StayBehind.Core` + `StayBehind`):*
+    - Trailing `SimEvent.RadioCallStarted of actorId: ActorId * position: Vec3` mapped to trailing `SimEventKind.RadioCallStarted`, synthesised as `"sfx_radio_call"` (two-tone squelch + voice-band modulation) in `CombatAudioPresenter.CovertCues.cs` and routed in `CombatAudioPresenter.CueResolvers.cs`.
+- **Change:**
+  - `QrfWave.fs` & `QrfPursuer.fs`: remove `patrolConfirmedThisStep` instant QRF trigger; trigger QRF from `Dormant` only on completed radio call (`Some radioCallPos`) or loud gunshot/blast (`Some acousticOriginPos`), storing `QrfDispatchOrigin: Vec3 option` on `SimulationState`. Update `QrfPursuer` so QRF refreshes `KnownThreatPosition` whenever any living enemy has cone-visible LOS to a squadmate, otherwise marches to `QrfDispatchOrigin` and holds there on arrival—never telepathically falling back to `BaseEntrance.Center` or reading unspotted `Soldiers` coordinates.
+- **Delete / Retire:**
+  - Active corpse check-in countdown creation (`Logistics.createCorpseLootNodeForKill` sets `CheckInRemainingSeconds = None`) and `CheckInMissed` emission in `SimulationCorpseAlert.fs` (retaining the dead `SimEventKind.CheckInMissed` enum value solely for existing C# switch/reflection compatibility).
+  - Map-wide `isAmbushVolleyEligible` lock (`AmbushAlertElapsedSeconds` no longer blocks unseen shots against unalerted/investigating targets).
 
 ## Stack
 
@@ -49,55 +56,61 @@
 ```text
 stay-behind/
 ├── src/
-│   ├── StayBehind.Core/                 # Pure F# (zero GodotSharp refs, <400L new modules)
-│   │   ├── Primitives.fs, Loadout.fs, Domain.fs, ParishTypes.fs
-│   │   ├── ParishGenerator.fs           # Seeded 180m×240m roads, BUA, POI & shell layout
-│   │   ├── ParishGarrison.fs            # 28-troop reserve, 8-man QRF, sabotage modifiers
-│   │   ├── QrfWave.fs, Simulation*.fs   # Localised POI alert + Garrison-gate QRF dispatch
-│   │   ├── ParishFold.fs, Operation*.fs # Persistent breaches/fixtures/stashes & OB blow-up
-│   │   └── Interop*.fs                  # ParishBlueprintDto + trailing snapshot overloads
-│   └── StayBehind/                      # Godot 4.7.2 C# host
-│       ├── Scenes/Chunks/               # WoodlandBase, Farmstead, RoadsideRelay,
-│       │                                # RussianGarrisonPoiChunk, ScavengeCottageChunk
+│   ├── StayBehind.Core/                     # Pure F# (zero GodotSharp refs, <400L new/split modules)
+│   │   ├── Domain.fs                        # + PatrolAlarmPhase DU, PatrolMemberState.AlarmPhase,
+│   │   │                                    #   SimulationState.QrfDispatchOrigin, SimEvent.RadioCallStarted
+│   │   ├── AiVision.fs, Ai.fs               # Narrower cones, slower spotting, 0.25x prone & corpse range
+│   │   ├── SimulationPatrolTuning.fs        # Bivouac static/warm post hold vs. VillageSweep loops
+│   │   ├── SimulationAmbush.fs              # Local unseen 1-shot kill (incl. Investigating/Armoured)
+│   │   │                                    # + ~5.5m / cone-LOS close-huddle instant alert
+│   │   ├── SimulationRadioAlarm.fs          # Walk -> inspect -> cover/crouch -> radio call + cancel on death
+│   │   ├── QrfWave.fs, QrfPursuer.fs        # Acoustic/radio-only QRF trigger + call-origin vs. spotted pursuit
+│   │   └── InteropEventDtos.fs, Interop*.fs # Trailing SimEventKind.RadioCallStarted + IsRadioCalling flag
+│   └── StayBehind/
 │       └── Scripts/
-│           ├── World/                   # ParishSceneAssembler, ParishGeometryBuilder, RaidSceneAssembler
-│           ├── CoreBridge/              # OperationSession (+ .Parish.cs), SimulationHost (+ .Parish.cs)
-│           └── Presentation/            # FogOfWarRenderer (+ .Parish.cs), OccupationVisibilityController,
-│                                        # LootInteractablePresenter, HideoutScreenController
+│           ├── Sensors/SpatialSensorService.Cover.cs        # Cover candidates for SeekingRadioCover sentries
+│           └── Presentation/CombatAudioPresenter*.cs        # "sfx_radio_call" managed PCM16 cue on RadioCallStarted
 └── tests/
-    └── StayBehind.Core.Tests/           # Pure F# generator/garrison/fold tests + C# reflection tests
+    └── StayBehind.Core.Tests/               # Pure F# awareness/ambush/radio/QRF tests + audio reflection tests
 ```
 
-- **Sector creation → raid assembly seam (`ParishGenerator.fs` → `ParishBlueprintDto` → `ParishSceneAssembler.cs`):** `Operation.createNewParishWithSeed` rolls one `ParishBlueprint` (`180m × 240m`, `[-90..90] × [-120..120]`) and stores it in `OperationState.Parish`. Every sortie in that sector passes the identical `ParishBlueprintDto` + persistent `OpenBreachIds` / `DestroyedFixtureIds` to `ParishSceneAssembler`, which builds the continuous ground plane, road ribbons, closed BUA shells, and placed POI sub-scenes (disabling duplicate chunk base ground meshes, pre-opening previously breached doors/wire, and baking one unified `NavigationRegion3D` mesh in `~70 ms`).
-- **Pre-war fog vs. hidden occupation seam (`FogOfWarRenderer` + `OccupationVisibilityController` → `SensorSnapshot`):** On parish boot, `FogOfWarRenderer` initializes `_exploredGrid` to `1.0f` so pre-war roads, hedges, houses, farms, and the relay mast render immediately in `explored_darkness` (`0.44`). Nodes tagged `metadata/occupation_id` (Russian garrison barriers/tents/trucks, razor wire, generators, and dynamic `LootInteractablePresenter` crates/fixtures) stay `Visible = false` until their world `(X, Z)` enters live squad/drone visibility (`GetVisibilityAt > 0.5f`), emitting `DiscoveredOccupationIds` into `SimulationState` and persisting across days in `ParishSectorState` so spotted fixed installations remain visible in dimmed fog thereafter.
-- **Garrison attrition, localised alert & field-stash seam (`ParishGarrison.fs`, `ParishFold.fs`):** Contact at one POI alerts sentries within local earshot/sector radius rather than snapping sentries `200m` away off their posts, while QRF marches physically from the `RussianGarrison` gate (`MaxLivingActiveEnemies = 20`, `8`-man armoured waves while Fuel/Vehicles are intact and `GarrisonReserve` permits). Sabotaging the Comms Relay adds `+35s` QRF call-in delay; sabotaging Fuel/Vehicles halves max QRF wave size (`8 → 4`) and slows march speed; sabotaging the Garrison HQ/Dump subtracts `10` from `GarrisonReserve`. On raid fold, dead enemies stay permanently deducted, unkilled sentries return to `GarrisonReserve`, unrecovered `CachedAt` bergen drops convert into persistent `FieldStash` containers at their world coordinates, total remaining enemies `= 0` triggers `OperationVictory`, and `HideoutCompromise >= 100` blows the OB (all KIA if triggered overnight inside; stockpile wiped + sector forfeited with surviving squadmates preserved if triggered on hot extraction).
+- **Sightline & cover sensor seam (`SpatialSensorService` → `SensorSnapshot` → `AiVision` / `SimulationRadioAlarm`):** `SpatialSensorService.Sightlines.cs` continues pushing raw geometric LOS + distance pairs for soldiers and undiscovered corpses, while `AiVision` applies narrower cones (`Forward` narrowed from `~139°` to `~90°` via `cos >= 0.70`, `Peripheral` narrowed from `~209°` to `~150°` via `cos >= 0.25`, `RearClose` tightened to `1.5m`) and `0.25x` ground concealment for both prone operators and corpses. `SpatialSensorService.Cover.cs` supplies `NearbyCover` candidates whenever a sentry has a `KnownThreatPosition` or is in `SeekingRadioCover` (using the corpse/incident position as the threat vector when no shooter position is known).
+- **Physical discovery → cover → radio → QRF seam (`SimulationRadioAlarm` → `QrfWave` → `QrfPursuer`):**
+  1. Spotting an undiscovered corpse within `0.25x` cone range puts the observer into `ApproachingCorpse(corpseNodeId, corpsePos)` (`Posture = Investigating`, `MoveTarget = Some corpsePos`) without yet marking the corpse globally alarmed.
+  2. Arriving within ` inspectRadius (~2.2m)` transitions to `InspectingCorpse(corpseNodeId, remSec ~1.8s)` (kneeling to check the body).
+  3. Completing inspection marks `IsCorpseDiscovered = true`, sets `Awareness = 1.0`, alerts mates within `MateAlertRadius`, and transitions the discoverer to `SeekingRadioCover(targetCoverOpt, maxSeekRem ~3.0s)` (moving to aligned `NearbyCover`, or crouching in place immediately if none exists). Newly `Awareness = 1.0` sentries from close-huddle kills or silent/suppressed contact also enter `SeekingRadioCover` when QRF is `Dormant` (while still able to fight if an operator is in their weapon sights—firing a loud rifle immediately triggers acoustic QRF anyway).
+  4. Reaching cover (or `maxSeekRem` expiry) transitions to `TransmittingRadio(remSec ~3.5s)` (kneeling/crouched in cover) and emits `RadioCallStarted(actorId, pos)` once so `CombatAudioPresenter` plays `"sfx_radio_call"`.
+  5. If `Hp <= 0` at any point before `TransmittingRadio` hits `0.0s`, `AlarmPhase` resets to `NoAlarm` and no QRF call is sent. When `TransmittingRadio` completes (`<= 0.0s`), `QrfTriggered` fires with `QrfDispatchOrigin = Some callerPos`.
 
 ## Data
 
-- **`ParishBlueprint` (immutable per sector):** `{ Bounds: MapBounds; Roads: RoadPolyline list; BuaPolygon: Vec3 list; WoodlandOb: PlacedPoiSpec; RussianGarrison: PlacedPoiSpec; Pois: PlacedPoiSpec list; RoadsideShells: RoadsideShellSpec list }`, where every `PlacedPoiSpec` (`InstanceId`, `ChunkId`, `Origin`, `RotationDegrees`, `FootprintAabb`) is guaranteed pairwise non-overlapping and road-accessible, with `||WoodlandOb.Origin - RussianGarrison.Origin||_XZ >= 150m`.
-- **`ParishSectorState` (on `OperationState.Parish: ParishSectorState option`):**
-  - `Blueprint: ParishBlueprint`
-  - `GarrisonReserve: int` (starts at `28`, `>= 0`)
-  - `IsRelaySabotaged: bool`, `IsFuelSabotaged: bool`, `IsGarrisonHqSabotaged: bool`
-  - `PersistentContainers: Map<NodeId, LootNode>` (keyed globally by `<instanceId>:<localNodeId>` so multi-POI IDs never collide)
-  - `FieldStashes: Map<NodeId, LootNode>` (created from unrecovered `CachedAt` bergen drops on Fighting-Order extraction)
-  - `FixtureStates: Map<NodeId, TacticalFixtureState>` (persists `Open` breaches and `DestroyedSilent` / `DestroyedBlast` wreckage across days; off-map `DelayArmed` PE8 resolves to `DestroyedBlast` on extraction fold)
-  - `DiscoveredOccupationIds: Set<string>` (spotted fixed Russian props/fixtures/containers remembered across days)
-  - `IsObDestroyed: bool` (`true` when `HideoutCompromise >= 100` blows the bunker).
+- **`PatrolAlarmPhase` (internal F# DU in `Domain.fs`):**
+  - `NoAlarm`
+  - `ApproachingCorpse of corpseId: NodeId * corpsePos: Vec3`
+  - `InspectingCorpse of corpseId: NodeId * corpsePos: Vec3 * remainingSeconds: float32`
+  - `SeekingRadioCover of anchorThreatPos: Vec3 * coverTarget: Vec3 option * remainingSeconds: float32`
+  - `TransmittingRadio of callOrigin: Vec3 * remainingSeconds: float32`
+- **`PatrolMemberState` additions (`Domain.fs`):**
+  - `AlarmPhase: PatrolAlarmPhase` (defaults to `NoAlarm`)
+- **`SimulationState` additions (`Domain.fs`):**
+  - `QrfDispatchOrigin: Vec3 option` (set on `QrfTriggered` to the radio caller's position or loud shot/blast position; updated whenever any living enemy has cone-visible LOS to a squadmate; used by `QrfWave.spawnWave` and `QrfPursuer.stepQrfPursuer` instead of falling back to `BaseEntrance.Center`).
+- **DTO additions (`InteropEventDtos.fs` / `InteropSimulationDtos.fs`):**
+  - `SimEventKind.RadioCallStarted = 25` (appended after existing cases so integer values `0..24` never shift).
+  - Optional trailing `HasRadioThreatPos: bool` / `RadioThreatPosition: Vec3` (or reuse `KnownThreatPosition` populated with the corpse/incident vector on `SeekingRadioCover`) so `SpatialSensorService.Cover.cs` collects cover candidates without breaking existing `PatrolMemberSnapshotDto` constructor overloads.
 
 ## Key decisions
 
-- **Continuous `180m × 240m` parish canvas with placed POI chunks + procedural BUA shells over `60m` tile mosaics or a Godot `EditorPlugin` ([ADR 0004](file:///Users/will/projects/stay-behind/docs/adr/0004-seeded-continuous-parish-canvas.md)):** Gives organic UK village streets and 100% pure-F# generator tests while reusing `FarmsteadPoiChunk` and `RoadsideRelayPoiChunk` and avoiding manual Godot tile authoring.
-- **Opt-in `Parish: ParishSectorState option` on `OperationState` (`MaxDays = 14`):** Leaves `Operation.createNew()` (`Parish = None`, `MaxDays = 7`) 100% backwards-compatible with all 60+ Slice 1–2C xUnit and reflection test suites while making Parish mode the live campaign default.
-- **Pre-fill `_exploredGrid = 1.0f` + `DiscoveredOccupationIds` prop gating instead of rewriting `fog_of_war.gdshader`:** Reuses the existing two-channel (`live_visible`, `explored`) shader verbatim so pre-war geography is visible on Day 1 while Russian occupation remains hidden until scouted.
-- **Namespace multi-POI node IDs (`<instanceId>:<nodeId>`) and convert Fighting-Order `CachedAt` packs into `FieldStashes`:** Prevents `loot-1` / `breach-door-1` collisions when multiple cottages/POIs coexist on one map and lets players stage forward supply dumps without losing future sortie pack capacity.
-- **Scale & failure handling:** Designed for 1 local player, `180m × 240m` (`360 × 480 = 172,800` fog cells `< 1 MB`; `~70 ms` unified navmesh bake), 4 squadmates, `<= 20` simultaneously active enemies (`<= 28` total garrison pool), and `< 30` placed POIs/shells. If a random seed fails road/POI non-overlap placement on the first roll, `ParishGenerator` deterministically retries `seed + attempt` (with a guaranteed fallback template) so sector generation never throws or overlaps.
+- **Unified physical/acoustic QRF trigger over instant `Awareness >= 1.0` trigger:** Removing `patrolConfirmedThisStep` from `QrfWave.fs` ensures enemies never summon QRF telepathically; either a loud gunshot/explosion echoes across the parish or a living sentry physically completes `TransmittingRadio`.
+- **`QrfDispatchOrigin` incident holding over `BaseEntrance` fallback:** Fixes the Slice 2B–2D leak where QRF marched toward the player's hidden woodland OB hatch whenever `KnownThreatPosition` cleared or a body was found without a spotted shooter. Standoff clamping around `BaseEntrance` still protects the hatch if the squad is actually spotted retreating to it.
+- **Local unseen lethality (`Awareness < 1.0` + unseen by target) including `Investigating` and `IsArmoured`:** Replaces map-wide `isAmbushVolleyEligible` and `.22 LR` investigation chip-damage traps so stealth shots always reward positioning, while `~5.5m` / cone-LOS close-huddle escalation (`Awareness = 1.0`) prevents solo chain-plinking of grouped guards.
+- **Reuse `KnownThreatPosition` for `SeekingRadioCover` cover queries & put `"sfx_radio_call"` on `CombatAudioPresenter.CovertCues.cs`:** Avoids changing `SpatialSensorService` physics layers and keeps `ThreatAudioPresenter*.cs` (`2` files) and `AmbienceAndUiAudioPresenter*.cs` (`3` files) at their test-enforced partial counts.
+- **Scale & failure handling:** Single local player, `<= 20` active patrol/QRF actors per tick (`O(N)` per-tick state transitions in `< 0.05 ms`). If `SpatialSensorService` reports no `NearbyCover` within `8m` (open field/road) or nav steering stalls before arrival, `SeekingRadioCover`'s `maxSeekRem` (`~3.0s`, or `0.4s` immediate crouch when `coverTarget = None`) guarantees transition to `TransmittingRadio` so alarms never deadlock.
 
 ## Risks and spikes
 
-- **No blocking pre-phase spike required:** [ADR 0003](file:///Users/will/projects/stay-behind/docs/adr/0003-multi-chunk-navigation-stitching.md) already validated runtime `NavigationRegion3D.BakeNavigationMesh(false)` across multiple instanced chunks (`~12 ms` per `60m × 120m` → `~70 ms` for `180m × 240m`), and `FogOfWarRenderer` already supports dynamic `MapBounds`.
-- **Embedded POI ground-plane overlap on the continuous canvas:** Existing POI chunks carry their own `60m × 60m` `GroundBody` at `Y = 0.0m`. `ParishSceneAssembler` must either disable child chunk `GroundBody` meshes/colliders in favour of the unified `180m × 240m` parish ground (or offset road ribbons `+0.02m` above `Y = 0.0m`) to prevent Z-fighting and double static-collider baking; verified headlessly in the scene-assembly phase.
-- **Over-cap host files (`OperationSession.cs` `711L`, `FogOfWarRenderer.cs` `703L`, `SimulationHost.cs` `658L`):** Mitigated by splitting those three C# classes into `partial` files (checking exact-path reflection tests first) before adding parish wiring.
+- **No pre-phase spike required:** Nearby cover probing (`SpatialSensorService.Cover.cs`), corpse LOS raycasting (`SpatialSensorService.Sightlines.cs`), and procedural PCM16 cue synthesis (`CombatAudioPresenter.CovertCues.cs`) are already proven in production across Slices 2A–2D.
+- **Legacy test assertions on `CheckInMissed`, `Bivouac` pacing, `.22 LR` `Investigating` chip damage, and instant `Engaging` QRF:** `CorpseDiscoveryTests`, `LocalAlertsAndParishQrfTests`, `AmbushLethalityAndAlertTests`, and `QrfWaveSpawningTests` contain explicit assertions for the superseded mechanics. Each phase's epic plan will enumerate and update those exact tests intentionally while keeping reflection/source-scan invariants (`SimEventKind.CheckInMissed` enum presence, file-line caps, partial counts) green.
+- **F# compile-order couplings in `StayBehind.Core.fsproj`:** Splitting `AiVision.fs`, `SimulationPatrolTuning.fs`, `SimulationAmbush.fs`, and `SimulationRadioAlarm.fs` must strictly respect F# top-down file order (`AiVision.fs` before `Ai.fs`; `SimulationPatrolTuning.fs` right after `SimulationPresets.fs`; `SimulationAmbush.fs` and `SimulationRadioAlarm.fs` before `Simulation.fs`).
 
 ## Open questions
 

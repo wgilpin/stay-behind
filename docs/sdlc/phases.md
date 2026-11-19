@@ -1,53 +1,33 @@
-# Phases — Stay-Behind UK (Slice 2D: Seeded Persistent Parish & Garrison Attrition)
+# Phases — Stay-Behind UK (Slice 2E: Realistic Enemy Awareness & Patrol Behaviour)
 
-Slice 2D starts with an end-to-end tracer generating a frozen `180m × 240m` parish blueprint (`WoodlandBase`, roads, BUA closed shells, and namespaced `Farmstead` + `RoadsideRelay` POIs) onto one unified navigation canvas (Phase 01), layers Day-1 pre-war town fog, hidden occupation discovery, persistent breaches/wreckage/`FieldStashes`, and scavenge cottages (Phase 02), adds the far-side `RussianGarrison` compound with localised alerts and physical `8`-man armoured QRF columns (Phase 03), and finishes with the `28`-troop `GarrisonReserve`, Comms/Fuel/HQ sabotage multipliers, `0`-troop sector victory, and `100%` OB destruction (Phase 04).
+Slice 2E starts by grounding passive sentry posture and night sightlines—holding `Bivouac` guards still at their posts, tightening vision cones, slowing spotting buildup, shrinking corpse visibility to prone range, and deleting phantom 40-second corpse check-in timers (Phase 01). It then replaces telepathic alarms and woodland-hatch QRF homing with the per-sentry *walk → inspect → cover/crouch → radio* state machine, audible radio call cue, and incident-site QRF routing (Phase 02), and finishes by scoping unseen one-shot lethality locally across `Investigating` and `IsArmoured` targets while snapping close-huddle witnesses straight into the radio-cover chain (Phase 03).
 
-## Phase 01 — Seeded Parish Canvas & Multi-POI Village Tracer
+## Phase 01 — Stationary Bivouac Posts, Narrow Cones & Ground Concealment
 
-**Goal:** Split `OperationSession.cs` and `SimulationHost.cs`, generate a deterministic `180m × 240m` `ParishBlueprint` (`OperationState.Parish = Some ...`, `MaxDays = 14`), and assemble roads, BUA closed shells/hedges, `WoodlandBase`, and namespaced `Farmstead` + `RoadsideRelay` POIs under one unified `NavigationRegion3D`.
+**Goal:** Extract `AiVision.fs` and `SimulationPatrolTuning.fs`, hold all `Bivouac` POI sentries stationary and warm at their posts while leaving `VillageSweep` patrols walking loops, narrow forward/peripheral cones with slower awareness buildup, apply `0.25x` ground concealment to both prone operators and corpses, and remove passive corpse check-in timers.
 
-**Works after this phase:** Launch a 14-day Parish campaign from `HideoutScreen`, climb out of the woodland hatch onto a consistent seeded village-and-lanes map whose buildings and roads stay frozen across sorties, and pathfind/fight/extract across both POIs without breaking legacy `Operation.createNew()` tests.
+**Works after this phase:** Crawl prone past stationary low-alert POI guards in the dark without wide-angle instant spotting, leave downed corpses hard to spot at ground level, and silently drop an isolated sentry without a 40-second phantom check-in alarm firing from an unseen body.
 
-**Not in this phase:** Pre-filled Day-1 town fog, hidden occupation prop gating, `FieldStashes`, `ScavengeCottageChunk`, `RussianGarrisonPoiChunk`, `8`-man QRF, or `GarrisonReserve` attrition.
+**Not in this phase:** Per-sentry *walk → inspect → cover → radio* progression, `"sfx_radio_call"` audio cue, `QrfDispatchOrigin` routing, local unseen lethality on `Investigating`/armoured targets, or close-huddle instant escalation.
 
 **Depends on:** nothing
 
-## Phase 02 — Pre-War Town Fog, Occupation Recce & Field Stashes
+## Phase 02 — Physical Discovery-to-Radio Chain, Audio Cue & QRF Routing
 
-**Goal:** Split `FogOfWarRenderer.cs`, pre-fill `_exploredGrid = 1.0f` on parish maps while gating `occupation_only` props/crates behind live LOS and persistent `DiscoveredOccupationIds`, persist open breaches/wrecked fixtures and Fighting-Order `FieldStashes`, and add enterable `ScavengeCottageChunk`s.
+**Goal:** Add `PatrolAlarmPhase` and `SimulationRadioAlarm.fs` (*walk to corpse → kneel/inspect → move to aligned cover or crouch → transmit radio*), supply cover candidates via `SpatialSensorService.Cover.cs`, play `"sfx_radio_call"` in `CombatAudioPresenter`, cancel incomplete calls on death, retire instant `Awareness >= 1.0` QRF triggers, and route QRF to `QrfDispatchOrigin` unless the squad is actively spotted.
 
-**Works after this phase:** Walk out into a visible dimmed pre-war parish to recce unknown Russian fortifications and scavenge `2–3` village cottages (remembering spotted fixed installations tomorrow), reuse previously cut wire/pried doors, and leave forward `FieldStashes` on the map when extracting in Fighting Order.
+**Works after this phase:** Watch a suspicious sentry walk up to inspect a body, sprint to cover, and audibly key his radio—silencing him mid-transmission cancels the alarm completely, while completed calls or loud gunfire march QRF to the incident site instead of your hidden woodland OB hatch.
 
-**Not in this phase:** `RussianGarrisonPoiChunk`, localised POI alert scoping, `8`-man armoured QRF waves, `28`-troop `GarrisonReserve` attrition, or `100%` OB bunker destruction.
+**Not in this phase:** Per-target local unseen lethality overrides for `Investigating` and `IsArmoured` guards, retirement of map-wide `isAmbushVolleyEligible`, or `~5.5m` / cone-LOS close-huddle witness escalation.
 
 **Depends on:** Phase 01
 
-## Phase 03 — Russian Garrison Compound, Localised Alerts & 8-Man QRF
+## Phase 03 — Local Unseen First-Shot Lethality & Close-Huddle Protection
 
-**Goal:** Split `QrfWave.fs`, author `RussianGarrisonPoiChunk.tscn` on the opposite parish fringe (`>= 150m` from `WoodlandBase`), scope gunfire/blast alerts locally by distance, and march `8`-man body-armoured QRF waves (`MaxLivingActiveEnemies = 20`) physically down the roads from the Garrison gate.
+**Goal:** Extract `SimulationAmbush.fs`, replace map-wide `isAmbushVolleyEligible` so any deliberate unseen shot against an `Awareness < 1.0` enemy (including `Investigating` and `IsArmoured`) kills in one hit locally, and snap living mates within `~5.5m` or active cone LOS of a shot/dropping comrade straight to `Awareness = 1.0` (`SeekingRadioCover`).
 
-**Works after this phase:** Hit outlying cottages or the farmstead without psychically alerting sentries `200m` away, scout the fortified Russian Garrison across town, and face lethal `8`-man armoured QRF detachments marching physically from the Garrison gate with real geographic transit time.
+**Works after this phase:** Quietly drop unalerted, suspicious, or armoured sentries in one unseen shot at a fresh POI even if another POI across the parish was alerted earlier, while tight 2–3 man huddles defeat solo chain-plinking and reward coordinated multi-operator sync-shots.
 
-**Not in this phase:** Finite `28`-troop `GarrisonReserve` depletion, Comms/Fuel/HQ sabotage multipliers, `0`-troop sector victory, or `100%` OB compromise destruction.
+**Not in this phase:** POI map/spawn changes, dawn mechanics beyond sight-range scaling, open-firefight weapon rebalance, grey-man disguises, enemy thermals, or enemy drones.
 
 **Depends on:** Phase 01, Phase 02
-
-## Phase 04 — Garrison Reserve Attrition, Sabotage Multipliers & OB Destruction
-
-**Goal:** Wire the shared `28`-troop `GarrisonReserve`, Comms (`+35s` delay) / Fuel (`8 → 4`, slower) / Garrison HQ (`-10` reserve) sabotage modifiers, `0`-troop sector victory, overnight vs. hot-extraction `100%` OB bunker blow-up, and `HideoutScreen` parish intel and lethal compromise warnings.
-
-**Works after this phase:** Play the complete 14-day Slice 2D parish tour—bleed a Day-1-suicidal garrison down through recce, forward stashes, Comms/Fuel/HQ sabotage, and ambushes until `0` remaining troops wins the sector, or lose the OB and its stockpile at `100%` compromise.
-
-**Not in this phase:** Godot `EditorPlugin` UI (`ISS-7`), walkable BUA shell interiors, Slice 5 day/night/NVG/thermals, or Slice 3–4 multi-district OS travel and grey-man crowds.
-
-**Depends on:** Phase 01, Phase 02, Phase 03
-
-## Phase 05 — Multi-Sortie Nights, Full-Moon Lighting & Dawn Clock
-
-**Goal:** Decouple Parish sorties from forced `Day + 1` advancement so the squad can launch multiple sorties in one night (`22:00` onward), scale all LOS and detection ranges upward as dawn rises (`05:30–06:30`), render full-moon night lighting that brightens smoothly into dawn, and display the live clock in both `TacticalHud` and `HideoutScreen`.
-
-**Works after this phase:** Step out of the woodland OB hatch under cool full-moon lighting at `22:00`, run a quick recce or loot haul, return to the OB on the same night to drop supplies and re-kit, and launch a second sortie before dawn breaks—watching the live clock tick in the HUD and hideout while rising pre-dawn light stretches both squad fog-of-war and Russian patrol detection ranges until you choose to bed down and advance the day.
-
-**Not in this phase:** NVGs, thermals, daytime civilian crowds, artificial mission-fail dawn timers, or changes to legacy non-Parish `Operation.createNew()` day-advance rules.
-
-**Depends on:** Phase 01, Phase 02, Phase 03, Phase 04
