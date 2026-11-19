@@ -13,6 +13,7 @@ module QrfPursuer =
           QrfRemainingSeconds: float32 option
           QrfWaveState: QrfWaveState
           QrfWaveCount: int
+          RemainingGarrisonReserve: int
           Rng: DeterministicRng
           ReversedEvents: SimEvent list }
 
@@ -22,6 +23,7 @@ module QrfPursuer =
         (isPatrolRouted: bool)
         (rng: DeterministicRng)
         (waveCount: int)
+        (remainingGarrisonReserve: int)
         (revEvents: SimEvent list)
         : QrfStepResult =
         let scattered =
@@ -56,6 +58,7 @@ module QrfPursuer =
           QrfRemainingSeconds = Some 0.0f
           QrfWaveState = Countdown 0.0f
           QrfWaveCount = waveCount
+          RemainingGarrisonReserve = remainingGarrisonReserve
           Rng = rng
           ReversedEvents = SquadScatteredByQrf(scattered, lost) :: revEvents }
 
@@ -71,7 +74,11 @@ module QrfPursuer =
             None
         else
             let cooledCooldown = max 0.0f (memberState.WeaponCooldown - dt)
-            let stepDistance = state.BaseMoveSpeed * Suppression.moveSpeedMultiplier memberState.Suppression * dt
+            let stepDistance =
+                state.BaseMoveSpeed
+                * Suppression.moveSpeedMultiplier memberState.Suppression
+                * ParishGarrison.qrfPursuerMoveScale state
+                * dt
             let steer, hasSteer = SimulationSoldiers.normalizedSteer sensors.NavSteer memberState.Id
             let adjacentCoverOpt = Map.tryFind memberState.Id sensors.AdjacentCover
 

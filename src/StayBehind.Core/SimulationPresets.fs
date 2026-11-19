@@ -453,6 +453,10 @@ module internal SimulationPresets =
           IsSortieScrubbed = false
           DiscoveredOccupationIds = Set.empty
           AbandonedFieldCache = None
+          RemainingGarrisonReserve = System.Int32.MaxValue
+          IsRelaySabotaged = false
+          IsFuelSabotaged = false
+          IsGarrisonHqSabotaged = false
           Outcome = InProgress }
 
     let tunePatrolForGoal

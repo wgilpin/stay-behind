@@ -1,0 +1,201 @@
+namespace StayBehind.Core
+
+open System
+
+/// Shared parish garrison reserve, sabotage multipliers, and HQ collapse rules.
+module ParishGarrison =
+    let CommsSabotageQrfDelaySeconds = 35.0f
+    let FuelSabotageWaveSize = 4
+    let DefaultParishWaveSize = 8
+    let FuelSabotageMoveScale = 0.7f
+    let HqCollapseTroopPenalty = 10
+
+    let private FuelFixtureIds =
+        [| "garrison-fuel-depot"; "farm-vehicle" |]
+
+    let private HqFixtureIds =
+        [| "garrison-hq-dump" |]
+
+    let matchesFixtureId (expectedLocalId: string) (nodeId: NodeId) : bool =
+        let raw = NodeId.value nodeId
+        String.Equals(raw, expectedLocalId, StringComparison.OrdinalIgnoreCase)
+        || match ParishIds.trySplitNamespacedNodeId nodeId with
+           | Some(_, localId) -> String.Equals(localId, expectedLocalId, StringComparison.OrdinalIgnoreCase)
+           | None -> false
+
+    let matchesAnyLocalId (expectedIds: string[]) (nodeId: NodeId) : bool =
+        expectedIds |> Array.exists (fun expected -> matchesFixtureId expected nodeId)
+
+    let isWreckedState (fstate: TacticalFixtureState) : bool =
+        match fstate with
+        | DestroyedSilent
+        | DestroyedBlast -> true
+        | _ -> false
+
+    let isCommsSabotagedState (nodeId: NodeId) (fstate: TacticalFixtureState) : bool =
+        if matchesFixtureId Sabotage.RelayMastPe8FixtureId nodeId then
+            match fstate with
+            | DelayArmed _
+            | DestroyedBlast
+            | DestroyedSilent -> true
+            | _ -> false
+        elif matchesFixtureId Sabotage.RelayRackThermiteFixtureId nodeId then
+            match fstate with
+            | BurningThermite _
+            | DestroyedSilent
+            | DestroyedBlast -> true
+            | _ -> false
+        elif matchesFixtureId (NodeId.value Logistics.CommsRelayNodeId) nodeId then
+            match fstate with
+            | DelayArmed _
+            | BurningThermite _
+            | DestroyedSilent
+            | DestroyedBlast -> true
+            | _ -> false
+        else
+            false
+
+    let hasCommsFixtureSabotaged (fixtures: Map<NodeId, TacticalFixture>) : bool =
+        fixtures |> Map.exists (fun id f -> isCommsSabotagedState id f.State)
+
+    let hasWreckedFuelFixture (fixtures: Map<NodeId, TacticalFixture>) : bool =
+        fixtures |> Map.exists (fun id f -> matchesAnyLocalId FuelFixtureIds id && isWreckedState f.State)
+
+    let hasWreckedHqFixture (fixtures: Map<NodeId, TacticalFixture>) : bool =
+        fixtures |> Map.exists (fun id f -> matchesAnyLocalId HqFixtureIds id && isWreckedState f.State)
+
+    let isRelaySabotaged (state: SimulationState) : bool =
+        state.IsRelaySabotaged
+        || state.IsRelayRigged
+        || hasCommsFixtureSabotaged state.TacticalFixtures
+
+    let isFuelSabotaged (state: SimulationState) : bool =
+        state.IsFuelSabotaged || hasWreckedFuelFixture state.TacticalFixtures
+
+    let isGarrisonHqSabotaged (state: SimulationState) : bool =
+        state.IsGarrisonHqSabotaged || hasWreckedHqFixture state.TacticalFixtures
+
+    let qrfMusterBaseSeconds (state: SimulationState) : float32 =
+        let baseSeconds =
+            if state.QrfTriggerDurationSeconds <= 0.0f
+               || abs (state.QrfTriggerDurationSeconds - SimulationPresets.DefaultQrfDurationSeconds) < 0.01f then
+                ParishIds.ParishBaseQrfSeconds
+            else
+                max 1.0f state.QrfTriggerDurationSeconds
+        baseSeconds + (if isRelaySabotaged state then CommsSabotageQrfDelaySeconds else 0.0f)
+
+    let waveDesiredCount (state: SimulationState) : int =
+        if isFuelSabotaged state then FuelSabotageWaveSize else DefaultParishWaveSize
+
+    let qrfPursuerMoveScale (state: SimulationState) : float32 =
+        if ParishIds.isParishSiteId state.SiteId && isFuelSabotaged state then FuelSabotageMoveScale else 1.0f
+
+    let cappedWaveSpawnCount (state: SimulationState) (desiredCount: int) (capacity: int) : int =
+        let reserveCap =
+            if ParishIds.isParishSiteId state.SiteId then
+                max 0 state.RemainingGarrisonReserve
+            else
+                Int32.MaxValue
+        min desiredCount (min capacity reserveCap)
+
+    let deductWaveSpawnFromReserve (state: SimulationState) (spawnedCount: int) : int =
+        if ParishIds.isParishSiteId state.SiteId && state.RemainingGarrisonReserve <> Int32.MaxValue then
+            max 0 (state.RemainingGarrisonReserve - max 0 spawnedCount)
+        else
+            state.RemainingGarrisonReserve
+
+    let deploySentriesForSortie
+        (parishOpt: ParishSectorState option)
+        (spawns: PatrolSpawnConfig list)
+        : PatrolSpawnConfig list * int =
+        match parishOpt with
+        | Some parish ->
+            let available = max 0 parish.GarrisonReserve
+            let deployed = spawns |> List.truncate available
+            deployed, max 0 (available - deployed.Length)
+        | None ->
+            spawns, Int32.MaxValue
+
+    let syncSabotageAndHqCollapse (state: SimulationState) : SimulationState =
+        let nextRelay = isRelaySabotaged state
+        let nextFuel = isFuelSabotaged state
+        let hqWrecked = hasWreckedHqFixture state.TacticalFixtures
+        let nextHq, nextReserve =
+            if not state.IsGarrisonHqSabotaged && hqWrecked then
+                let updatedReserve =
+                    if state.RemainingGarrisonReserve = Int32.MaxValue then
+                        Int32.MaxValue
+                    else
+                        max 0 (state.RemainingGarrisonReserve - HqCollapseTroopPenalty)
+                true, updatedReserve
+            else
+                state.IsGarrisonHqSabotaged, state.RemainingGarrisonReserve
+        if nextRelay = state.IsRelaySabotaged
+           && nextFuel = state.IsFuelSabotaged
+           && nextHq = state.IsGarrisonHqSabotaged
+           && nextReserve = state.RemainingGarrisonReserve then
+            state
+        else
+            { state with
+                IsRelaySabotaged = nextRelay
+                IsFuelSabotaged = nextFuel
+                IsGarrisonHqSabotaged = nextHq
+                RemainingGarrisonReserve = nextReserve }
+
+    let isPrimaryCommsSabotagedInRaid (raid: SimulationState) : bool =
+        raid.IsRelayRigged
+        || (raid.TacticalFixtures
+            |> Map.exists (fun id f ->
+                match f.State with
+                | DelayArmed _ | DestroyedBlast when matchesFixtureId Sabotage.RelayMastPe8FixtureId id -> true
+                | BurningThermite _ | DestroyedSilent when matchesFixtureId Sabotage.RelayRackThermiteFixtureId id -> true
+                | _ -> false))
+
+    let foldGarrisonAfterRaid
+        (parish: ParishSectorState)
+        (raid: SimulationState)
+        (foldedFixtureStates: Map<NodeId, TacticalFixtureState>)
+        (isUntouchedScrub: bool)
+        : int * bool * bool * bool =
+        let nextRelay =
+            parish.IsRelaySabotaged
+            || isPrimaryCommsSabotagedInRaid raid
+            || raid.IsRelaySabotaged
+            || hasCommsFixtureSabotaged raid.TacticalFixtures
+            || (foldedFixtureStates |> Map.exists isCommsSabotagedState)
+        let nextFuel =
+            parish.IsFuelSabotaged
+            || raid.IsFuelSabotaged
+            || hasWreckedFuelFixture raid.TacticalFixtures
+            || (foldedFixtureStates |> Map.exists (fun id s -> matchesAnyLocalId FuelFixtureIds id && isWreckedState s))
+        let nextHq =
+            parish.IsGarrisonHqSabotaged
+            || raid.IsGarrisonHqSabotaged
+            || hasWreckedHqFixture raid.TacticalFixtures
+            || (foldedFixtureStates |> Map.exists (fun id s -> matchesAnyLocalId HqFixtureIds id && isWreckedState s))
+
+        let nextReserve =
+            if raid.Outcome = InProgress || isUntouchedScrub then
+                parish.GarrisonReserve
+            else
+                let livingMapEnemies =
+                    raid.Patrol |> Map.toSeq |> Seq.sumBy (fun (_, m) -> if m.Hp > 0 then 1 else 0)
+                let deadMapEnemies =
+                    raid.Patrol |> Map.toSeq |> Seq.sumBy (fun (_, m) -> if m.Hp <= 0 then 1 else 0)
+                let remainingReserve =
+                    if raid.RemainingGarrisonReserve = Int32.MaxValue then
+                        max 0 (parish.GarrisonReserve - raid.Patrol.Count)
+                    else
+                        max 0 raid.RemainingGarrisonReserve
+                let baseReturned = max 0 (remainingReserve + livingMapEnemies)
+                let hqPenalty =
+                    if not parish.IsGarrisonHqSabotaged && nextHq then
+                        if not raid.IsGarrisonHqSabotaged then
+                            HqCollapseTroopPenalty
+                        else
+                            let alreadyDeducted = max 0 ((parish.GarrisonReserve - deadMapEnemies) - baseReturned)
+                            max 0 (HqCollapseTroopPenalty - alreadyDeducted)
+                    else
+                        0
+                max 0 (baseReturned - hqPenalty)
+        nextReserve, nextRelay, nextFuel, nextHq

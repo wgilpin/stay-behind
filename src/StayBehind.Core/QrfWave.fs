@@ -126,12 +126,12 @@ module QrfWave =
             let capacity = max 0 (maxLiving - livingCount)
             let desiredCount =
                 if isParish then
-                    8
+                    ParishGarrison.waveDesiredCount state
                 elif waveIndex <= 1 then
                     if state.ParishAlert >= 40 then 4 else 3
                 else
                     4
-            let spawnCount = min desiredCount capacity
+            let spawnCount = ParishGarrison.cappedWaveSpawnCount state desiredCount capacity
             if spawnCount <= 0 then
                 patrol, rng, 0, None
             else
@@ -232,6 +232,7 @@ module QrfWave =
               QrfRemainingSeconds = state.QrfRemainingSeconds
               QrfWaveState = state.QrfWaveState
               QrfWaveCount = state.QrfWaveCount
+              RemainingGarrisonReserve = state.RemainingGarrisonReserve
               Rng = rng
               ReversedEvents = revAllEvents }
         elif outcome <> InProgress then
@@ -249,6 +250,7 @@ module QrfWave =
               QrfRemainingSeconds = remainingSecondsOption nextWaveState
               QrfWaveState = nextWaveState
               QrfWaveCount = state.QrfWaveCount
+              RemainingGarrisonReserve = state.RemainingGarrisonReserve
               Rng = rng
               ReversedEvents = revAllEvents }
         else
@@ -270,6 +272,7 @@ module QrfWave =
                       QrfRemainingSeconds = Some nextDelay
                       QrfWaveState = nextWaveState
                       QrfWaveCount = nextWaveIndex
+                      RemainingGarrisonReserve = ParishGarrison.deductWaveSpawnFromReserve state count
                       Rng = nextRng
                       ReversedEvents = QrfWaveSpawned(nextWaveIndex, count, entryPos) :: revAllEvents }
                 | _ ->
@@ -284,6 +287,7 @@ module QrfWave =
                       QrfRemainingSeconds = Some nextDelay
                       QrfWaveState = nextWaveState
                       QrfWaveCount = state.QrfWaveCount
+                      RemainingGarrisonReserve = state.RemainingGarrisonReserve
                       Rng = nextRng
                       ReversedEvents = revAllEvents }
 
@@ -294,7 +298,7 @@ module QrfWave =
                     if supportsWaveSpawning state then
                         trySpawnFollowUpWave ()
                     else
-                        QrfPursuer.scatterSquad soldiers patrol isPatrolRouted rng state.QrfWaveCount revAllEvents
+                        QrfPursuer.scatterSquad soldiers patrol isPatrolRouted rng state.QrfWaveCount state.RemainingGarrisonReserve revAllEvents
                 else
                     { Outcome = outcome
                       Soldiers = soldiers
@@ -305,6 +309,7 @@ module QrfWave =
                       QrfRemainingSeconds = Some nextRemaining
                       QrfWaveState = Countdown nextRemaining
                       QrfWaveCount = state.QrfWaveCount
+                      RemainingGarrisonReserve = state.RemainingGarrisonReserve
                       Rng = rng
                       ReversedEvents = revAllEvents }
             | WaveActive(activeWaveIndex, nextWaveRemaining) ->
@@ -321,6 +326,7 @@ module QrfWave =
                       QrfRemainingSeconds = Some nextRemaining
                       QrfWaveState = WaveActive(activeWaveIndex, nextRemaining)
                       QrfWaveCount = state.QrfWaveCount
+                      RemainingGarrisonReserve = state.RemainingGarrisonReserve
                       Rng = rng
                       ReversedEvents = revAllEvents }
             | Dormant ->
@@ -345,11 +351,7 @@ module QrfWave =
                     let isParish = ParishIds.isParishSiteId state.SiteId
                     let baseDuration =
                         if isParish then
-                            if state.QrfTriggerDurationSeconds <= 0.0f
-                               || abs (state.QrfTriggerDurationSeconds - SimulationPresets.DefaultQrfDurationSeconds) < 0.01f then
-                                ParishBaseQrfSeconds
-                            else
-                                max 1.0f state.QrfTriggerDurationSeconds
+                            ParishGarrison.qrfMusterBaseSeconds state
                         elif state.QrfTriggerDurationSeconds <= 0.0f then
                             SimulationPresets.DefaultQrfDurationSeconds
                         else
@@ -364,6 +366,7 @@ module QrfWave =
                       QrfRemainingSeconds = Some duration
                       QrfWaveState = Countdown duration
                       QrfWaveCount = state.QrfWaveCount
+                      RemainingGarrisonReserve = state.RemainingGarrisonReserve
                       Rng = rng
                       ReversedEvents = QrfTriggered duration :: revAllEvents }
                 else
@@ -376,5 +379,6 @@ module QrfWave =
                       QrfRemainingSeconds = None
                       QrfWaveState = Dormant
                       QrfWaveCount = state.QrfWaveCount
+                      RemainingGarrisonReserve = state.RemainingGarrisonReserve
                       Rng = rng
                       ReversedEvents = revAllEvents }

@@ -368,6 +368,10 @@ type SimulationState =
       IsSortieScrubbed: bool
       DiscoveredOccupationIds: Set<string>
       AbandonedFieldCache: (Vec3 * SupplyBundle list) option
+      RemainingGarrisonReserve: int
+      IsRelaySabotaged: bool
+      IsFuelSabotaged: bool
+      IsGarrisonHqSabotaged: bool
       Outcome: MissionOutcome }
 
 type SortieExtractionTier =

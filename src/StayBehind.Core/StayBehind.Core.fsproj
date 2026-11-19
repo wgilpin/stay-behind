@@ -24,6 +24,7 @@
     <Compile Include="SimulationPresets.fs" />
     <Compile Include="ParishCottages.fs" />
     <Compile Include="ParishGenerator.fs" />
+    <Compile Include="ParishGarrison.fs" />
     <Compile Include="SquadFormation.fs" />
     <Compile Include="AmbushOrdnance.fs" />
     <Compile Include="AmbushClaymores.fs" />
@@ -41,6 +42,7 @@
     <Compile Include="SimulationPatrol.fs" />
     <Compile Include="Simulation.fs" />
     <Compile Include="SiteManifest.fs" />
+    <Compile Include="OperationHideoutLoadout.fs" />
     <Compile Include="OperationHideout.fs" />
     <Compile Include="OperationRaidResolution.fs" />
     <Compile Include="ParishFold.fs" />

@@ -546,6 +546,7 @@ module Simulation =
                 QrfRemainingSeconds = qrfStep.QrfRemainingSeconds
                 QrfWaveState = qrfStep.QrfWaveState
                 QrfWaveCount = qrfStep.QrfWaveCount
+                RemainingGarrisonReserve = qrfStep.RemainingGarrisonReserve
                 SiteRadioConfirmRemainingSeconds = finalSiteRadioConfirm
                 AmbushAlertElapsedSeconds =
                     stepAmbushAlertElapsed input.DeltaSeconds state.AmbushAlertElapsedSeconds wasAlertedBeforeShots qrfStep.Patrol
@@ -577,6 +578,7 @@ module Simulation =
             let maskedInput = { input with Sensors = AmbushOrdnance.maskSightlines stateAfterScrub input.Sensors }
             let stateAfterClaymores, revClaymoreEvents = AmbushClaymores.step stateAfterScrub input.Commands input.DeltaSeconds
             let stateAfterSabotage, revSabotageEvents = SabotageFixtures.step stateAfterClaymores input.Commands input.DeltaSeconds
-            let stateAfterStep, events = stepInProgress stateAfterSabotage (revSabotageEvents @ revClaymoreEvents) maskedInput
+            let stateAfterGarrisonSync = ParishGarrison.syncSabotageAndHqCollapse stateAfterSabotage
+            let stateAfterStep, events = stepInProgress stateAfterGarrisonSync (revSabotageEvents @ revClaymoreEvents) maskedInput
             let spottedState = SabotageFixtures.spotBurning maskedInput.Sensors.Sightlines stateAfterStep
             SortieResolution.finalizeStepActivity spottedState events, events

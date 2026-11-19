@@ -7,7 +7,7 @@ module SabotageFixtures =
     let TargetSnapRadiusMeters = 2.0f
 
     let private isMast (fixture: TacticalFixture) : bool =
-        NodeId.value fixture.Id = Sabotage.RelayMastPe8FixtureId
+        ParishGarrison.matchesFixtureId Sabotage.RelayMastPe8FixtureId fixture.Id
 
     let private isMastSabotaged (fixture: TacticalFixture) : bool =
         isMast fixture
@@ -17,7 +17,7 @@ module SabotageFixtures =
             | _ -> false)
 
     let private isRackBurned (fixture: TacticalFixture) : bool =
-        NodeId.value fixture.Id = Sabotage.RelayRackThermiteFixtureId
+        ParishGarrison.matchesFixtureId Sabotage.RelayRackThermiteFixtureId fixture.Id
         && (match fixture.State with
             | BurningThermite _
             | DestroyedSilent -> true

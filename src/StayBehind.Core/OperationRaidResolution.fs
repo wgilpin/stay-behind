@@ -5,12 +5,7 @@ open System
 /// Folds a finished raid into the campaign: roster survivors, supplies, armoury, win and alert resolution.
 module OperationRaidResolution =
     let markSoldierDead (soldier: PersistentSoldier) : PersistentSoldier =
-        { soldier with
-            Hp = 0
-            IsDead = true
-            PocketItem = None
-            MedicalRestDays = 0
-            Loadout = Loadout.emptyLoadout }
+        OperationHideout.markSoldierDead soldier
 
     let countLostRu545Rifles (op: OperationState) (raid: SimulationState) (lost: ActorId list) : int =
         lost
