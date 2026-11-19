@@ -25,7 +25,10 @@ Updated: 2026-11-19
   - [x] epic-01-static-bivouac-posts — merged 2026-11-19
   - [x] epic-02-cones-and-concealment — merged 2026-11-19
 
-- [ ] 02-radio-and-qrf — pending
+- [ ] 02-radio-and-qrf — in progress
+  - [ ] epic-01-physical-radio-alarm — pending
+  - [ ] epic-02-qrf-incident-routing — pending
+  - [ ] epic-03-cover-sensor-and-radio-audio — pending
 
 - [ ] 03-lethality-and-huddles — pending
 
