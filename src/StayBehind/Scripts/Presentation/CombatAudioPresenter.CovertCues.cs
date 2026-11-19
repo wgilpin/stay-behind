@@ -7,7 +7,7 @@ namespace StayBehind.Presentation;
 
 public partial class CombatAudioPresenter
 {
-    private static readonly string[] CovertProceduralCueKeys =
+    public static readonly string[] CovertProceduralCueKeys =
     {
         "sfx_rifle_suppressed",
         "sfx_rifle_22lr",
@@ -15,6 +15,7 @@ public partial class CombatAudioPresenter
         "sfx_dagger_fs",
         "sfx_corpse_discovered",
         "sfx_checkin_missed",
+        "sfx_radio_call",
         "sfx_breach_wire",
         "sfx_breach_pry",
         "sfx_smoke_pop",
@@ -81,6 +82,7 @@ public partial class CombatAudioPresenter
             "sfx_dagger_fs" => 0.11f,
             "sfx_corpse_discovered" => 0.34f,
             "sfx_checkin_missed" => 0.42f,
+            "sfx_radio_call" => 0.48f,
             "sfx_breach_wire" => 0.22f,
             "sfx_breach_pry" => 0.32f,
             "sfx_smoke_pop" => 0.30f,
@@ -124,6 +126,17 @@ public partial class CombatAudioPresenter
                     MathF.Sin(MathF.Tau * (520.0f + 160.0f * normT) * t) * 0.48f * MathF.Exp(-6.0f * t),
                 "sfx_checkin_missed" =>
                     (t < 0.20f ? MathF.Sin(MathF.Tau * 740.0f * t) : MathF.Sin(MathF.Tau * 555.0f * t)) * 0.44f * (1.0f - normT),
+                "sfx_radio_call" =>
+                    t < 0.07f
+                        ? (MathF.Sin(MathF.Tau * 1850.0f * t) * 0.35f
+                           + MathF.Sin(MathF.Tau * 2420.0f * t) * 0.28f
+                           + noise * 0.25f) * (1.0f - 0.35f * (t / 0.07f))
+                        : t < 0.42f
+                            ? (MathF.Sin(MathF.Tau * (165.0f + 22.0f * MathF.Sin(MathF.Tau * 6.0f * t)) * t) * 0.38f
+                               + MathF.Sin(MathF.Tau * 495.0f * t) * 0.22f
+                               + MathF.Sin(MathF.Tau * 980.0f * t) * 0.14f
+                               + noise * 0.14f) * (0.55f + 0.45f * MathF.Sin(MathF.Tau * 11.0f * t))
+                            : (MathF.Sin(MathF.Tau * 2100.0f * t) * 0.32f + noise * 0.26f) * MathF.Exp(-45.0f * (t - 0.42f)),
                 "sfx_breach_wire" =>
                     (MathF.Sin(MathF.Tau * (1640.0f - 780.0f * normT) * t) * 0.52f
                      + MathF.Sin(MathF.Tau * 2380.0f * t) * 0.22f

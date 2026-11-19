@@ -13,7 +13,8 @@ public partial class CombatAudioPresenter : Node3D
     public const string StingsBusName = "Stings";
     public const float PatrolVocalVolumeDb = -9.0f;
 
-    private static readonly RandomNumberGenerator Rng = new();
+    private static RandomNumberGenerator _rng;
+    private static RandomNumberGenerator Rng => _rng ??= new RandomNumberGenerator();
 
     [Export]
     public NodePath SimulationHostPath { get; set; } = new("../SimulationHost");
@@ -293,6 +294,11 @@ public partial class CombatAudioPresenter : Node3D
                 is2DSting = true;
                 return true;
 
+            case SimEventKind.RadioCallStarted:
+                cueKey = "sfx_radio_call";
+                is2DSting = false;
+                return true;
+
             case SimEventKind.BreachOpened:
                 cueKey = ResolveBreachCueKey(ev.TargetId);
                 is2DSting = false;
@@ -426,6 +432,7 @@ public partial class CombatAudioPresenter : Node3D
                 case SimEventKind.SquadDefeated:
                 case SimEventKind.CorpseDiscovered:
                 case SimEventKind.CheckInMissed:
+                case SimEventKind.RadioCallStarted:
                 case SimEventKind.BreachOpened:
                 case SimEventKind.SmokeThrown:
                 case SimEventKind.ClaymoreEmplaced:

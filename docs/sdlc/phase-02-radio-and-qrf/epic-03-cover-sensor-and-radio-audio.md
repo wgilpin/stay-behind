@@ -40,3 +40,69 @@ When a sentry enters `SeekingRadioCover`—even in a `WaypointPatrol` scenario o
 - Follow `AGENTS.md`: never overload public/internal C# methods tested via `Type.GetMethod(name, flags)` without parameter types (`TryResolveActionOrStingCue`, `BuildCovertProceduralPcm16Data`, `ShouldProbeNearbyCoverForPatrol`).
 - Keep `CombatAudioPresenter.cs` under `600` lines (`564L` currently): put cue-resolution helper details in `CombatAudioPresenter.CueResolvers.cs` and PCM synthesis in `CombatAudioPresenter.CovertCues.cs`.
 - Do not add or remove files matching `ThreatAudioPresenter*.cs` (`2`) or `AmbienceAndUiAudioPresenter*.cs` (`3`).
+
+---
+
+## Build note — 2026-11-19
+
+**Result:** green
+
+### Tasks done
+
+- Added `public static bool ShouldProbeNearbyCoverForPatrol(PatrolGoalKind patrolGoal, PatrolMemberSnapshotDto patrol)` in `src/StayBehind/Scripts/Sensors/SpatialSensorService.cs` (`500L`), wired `SampleNearbyCover` to use it (allowing `WaypointPatrol` maps to probe cover when any patrol has `IsSeekingRadioCover = true`), and exposed `public static bool TryGetPatrolThreatPosition` in `src/StayBehind/Scripts/Sensors/SpatialSensorService.Cover.cs` (`398L`) with null-safe `snapshot?.Soldiers` handling so `SeekingRadioCover` sentries fall back to `KnownThreatPosition` when no soldiers are visible.
+- Added `"sfx_radio_call"` to `CombatAudioPresenter.CovertProceduralCueKeys` and synthesised a non-empty, non-silent managed `byte[]` PCM16 squelch + voice-band modulation buffer in `CombatAudioPresenter.BuildCovertProceduralPcm16Data` (`src/StayBehind/Scripts/Presentation/CombatAudioPresenter.CovertCues.cs`, `208L`).
+- Routed `SimEventKind.RadioCallStarted` (`= 29`) to `"sfx_radio_call"` (`is2DSting = false`) in `CombatAudioPresenter.TryResolveActionOrStingCue` and `OnStepEventsDispatched` -> `HandleActionOrStingEvent`, and switched `CombatAudioPresenter.Rng` to lazy initialization (`src/StayBehind/Scripts/Presentation/CombatAudioPresenter.cs`, `571L`) so reflection reads of `CovertProceduralCueKeys` do not construct native `Godot.RandomNumberGenerator` objects in headless xUnit.
+- Added `tests/StayBehind.Core.Tests/RadioAudioAndCoverSensorTests.fs` (`198L`, registered in `StayBehind.Core.Tests.fsproj`) covering AC-1 through AC-4.
+
+### Tests added
+
+- `tests/StayBehind.Core.Tests/RadioAudioAndCoverSensorTests.fs`:
+  - `SpatialSensorService_probes_cover_for_SeekingRadioCover_and_CombatAudioPresenter_routes_sfx_radio_call_3D`
+  - `Phase02_core_sensor_and_audio_files_respect_line_caps_partial_counts_and_zero_Godot_refs`
+
+### Suite result
+
+`/usr/local/share/dotnet/dotnet build StayBehind.sln && /usr/local/share/dotnet/dotnet test tests/StayBehind.Core.Tests --no-build`
+`Passed!  - Failed:     0, Passed:   381, Skipped:     0, Total:   381, Duration: 9 s - StayBehind.Core.Tests.dll (net10.0)`
+
+### Deviations from the plan
+
+- Placed `ShouldProbeNearbyCoverForPatrol` on `partial class SpatialSensorService` in `SpatialSensorService.cs` (`500L`) rather than `SpatialSensorService.Cover.cs` (`398L`) so `PatrolAwarenessShockTests.fs`'s source scan for `"patrol.Awareness"` in `SpatialSensorService.cs` continues passing untouched and `SpatialSensorService.Cover.cs` stays below the 400-line soft cap.
+- Changed `CombatAudioPresenter.CovertProceduralCueKeys` to `public static readonly` and initialized `CombatAudioPresenter.Rng` lazily (`_rng ??= new RandomNumberGenerator()`) rather than eagerly in the static initializer, preventing native Godot crashes during `StayBehindAssemblyContext` field reflection.
+- Did not need to edit `CombatAudioPresenter.CueResolvers.cs`; routing `SimEventKind.RadioCallStarted` directly in `CombatAudioPresenter.cs` kept it at `571L` (`< 600L`).
+
+### Follow-ups
+
+- None.
+
+### Tooling / Invariant candidates
+
+- **Lazy Godot RNG in audio presenters:** Avoid eager static field initializers such as `new Godot.RandomNumberGenerator()` on `CombatAudioPresenter` so reflection reads of static metadata fields (`CovertProceduralCueKeys`) via `StayBehindAssemblyContext` do not crash the xUnit test host outside Godot.
+
+---
+
+## Review — 2026-11-19
+
+**Verdict:** pass
+
+### Acceptance criteria
+
+| AC | Met | Proved by |
+|---|---|---|
+| AC-1 | yes | `RadioAudioAndCoverSensorTests.SpatialSensorService_probes_cover_for_SeekingRadioCover_and_CombatAudioPresenter_routes_sfx_radio_call_3D` |
+| AC-2 | yes | `RadioAudioAndCoverSensorTests.SpatialSensorService_probes_cover_for_SeekingRadioCover_and_CombatAudioPresenter_routes_sfx_radio_call_3D` |
+| AC-3 | yes | `RadioAudioAndCoverSensorTests.SpatialSensorService_probes_cover_for_SeekingRadioCover_and_CombatAudioPresenter_routes_sfx_radio_call_3D` |
+| AC-4 | yes | `RadioAudioAndCoverSensorTests.Phase02_core_sensor_and_audio_files_respect_line_caps_partial_counts_and_zero_Godot_refs` |
+
+### Drift
+
+- `docs/sdlc/architecture.md:39` references routing in `CombatAudioPresenter.CueResolvers.cs`, whereas `TryResolveActionOrStingCue` and `OnStepEventsDispatched` live in `CombatAudioPresenter.cs` (`571L < 600L`, `doc out of date`).
+- `docs/sdlc/architecture.md:98` mentions `SimEventKind.RadioCallStarted = 25`, whereas `RadioAudioAndCoverSensorTests.fs:117` asserts the actual trailing value `29` (`doc out of date`).
+
+### Findings
+
+None.
+
+### Follow-ups
+
+None.
