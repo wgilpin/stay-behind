@@ -145,9 +145,16 @@ module ParishFold =
         (raid: SimulationState)
         (parish: ParishSectorState)
         : ParishSectorState =
+        let isUntouchedScrub = raid.IsSortieScrubbed && SortieResolution.isUntouchedSortie raid
+        let nextFixtureStates = foldFixtureStates raid parish.FixtureStates
+        let nextReserve, nextRelay, nextFuel, nextHq =
+            ParishGarrison.foldGarrisonAfterRaid parish raid nextFixtureStates isUntouchedScrub
         { parish with
+            GarrisonReserve = nextReserve
+            IsRelaySabotaged = nextRelay
+            IsFuelSabotaged = nextFuel
+            IsGarrisonHqSabotaged = nextHq
             PersistentContainers = foldContainers raid parish
             FieldStashes = foldFieldStashes op raid parish
-            FixtureStates = foldFixtureStates raid parish.FixtureStates
-            DiscoveredOccupationIds = Set.union parish.DiscoveredOccupationIds raid.DiscoveredOccupationIds
-            IsRelaySabotaged = parish.IsRelaySabotaged || SortieResolution.isPrimarySabotageComplete raid }
+            FixtureStates = nextFixtureStates
+            DiscoveredOccupationIds = Set.union parish.DiscoveredOccupationIds raid.DiscoveredOccupationIds }

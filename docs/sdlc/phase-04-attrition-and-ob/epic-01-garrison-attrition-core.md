@@ -41,3 +41,46 @@
 
 - Match sabotage fixture IDs by suffix or `ParishIds.trySplitNamespacedNodeId` (`relay-mast-pe8`, `relay-rack-thermite`, `relay-comms`; `garrison-fuel-depot`, `farm-vehicle`; `garrison-hq-dump`) so both namespaced (`russian_garrison_poi:garrison-hq-dump`) and unprefixed test IDs work seamlessly.
 - Default `RemainingGarrisonReserve = System.Int32.MaxValue` on non-parish `SimulationState` creation so legacy non-parish QRF wave tests never run out of reserve!
+
+## Build note — 2026-11-19
+
+- **Tasks done:**
+  - Split `OperationHideout.fs` (`324L`) by extracting hideout roster loadout helpers into `OperationHideoutLoadout.fs` (`223L`) and updating `Operation.fs` forwarding; removed duplicate `markSoldierDead` in `OperationRaidResolution.fs`.
+  - Added `RemainingGarrisonReserve`, `IsRelaySabotaged`, `IsFuelSabotaged`, and `IsGarrisonHqSabotaged` to `SimulationState` (`Domain.fs`, defaulted to `Int32.MaxValue` / `false` in `SimulationPresets.fs`).
+  - Added `ParishGarrison.fs` (`201L`) implementing sortie sentry draws, `QrfWave` reserve capping/decrementing, Comms `+35.0f`s muster delay, Fuel/Vehicles `8 → 4` wave cap and `0.7f` `QrfPursuer` move scale, single `-10` Garrison HQ collapse (in-raid and off-map `DelayArmed` PE8), and namespaced fixture matching shared with `SabotageFixtures.fs` and `SortieResolution.fs`.
+  - Wired `Simulation.fs`, `ParishFold.fs`, and `OperationRaidFold.fs` for parish reserve fold, `0`-troop `OperationVictory` (including Day 14), and `OperationHideout.fs` overnight (`stepHideoutDay` -> all KIA) vs. post-raid (`resolveRaid` -> survivors retain `SoldierLoadout` & `PocketItem`) `100%` OB destruction while preserving `Parish = None` legacy forced bug-out.
+- **Tests added:** `4` tests in `tests/StayBehind.Core.Tests/GarrisonAttritionAndObCoreTests.fs` (`Shared_28_troop_GarrisonReserve_caps_daily_sentries_and_QRF_waves_deducts_casualties_and_returns_survivors`, `Comms_Fuel_and_GarrisonHQ_sabotage_apply_35s_delay_4_man_slow_waves_and_single_10_troop_collapse`, `Zero_remaining_parish_troops_awards_OperationVictory_on_extraction_including_offmap_HQ_PE8_collapse`, `Parish_100_percent_compromise_destroys_OB_killing_squad_overnight_or_preserving_escaped_roster_after_raid_under_450_lines`).
+- **Suite result:** `/usr/local/share/dotnet/dotnet build StayBehind.sln && /usr/local/share/dotnet/dotnet test tests/StayBehind.Core.Tests --no-build` -> `Passed! - Failed: 0, Passed: 354, Skipped: 0, Total: 354, Duration: 4 s`.
+- **Deviations from plan:** None; also updated `SabotageFixtures.fs` (`isMast`/`isRackBurned`) and `SortieResolution.fs` (`isPrimarySabotageComplete`) to share `ParishGarrison.matchesFixtureId` so namespaced relay fixtures match identically across step and fold.
+
+### Tooling / Invariant candidates
+
+- Match tactical fixture IDs via `ParishGarrison.matchesFixtureId` (exact local ID or `ParishIds.trySplitNamespacedNodeId`) and keep `RemainingGarrisonReserve = Int32.MaxValue` on standalone `SimulationPresets.createScenario` states so non-parish QRF tests never hit reserve exhaustion.
+- Keep `OperationHideout.resolveOvernightObOrBugOut` (`stepHideoutDay`) distinct from `OperationHideout.resolveForcedBugOutIfNeeded` (`resolveRaid`) so `100%` OB destruction kills the roster only when trapped overnight in the bunker.
+
+---
+
+## Review — 2026-11-19
+
+**Verdict:** pass with follow-ups
+
+### Acceptance criteria
+
+| AC | Met | Proved by |
+|---|---|---|
+| AC-1 | yes | `GarrisonAttritionAndObCoreTests.Shared_28_troop_GarrisonReserve_caps_daily_sentries_and_QRF_waves_deducts_casualties_and_returns_survivors` |
+| AC-2 | yes | `GarrisonAttritionAndObCoreTests.Comms_Fuel_and_GarrisonHQ_sabotage_apply_35s_delay_4_man_slow_waves_and_single_10_troop_collapse` |
+| AC-3 | yes | `GarrisonAttritionAndObCoreTests.Zero_remaining_parish_troops_awards_OperationVictory_on_extraction_including_offmap_HQ_PE8_collapse` |
+| AC-4 | yes | `GarrisonAttritionAndObCoreTests.Parish_100_percent_compromise_destroys_OB_killing_squad_overnight_or_preserving_escaped_roster_after_raid_under_450_lines` |
+
+### Drift
+
+- `docs/sdlc/architecture.md` line 12 (soft `400`-line cap for `OperationRaidFold.fs`): `src/StayBehind.Core/OperationRaidFold.fs` sits at `487` lines (below the `600`-line hard cap, above the `400`-line soft target) after adding `+25` lines without splitting.
+
+### Findings
+
+- None blocking; all security, invariant, and correctness checks passed.
+
+### Follow-ups
+
+- Split `src/StayBehind.Core/OperationRaidFold.fs` (`487` lines) below the `400`-line soft cap.

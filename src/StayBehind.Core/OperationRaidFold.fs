@@ -220,6 +220,9 @@ module OperationRaidFold =
             |> List.map (fun (_, ps) -> ps.Id, ps.EquippedCalibre)
             |> Map.ofList
 
+        let deployedSpawns, remainingReserve =
+            ParishGarrison.deploySentriesForSortie op.Parish profile.PatrolSpawns
+
         let raidSeed = op.Seed + uint32 (max 1 op.Day)
         let baseState =
             Simulation.createScenario
@@ -235,7 +238,7 @@ module OperationRaidFold =
                   FirstAidKits = allocatedMeds
                   DroneOperatorId = droneOp
                   Spawns = spawns
-                  PatrolSpawns = profile.PatrolSpawns
+                  PatrolSpawns = deployedSpawns
                   PatrolRetreatExit = retreatExit
                   AllowOpenExtraction = true
                   EnablePatrolRunners = true
@@ -331,6 +334,10 @@ module OperationRaidFold =
             StartingDroneBattery = seededDrone |> Option.map (fun d -> d.Battery) |> Option.defaultValue 0.0f
             HasSortieActivity = false
             IsSortieScrubbed = false
+            RemainingGarrisonReserve = remainingReserve
+            IsRelaySabotaged = op.Parish |> Option.map (fun p -> p.IsRelaySabotaged) |> Option.defaultValue false
+            IsFuelSabotaged = op.Parish |> Option.map (fun p -> p.IsFuelSabotaged) |> Option.defaultValue false
+            IsGarrisonHqSabotaged = op.Parish |> Option.map (fun p -> p.IsGarrisonHqSabotaged) |> Option.defaultValue false
             ParishAlert = Math.Clamp(op.ParishAlert, 0, 100) }
 
     let beginRaid (op: OperationState) : SimulationState =
@@ -426,6 +433,7 @@ module OperationRaidFold =
                     Weather = OperationHideout.forecastWeather op.Seed nextDay
                     HasRadioWeatherIntel = false; HasRadioPatrolIntel = false
                     Roster = nextRoster; Outcome = OperationOutcome.OperationDefeat }
+                |> OperationHideout.resolveForcedBugOutIfNeeded
             | Victory(extracted, lost) ->
                 if raid.IsSortieScrubbed && SortieResolution.isUntouchedSortie raid && List.isEmpty lost then
                     let exposureDelta = raid.BaseExposure |> Option.map (fun e -> max 0 e.CompromiseDelta) |> Option.defaultValue 0
@@ -441,14 +449,31 @@ module OperationRaidFold =
                         | Some d -> Math.Clamp(d.Battery, 0.0f, 1.0f)
                         | None -> Math.Clamp(op.DroneCharge, 0.0f, 1.0f)
                     let folded = OperationRaidResolution.resolveRosterWithSurvivors op raid extracted lost true
+                    let allDead =
+                        folded.Roster |> Map.forall (fun _ s -> s.IsDead || s.Hp <= 0)
+                    let hasLivingExtracted =
+                        extracted
+                        |> List.exists (fun id ->
+                            match Map.tryFind id folded.Roster with
+                            | Some s -> not s.IsDead && s.Hp > 0
+                            | None -> false)
+                    let parishVictory =
+                        match nextParish with
+                        | Some p -> p.GarrisonReserve <= 0 && not allDead && hasLivingExtracted
+                        | None -> false
+                    let finalFolded =
+                        if parishVictory then
+                            { folded with Day = op.Day; Outcome = OperationOutcome.OperationVictory }
+                        else
+                            folded
                     let offMapAlert =
                         if op.Parish.IsSome && not (List.isEmpty extracted) then
                             ParishFold.postBlastAlertBonus raid
-                        elif folded.Outcome = OperationOutcome.OperationVictory then
+                        elif finalFolded.Outcome = OperationOutcome.OperationVictory then
                             OperationRaidResolution.postBlastAlertBonus raid
                         else
                             0
-                    { folded with
+                    { finalFolded with
                         HideoutCompromise = nextCompromise
                         ParishAlert = Math.Clamp(nextAlert + offMapAlert, 0, 100)
                         DroneCharge = nextDroneCharge; Sites = nextSites; Parish = nextParish }

@@ -111,6 +111,7 @@
     <Compile Include="LocalAlertsAndParishQrfTests.fs" />
     <Compile Include="GarrisonPlannerAndBridgeTests.fs" />
     <Compile Include="RussianGarrisonSceneTests.fs" />
+    <Compile Include="GarrisonAttritionAndObCoreTests.fs" />
   </ItemGroup>
 
   <ItemGroup>

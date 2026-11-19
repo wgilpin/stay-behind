@@ -37,7 +37,7 @@ Updated: 2026-11-19
   - [x] epic-03-russian-garrison-scene — merged 2026-11-19
 
 - [ ] 04-attrition-and-ob — in progress
-  - [ ] epic-01-garrison-attrition-core — pending
+  - [x] epic-01-garrison-attrition-core — reviewed 2026-11-19
   - [ ] epic-02-parish-hideout-hud — pending
   - [ ] epic-03-parish-finale-e2e — pending
 
