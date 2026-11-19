@@ -18,6 +18,18 @@ public partial class SpatialSensorService
         public LootNodeSnapshotDto CorpseNode { get; }
     }
 
+    public readonly struct PatrolMateSightlinePair
+    {
+        public PatrolMateSightlinePair(PatrolMemberSnapshotDto observer, PatrolMemberSnapshotDto comrade)
+        {
+            Observer = observer;
+            Comrade = comrade;
+        }
+
+        public PatrolMemberSnapshotDto Observer { get; }
+        public PatrolMemberSnapshotDto Comrade { get; }
+    }
+
     /// <summary>
     /// Computes the worst-case ground detection envelope across bergen and snow modifiers.
     /// </summary>
@@ -92,6 +104,66 @@ public partial class SpatialSensorService
                 if (ShouldSampleSightlinePair(patrol.Position, node.Position, corpseDetectionRange))
                 {
                     pairs.Add(new CorpseSightlinePair(patrol, node));
+                }
+            }
+        }
+
+        return pairs.ToArray();
+    }
+
+    /// <summary>
+    /// Selects living non-escaped patrol-mate (observer, comrade) pairs within EffectiveSightRange
+    /// whose comrade lies inside the observer's active vision cone.
+    /// </summary>
+    public static PatrolMateSightlinePair[] SelectLivingPatrolMateSightlinePairs(SimulationSnapshotDto snapshot)
+    {
+        if (snapshot == null
+            || snapshot.Patrol == null
+            || snapshot.Patrol.Length < 2
+            || snapshot.EffectiveSightRange <= 0.0f)
+        {
+            return System.Array.Empty<PatrolMateSightlinePair>();
+        }
+
+        float maxRange = snapshot.EffectiveSightRange;
+        var pairs = new List<PatrolMateSightlinePair>();
+        for (int i = 0; i < snapshot.Patrol.Length; i++)
+        {
+            var observer = snapshot.Patrol[i];
+            if (observer.Hp <= 0 || observer.Posture == PatrolPostureKind.EscapedOffMap)
+            {
+                continue;
+            }
+
+            for (int j = 0; j < snapshot.Patrol.Length; j++)
+            {
+                if (i == j)
+                {
+                    continue;
+                }
+
+                var comrade = snapshot.Patrol[j];
+                if (comrade.Hp <= 0
+                    || comrade.Posture == PatrolPostureKind.EscapedOffMap
+                    || observer.Id == comrade.Id)
+                {
+                    continue;
+                }
+
+                if (!ShouldSampleSightlinePair(observer.Position, comrade.Position, maxRange))
+                {
+                    continue;
+                }
+
+                float distance = Vec3Module.distance(observer.Position, comrade.Position);
+                if (AiVision.isTargetInPatrolVisionCone(
+                        observer.Position,
+                        observer.Facing,
+                        comrade.Position,
+                        distance,
+                        maxRange))
+                {
+                    pairs.Add(new PatrolMateSightlinePair(observer, comrade));
                 }
             }
         }
@@ -241,7 +313,9 @@ public partial class SpatialSensorService
             snapshot.Drone.Battery > 0.0f;
 
         var corpsePairs = SelectUndiscoveredCorpseSightlinePairs(snapshot);
-        if (snapshot.Patrol.Length == 0 || (snapshot.Soldiers.Length == 0 && !droneAirborne && corpsePairs.Length == 0))
+        var matePairs = SelectLivingPatrolMateSightlinePairs(snapshot);
+        if (snapshot.Patrol.Length == 0
+            || (snapshot.Soldiers.Length == 0 && !droneAirborne && corpsePairs.Length == 0 && matePairs.Length == 0))
         {
             return System.Array.Empty<SightlineEntryDto>();
         }
@@ -255,7 +329,7 @@ public partial class SpatialSensorService
         var spaceState = world3d.DirectSpaceState;
         int droneCount = droneAirborne ? snapshot.Patrol.Length : 0;
         var entries = new List<SightlineEntryDto>(
-            snapshot.Soldiers.Length * snapshot.Patrol.Length * 2 + droneCount + corpsePairs.Length);
+            snapshot.Soldiers.Length * snapshot.Patrol.Length * 2 + droneCount + corpsePairs.Length + matePairs.Length);
         float effectiveWeaponRange = Mathf.Min(Combat.DefaultWeaponRange, snapshot.EffectiveSightRange);
 
         for (int i = 0; i < snapshot.Soldiers.Length; i++)
@@ -376,6 +450,30 @@ public partial class SpatialSensorService
             }
 
             entries.Add(new SightlineEntryDto(pair.Patrol.Id, pair.CorpseNode.Id, hasLos, CoverGrade.None, distance));
+        }
+
+        for (int i = 0; i < matePairs.Length; i++)
+        {
+            var pair = matePairs[i];
+            var observerPos = SnapToTerrain(spaceState, pair.Observer.Position);
+            var comradePos = SnapToTerrain(spaceState, pair.Comrade.Position);
+            var fromEye = observerPos + new Vector3(0.0f, EyeHeight, 0.0f);
+            var toEye = comradePos + new Vector3(0.0f, EyeHeight, 0.0f);
+            float distance = observerPos.DistanceTo(comradePos);
+
+            bool hasLos;
+            if (fromEye.DistanceSquaredTo(toEye) < 1e-6f)
+            {
+                hasLos = true;
+            }
+            else
+            {
+                var query = PhysicsRayQueryParameters3D.Create(fromEye, toEye, TerrainLayer | ObstacleLayer);
+                var hit = spaceState.IntersectRay(query);
+                hasLos = hit.Count == 0;
+            }
+
+            entries.Add(new SightlineEntryDto(pair.Observer.Id, pair.Comrade.Id, hasLos, CoverGrade.None, distance));
         }
 
         return entries.ToArray();

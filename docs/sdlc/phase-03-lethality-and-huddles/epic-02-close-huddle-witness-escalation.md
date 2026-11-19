@@ -44,3 +44,70 @@ Tight 2–3 man sentry huddles can no longer be solo-plinked one by one with sub
 - Because `SimulationRadioAlarm.prepareAlarmPhases` runs right after `prepareRunnersAndFallback` in `Simulation.fs`, any living non-QRF patrol member whose `Awareness` is set to `1.0f` and `Posture = Engaging` with `AlarmPhase = NoAlarm` is automatically transitioned into `SeekingRadioCover` on the same tick when `EnableQrfTimer && QrfWaveState = Dormant`.
 - When determining `KnownThreatPosition` for a close-huddle/cone-LOS witness: check `AiVision.canPatrolMemberSeeSoldier` against the shooter first; only use `shooterPos` if the witness actually sees the shooter, otherwise use `targetPos` (the struck comrade's position) so unseen snipers are never telepathically revealed.
 - Keep `SelectLivingPatrolMateSightlinePairs` pure (taking only `SimulationSnapshotDto`, using `AiVision.isTargetInPatrolVisionCone`) so `StayBehindAssemblyContext` reflection tests can invoke it without a live Godot `SceneTree`.
+
+---
+
+## Build note — 2026-11-19
+
+**Result:** green
+
+### Tasks done
+
+- Added `CloseHuddleWitnessRadiusMeters = 5.5f` and `applyCloseHuddleWitnessEscalation` to `src/StayBehind.Core/SimulationAmbush.fs`: any living non-routing/non-engaging patrol mate (`Awareness < 1.0f`) within `5.5m` XZ or with unobstructed cone LOS (`HasLineOfSight = true` and `AiVision.isTargetInPatrolVisionCone`) to a hit/downed comrade snaps immediately to `Awareness = 1.0f`, `Posture = Engaging`, anchoring `KnownThreatPosition` to the shooter only when `AiVision.canPatrolMemberSeeSoldier` is true and otherwise to the struck comrade's position.
+- Wired `SimulationAmbush.applyCloseHuddleWitnessEscalation` in `src/StayBehind.Core/Simulation.fs` right after `applyAcousticEvents` and before `prepareRunnersAndFallback` / `prepareAlarmPhases` (feeding `SeekingRadioCover` on the same tick when `EnableQrfTimer && QrfWaveState = Dormant`).
+- Added `PatrolMateSightlinePair`, `SelectLivingPatrolMateSightlinePairs(SimulationSnapshotDto)`, and eye-to-eye `TerrainLayer | ObstacleLayer` raycasting in `SampleSightlines` in `src/StayBehind/Scripts/Sensors/SpatialSensorService.Sightlines.cs`.
+- Added AC-1..AC-5 tests in `tests/StayBehind.Core.Tests/LocalAmbushAndHuddleTests.fs` (including `StayBehindAssemblyContext` reflection against `StayBehind.dll` and line-cap verification for `SpatialSensorService.Sightlines.cs`).
+- Updated superseded close-cluster spacing in `tests/StayBehind.Core.Tests/AmbushLethalityAndAlertTests.fs` (Part 1a/1b `> 5.5m` mate separation) and separated pre-kill comrade positions outside the `5.5m` huddle witness radius in three legacy Phase 02 corpse-discovery test setups (`CorpseDiscoveryTests.fs` and `RadioAlarmChainTests.fs`).
+
+### Tests added
+
+- `tests/StayBehind.Core.Tests/LocalAmbushAndHuddleTests.fs`:
+  - `Close_huddle_mate_within_5_5m_snaps_to_Awareness_1_and_SeekingRadioCover_without_leaking_unseen_shooter`
+  - `Cone_LOS_witness_beyond_5_5m_escalates_while_facing_away_occluded_and_sync_volley_leave_no_alerted_witness`
+  - `SpatialSensorService_selects_and_raycasts_living_patrol_mate_cone_sightline_pairs`
+
+### Suite result
+
+`/usr/local/share/dotnet/dotnet build StayBehind.sln --no-restore && /usr/local/share/dotnet/dotnet test tests/StayBehind.Core.Tests --no-build`
+`Passed!  - Failed:     0, Passed:   387, Skipped:     0, Total:   387, Duration: 10 s - StayBehind.Core.Tests.dll (net10.0)`
+
+### Deviations from the plan
+
+- Also updated three Phase 02 corpse-discovery test setups (`tests/StayBehind.Core.Tests/CorpseDiscoveryTests.fs` lines 173 & 362 and `tests/StayBehind.Core.Tests/RadioAlarmChainTests.fs` line 69) whose fixtures had placed `patrol-1` within `5.0m` (`<= 5.5m`) of `patrol-2` when silently killed, which now triggers `5.5m` close-huddle witness escalation before corpse inspection can occur.
+- `LocalAmbushAndHuddleTests.Close_huddle_mate_within_5_5m_snaps_to_Awareness_1_and_SeekingRadioCover_without_leaking_unseen_shooter` places the seen shooter at `28.0m` (`23.5m` from `patrol-2`, beyond `Combat.DefaultWeaponRange = 22.0f` and within `EffectiveSightRange = 28.0f`) so `patrol-2` demonstrates `IsSeekingRadioCover = true` with `KnownThreatPosition = shooterPos` without immediately firing a loud patrol shot that starts QRF `Countdown` and clears `SeekingRadioCover`.
+
+### Follow-ups
+
+- None.
+
+### Tooling / Invariant candidates
+
+- **Pre-kill spacing for corpse-discovery tests:** Tests asserting later undiscovered-corpse discovery (`CorpseDiscoveryTests`, `RadioAlarmChainTests`) must kill `patrol-1` outside `5.5m` XZ and outside living mates' unobstructed vision cones (or reposition `corpse-patrol-1` afterward), because live `<= 5.5m` or cone-visible kills escalate witnesses straight to `Awareness = 1.0` (`SeekingRadioCover`).
+
+---
+
+## Review — 2026-11-19
+
+**Verdict:** pass
+
+### Acceptance criteria
+
+| AC | Met | Proved by |
+|---|---|---|
+| AC-1 | yes | `LocalAmbushAndHuddleTests.Close_huddle_mate_within_5_5m_snaps_to_Awareness_1_and_SeekingRadioCover_without_leaking_unseen_shooter` |
+| AC-2 | yes | `LocalAmbushAndHuddleTests.Cone_LOS_witness_beyond_5_5m_escalates_while_facing_away_occluded_and_sync_volley_leave_no_alerted_witness` |
+| AC-3 | yes | `LocalAmbushAndHuddleTests.Cone_LOS_witness_beyond_5_5m_escalates_while_facing_away_occluded_and_sync_volley_leave_no_alerted_witness` |
+| AC-4 | yes | `LocalAmbushAndHuddleTests.SpatialSensorService_selects_and_raycasts_living_patrol_mate_cone_sightline_pairs` |
+| AC-5 | yes | `LocalAmbushAndHuddleTests.Phase03_ambush_and_sensor_files_respect_line_caps_and_zero_Godot_refs` |
+
+### Drift
+
+None.
+
+### Findings
+
+- `src/StayBehind.Core/Simulation.fs` is at `598` lines (`< 600` cap, passes AC-5); future additions to `Simulation.fs` will require extracting a helper first.
+
+### Follow-ups
+
+None.

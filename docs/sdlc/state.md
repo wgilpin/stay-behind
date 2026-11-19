@@ -32,7 +32,7 @@ Updated: 2026-11-19
 
 - [ ] 03-lethality-and-huddles — in progress
   - [x] epic-01-local-unseen-lethality — merged 2026-11-19
-  - [ ] epic-02-close-huddle-witness-escalation — pending
+  - [x] epic-02-close-huddle-witness-escalation — reviewed 2026-11-19
 
 ## Notes for a fresh session
 
