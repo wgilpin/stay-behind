@@ -104,6 +104,7 @@
     <Compile Include="SortieScrubAndExtractionTiersTests.fs" />
     <Compile Include="ParishBlueprintCoreTests.fs" />
     <Compile Include="ParishSessionAndPlannerTests.fs" />
+    <Compile Include="ParishCanvasAssemblyTests.fs" />
   </ItemGroup>
 
   <ItemGroup>

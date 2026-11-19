@@ -313,6 +313,17 @@ public partial class OperationSession : Node
         return _coordinator.QueueRaid() != null;
     }
 
+    public bool StartParishSeededRaidForTest(int seed)
+    {
+        _coordinator.StartNewParishOperationWithSeed((uint)System.Math.Max(1, seed));
+        NotifyChanged();
+        return _coordinator.QueueRaid() != null;
+    }
+
+    public int GetOperationDayForTest() => CurrentSnapshot.Day;
+
+    public bool QueueParishRaidForTest() => _coordinator.QueueRaid() != null;
+
     public bool LaunchRaid()
     {
         string raidScenePath = _coordinator.TryQueueRaidScenePath();

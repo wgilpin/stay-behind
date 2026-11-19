@@ -90,9 +90,16 @@ public partial class RaidSceneAssembler : Node
 
     public override void _Ready()
     {
+        var session = ResolveOperationSession();
+        var parishAssembler = GetNodeOrNull<ParishSceneAssembler>("../ParishSceneAssembler");
+        if (parishAssembler != null &&
+            ParishSceneAssembler.ShouldAssembleParishForSession(session?.Coordinator, parishAssembler.ExplicitSeed))
+        {
+            return;
+        }
+
         if (!AssembledMapDefinition.HasValue)
         {
-            var session = ResolveOperationSession();
             ApplySessionRecipeOverride(session?.Coordinator);
             if (!string.IsNullOrWhiteSpace(RecipePath))
             {
@@ -169,13 +176,13 @@ public partial class RaidSceneAssembler : Node
 
     public bool TryOpenBreachObstacle(string nodeId)
     {
-        if (string.IsNullOrWhiteSpace(nodeId))
-        {
-            return false;
-        }
-
         var navigationRegion = GetNodeOrNull<NavigationRegion3D>(NavigationRegionPath);
-        if (navigationRegion == null)
+        return TryOpenBreachObstacleInRegion(navigationRegion, nodeId);
+    }
+
+    public static bool TryOpenBreachObstacleInRegion(NavigationRegion3D navigationRegion, string nodeId)
+    {
+        if (navigationRegion == null || string.IsNullOrWhiteSpace(nodeId))
         {
             return false;
         }
@@ -255,7 +262,7 @@ public partial class RaidSceneAssembler : Node
         _assembledChunks.Clear();
     }
 
-    private static void EnsureUnifiedNavigationMesh(NavigationRegion3D navigationRegion)
+    public static void EnsureUnifiedNavigationMesh(NavigationRegion3D navigationRegion)
     {
         if (navigationRegion.NavigationMesh == null)
         {

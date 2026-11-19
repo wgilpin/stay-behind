@@ -216,4 +216,103 @@ public partial class SimulationHost
 
     public int GetPatrolPosture(string patrolId) =>
         TryGetPatrolMember(patrolId, out var p) ? (int)p.Posture : -1;
+
+    public void FinishHatchAndStepForTest(float seconds)
+    {
+        if (_state == null)
+        {
+            return;
+        }
+
+        int guard = 0;
+        while (_hatchSequence.IsActive && guard++ < 100)
+        {
+            StepHatchSequence(0.25f);
+        }
+
+        float remaining = System.MathF.Max(0.0f, seconds);
+        const float dt = 0.05f;
+        while (remaining > 1e-4f && MissionOutcome == (int)MissionOutcomeKind.InProgress)
+        {
+            float stepDt = System.MathF.Min(dt, remaining);
+            StepSimulationTick(stepDt);
+            remaining -= stepDt;
+        }
+    }
+
+    public Vector3 GetTacticalFixturePosition(string nodeId)
+    {
+        var fixtures = CurrentSnapshot.TacticalFixtures;
+        if (fixtures == null || string.IsNullOrEmpty(nodeId))
+        {
+            return Vector3.Zero;
+        }
+
+        for (int i = 0; i < fixtures.Length; i++)
+        {
+            if (fixtures[i].Id == nodeId)
+            {
+                var p = fixtures[i].Position;
+                return new Vector3(p.X, p.Y, p.Z);
+            }
+        }
+
+        return Vector3.Zero;
+    }
+
+    public Vector3 GetLootNodePosition(string nodeId)
+    {
+        var nodes = CurrentSnapshot.LootNodes;
+        if (nodes == null || string.IsNullOrEmpty(nodeId))
+        {
+            return Vector3.Zero;
+        }
+
+        for (int i = 0; i < nodes.Length; i++)
+        {
+            if (nodes[i].Id == nodeId)
+            {
+                var p = nodes[i].Position;
+                return new Vector3(p.X, p.Y, p.Z);
+            }
+        }
+
+        return Vector3.Zero;
+    }
+
+    public int GetLootNodeItemCount(string nodeId)
+    {
+        var nodes = CurrentSnapshot.LootNodes;
+        if (nodes == null || string.IsNullOrEmpty(nodeId))
+        {
+            return 0;
+        }
+
+        for (int i = 0; i < nodes.Length; i++)
+        {
+            if (nodes[i].Id == nodeId)
+            {
+                var contents = nodes[i].Contents;
+                if (contents == null)
+                {
+                    return 0;
+                }
+
+                int total = 0;
+                for (int c = 0; c < contents.Length; c++)
+                {
+                    total += contents[c].Quantity;
+                }
+
+                return total;
+            }
+        }
+
+        return 0;
+    }
+
+    public void EnqueueExtractAllForTest()
+    {
+        EnqueueCommand(PlayerCommandDto.ExtractSquad());
+    }
 }
