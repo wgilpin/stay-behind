@@ -37,3 +37,67 @@
 
 - **Zero `BoxMesh` & doorway clearances (`CONTEXT.md`):** Build `ScavengeCottageChunk.tscn` walls, lintels, gabled roof, and garden walls from `.glb` assets, `PrismMesh`, `QuadMesh`, `CylinderMesh`, or `ArrayMesh` — **never `BoxMesh`**. Keep the open front doorway `>= 2.35m` high (`lintel bottom Y >= 2.35m`) and `>= 1.4m` wide so `agent_height = 2.0` (`cell_height = 0.25`) bakes a continuous interior navmesh bridge on the first pass.
 - **Headless Godot `Process` pipe safety (`AGENTS.md`):** In `ScavengeCottageSceneTests.fs`, always start `StandardOutput.ReadToEndAsync()` and `StandardError.ReadToEndAsync()` before `WaitForExit(timeoutMs)` (killing the process tree on timeout), use explicit static GDScript types, and wait for `NavigationServer3D.map_get_iteration_id` to strictly exceed its pre-load value.
+
+---
+
+## Build note — 2026-11-19
+
+**Result:** green
+
+### Tasks done
+
+- Authored `src/StayBehind/Scenes/Chunks/ScavengeCottageChunk.tscn` (`20m × 20m` `[-10..10]`, zero `BoxMesh`, `QuadMesh`/`PlaneMesh`/`PrismMesh`/`CylinderMesh` geometry, `1.8m × 2.5m` open front doorway and `1.6m × 2.5m` back doorway, `RoofCutawayController` + `RoofVisual` + `WallsBody` for `BuildingOcclusionController`, `1` `LockedDoorBreach` `ChunkAnchorNode` paired with `BackDoorLockedObstacle` `metadata/breach_node_id = "breach-cottage-back-door"`, and `2` `LootAnchor` nodes `loot-pantry` and `loot-study`).
+- Tagged Russian occupation props with `metadata/occupation_id` in `src/StayBehind/Scenes/Chunks/FarmsteadPoiChunk.tscn` (`FarmWireFenceObstacle` -> `occ-farm-wire`, grouped `PatrolVehicle` -> `occ-farm-vehicle`) and `src/StayBehind/Scenes/Chunks/RoadsideRelayPoiChunk.tscn` (`RelayEastWireObstacle` -> `occ-relay-wire`, grouped `SiteGenerator` -> `occ-relay-generator`, `RelayRackProp` -> `occ-relay-rack`).
+- Wired `OccupationVisibilityController` outside `NavigationRegion3D` in `src/StayBehind/Scenes/Maps/RaidHost.tscn`, and updated `OccupationVisibilityController.cs` + `RaidSceneAssembler.cs` so breached obstacles that hide via `Visible = false` carry `metadata/breach_opened = true` and stay hidden even when discovered.
+- Updated `src/StayBehind/Scripts/World/ParishSceneAssembler.cs` (`367` lines, `< 400`) to register `scavenge_cottage_poi`, require cottage chunks in `PlaceChunk`, namespace `metadata/occupation_id` (`PrefixOccupationId`), pre-open `OpenBreachIds` / `DestroyedFixtureIds` via `AssembleFromBlueprintWithPersistence` before `BakeNavigationMesh(false)`, and call `RefreshOccupationPropRegistry()`, while exposing `OpenBreachIds` / `DestroyedFixtureIds` on `OperationSessionCoordinator` and `EnqueueCacheBergensForTest` on `SimulationHost.Queries.cs`.
+
+### Tests added
+
+- `tests/StayBehind.Core.Tests/ScavengeCottageSceneTests.fs`:
+  - `ScavengeCottageSceneTests.ScavengeCottageChunk_and_POI_occupation_metadata_enforce_doorway_clearances_and_zero_BoxMesh`
+  - `ScavengeCottageSceneTests.Headless_RaidHost_mounts_cottages_pre_fills_fog_gates_occupation_props_and_persists_breaches`
+
+### Suite result
+
+- `/usr/local/share/dotnet/dotnet build StayBehind.sln` → `Build succeeded. 0 Warning(s) 0 Error(s)`
+- `/usr/local/share/dotnet/dotnet test tests/StayBehind.Core.Tests --no-build` → `Passed! - Failed: 0, Passed: 342, Skipped: 0, Total: 342, Duration: 3 s - StayBehind.Core.Tests.dll (net10.0)`
+
+### Deviations from the plan
+
+- Kept `ParishLayoutPlanner.cs` skipping `scavenge_cottage_poi` only when `!catalog.ContainsKey(poi.ChunkId)` so `ParishSessionAndPlannerTests` (which supplies synthetic descriptors for `woodland_base`, `farmstead_poi`, and `roadside_relay_poi`) continues to pass, while enforcing `required: true` in `ParishSceneAssembler.cs` at runtime.
+- Added `AssembleFromBlueprintWithPersistence` on `ParishSceneAssembler` (keeping single-parameter `AssembleFromBlueprint(ParishBlueprintDto)` un-overloaded) and `OpenBreachObstaclesInRegionWithoutBake` on `RaidSceneAssembler` to preserve `Type.GetMethod(name, flags)` reflection compatibility and avoid redundant navmesh bakes when pre-opening multiple persisted breaches.
+
+### Follow-ups
+
+- None.
+
+### Tooling / Invariant candidates
+
+- When a breach obstacle (such as razor wire) is both `metadata/breach_node_id` and `metadata/occupation_id`, mark `metadata/breach_opened = true` when opened so `OccupationVisibilityController` does not un-hide already-breached obstacles on discovery or Day-N re-assembly.
+
+---
+
+## Review — 2026-11-19
+
+**Verdict:** pass
+
+### Acceptance criteria
+
+| AC | Met | Proved by |
+|---|---|---|
+| AC-1 | yes | `ScavengeCottageSceneTests.ScavengeCottageChunk_and_POI_occupation_metadata_enforce_doorway_clearances_and_zero_BoxMesh` |
+| AC-2 | yes | `ScavengeCottageSceneTests.ScavengeCottageChunk_and_POI_occupation_metadata_enforce_doorway_clearances_and_zero_BoxMesh` + `ScavengeCottageSceneTests.Headless_RaidHost_mounts_cottages_pre_fills_fog_gates_occupation_props_and_persists_breaches` |
+| AC-3 | yes | `ScavengeCottageSceneTests.Headless_RaidHost_mounts_cottages_pre_fills_fog_gates_occupation_props_and_persists_breaches` |
+| AC-4 | yes | `ScavengeCottageSceneTests.Headless_RaidHost_mounts_cottages_pre_fills_fog_gates_occupation_props_and_persists_breaches` |
+
+### Drift
+
+None.
+
+### Findings
+
+None. `ScavengeCottageChunk.tscn` meets `20m × 20m` bounds, doorway clearances (`>= 2.35m × >= 1.4m`), breach/loot anchors, and zero `BoxMesh`; `ParishSceneAssembler.cs` stays at `367` lines (`< 400`); and headless Godot `4.7.2` verified Day-1 pre-explored fog, interior cottage navmesh pathing, occupation LOS discovery, and Day-2 persisted breaches, spotted props, and `FieldStash` coordinates (`342/342` passing).
+
+### Follow-ups
+
+None.

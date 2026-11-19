@@ -200,7 +200,8 @@ public partial class OccupationVisibilityController : Node
     private static void SetPropNodeRevealed(Node3D propNode, bool revealed)
     {
         if (propNode == null || !GodotObject.IsInstanceValid(propNode)) return;
-        propNode.Visible = revealed;
+        bool isBreachOpened = propNode.HasMeta("breach_opened") && propNode.GetMeta("breach_opened").AsBool();
+        propNode.Visible = revealed && !isBreachOpened;
         if (propNode.GetNodeOrNull<CollisionShape3D>("InteractBody/InteractShape") is CollisionShape3D interactShape)
             interactShape.Disabled = !revealed;
     }

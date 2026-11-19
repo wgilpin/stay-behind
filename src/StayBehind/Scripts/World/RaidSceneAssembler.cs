@@ -186,6 +186,17 @@ public partial class RaidSceneAssembler : Node
 
     public static bool TryOpenBreachObstacleInRegion(NavigationRegion3D navigationRegion, string nodeId)
     {
+        bool openedAny = OpenBreachObstaclesInRegionWithoutBake(navigationRegion, nodeId);
+        if (openedAny && navigationRegion.IsInsideTree())
+        {
+            navigationRegion.BakeNavigationMesh(false);
+        }
+
+        return openedAny;
+    }
+
+    public static bool OpenBreachObstaclesInRegionWithoutBake(NavigationRegion3D navigationRegion, string nodeId)
+    {
         if (navigationRegion == null || string.IsNullOrWhiteSpace(nodeId))
         {
             return false;
@@ -193,11 +204,6 @@ public partial class RaidSceneAssembler : Node
 
         bool openedAny = false;
         OpenBreachObstaclesRecursive(navigationRegion, nodeId, ref openedAny);
-        if (openedAny && navigationRegion.IsInsideTree())
-        {
-            navigationRegion.BakeNavigationMesh(false);
-        }
-
         return openedAny;
     }
 
@@ -219,6 +225,7 @@ public partial class RaidSceneAssembler : Node
                 }
                 else
                 {
+                    n3d.SetMeta("breach_opened", true);
                     n3d.Visible = false;
                 }
             }

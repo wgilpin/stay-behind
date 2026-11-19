@@ -292,6 +292,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -14, 0, -12)
 collision_layer = 64
 collision_mask = 0
 metadata/breach_node_id = "breach-farm-wire"
+metadata/occupation_id = "occ-farm-wire"
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="FarmWireFenceObstacle"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
@@ -375,24 +376,28 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.85, 0, -12.35)
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -11.2, 0.775, -16.8)
 mesh = SubResource("CylinderMesh_lookout_post")
 
-[node name="PatrolVehicleBody" type="MeshInstance3D" parent="FarmsteadProps"]
-transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, -7, 0.85, -5)
+[node name="PatrolVehicle" type="Node3D" parent="FarmsteadProps"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7, 0, -5)
+metadata/occupation_id = "occ-farm-vehicle"
+
+[node name="PatrolVehicleBody" type="MeshInstance3D" parent="FarmsteadProps/PatrolVehicle"]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0.85, 0)
 mesh = SubResource("CylinderMesh_vehicle_body")
 
-[node name="PatrolVehicleWheelNorthWest" type="MeshInstance3D" parent="FarmsteadProps"]
-transform = Transform3D(0, 1, 0, -1, 0, 0, 0, 0, 1, -7.6, 0.45, -5.9)
+[node name="PatrolVehicleWheelNorthWest" type="MeshInstance3D" parent="FarmsteadProps/PatrolVehicle"]
+transform = Transform3D(0, 1, 0, -1, 0, 0, 0, 0, 1, -0.6, 0.45, -0.9)
 mesh = SubResource("CylinderMesh_vehicle_wheel")
 
-[node name="PatrolVehicleWheelNorthEast" type="MeshInstance3D" parent="FarmsteadProps"]
-transform = Transform3D(0, 1, 0, -1, 0, 0, 0, 0, 1, -6.4, 0.45, -5.9)
+[node name="PatrolVehicleWheelNorthEast" type="MeshInstance3D" parent="FarmsteadProps/PatrolVehicle"]
+transform = Transform3D(0, 1, 0, -1, 0, 0, 0, 0, 1, 0.6, 0.45, -0.9)
 mesh = SubResource("CylinderMesh_vehicle_wheel")
 
-[node name="PatrolVehicleWheelSouthWest" type="MeshInstance3D" parent="FarmsteadProps"]
-transform = Transform3D(0, 1, 0, -1, 0, 0, 0, 0, 1, -7.6, 0.45, -4.1)
+[node name="PatrolVehicleWheelSouthWest" type="MeshInstance3D" parent="FarmsteadProps/PatrolVehicle"]
+transform = Transform3D(0, 1, 0, -1, 0, 0, 0, 0, 1, -0.6, 0.45, 0.9)
 mesh = SubResource("CylinderMesh_vehicle_wheel")
 
-[node name="PatrolVehicleWheelSouthEast" type="MeshInstance3D" parent="FarmsteadProps"]
-transform = Transform3D(0, 1, 0, -1, 0, 0, 0, 0, 1, -6.4, 0.45, -4.1)
+[node name="PatrolVehicleWheelSouthEast" type="MeshInstance3D" parent="FarmsteadProps/PatrolVehicle"]
+transform = Transform3D(0, 1, 0, -1, 0, 0, 0, 0, 1, 0.6, 0.45, 0.9)
 mesh = SubResource("CylinderMesh_vehicle_wheel")
 
 [node name="Anchors" type="Node3D" parent="."]
