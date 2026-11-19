@@ -41,3 +41,13 @@ Slice 2D starts with an end-to-end tracer generating a frozen `180m × 240m` par
 **Not in this phase:** Godot `EditorPlugin` UI (`ISS-7`), walkable BUA shell interiors, Slice 5 day/night/NVG/thermals, or Slice 3–4 multi-district OS travel and grey-man crowds.
 
 **Depends on:** Phase 01, Phase 02, Phase 03
+
+## Phase 05 — Multi-Sortie Nights, Full-Moon Lighting & Dawn Clock
+
+**Goal:** Decouple Parish sorties from forced `Day + 1` advancement so the squad can launch multiple sorties in one night (`22:00` onward), scale all LOS and detection ranges upward as dawn rises (`05:30–06:30`), render full-moon night lighting that brightens smoothly into dawn, and display the live clock in both `TacticalHud` and `HideoutScreen`.
+
+**Works after this phase:** Step out of the woodland OB hatch under cool full-moon lighting at `22:00`, run a quick recce or loot haul, return to the OB on the same night to drop supplies and re-kit, and launch a second sortie before dawn breaks—watching the live clock tick in the HUD and hideout while rising pre-dawn light stretches both squad fog-of-war and Russian patrol detection ranges until you choose to bed down and advance the day.
+
+**Not in this phase:** NVGs, thermals, daytime civilian crowds, artificial mission-fail dawn timers, or changes to legacy non-Parish `Operation.createNew()` day-advance rules.
+
+**Depends on:** Phase 01, Phase 02, Phase 03, Phase 04

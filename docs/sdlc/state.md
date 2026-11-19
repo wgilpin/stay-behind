@@ -41,6 +41,9 @@ Updated: 2026-11-19
   - [x] epic-02-parish-hideout-hud — merged 2026-11-19
   - [x] epic-03-parish-finale-e2e — merged 2026-11-19
 
+- [ ] 05-night-clock-and-dawn — in progress
+  - [ ] epic-01-night-clock-dawn-and-moonlight — pending
+
 ## Notes for a fresh session
 
 - Completed Slice 1, 2A, 2B, and 2C artifacts are archived in `docs/sdlc-slice-1/`, `docs/sdlc-slice-2a/`, `docs/sdlc-slice-2b/`, and `docs/sdlc-slice-2c/`.
