@@ -1,0 +1,36 @@
+# Epic 03 — Russian Garrison POI Chunk & Headless 8-Man QRF Verification
+
+**Phase:** 03 Russian Garrison Compound, Localised Alerts & 8-Man QRF
+**Goal:** Author `RussianGarrisonPoiChunk.tscn` (`60m × 60m`), register it as required in `ParishSceneAssembler`, and verify Garrison navmesh continuity, Day-1 occupation hiding, localised alerts, and physical `8`-man QRF road march headlessly in `RaidHost.tscn`.
+**Done criteria covered:** DC-4, DC-5, DC-6
+
+## Behaviour
+
+`RussianGarrisonPoiChunk.tscn` provides the fortified `60m × 60m` Russian company/platoon garrison on the opposite fringe of the parish (`>= 150m` from `WoodlandBase`): a road-facing main gate (`>= 6m` clear width) carrying the Garrison `QrfEntryAnchor`, sandbagged guard posts, a side `WireFenceBreach` flanking entry, an enterable HQ/armoury building (`>= 2.35m × >= 1.4m` front doorway + `LockedDoorBreach` side door + `metadata/chunk_id`), a `garrison-fuel-depot` `InteriorThermiteTarget` (fuel bowser/drums + parked truck), a `garrison-hq-dump` `ExteriorPe8Target` (comms/ammo bunker stack), armoured sentry spawns, `>= 2` `LootAnchor`s, `metadata/occupation_id` tags on Russian fortifications/vehicles/wire, and zero `BoxMesh`. `ParishSceneAssembler` mounts `RussianGarrisonPoiChunk` as `required: true`, baking a continuous navmesh from the Garrison gate down the parish road so triggered `8`-man armoured QRF waves march physically out of the gate toward contact while distant unengaged POIs stay on post.
+
+## Acceptance criteria
+
+- **AC-1** — Given `src/StayBehind/Scenes/Chunks/RussianGarrisonPoiChunk.tscn` and `ParishSceneAssembler.cs`, when scene and source text are inspected, then `RussianGarrisonPoiChunk.tscn` defines a `60m × 60m` chunk with `1` gate `QrfEntryAnchor`, `1` `WireFenceBreach` + matching `metadata/breach_node_id`, `1` `LockedDoorBreach` + matching `metadata/breach_node_id`, HQ doorway clearances `>= 2.35m × >= 1.4m` (`metadata/chunk_id` set), `garrison-fuel-depot` (`InteriorThermiteTarget`) and `garrison-hq-dump` (`ExteriorPe8Target`) `ChunkAnchorNode`s, `>= 4` armoured sentry spawns (`patrol-*` / `sweep-*` distinct per `AGENTS.md`), `>= 2` `LootAnchor`s, `metadata/occupation_id` on Russian props, and zero `BoxMesh`, while `ParishSceneAssembler` registers `russian_garrison_poi` with `required: true`.
+- **AC-2** — Given `RaidHost.tscn` booted headlessly in Godot `4.7.2-stable` .NET on Day 1 of a seeded Parish operation, when `NavigationServer3D.map_get_iteration_id` advances, then `russian_garrison_poi` is instantiated `>= 150m` XZ from `woodland_base`, its `metadata/occupation_id` barriers/vehicles/wire start `Visible == false` in dimmed Day-1 fog (while pre-war HQ masonry shell stays `Visible == true`), and `NavigationServer3D.map_get_path` returns continuous non-empty paths from `GarrisonQrfAnchor` to `Farmstead`, `RoadsideRelay`, the woodland OB standoff ring, and inside the Garrison HQ room (plus through the perimeter wire breach after `TryOpenBreachObstacle`).
+- **AC-3** — Given that live headless `RaidHost.tscn` parish raid, when a loud contact fires near `Farmstead` (`> 85m` from `RoadsideRelay` and `RussianGarrison`) and the `25s` QRF countdown completes, then `RoadsideRelay` sentries remain `Patrolling`, `8` armoured `patrol-qrf-w1-1..8` units spawn on walkable navmesh at `GarrisonQrfAnchor` without clipping obstacles, and stepping physics advances the `8`-man QRF column southward along the parish road toward `Farmstead`.
+
+## Tests
+
+- `RussianGarrisonSceneTests.RussianGarrisonPoiChunk_authors_gate_breaches_HQ_lintel_sabotage_fixtures_occupation_tags_and_zero_BoxMesh` — verifies `RussianGarrisonPoiChunk.tscn` anchors (`QrfEntryAnchor`, `WireFenceBreach`, `LockedDoorBreach`, `garrison-fuel-depot`, `garrison-hq-dump`, `LootAnchor`s, distinct `patrol-*`/`sweep-*` IDs), `>= 2.35m × >= 1.4m` lintel clearances, `occupation_id` tags, `ParishSceneAssembler` `required: true` registration, and zero `BoxMesh` (`AC-1`).
+- `RussianGarrisonSceneTests.Headless_RaidHost_mounts_RussianGarrison_routes_8_man_QRF_down_parish_road_and_keeps_distant_POIs_unalerted` — runs one batched headless Godot `4.7.2` `--script` (`HOME=/tmp/godot_home`, outside sandbox) verifying `>= 150m` OB-to-Garrison separation, Day-1 `occupation_id` fog hiding, `map_get_path` continuity from Garrison gate to all POIs/HQ/wire-breach, unalerted distant `RoadsideRelay` sentries on `Farmstead` contact, and `8`-man QRF spawning and marching down the parish road (`AC-2`, `AC-3`).
+
+## Files
+
+- `src/StayBehind/Scenes/Chunks/RussianGarrisonPoiChunk.tscn` (new)
+- `src/StayBehind/Scripts/World/ParishSceneAssembler.cs` (register `russian_garrison_poi` in `BuildParishChunkSceneCatalog()`, set `required: true`, expose garrison gate/origin in `GetAssembledSummaryForTest()`, keep `< 450L`)
+- `tests/StayBehind.Core.Tests/RussianGarrisonSceneTests.fs` (new), `tests/StayBehind.Core.Tests/StayBehind.Core.Tests.fsproj`
+
+## Out of scope
+
+- Shared `28`-troop `GarrisonReserve` depletion across days, Comms/Fuel/HQ sabotage multipliers, `0`-troop sector victory, or `100%` OB bunker destruction (Phase 04).
+
+## Notes
+
+- **Gate & `parishWaveStaggerOffsets` alignment:** Author `RussianGarrisonPoiChunk.tscn` (`rotation = 180` in `ParishGenerator` on the north fringe `Z ≈ -86`, so local `+Z` or `-Z` after `180°` rotation faces south `+Z` toward town!) with a `>= 6.5m`-wide unobstructed gate apron around `QrfEntryAnchor` so all `8` staggered QRF spawn offsets land on clear road navmesh!
+- **POI Patrol Anchor IDs (`AGENTS.md`):** Give `BivouacPatrolSpawn` anchors `patrol-1..4` and `SweepPatrolSpawn` anchors `sweep-1..4` so `CountPatrolIds` never renames campfire warmers.
+- **Breached occupation obstacles (`AGENTS.md`):** On nodes carrying both `metadata/breach_node_id` and `metadata/occupation_id`, `TryOpenBreachObstacle` sets `metadata/breach_opened = true` so `OccupationVisibilityController` never re-shows opened wire/doors.
