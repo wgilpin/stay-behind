@@ -135,16 +135,16 @@ module internal SimulationRadioAlarm =
         (patrol: Map<ActorId, PatrolMemberState>)
         (lootNodes: Map<NodeId, LootNode>)
         (revEvents: SimEvent list)
-        : Map<ActorId, PatrolMemberState> * Map<NodeId, LootNode> * bool * SimEvent list =
+        : Map<ActorId, PatrolMemberState> * Map<NodeId, LootNode> * Vec3 option * SimEvent list =
         let pendingMateAlerts = ResizeArray<ActorId * Vec3 * Vec3>()
 
-        let steppedPatrol, steppedLoot, radioConfirmed, nextEvents =
+        let steppedPatrol, steppedLoot, radioOriginOpt, nextEvents =
             patrol
             |> Map.fold
-                (fun (accPatrol, accLoot, accConfirmed, accEvents) pid m ->
+                (fun (accPatrol, accLoot, accOrigin, accEvents) pid m ->
                     if isNonAlarmCapable m then
                         let cleared = if m.AlarmPhase = NoAlarm then m else { m with AlarmPhase = NoAlarm }
-                        Map.add pid cleared accPatrol, accLoot, accConfirmed, accEvents
+                        Map.add pid cleared accPatrol, accLoot, accOrigin, accEvents
                     else
                         let stepDistance = state.BaseMoveSpeed * Suppression.moveSpeedMultiplier m.Suppression * dt
                         let steer, hasSteer = normalizedSteer sensors.NavSteer pid
@@ -152,7 +152,7 @@ module internal SimulationRadioAlarm =
 
                         match m.AlarmPhase with
                         | NoAlarm ->
-                            Map.add pid m accPatrol, accLoot, accConfirmed, accEvents
+                            Map.add pid m accPatrol, accLoot, accOrigin, accEvents
                         | ApproachingCorpse(corpseId, corpsePos) ->
                             let isStillUndiscovered =
                                 match Map.tryFind corpseId accLoot with
@@ -160,14 +160,14 @@ module internal SimulationRadioAlarm =
                                 | None -> false
                             if not isStillUndiscovered then
                                 let reset = { m with AlarmPhase = NoAlarm; Posture = Patrolling; MoveTarget = None }
-                                Map.add pid reset accPatrol, accLoot, accConfirmed, accEvents
+                                Map.add pid reset accPatrol, accLoot, accOrigin, accEvents
                             elif m.Awareness >= 1.0f then
                                 let nextM =
                                     if enableQrfTimer && currentQrfState = Dormant then
                                         enterSeekingRadioCover sensors (m.KnownThreatPosition |> Option.defaultValue corpsePos) m
                                     else
                                         { m with AlarmPhase = NoAlarm }
-                                Map.add pid nextM accPatrol, accLoot, accConfirmed, accEvents
+                                Map.add pid nextM accPatrol, accLoot, accOrigin, accEvents
                             else
                                 let distNow = Vec3.distance (Vec3.flattenXZ m.Position) (Vec3.flattenXZ corpsePos)
                                 if distNow <= CorpseInspectRadius then
@@ -181,7 +181,7 @@ module internal SimulationRadioAlarm =
                                             InvestigateTarget = None
                                             Facing = directionXZ m.Position corpsePos m.Facing
                                             AlarmPhase = InspectingCorpse(corpseId, corpsePos, CorpseInspectSeconds) }
-                                    Map.add pid inspecting accPatrol, accLoot, accConfirmed, accEvents
+                                    Map.add pid inspecting accPatrol, accLoot, accOrigin, accEvents
                                 else
                                     let nextPos, _ =
                                         advanceTowardDestination
@@ -206,7 +206,7 @@ module internal SimulationRadioAlarm =
                                                 InvestigateTarget = None
                                                 Facing = directionXZ nextPos corpsePos facing
                                                 AlarmPhase = InspectingCorpse(corpseId, corpsePos, CorpseInspectSeconds) }
-                                        Map.add pid inspecting accPatrol, accLoot, accConfirmed, accEvents
+                                        Map.add pid inspecting accPatrol, accLoot, accOrigin, accEvents
                                     else
                                         let moving =
                                             { m with
@@ -219,7 +219,7 @@ module internal SimulationRadioAlarm =
                                                 InvestigateTarget = None
                                                 Facing = facing
                                                 AlarmPhase = ApproachingCorpse(corpseId, corpsePos) }
-                                        Map.add pid moving accPatrol, accLoot, accConfirmed, accEvents
+                                        Map.add pid moving accPatrol, accLoot, accOrigin, accEvents
                         | InspectingCorpse(corpseId, corpsePos, remSec) ->
                             if m.Awareness >= 1.0f then
                                 let nextM =
@@ -227,7 +227,7 @@ module internal SimulationRadioAlarm =
                                         enterSeekingRadioCover sensors (m.KnownThreatPosition |> Option.defaultValue corpsePos) m
                                     else
                                         { m with AlarmPhase = NoAlarm }
-                                Map.add pid nextM accPatrol, accLoot, accConfirmed, accEvents
+                                Map.add pid nextM accPatrol, accLoot, accOrigin, accEvents
                             else
                                 let nextRem = remSec - dt
                                 if nextRem > 0.0f then
@@ -241,7 +241,7 @@ module internal SimulationRadioAlarm =
                                             InvestigateTarget = None
                                             Facing = directionXZ m.Position corpsePos m.Facing
                                             AlarmPhase = InspectingCorpse(corpseId, corpsePos, nextRem) }
-                                    Map.add pid inspecting accPatrol, accLoot, accConfirmed, accEvents
+                                    Map.add pid inspecting accPatrol, accLoot, accOrigin, accEvents
                                 else
                                     let nextLoot =
                                         accLoot
@@ -265,10 +265,10 @@ module internal SimulationRadioAlarm =
                                                 InvestigateTarget = Some(corpsePos, Acoustics.DefaultInvestigateDurationSeconds)
                                                 KnownThreatPosition = Some corpsePos
                                                 AlarmPhase = NoAlarm }
-                                    Map.add pid nextMember accPatrol, nextLoot, accConfirmed, nextEvents
+                                    Map.add pid nextMember accPatrol, nextLoot, accOrigin, nextEvents
                         | SeekingRadioCover(anchorThreatPos, existingCoverOpt, remSec) ->
                             if currentQrfState <> Dormant then
-                                Map.add pid { m with AlarmPhase = NoAlarm } accPatrol, accLoot, accConfirmed, accEvents
+                                Map.add pid { m with AlarmPhase = NoAlarm } accPatrol, accLoot, accOrigin, accEvents
                             else
                                 let coverTargetOpt, effectiveRem =
                                     match existingCoverOpt with
@@ -292,7 +292,7 @@ module internal SimulationRadioAlarm =
                                             KnownThreatPosition = Some anchorThreatPos
                                             Facing = directionXZ callPos anchorThreatPos m.Facing
                                             AlarmPhase = TransmittingRadio(callPos, RadioTransmitSeconds) }
-                                    Map.add pid tx accPatrol, accLoot, accConfirmed, RadioCallStarted(pid, callPos) :: accEvents
+                                    Map.add pid tx accPatrol, accLoot, accOrigin, RadioCallStarted(pid, callPos) :: accEvents
 
                                 match coverTargetOpt with
                                 | Some coverPos ->
@@ -326,7 +326,7 @@ module internal SimulationRadioAlarm =
                                                     KnownThreatPosition = Some anchorThreatPos
                                                     Facing = moveFacing
                                                     AlarmPhase = SeekingRadioCover(anchorThreatPos, Some coverPos, nextRem) }
-                                            Map.add pid moving accPatrol, accLoot, accConfirmed, accEvents
+                                            Map.add pid moving accPatrol, accLoot, accOrigin, accEvents
                                 | None ->
                                     if nextRem <= 0.0f then
                                         beginTransmit m.Position
@@ -343,10 +343,10 @@ module internal SimulationRadioAlarm =
                                                 KnownThreatPosition = Some anchorThreatPos
                                                 Facing = directionXZ m.Position anchorThreatPos m.Facing
                                                 AlarmPhase = SeekingRadioCover(anchorThreatPos, None, nextRem) }
-                                        Map.add pid crouching accPatrol, accLoot, accConfirmed, accEvents
+                                        Map.add pid crouching accPatrol, accLoot, accOrigin, accEvents
                         | TransmittingRadio(callOrigin, remSec) ->
                             if currentQrfState <> Dormant then
-                                Map.add pid { m with AlarmPhase = NoAlarm } accPatrol, accLoot, accConfirmed, accEvents
+                                Map.add pid { m with AlarmPhase = NoAlarm } accPatrol, accLoot, accOrigin, accEvents
                             else
                                 let nextRem = remSec - dt
                                 if nextRem <= 0.0f then
@@ -360,7 +360,7 @@ module internal SimulationRadioAlarm =
                                             MoveTarget = None
                                             InvestigateTarget = None
                                             AlarmPhase = NoAlarm }
-                                    Map.add pid doneM accPatrol, accLoot, true, accEvents
+                                    Map.add pid doneM accPatrol, accLoot, (accOrigin |> Option.orElse (Some callOrigin)), accEvents
                                 else
                                     let tx =
                                         { m with
@@ -372,8 +372,8 @@ module internal SimulationRadioAlarm =
                                             MoveTarget = None
                                             InvestigateTarget = None
                                             AlarmPhase = TransmittingRadio(callOrigin, nextRem) }
-                                    Map.add pid tx accPatrol, accLoot, accConfirmed, accEvents)
-                (patrol, lootNodes, false, revEvents)
+                                    Map.add pid tx accPatrol, accLoot, accOrigin, accEvents)
+                (patrol, lootNodes, None, revEvents)
 
         let finalPatrol =
             pendingMateAlerts
@@ -382,4 +382,4 @@ module internal SimulationRadioAlarm =
                     SimulationCorpseAlert.alertMatesAroundCorpse obsId obsPos corpsePos acc)
                 steppedPatrol
 
-        finalPatrol, steppedLoot, radioConfirmed, nextEvents
+        finalPatrol, steppedLoot, radioOriginOpt, nextEvents

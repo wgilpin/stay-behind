@@ -13,9 +13,30 @@ module QrfPursuer =
           QrfRemainingSeconds: float32 option
           QrfWaveState: QrfWaveState
           QrfWaveCount: int
+          QrfDispatchOrigin: Vec3 option
           RemainingGarrisonReserve: int
           Rng: DeterministicRng
           ReversedEvents: SimEvent list }
+
+    let tryFindLiveSpotterThreatPos
+        (effectiveSightRange: float32)
+        (weather: WeatherCondition)
+        (sightlines: Map<ActorId * ActorId, SightlineSample>)
+        (soldiers: Map<ActorId, SoldierState>)
+        (patrol: Map<ActorId, PatrolMemberState>)
+        : Vec3 option =
+        patrol
+        |> Map.toSeq
+        |> Seq.choose (fun (_, m) ->
+            if m.Hp <= 0 || m.Posture = EscapedOffMap || m.Posture = RunningOffMap || m.Posture = Routing then
+                None
+            else
+                match Ai.selectNearestConeVisibleSoldierTarget m effectiveSightRange weather sightlines soldiers with
+                | Some(soldier, sample, _) -> Some(sample.Distance, ActorId.value soldier.Id, soldier.Position)
+                | None -> None)
+        |> Seq.sortBy (fun (dist, sid, _) -> dist, sid)
+        |> Seq.tryHead
+        |> Option.map (fun (_, _, pos) -> pos)
 
     let scatterSquad
         (soldiers: Map<ActorId, SoldierState>)
@@ -23,6 +44,7 @@ module QrfPursuer =
         (isPatrolRouted: bool)
         (rng: DeterministicRng)
         (waveCount: int)
+        (qrfDispatchOrigin: Vec3 option)
         (remainingGarrisonReserve: int)
         (revEvents: SimEvent list)
         : QrfStepResult =
@@ -58,6 +80,7 @@ module QrfPursuer =
           QrfRemainingSeconds = Some 0.0f
           QrfWaveState = Countdown 0.0f
           QrfWaveCount = waveCount
+          QrfDispatchOrigin = qrfDispatchOrigin
           RemainingGarrisonReserve = remainingGarrisonReserve
           Rng = rng
           ReversedEvents = SquadScatteredByQrf(scattered, lost) :: revEvents }
@@ -65,8 +88,8 @@ module QrfPursuer =
     let stepQrfPursuer
         (state: SimulationState)
         (dt: float32)
-        (sensors: SensorSnapshot)
-        (soldiers: Map<ActorId, SoldierState>)
+        (_sensors: SensorSnapshot)
+        (_soldiers: Map<ActorId, SoldierState>)
         (memberState: PatrolMemberState)
         (visibleTargetOpt: (SoldierState * SightlineSample) option)
         : PatrolMemberState option =
@@ -79,18 +102,13 @@ module QrfPursuer =
                 * Suppression.moveSpeedMultiplier memberState.Suppression
                 * ParishGarrison.qrfPursuerMoveScale state
                 * dt
-            let steer, hasSteer = SimulationSoldiers.normalizedSteer sensors.NavSteer memberState.Id
-            let adjacentCoverOpt = Map.tryFind memberState.Id sensors.AdjacentCover
+            let steer, hasSteer = SimulationSoldiers.normalizedSteer _sensors.NavSteer memberState.Id
+            let adjacentCoverOpt = Map.tryFind memberState.Id _sensors.AdjacentCover
 
             if Suppression.isPinned memberState.Suppression then
                 let threatPosOpt =
                     memberState.KnownThreatPosition
-                    |> Option.orElse (
-                        soldiers
-                        |> Map.toSeq
-                        |> Seq.choose (fun (_, s) -> if s.Hp > 0 then Some s.Position else None)
-                        |> Seq.sortBy (fun p -> Vec3.distance (Vec3.flattenXZ memberState.Position) (Vec3.flattenXZ p))
-                        |> Seq.tryHead)
+                    |> Option.orElse state.QrfDispatchOrigin
                 let hasAlignedAdjacent =
                     match threatPosOpt with
                     | Some tp -> Ai.isCoverAlignedWithThreat memberState.Position tp adjacentCoverOpt
@@ -98,7 +116,7 @@ module QrfPursuer =
                 let nearbyCoverOpt =
                     if not hasAlignedAdjacent then
                         match threatPosOpt with
-                        | Some tp -> Ai.tryGetAlignedNearbyCover memberState.Position tp (Map.tryFind memberState.Id sensors.NearbyCover)
+                        | Some tp -> Ai.tryGetAlignedNearbyCover memberState.Position tp (Map.tryFind memberState.Id _sensors.NearbyCover)
                         | None -> None
                     else
                         None
@@ -162,16 +180,6 @@ module QrfPursuer =
                         targetPos
                 | None -> targetPos
 
-            let activeKnownThreat =
-                match memberState.KnownThreatPosition with
-                | Some tp ->
-                    let effectiveTp = clampTargetOutsideStandoff tp
-                    if Vec3.distance (Vec3.flattenXZ memberState.Position) (Vec3.flattenXZ effectiveTp) <= max state.ArrivalRadius 1.0f then
-                        None
-                    else
-                        Some tp
-                | None -> None
-
             let makePursuitState pos cover facing moveTarget knownThreat =
                 { memberState with
                     Position = pos
@@ -188,80 +196,51 @@ module QrfPursuer =
                     KnownThreatPosition = knownThreat
                     FallbackTarget = None }
 
-            match activeKnownThreat with
-            | Some tp ->
-                let targetPos = clampTargetOutsideStandoff tp
-                let nextPos, arrived =
-                    SimulationSoldiers.advanceTowardDestination
-                        memberState.Position
-                        targetPos
-                        stepDistance
-                        state.ArrivalRadius
-                        steer
-                        hasSteer
-                let nextThreat, nextMoveTarget =
-                    if arrived then
-                        None, (woodlandZoneOpt |> Option.map (fun z -> standoffPointFor z nextPos))
-                    else
-                        Some tp, Some targetPos
-                let facing =
-                    SimulationPresets.directionXZ
-                        memberState.Position
-                        nextPos
-                        (SimulationPresets.directionXZ memberState.Position targetPos memberState.Facing)
-                Some(makePursuitState nextPos None facing nextMoveTarget nextThreat)
-            | None ->
-                match woodlandZoneOpt with
-                | Some zone ->
-                    let standoffRadius = zone.Radius + QrfStandoffExtraMeters
-                    let holdTolerance = max state.ArrivalRadius 0.25f
-                    let distToZone = Vec3.distance (Vec3.flattenXZ memberState.Position) (Vec3.flattenXZ zone.Center)
-                    if distToZone <= standoffRadius + holdTolerance then
-                        let facing = SimulationPresets.directionXZ memberState.Position zone.Center memberState.Facing
-                        Some(makePursuitState memberState.Position adjacentCoverOpt facing None None)
-                    else
-                        let standoffTarget = standoffPointFor zone memberState.Position
-                        let nextPos, arrived =
-                            SimulationSoldiers.advanceTowardDestination
-                                memberState.Position
-                                standoffTarget
-                                stepDistance
-                                state.ArrivalRadius
-                                steer
-                                hasSteer
-                        let nextDistToZone = Vec3.distance (Vec3.flattenXZ nextPos) (Vec3.flattenXZ zone.Center)
-                        if arrived || nextDistToZone <= standoffRadius + holdTolerance then
-                            let holdPos =
-                                if nextDistToZone < standoffRadius then
-                                    standoffPointFor zone nextPos
-                                else
-                                    nextPos
-                            let facing = SimulationPresets.directionXZ holdPos zone.Center memberState.Facing
-                            Some(makePursuitState holdPos adjacentCoverOpt facing None None)
-                        else
-                            let facing =
-                                SimulationPresets.directionXZ
-                                    memberState.Position
-                                    nextPos
-                                    (SimulationPresets.directionXZ memberState.Position standoffTarget memberState.Facing)
-                            Some(makePursuitState nextPos None facing (Some standoffTarget) None)
-                | None ->
-                    let fallbackCorridorTarget =
-                        soldiers
-                        |> Map.toSeq
-                        |> Seq.choose (fun (_, s) -> if s.Hp > 0 then Some s.Position else None)
-                        |> Seq.sortBy (fun p -> Vec3.distance (Vec3.flattenXZ memberState.Position) (Vec3.flattenXZ p))
-                        |> Seq.tryHead
-                        |> Option.defaultValue state.PatrolRetreatExit
+            let pursuitOriginOpt =
+                state.QrfDispatchOrigin
+                |> Option.orElse memberState.KnownThreatPosition
+                |> Option.orElse memberState.MoveTarget
+
+            let holdArrivalRadius = max state.ArrivalRadius 1.0f
+
+            match pursuitOriginOpt with
+            | Some origin ->
+                let targetPos = clampTargetOutsideStandoff origin
+                let distNow = Vec3.distance (Vec3.flattenXZ memberState.Position) (Vec3.flattenXZ targetPos)
+                if distNow <= holdArrivalRadius then
+                    let facing = SimulationPresets.directionXZ memberState.Position origin memberState.Facing
+                    Some(makePursuitState memberState.Position adjacentCoverOpt facing None None)
+                else
                     let nextPos, arrived =
                         SimulationSoldiers.advanceTowardDestination
                             memberState.Position
-                            fallbackCorridorTarget
+                            targetPos
                             stepDistance
                             state.ArrivalRadius
                             steer
                             hasSteer
-                    let facing = SimulationPresets.directionXZ memberState.Position fallbackCorridorTarget memberState.Facing
-                    let moveTarget = if arrived then None else Some fallbackCorridorTarget
-                    let cover = if arrived then adjacentCoverOpt else None
-                    Some(makePursuitState nextPos cover facing moveTarget None)
+                    let distAfter = Vec3.distance (Vec3.flattenXZ nextPos) (Vec3.flattenXZ targetPos)
+                    let arrivedAtTarget = arrived || distAfter <= holdArrivalRadius
+                    if arrivedAtTarget then
+                        let holdPos =
+                            match woodlandZoneOpt with
+                            | Some zone ->
+                                let standoffRadius = zone.Radius + QrfStandoffExtraMeters
+                                let origDist = Vec3.distance (Vec3.flattenXZ origin) (Vec3.flattenXZ zone.Center)
+                                let nextDist = Vec3.distance (Vec3.flattenXZ nextPos) (Vec3.flattenXZ zone.Center)
+                                if origDist < standoffRadius && nextDist < standoffRadius then
+                                    standoffPointFor zone nextPos
+                                else
+                                    nextPos
+                            | None -> nextPos
+                        let facing = SimulationPresets.directionXZ holdPos origin memberState.Facing
+                        Some(makePursuitState holdPos adjacentCoverOpt facing None None)
+                    else
+                        let facing =
+                            SimulationPresets.directionXZ
+                                memberState.Position
+                                nextPos
+                                (SimulationPresets.directionXZ memberState.Position targetPos memberState.Facing)
+                        Some(makePursuitState nextPos None facing (Some targetPos) (Some origin))
+            | None ->
+                Some(makePursuitState memberState.Position adjacentCoverOpt memberState.Facing None None)

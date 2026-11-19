@@ -439,4 +439,33 @@ let ``Parish_QRF_musters_in_25s_spawns_8_armoured_troops_up_to_20_cap_at_Garriso
     let southTime = timeToReachContact (Vec3.create -45.0f 0.0f 55.0f)
     Assert.True(nearTime < southTime / 3.0f, $"Expected nearTime ({nearTime:F2}s) < southTime/3 ({southTime / 3.0f:F2}s)")
 
+    // 5. Incident holding: once Parish QRF reaches QrfDispatchOrigin unspotted, it holds there (MoveTarget = None)
+    //    rather than marching toward BaseEntrance.Center (obCenter).
+    let holdContact = Vec3.create 0.0f 0.0f -35.0f
+    let holdTriggered = (Interop.Step (mkParishQrfRaid holdContact false) 0.25f Array.empty emptySensors).State
+    Assert.Equal(Some holdContact, holdTriggered.QrfDispatchOrigin)
+    let holdReady = { holdTriggered with QrfWaveState = Countdown 0.1f; QrfRemainingSeconds = Some 0.1f }
+    let mutable holdCur = (Interop.Step holdReady 0.2f Array.empty emptySensors).State
+    let holdW1Ids =
+        holdCur.Patrol
+        |> Map.toList
+        |> List.choose (fun (id, _) ->
+            if (ActorId.value id).StartsWith("patrol-qrf-w1-", StringComparison.Ordinal) then Some id else None)
+    for _ in 1 .. 60 do
+        let steers =
+            holdCur.Patrol
+            |> Map.toArray
+            |> Array.choose (fun (id, m) ->
+                if m.IsQrfMember && m.Hp > 0 && m.MoveTarget.IsSome then
+                    let delta = Vec3.flattenXZ (Vec3.sub m.MoveTarget.Value m.Position)
+                    if Vec3.lengthSq delta > 1e-6f then Some { ActorId = ActorId.value id; Steer = Vec3.normalize delta } else None
+                else
+                    None)
+        holdCur <- (Interop.Step holdCur 0.25f Array.empty (SensorSnapshotDto(steers))).State
+    for id in holdW1Ids do
+        let m = holdCur.Patrol.[id]
+        Assert.Equal(None, m.MoveTarget)
+        Assert.True(Vec3.distance (Vec3.flattenXZ m.Position) (Vec3.flattenXZ holdContact) <= 1.5f)
+        Assert.True(Vec3.distance (Vec3.flattenXZ m.Position) (Vec3.flattenXZ obCenter) > 80.0f)
+
 

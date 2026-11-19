@@ -341,16 +341,39 @@ let ``HedgerowLane_and_stitched_routes_provide_navmesh_valid_POI_and_corridor_Qr
                 wave2SpawnEv.Position.Z > -90.0f && wave2SpawnEv.Position.Z < -30.0f,
                 $"Expected Wave 2 on {mapDef.SiteId} to enter corridor flank anchor (-90m < Z < -30m), got Z={wave2SpawnEv.Position.Z}")
 
-            // Drive Wave 1 QRF pursuer southward from POI (Z < -90m) across Z = -90m and Z = -30m seams toward woodland BaseEntranceZone
+            // Drive Wave 1 QRF pursuer southward from POI (Z < -90m) across Z = -90m and Z = -30m seams
+            // once a corridor QRF spotter visually sights soldier-1 near WoodlandBase (Z = -10m).
             let leadQrfId = w1Ids.Head
-            let mutable pursueState = wave2Step.State
+            let spotterId =
+                wave2Step.State.Patrol
+                |> Map.toList
+                |> List.pick (fun (id, m) ->
+                    if m.IsQrfMember && (ActorId.value id).StartsWith("patrol-qrf-w2-", StringComparison.Ordinal) then Some id else None)
+            let spottedSouthPos = Vec3.create 0.0f 0.0f -10.0f
+            let spotSightlines =
+                [| { ObserverId = ActorId.value spotterId
+                     TargetId = "soldier-1"
+                     HasLineOfSight = true
+                     TargetCover = CoverGrade.None
+                     Distance = 15.0f } |]
+            let mutable pursueState =
+                { wave2Step.State with
+                    Soldiers =
+                        wave2Step.State.Soldiers
+                        |> Map.change (ActorId "soldier-1") (Option.map (fun s -> { s with Hp = 500; Position = spottedSouthPos }))
+                    Patrol =
+                        wave2Step.State.Patrol
+                        |> Map.change spotterId (Option.map (fun m ->
+                            { m with
+                                Position = Vec3.create 0.0f 0.0f -25.0f
+                                Facing = Vec3.create 0.0f 0.0f 1.0f })) }
             let mutable crossedNorthSeam = false
             let mutable crossedSouthSeam = false
 
             for _ in 1 .. 140 do
                 let snap = Interop.ToSnapshot pursueState
                 let qrfDto = snap.Patrol |> Array.find (fun p -> p.Id = ActorId.value leadQrfId)
-                let outArgs : obj[] = [| box snap; box Array.empty<SightlineEntryDto>; box qrfDto; box Combat.DefaultWeaponRange; box Vec3.zero |]
+                let outArgs : obj[] = [| box snap; box spotSightlines; box qrfDto; box Combat.DefaultWeaponRange; box Vec3.zero |]
                 let hasTarget = tryResolvePatrolNavTarget.Invoke(null, outArgs) :?> bool
                 let targetPos = outArgs.[4] :?> Vec3
                 let steers =
@@ -362,7 +385,7 @@ let ``HedgerowLane_and_stitched_routes_provide_navmesh_valid_POI_and_corridor_Qr
                             Array.empty
                     else
                         Array.empty
-                let step = Interop.Step pursueState 0.25f Array.empty (SensorSnapshotDto(steers))
+                let step = Interop.Step pursueState 0.25f Array.empty (SensorSnapshotDto(steers, spotSightlines))
                 pursueState <- step.State
                 let updated = pursueState.Patrol.[leadQrfId]
                 if updated.Position.Z > -90.0f then

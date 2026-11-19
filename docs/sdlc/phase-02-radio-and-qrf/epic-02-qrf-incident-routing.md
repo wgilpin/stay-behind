@@ -42,3 +42,69 @@ When QRF is triggered by a completed radio call or a loud gunshot/explosion, `Si
 - Independent of Epic 03 once Epic 01 is merged.
 - `LocalAlertsAndParishQrfTests.fs:28` enforces `QrfWave.fs < 450L` and `QrfPursuer.fs < 450L`; keep both well under `450` lines.
 - Check `QrfPursuer.fs` lines 204–267 carefully: both the `woodlandZoneOpt` (`BaseEntrance.Center`) fallback and the `None` branch that walked toward the nearest unspotted living soldier must be replaced with holding at `QrfDispatchOrigin` when no living enemy has LOS.
+
+---
+
+## Build note — 2026-11-19
+
+**Result:** green
+
+### Tasks done
+
+- Added `QrfDispatchOrigin: Vec3 option` to `SimulationState` (`src/StayBehind.Core/Domain.fs`) and initialized `QrfDispatchOrigin = None` in `SimulationPresets.createScenario` (`src/StayBehind.Core/SimulationPresets.fs`).
+- Updated `SimulationRadioAlarm.stepAlarmPhases` (`src/StayBehind.Core/SimulationRadioAlarm.fs`, `385L`) to return the completed radio transmission origin (`Vec3 option`) instead of a bare `bool`.
+- Updated `QrfWave.fs` (`421L`): captured `QrfDispatchOrigin` on `Dormant -> Countdown` from the loud shot/blast origin or completed radio origin (overridden by live cone-visible contact if present), added `QrfWave.withLiveDispatchOrigin` to refresh `QrfDispatchOrigin` on active visual contact, prioritized `QrfDispatchOrigin` in `resolveContactHint`, and removed the `BaseEntrance.Center` fallback from `spawnWave` (routing `spawnWave` to `QrfDispatchOrigin`, with `state.CampfirePosition` fallback only when `contactHintOpt = None`).
+- Updated `QrfPursuer.fs` (`246L`): added `QrfDispatchOrigin` to `QrfStepResult` / `scatterSquad`, added `tryFindLiveSpotterThreatPos`, replaced the pinned-branch `soldiers` fallback with `memberState.KnownThreatPosition |> Option.orElse state.QrfDispatchOrigin`, and replaced both the `BaseEntrance.Center` fallback and unspotted `Soldiers` fallback in `stepQrfPursuer` with holding at `QrfDispatchOrigin` (`MoveTarget = None`, `KnownThreatPosition = None`) while retaining `clampTargetOutsideStandoff` when a target is inside the woodland hatch standoff ring.
+- Wired `QrfWave.withLiveDispatchOrigin`, `radioOriginOpt`, `liveSpotterAfterStep`, and `QrfDispatchOrigin = qrfStep.QrfDispatchOrigin` in `Simulation.fs` (`591L`).
+- Replaced the legacy `BaseEntrance.Center` fallback pursuit check in `tests/StayBehind.Core.Tests/QrfWaveSpawningTests.fs`, added `Qrf_records_QrfDispatchOrigin_from_radio_or_loud_shot_and_routes_spawned_wave_there` and `Qrf_marches_to_QrfDispatchOrigin_and_holds_when_unspotted_while_refreshing_and_clamping_standoff_when_spotted`, added incident-holding verification in `tests/StayBehind.Core.Tests/LocalAlertsAndParishQrfTests.fs`, and updated `tests/StayBehind.Core.Tests/CorridorQrfVerificationTests.fs` so seam-crossing verification uses a live corridor QRF spotter sighting a soldier near `WoodlandBase`.
+
+### Tests added
+
+- `tests/StayBehind.Core.Tests/QrfWaveSpawningTests.fs`:
+  - `Qrf_records_QrfDispatchOrigin_from_radio_or_loud_shot_and_routes_spawned_wave_there`
+  - `Qrf_marches_to_QrfDispatchOrigin_and_holds_when_unspotted_while_refreshing_and_clamping_standoff_when_spotted`
+
+### Suite result
+
+`/usr/local/share/dotnet/dotnet build StayBehind.sln && /usr/local/share/dotnet/dotnet test tests/StayBehind.Core.Tests --no-build`
+`Passed!  - Failed:     0, Passed:   379, Skipped:     0, Total:   379, Duration: 12 s - StayBehind.Core.Tests.dll (net10.0)`
+
+### Deviations from the plan
+
+- Also updated `src/StayBehind.Core/SimulationRadioAlarm.fs` (`stepAlarmPhases` returning `Vec3 option`) so `QrfWave.stepQrf` receives the exact `TransmittingRadio` `callOrigin`, and updated `tests/StayBehind.Core.Tests/CorridorQrfVerificationTests.fs` (`HedgerowLane_and_stitched_routes_provide_navmesh_valid_POI_and_corridor_QrfEntryAnchors_and_steer_spawned_waves_across_seams`) because its seam-crossing loop previously relied on empty-sightline QRF telepathically walking from `Z = -128` to `BaseEntrance.Center` (`Z = +24`).
+- In `QrfWave.spawnWave`, when `contactHintOpt` is `None` (only reachable in synthetic tests that jump straight to `Countdown` without `QrfTriggered`), `MoveTarget` falls back to `state.CampfirePosition` (and `None` if absent) rather than `BaseEntrance.Center` or `PatrolRetreatExit`, keeping `ThreatAudioAndQrfHudTests` green without leaking `BaseEntrance` or unspotted `Soldiers`.
+
+### Follow-ups
+
+- Epic 03 (`SpatialSensorService.Cover.cs` cover probing for `SeekingRadioCover` sentries and `"sfx_radio_call"` synthesis in `CombatAudioPresenter`).
+
+### Tooling / Invariant candidates
+
+- In `Simulation.fs`, `stepPatrolMember` can rotate an unalerted sentry (`stepCampfireWarmer` / `stepWaypointPatrol`) away from a soldier it saw earlier in the same tick; compute and propagate `QrfWave.withLiveDispatchOrigin` into both `stepPatrolMember` and `QrfWave.stepQrf` so live visual contacts detected pre-move are not lost before `stepQrf` runs.
+
+---
+
+## Review — 2026-11-19
+
+**Verdict:** pass
+
+### Acceptance criteria
+
+| AC | Met | Proved by |
+|---|---|---|
+| AC-1 | yes | `QrfWaveSpawningTests.Qrf_records_QrfDispatchOrigin_from_radio_or_loud_shot_and_routes_spawned_wave_there` |
+| AC-2 | yes | `QrfWaveSpawningTests.Qrf_marches_to_QrfDispatchOrigin_and_holds_when_unspotted_while_refreshing_and_clamping_standoff_when_spotted`, `LocalAlertsAndParishQrfTests.Parish_QRF_musters_in_25s_spawns_8_armoured_troops_up_to_20_cap_at_GarrisonQrfAnchor_and_marches_longer_to_distant_contact` |
+| AC-3 | yes | `QrfWaveSpawningTests.Qrf_marches_to_QrfDispatchOrigin_and_holds_when_unspotted_while_refreshing_and_clamping_standoff_when_spotted` |
+| AC-4 | yes | `QrfWaveSpawningTests.Qrf_marches_to_QrfDispatchOrigin_and_holds_when_unspotted_while_refreshing_and_clamping_standoff_when_spotted` |
+
+### Drift
+
+- `docs/sdlc/concept.md:24` lists QRF post-alarm behaviour under `## Out of scope`, whereas `docs/sdlc/architecture.md` and Phase 02 `DC-5` deliberately brought `QrfDispatchOrigin` incident-site routing into scope (`doc out of date`).
+
+### Findings
+
+None.
+
+### Follow-ups
+
+None.

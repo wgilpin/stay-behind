@@ -401,6 +401,7 @@ module internal SimulationPresets =
           QrfRemainingSeconds = None
           QrfWaveState = Dormant
           QrfWaveCount = 0
+          QrfDispatchOrigin = None
           SiteRadioConfirmRemainingSeconds = None
           AmbushAlertElapsedSeconds = None
           ParishAlert = 0
