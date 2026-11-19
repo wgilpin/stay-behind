@@ -37,3 +37,71 @@
 
 - **Critical `FogOfWarRenderer.cs` regex-scan invariants (`ShadersAtmosphereTests`, `LeopardCrawlTests`, `CrouchWalkPresentationTests`, `PatrolRunnersTests`):** Keep `public void Apply(`, `public override void _Process(`, `private void UpdateFogTexture(`, `private bool EnsureStaticOcclusionBaked(`, `HasGridLos(`, `ImageTexture`, `EffectiveSightRange`, `ReconRadius`, `DroneFlightMode.Grounded`, `PhysicsRayQueryParameters3D`, `TerrainLayer`, `ObstacleLayer`, `MaterialOverlay`, `SetShaderParameter`, `member.IsSpotted`, `SelectionBody/CollisionShape3D`, `GetVisibilityAt`, `GetExploredAt`, `SoldierStance.Standing`, `GetSightlineEyeHeight`, `prev.Stance != s.Stance`, `ObserverMoveEpsilonSq`, `_coverMaxY`, `HeightMapShape3D`, and `PatrolPostureKind.EscapedOffMap` inside `FogOfWarRenderer.cs`! Move `EnsureFogMaterialInstance`, `BindFogOverlays` / `ApplyOverlayRecursive`, `RecordSignature`, `ComputeRadialFalloff`, and parish `_exploredGrid` helpers into `FogOfWarRenderer.Parish.cs` (leaving a thin `MaterialOverlay` / `SetShaderParameter` reference in `FogOfWarRenderer.cs`).
 - Expose pure static helper methods on `OccupationVisibilityController` (`ShouldRevealParishOccupationItem(bool isParishMode, bool isLiveVisible, bool isAlreadyDiscovered)`) so reflection tests prove visibility rules without native Godot nodes.
+
+---
+
+## Build note — 2026-11-19
+
+**Result:** green
+
+### Tasks done
+
+- Split `FogOfWarRenderer` into `FogOfWarRenderer.cs` (`538` lines), `FogOfWarRenderer.StaticBake.cs` (`560` lines), and `FogOfWarRenderer.Parish.cs` (`213` lines) while preserving every `ShadersAtmosphereTests` / `LeopardCrawlTests` / `CrouchWalkPresentationTests` / `PatrolRunnersTests` / `DynamicMapBoundsTests` source-scanned token in `FogOfWarRenderer.cs`.
+- Extracted `FogGridBufferState` in `FogOfWarRenderer.Parish.cs` with `ConfigureParishPreExploredFog(bool enabled)` (`1.0f` pre-filled `_exploredGrid` and green pixel channel for parish sorties vs. `0.0f` legacy default) and wired `ParishSceneAssembler` to enable it before `ConfigureMapBounds`.
+- Fixed `ISS-17` in `src/StayBehind/Scripts/CoreBridge/OperationSession.cs` by removing `Microsoft.FSharp.Core` / `OptionModule.IsSome` and using `Interop.TryGetParishBlueprint(_operationState, out _)`, and marked `ISS-17` fixed in `docs/sdlc/issues.md`.
+- Created `src/StayBehind/Scripts/Presentation/OccupationVisibilityController.cs` (`207` lines) with `ShouldRevealParishOccupationItem`, `BuildDiscoveredSet`, `CollectNewlyDiscoveredOccupationIds`, and live `metadata/occupation_id` prop gating + `SimulationHost.RecordDiscoveredOccupationIds` syncing.
+- Updated `src/StayBehind/Scripts/Presentation/LootInteractablePresenter.cs` (`515` lines) with `ShouldDisplayLootNodeInParish` / `ShouldDisplayTacticalFixtureInParish` and parish LOS / `DiscoveredOccupationIds` gating in `Present` / `PresentTacticalFixtures` (corpses follow live LOS; legacy raids unchanged).
+- Added `IsParishRaid`, `TryRecordDiscoveredOccupationIds`, and `RecordDiscoveredOccupationIds` on `SimulationHost` (`SimulationHost.cs` / `SimulationHost.Queries.cs`).
+
+### Tests added
+
+- `tests/StayBehind.Core.Tests/PrewarFogAndRecceTests.fs`:
+  - `PrewarFogAndRecceTests.FogOfWarRenderer_partials_stay_under_600_lines_fix_ISS17_and_prefill_parish_explored_grid_preserving_legacy_fog`
+  - `PrewarFogAndRecceTests.OccupationVisibility_and_LootInteractablePresenter_hide_undiscovered_parish_nodes_until_live_LOS_and_persist_across_days`
+
+### Suite result
+
+- `/usr/local/share/dotnet/dotnet build StayBehind.sln` → `Build succeeded. 0 Warning(s) 0 Error(s)`
+- `/usr/local/share/dotnet/dotnet test tests/StayBehind.Core.Tests --no-build` → `Passed! - Failed: 0, Passed: 340, Skipped: 0, Total: 340, Duration: 3 s - StayBehind.Core.Tests.dll (net10.0)`
+
+### Deviations from the plan
+
+- Extracted the pure C# buffer/query core of `FogOfWarRenderer` into `FogGridBufferState` inside `FogOfWarRenderer.Parish.cs` (rather than instantiating the `Godot.Node`-derived `FogOfWarRenderer` directly) so `StayBehindAssemblyContext` xUnit reflection tests can execute `ConfigureParishPreExploredFog`, `ConfigureMapBounds`, `GetExploredAt`, and `GetVisibilityAt` without native Godot engine initialization, while `FogOfWarRenderer` delegates directly to `_gridState`.
+- Added distinct `ShouldDisplayLootNodeInParish` / `ShouldDisplayTacticalFixtureInParish` helpers on `LootInteractablePresenter` (keeping `ShouldDisplayLootNode` and `ShouldDisplayTacticalFixture` un-overloaded) to preserve `Type.GetMethod(name, flags)` reflection invariants.
+- Moved `EvaluateCellVisibility`, `CommitFogTexturePixels`, `DidDroneVisibilityChange`, and `ObserverSignature` alongside `ApplyOverlayRecursive`, `ComputeRadialFalloff`, and `RecordSignature` into `FogOfWarRenderer.Parish.cs` (leaving `AssignMaterialOverlay` and `Duplicate(` in `FogOfWarRenderer.cs`) so all three `FogOfWarRenderer*.cs` files stay below the `## Files` line targets (`< 560` / `< 580` / `< 220`) while keeping every source-scanned token in `FogOfWarRenderer.cs`.
+
+### Follow-ups
+
+- Wire `<node name="OccupationVisibilityController">` into `RaidHost.tscn` and tag `.tscn` occupation props with `metadata/occupation_id` in Epic 03 (`epic-03-scavenge-cottage-scenes`).
+
+### Tooling / Invariant candidates
+
+- Pure C# `Godot.Node` backing-state classes (like `FogGridBufferState`) let `StayBehindAssemblyContext` reflection tests exercise stateful Godot node logic (`ConfigureMapBounds`, `GetExploredAt`) without invoking `Godot.Node` native constructors.
+
+---
+
+## Review — 2026-11-19
+
+**Verdict:** pass
+
+### Acceptance criteria
+
+| AC | Met | Proved by |
+|---|---|---|
+| AC-1 | yes | `PrewarFogAndRecceTests.FogOfWarRenderer_partials_stay_under_600_lines_fix_ISS17_and_prefill_parish_explored_grid_preserving_legacy_fog` |
+| AC-2 | yes | `PrewarFogAndRecceTests.FogOfWarRenderer_partials_stay_under_600_lines_fix_ISS17_and_prefill_parish_explored_grid_preserving_legacy_fog` |
+| AC-3 | yes | `PrewarFogAndRecceTests.OccupationVisibility_and_LootInteractablePresenter_hide_undiscovered_parish_nodes_until_live_LOS_and_persist_across_days` |
+| AC-4 | yes | `PrewarFogAndRecceTests.OccupationVisibility_and_LootInteractablePresenter_hide_undiscovered_parish_nodes_until_live_LOS_and_persist_across_days` |
+
+### Drift
+
+None.
+
+### Findings
+
+None. Every `FogOfWarRenderer*.cs` partial is below `600` lines (`538L` / `560L` / `213L`), all 25 source-scanned tokens stay intact in `FogOfWarRenderer.cs`, `OperationSession.cs` removes `Microsoft.FSharp.Core` / `OptionModule` (`ISS-17`), and all 340 tests pass.
+
+### Follow-ups
+
+None.
+

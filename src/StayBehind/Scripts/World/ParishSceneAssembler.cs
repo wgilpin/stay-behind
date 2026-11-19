@@ -115,7 +115,12 @@ public partial class ParishSceneAssembler : Node
             cameraRig.ConfigureMapBounds(definition.Bounds);
             cameraRig.FocusOnSquadSpawns(definition.SquadSpawns, definition.BaseEntranceZone.Center);
         }
-        GetNodeOrNull<FogOfWarRenderer>(FogOfWarRendererPath)?.ConfigureMapBounds(definition.Bounds);
+        var fogRenderer = GetNodeOrNull<FogOfWarRenderer>(FogOfWarRendererPath);
+        if (fogRenderer != null)
+        {
+            fogRenderer.ConfigureParishPreExploredFog(true);
+            fogRenderer.ConfigureMapBounds(definition.Bounds);
+        }
         return definition;
     }
 

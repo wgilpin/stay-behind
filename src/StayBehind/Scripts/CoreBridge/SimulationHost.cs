@@ -59,6 +59,7 @@ public partial class SimulationHost : Node
 
     public bool IsPaused => _isPaused;
     public bool IsCampaignRaid { get; private set; }
+    public bool IsParishRaid { get; private set; }
     public int MissionOutcome => _state != null ? (int)Interop.ToSnapshot(_state).Outcome : (int)MissionOutcomeKind.InProgress;
     public bool CanExtract => _state != null && CurrentSnapshot.CanExtract;
     public SquadRoe CurrentRoe => _state != null ? CurrentSnapshot.Roe : SquadRoe.WeaponsTight;
@@ -185,6 +186,8 @@ public partial class SimulationHost : Node
             : ResolveBootScenarioForSite(session?.Coordinator, _fallbackSite);
         _state = boot.State;
         IsCampaignRaid = boot.IsCampaignRaid;
+        IsParishRaid = useParish ||
+                       (_state != null && string.Equals(_state.SiteId, ParishLayoutPlanner.ParishSiteId, System.StringComparison.Ordinal));
         _campaignRaidResolved = false;
 
         var initialSnapshot = Interop.ToSnapshot(_state);
