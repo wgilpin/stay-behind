@@ -31,7 +31,10 @@ Updated: 2026-11-19
   - [x] epic-02-prewar-fog-recce — merged 2026-11-19
   - [x] epic-03-scavenge-cottage-scenes — merged 2026-11-19
 
-- [ ] 03-garrison-and-qrf — pending
+- [ ] 03-garrison-and-qrf — in progress
+  - [ ] epic-01-local-alerts-qrf — pending
+  - [ ] epic-02-garrison-planner-bridge — pending
+  - [ ] epic-03-russian-garrison-scene — pending
 
 - [ ] 04-attrition-and-ob — pending
 
