@@ -41,3 +41,51 @@ When `RaidHost.tscn` boots with an active Parish operation on `OperationSession`
   - Use explicit static GDScript type annotations on every `var`, parameter, and return type.
   - Wait until `NavigationServer3D.map_get_iteration_id` strictly increases above its pre-load value before asserting `NavigationServer3D.map_get_path`.
   - Keep `RaidSceneAssembler.cs` attached on `RaidHost.tscn` (`NavStitchSpikeTests` asserts `"RaidSceneAssembler.cs"` in `RaidHost.tscn`!).
+
+## Build note — 2026-11-19
+
+- **Tasks completed:**
+  - Implemented `src/StayBehind/Scripts/World/ParishSceneAssembler.cs` (328 lines, zero `BoxMesh`) to assemble seeded `180m × 240m` `ParishBlueprintDto` geometry (`GroundBody` on layer `1`, road ribbons at `Y = +0.02m`, `ArrayMesh` + `PrismMesh` closed BUA house shells on layer `4` under a `BuildingOcclusionController`-compatible `ParishBuaShells` group, and `ArrayMesh` hedges on layer `16`), instantiate `WoodlandBaseChunk`, `FarmsteadPoiChunk`, and `RoadsideRelayPoiChunk` with suppressed child `Ground`/`GroundBody` nodes and `<instanceId>:`-prefixed `breach_node_id` metadata, bake unified `NavigationRegion3D`, and configure `IsometricCameraRig` + `FogOfWarRenderer` bounds.
+  - Refactored `src/StayBehind/Scripts/World/RaidSceneAssembler.cs` (308 lines) to expose `EnsureUnifiedNavigationMesh` and `TryOpenBreachObstacleInRegion` and skip legacy `RecipePath` assembly when `ParishSceneAssembler.ShouldAssembleParishForSession` is active.
+  - Updated `src/StayBehind/Scripts/CoreBridge/SimulationHost.cs` (421 lines), `SimulationHost.Queries.cs` (318 lines), `OperationSession.cs` (377 lines), and `src/StayBehind/Scenes/Maps/RaidHost.tscn` to route parish sessions through `ParishSceneAssembler`, dispatch namespaced `BreachOpened` obstacles to `ParishSceneAssembler.TryOpenBreachObstacle`, and expose Variant-safe headless test helpers.
+  - Fixed `tests/StayBehind.Core.Tests/ParishCanvasAssemblyTests.fs` to read headless Godot stdout/stderr asynchronously before `WaitForExit(45_000)` with process-tree kill on timeout, and stage `"soldier-1"` (the `BoltCutters` operator) for the wire-fence breach assertion.
+- **Tests added (2):**
+  - `ParishCanvasAssemblyTests.Parish_assembler_and_scenes_contain_zero_BoxMesh_and_suppress_duplicate_child_GroundBody`
+  - `ParishCanvasAssemblyTests.Headless_RaidHost_assembles_seeded_parish_bakes_unified_navmesh_and_routes_around_BUA_shells_to_both_POIs`
+- **Suite result:** `/usr/local/share/dotnet/dotnet build StayBehind.sln` (0 warnings, 0 errors) and `/usr/local/share/dotnet/dotnet test tests/StayBehind.Core.Tests --no-build` — `Passed! - Failed: 0, Passed: 333, Skipped: 0, Total: 333`.
+- **Deviations from plan:**
+  - Added Variant-safe headless verification helpers on `OperationSession.cs` (`StartParishSeededRaidForTest`, `GetOperationDayForTest`, `QueueParishRaidForTest`) and `SimulationHost.Queries.cs` (`FinishHatchAndStepForTest`, `GetTacticalFixturePosition`, `GetLootNodePosition`, `GetLootNodeItemCount`, `EnqueueExtractAllForTest`) alongside `ParishSceneAssembler.GetAssembledSummaryForTest()` so the batched headless Godot script can drive and verify multi-day roundtrip, breach re-bake, and pathing end-to-end.
+  - Switched the wire-fence breach test operator in `ParishCanvasAssemblyTests.fs` from `"soldier-2"` (`EntryToolKind.None`) to `"soldier-1"` (`EntryToolKind.BoltCutters`), matching `Loadout.presetForSoldier`.
+
+### Tooling / Invariant candidates
+
+- **Async stdout/stderr on headless Godot `Process` tests:** Always call `StandardOutput.ReadToEndAsync()` / `StandardError.ReadToEndAsync()`, then `WaitForExit(timeoutMs)` with `Kill(true)` on timeout before reading task results so a non-exiting Godot process fails cleanly instead of deadlocking the pipe.
+- **Parish `BuildingOcclusionController` shell grouping:** Procedural BUA house shells (`StaticBody3D` on layer `4`) placed under a parent container carrying `metadata/chunk_id` are discovered automatically by `BuildingOcclusionController.DiscoverBuildings()` without modifying occlusion discovery code.
+
+
+---
+
+## Review — 2026-11-19
+
+**Verdict:** pass
+
+### Acceptance criteria
+
+| AC | Met | Proved by |
+|---|---|---|
+| AC-1 | yes | `ParishCanvasAssemblyTests.Parish_assembler_and_scenes_contain_zero_BoxMesh_and_suppress_duplicate_child_GroundBody` |
+| AC-2 | yes | `ParishCanvasAssemblyTests.Parish_assembler_and_scenes_contain_zero_BoxMesh_and_suppress_duplicate_child_GroundBody`, `ParishCanvasAssemblyTests.Headless_RaidHost_assembles_seeded_parish_bakes_unified_navmesh_and_routes_around_BUA_shells_to_both_POIs` |
+| AC-3 | yes | `ParishCanvasAssemblyTests.Headless_RaidHost_assembles_seeded_parish_bakes_unified_navmesh_and_routes_around_BUA_shells_to_both_POIs` |
+| AC-4 | yes | `ParishCanvasAssemblyTests.Headless_RaidHost_assembles_seeded_parish_bakes_unified_navmesh_and_routes_around_BUA_shells_to_both_POIs` |
+
+### Drift
+
+None.
+
+### Findings
+
+None.
+
+### Follow-ups
+
+None.

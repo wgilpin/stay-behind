@@ -29,6 +29,7 @@ public partial class SimulationHost : Node
     [Export] public NodePath SensorServicePath { get; set; } = new("../SpatialSensorService");
     [Export] public NodePath ActorPresenterPath { get; set; } = new("../ActorPresenter");
     [Export] public NodePath AssemblerPath { get; set; } = new("../RaidSceneAssembler");
+    [Export] public NodePath ParishAssemblerPath { get; set; } = new("../ParishSceneAssembler");
     [Export] public NodePath FogOfWarRendererPath { get; set; } = new("../FogOfWarRenderer");
     [Export] public NodePath BaseEntrancePresenterPath { get; set; } = new("../BaseEntrancePresenter");
 
@@ -37,6 +38,7 @@ public partial class SimulationHost : Node
     private SpatialSensorService _sensorService;
     private ActorPresenter _actorPresenter;
     private RaidSceneAssembler _assembler;
+    private ParishSceneAssembler _parishAssembler;
     private FogOfWarRenderer _fogRenderer;
     private RaidMapDefinitionDto? _assembledMapDefinition;
     private bool _isPaused;
@@ -150,16 +152,34 @@ public partial class SimulationHost : Node
 
         var session = ResolveOperationSession();
         var assembler = GetNodeOrNull<RaidSceneAssembler>(AssemblerPath);
+        var parishAssembler = GetNodeOrNull<ParishSceneAssembler>(ParishAssemblerPath);
         _assembler = assembler;
+        _parishAssembler = parishAssembler;
         _fogRenderer = GetNodeOrNull<FogOfWarRenderer>(FogOfWarRendererPath)
+                       ?? parishAssembler?.GetNodeOrNull<FogOfWarRenderer>(parishAssembler.FogOfWarRendererPath)
                        ?? assembler?.GetNodeOrNull<FogOfWarRenderer>(assembler.FogOfWarRendererPath);
-        if (assembler != null && !assembler.AssembledMapDefinition.HasValue)
-        {
-            assembler.ApplySessionRecipeOverride(session?.Coordinator);
-            assembler.AssembleFromRecipe();
-        }
 
-        _assembledMapDefinition = assembler?.AssembledMapDefinition;
+        bool useParish = parishAssembler != null &&
+                         ParishSceneAssembler.ShouldAssembleParishForSession(session?.Coordinator, parishAssembler.ExplicitSeed);
+        if (useParish)
+        {
+            if (!parishAssembler.AssembledMapDefinition.HasValue)
+            {
+                parishAssembler.AssembleForSession(session?.Coordinator);
+            }
+
+            _assembledMapDefinition = parishAssembler.AssembledMapDefinition;
+        }
+        else
+        {
+            if (assembler != null && !assembler.AssembledMapDefinition.HasValue)
+            {
+                assembler.ApplySessionRecipeOverride(session?.Coordinator);
+                assembler.AssembleFromRecipe();
+            }
+
+            _assembledMapDefinition = assembler?.AssembledMapDefinition;
+        }
         var boot = _assembledMapDefinition.HasValue
             ? ResolveBootScenarioFromMapDefinition(session?.Coordinator, _fallbackSite, _assembledMapDefinition)
             : ResolveBootScenarioForSite(session?.Coordinator, _fallbackSite);
@@ -235,9 +255,14 @@ public partial class SimulationHost : Node
             return;
         }
 
+        StepSimulationTick((float)delta);
+    }
+
+    private void StepSimulationTick(float deltaSeconds)
+    {
         var snapshot = Interop.PreviewCommands(_state, _pendingCommands);
         var sensors = _sensorService.Sample(snapshot);
-        var result = Interop.Step(_state, (float)delta, _pendingCommands, sensors);
+        var result = Interop.Step(_state, deltaSeconds, _pendingCommands, sensors);
 
         _state = result.State;
         _pendingCommands.Clear();
@@ -303,7 +328,15 @@ public partial class SimulationHost : Node
             else if (ev.Kind == SimEventKind.BreachOpened)
             {
                 string breachNodeId = ev.TargetId;
-                _assembler?.TryOpenBreachObstacle(breachNodeId);
+                if (_parishAssembler != null && _parishAssembler.AssembledMapDefinition.HasValue)
+                {
+                    _parishAssembler.TryOpenBreachObstacle(breachNodeId);
+                }
+                else
+                {
+                    _assembler?.TryOpenBreachObstacle(breachNodeId);
+                }
+
                 _fogRenderer?.InvalidateStaticObstacles();
                 EmitSignal(SignalName.BreachOpened, ev.ActorId, breachNodeId);
             }
