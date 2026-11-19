@@ -308,6 +308,32 @@ public partial class SpatialSensorService : Node
         return false;
     }
 
+    public static bool ShouldProbeNearbyCoverForPatrol(
+        PatrolGoalKind patrolGoal,
+        PatrolMemberSnapshotDto patrol)
+    {
+        if (patrol.Hp <= 0
+            || patrol.Posture == PatrolPostureKind.Routing
+            || patrol.Posture == PatrolPostureKind.FallingBack
+            || patrol.Posture == PatrolPostureKind.RunningOffMap
+            || patrol.Posture == PatrolPostureKind.EscapedOffMap)
+        {
+            return false;
+        }
+
+        if (patrol.IsSeekingRadioCover)
+        {
+            return true;
+        }
+
+        if (patrolGoal == PatrolGoalKind.WaypointPatrol)
+        {
+            return false;
+        }
+
+        return patrol.Awareness >= 1.0f || patrol.Posture == PatrolPostureKind.Engaging;
+    }
+
     public NearbyCoverEntryDto[] SampleNearbyCover(SimulationSnapshotDto snapshot)
     {
         if (snapshot == null || _navigationRegion == null)
@@ -326,11 +352,30 @@ public partial class SpatialSensorService : Node
         AdjacentCoverEntryDto[] adjacentCoverEntries)
     {
         if (snapshot == null ||
-            snapshot.PatrolGoal == PatrolGoalKind.WaypointPatrol ||
+            snapshot.Patrol == null ||
+            snapshot.Patrol.Length == 0 ||
             snapshot.IsPatrolRouted ||
             _navigationRegion == null)
         {
             return System.Array.Empty<NearbyCoverEntryDto>();
+        }
+
+        if (snapshot.PatrolGoal == PatrolGoalKind.WaypointPatrol)
+        {
+            bool anySeekingRadioCover = false;
+            for (int i = 0; i < snapshot.Patrol.Length; i++)
+            {
+                if (ShouldProbeNearbyCoverForPatrol(snapshot.PatrolGoal, snapshot.Patrol[i]))
+                {
+                    anySeekingRadioCover = true;
+                    break;
+                }
+            }
+
+            if (!anySeekingRadioCover)
+            {
+                return System.Array.Empty<NearbyCoverEntryDto>();
+            }
         }
 
         var mapRid = _navigationRegion.GetNavigationMap();
@@ -357,17 +402,7 @@ public partial class SpatialSensorService : Node
         for (int i = 0; i < snapshot.Patrol.Length; i++)
         {
             var patrol = snapshot.Patrol[i];
-            if (patrol.Hp <= 0
-                || patrol.Posture == PatrolPostureKind.Routing
-                || patrol.Posture == PatrolPostureKind.FallingBack
-                || patrol.Posture == PatrolPostureKind.RunningOffMap
-                || patrol.Posture == PatrolPostureKind.EscapedOffMap)
-            {
-                continue;
-            }
-
-            bool isAlerted = patrol.Awareness >= 1.0f || patrol.Posture == PatrolPostureKind.Engaging;
-            if (!isAlerted)
+            if (!ShouldProbeNearbyCoverForPatrol(snapshot.PatrolGoal, patrol))
             {
                 continue;
             }

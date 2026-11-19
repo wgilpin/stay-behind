@@ -116,6 +116,7 @@
     <Compile Include="ParishFinaleEndToEndTests.fs" />
     <Compile Include="NightClockTests.fs" />
     <Compile Include="RadioAlarmChainTests.fs" />
+    <Compile Include="RadioAudioAndCoverSensorTests.fs" />
   </ItemGroup>
 
   <ItemGroup>

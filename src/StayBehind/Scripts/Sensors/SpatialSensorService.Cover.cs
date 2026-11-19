@@ -37,13 +37,14 @@ public partial class SpatialSensorService
         return dirs;
     }
 
-    private static bool TryGetPatrolThreatPosition(
+    public static bool TryGetPatrolThreatPosition(
         SimulationSnapshotDto snapshot,
         SightlineEntryDto[] sightlineEntries,
         PatrolMemberSnapshotDto patrol,
         out Vec3 threatPos)
     {
-        if (sightlineEntries != null &&
+        if (snapshot?.Soldiers != null &&
+            sightlineEntries != null &&
             TryGetNearestVisibleSoldierPosition(snapshot, sightlineEntries, patrol, out var soldierPos, out _))
         {
             threatPos = soldierPos;
