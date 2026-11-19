@@ -95,7 +95,12 @@ module OperationRaidFold =
         (raidProfileForAlert op.TargetSite op.ParishAlert).ExpectedPatrolCount
 
     let expectedQrfSeconds (op: OperationState) : int =
-        int (MathF.Round((raidProfileForAlert op.TargetSite op.ParishAlert).QrfDurationSeconds))
+        match op.Parish with
+        | Some parish ->
+            let relayBonus = if parish.IsRelaySabotaged then ParishGarrison.CommsSabotageQrfDelaySeconds else 0.0f
+            int (MathF.Round(ParishIds.ParishBaseQrfSeconds + relayBonus))
+        | None ->
+            int (MathF.Round((raidProfileForAlert op.TargetSite op.ParishAlert).QrfDurationSeconds))
 
     let expectedPatrolGoal (op: OperationState) : PatrolGoalKind =
         (raidProfileForAlert op.TargetSite op.ParishAlert).PatrolGoal

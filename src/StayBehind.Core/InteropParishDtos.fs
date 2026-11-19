@@ -47,6 +47,24 @@ type ParishStateDto =
       DestroyedFixtureIds: string[]
       DiscoveredOccupationIds: string[] }
 
+[<Struct>]
+type ParishStatusSnapshotDto =
+    { GarrisonReserve: int
+      IsRelaySabotaged: bool
+      IsFuelSabotaged: bool
+      IsGarrisonHqSabotaged: bool
+      IsObDestroyed: bool
+      DidSquadEscapeObDestruction: bool
+      DiscoveredOccupationCount: int }
+    static member Empty =
+        { GarrisonReserve = 0
+          IsRelaySabotaged = false
+          IsFuelSabotaged = false
+          IsGarrisonHqSabotaged = false
+          IsObDestroyed = false
+          DidSquadEscapeObDestruction = false
+          DiscoveredOccupationCount = 0 }
+
 module internal InteropParishMapping =
     let openBreachIds (parish: ParishSectorState) : string[] =
         parish.FixtureStates
@@ -74,6 +92,19 @@ module internal InteropParishMapping =
           OpenBreachIds = openBreachIds parish
           DestroyedFixtureIds = destroyedFixtureIds parish
           DiscoveredOccupationIds = parish.DiscoveredOccupationIds |> Set.toArray }
+
+    let toParishStatusSnapshotDto (op: OperationState) : ParishStatusSnapshotDto =
+        match op.Parish with
+        | Some parish ->
+            let anyLiving = op.Roster |> Map.exists (fun _ s -> not s.IsDead && s.Hp > 0)
+            { GarrisonReserve = max 0 parish.GarrisonReserve
+              IsRelaySabotaged = parish.IsRelaySabotaged
+              IsFuelSabotaged = parish.IsFuelSabotaged
+              IsGarrisonHqSabotaged = parish.IsGarrisonHqSabotaged
+              IsObDestroyed = parish.IsObDestroyed
+              DidSquadEscapeObDestruction = parish.IsObDestroyed && anyLiving
+              DiscoveredOccupationCount = parish.DiscoveredOccupationIds.Count }
+        | None -> ParishStatusSnapshotDto.Empty
     let toPlacedPoiDto (poi: PlacedPoiSpec) : PlacedPoiDto =
         { InstanceId = poi.InstanceId
           ChunkId = poi.ChunkId

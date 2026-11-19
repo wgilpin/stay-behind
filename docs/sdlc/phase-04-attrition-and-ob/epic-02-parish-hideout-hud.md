@@ -35,3 +35,57 @@
 
 - Keep `InteropOperationDtos.fs` (`545L`) and `InteropSimulationSnapshotDto.fs` (`584L`) strictly `< 600` lines — if `InteropSimulationSnapshotDto.fs` approaches `600` lines when adding the trailing `RemainingGarrisonReserve` overload, trim/consolidate constructor forwarding lines or move helper structs into `InteropParishDtos.fs`!
 - Never reference `"ChangeSceneToFile"`, `"FarmsteadScenePath"`, `"RoadsideRelayScenePath"`, or `"res://Scenes/"` in any `HideoutScreenController*.cs` file (`HideoutScreenTests.ISS_12`).
+
+## Build note — 2026-11-19
+
+### Tasks done
+- **Parish status DTO & `Interop` projection (`AC-1`, `AC-2`):** Added `[<Struct>] ParishStatusSnapshotDto` (`GarrisonReserve`, `IsRelaySabotaged`, `IsFuelSabotaged`, `IsGarrisonHqSabotaged`, `IsObDestroyed`, `DidSquadEscapeObDestruction`, `DiscoveredOccupationCount`) and `InteropParishMapping.toParishStatusSnapshotDto` in `InteropParishDtos.fs`; projected `ParishStatus` onto `OperationSnapshotDto` (`InteropOperationDtos.fs` `555L`, `InteropOperation.fs` `348L`) while preserving all older constructor arities; updated `OperationRaidFold.expectedQrfSeconds` (`492L`) to project `25s` base / `60s` (`+35s`) when `parish.IsRelaySabotaged = true`; projected `RemainingGarrisonReserve` and `SiteId` onto `SimulationSnapshotDto` (`InteropSimulationSnapshotDto.fs` `510L`, `InteropSnapshotMapping.fs` `214L`) while keeping `51`-arg and earlier overloads intact (`Int32.MaxValue` / `""` defaults).
+- **Hideout parish status, lethal OB warning & outcome banners (`AC-2`, `AC-3`):** Added `HideoutScreenController.Parish.cs` (`82L`) and updated `HideoutScreenViewModel.cs` (`85L`), `HideoutScreenController.cs` (`413L`), `HideoutScreenController.Bindings.cs` (`402L`), and `HideoutScreenController.Formatting.cs` (`475L`) to format garrison strength (`GARRISON: N TROOPS` with `HasRadioPatrolIntel` or band label otherwise) + `[COMMS / FUEL / HQ]` tags in `DemolitionStatusText`, disable `CanRelocate`, warn `" - OB DESTROYED — ALL KIA!"` on parish `ProjectedCompromise >= 100` (while keeping `" - BUG-OUT!"` for non-parish), and drive `VictoryBannerText` (`"SECTOR LIBERATED — GARRISON BROKEN"`) and `DefeatBannerText` (`"OB DESTROYED — ALL HANDS LOST"` vs `"SECTOR LOST — OB DESTROYED (SQUAD ESCAPED)"`).
+- **In-raid parish clear HUD prompt (`AC-4`):** Added `ParishGarrisonEliminatedPrompt` (`"GARRISON ELIMINATED — EXTRACT AT HATCH"`), `IsParishGarrisonEliminated`, and `FormatParishObjectiveText` in `TacticalHud.Formatting.cs` (`524L`), wired through `FormatRelayObjectiveText`, `FormatSquadExtractionStatusText`, and `TacticalHud.Panels.cs` (`381L`).
+
+### Tests added
+- `tests/StayBehind.Core.Tests/ParishHideoutAndHudBridgeTests.fs` (registered in `tests/StayBehind.Core.Tests/StayBehind.Core.Tests.fsproj`):
+  - `ParishHideoutAndHudBridgeTests.Interop_projects_ParishStatusSnapshotDto_and_RemainingGarrisonReserve_preserving_legacy_overloads_under_600_lines`
+  - `ParishHideoutAndHudBridgeTests.Interop_HideoutViewModel_and_TacticalHud_surface_GarrisonReserve_sabotage_tags_lethal_OB_warning_and_outcome_banners`
+
+### Suite
+- Build: `/usr/local/share/dotnet/dotnet build StayBehind.sln` -> `Build succeeded. 0 Warning(s) 0 Error(s)`
+- Test: `/usr/local/share/dotnet/dotnet test tests/StayBehind.Core.Tests --no-build` -> `Passed! - Failed: 0, Passed: 356, Skipped: 0, Total: 356, Duration: 4 s - StayBehind.Core.Tests.dll (net10.0)`
+
+### Deviations from the plan
+- Added `SiteId` alongside `RemainingGarrisonReserve` on `SimulationSnapshotDto` (with both 52-arg and 53-arg trailing overloads, preserving 51-arg and earlier arities) because `AC-4` gates `TacticalHud` parish clear formatting on `SiteId == "parish_sector"` and `SimulationSnapshotDto` did not previously expose `SiteId`.
+- Added `OperationFailedLabelPath` / `OperationVictoryLabelPath` bindings in `HideoutScreenController.cs` and `HideoutScreenController.Bindings.cs` plus `UpdateRelayObjectiveStatus` fallback visibility in `TacticalHud.Panels.cs` so the new `VictoryBannerText` / `DefeatBannerText` and `"GARRISON ELIMINATED — EXTRACT AT HATCH"` prompt also render directly on live Godot labels.
+- `TacticalHud.Formatting.cs` is `524` lines (`4` lines over the plan's `520L` estimate, well below the `600L` hard cap).
+
+### Follow-ups
+- None (headless Godot live scene walkthrough belongs to Epic 03).
+
+### Tooling / Invariant candidates
+- None.
+
+---
+
+## Review — 2026-11-19
+
+**Verdict:** pass
+
+### Acceptance criteria
+
+| AC | Met | Proved by |
+|---|---|---|
+| AC-1 | yes | `ParishHideoutAndHudBridgeTests.Interop_projects_ParishStatusSnapshotDto_and_RemainingGarrisonReserve_preserving_legacy_overloads_under_600_lines` |
+| AC-2 | yes | `ParishHideoutAndHudBridgeTests.Interop_HideoutViewModel_and_TacticalHud_surface_GarrisonReserve_sabotage_tags_lethal_OB_warning_and_outcome_banners` |
+| AC-3 | yes | `ParishHideoutAndHudBridgeTests.Interop_HideoutViewModel_and_TacticalHud_surface_GarrisonReserve_sabotage_tags_lethal_OB_warning_and_outcome_banners` |
+| AC-4 | yes | `ParishHideoutAndHudBridgeTests.Interop_HideoutViewModel_and_TacticalHud_surface_GarrisonReserve_sabotage_tags_lethal_OB_warning_and_outcome_banners` |
+
+### Drift
+
+None.
+
+### Findings
+
+None.
+
+### Follow-ups
+
+None.
