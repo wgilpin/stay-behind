@@ -10,6 +10,7 @@
     <Compile Include="Primitives.fs" />
     <Compile Include="Loadout.fs" />
     <Compile Include="Domain.fs" />
+    <Compile Include="ParishTypes.fs" />
     <Compile Include="ClaymoreAim.fs" />
     <Compile Include="Readiness.fs" />
     <Compile Include="Weather.fs" />
@@ -21,6 +22,7 @@
     <Compile Include="Sabotage.fs" />
     <Compile Include="Ai.fs" />
     <Compile Include="SimulationPresets.fs" />
+    <Compile Include="ParishGenerator.fs" />
     <Compile Include="SquadFormation.fs" />
     <Compile Include="AmbushOrdnance.fs" />
     <Compile Include="AmbushClaymores.fs" />
@@ -47,6 +49,7 @@
     <Compile Include="InteropSimulationDtos.fs" />
     <Compile Include="InteropOrdnanceDtos.fs" />
     <Compile Include="InteropSimulationSnapshotDto.fs" />
+    <Compile Include="InteropParishDtos.fs" />
     <Compile Include="InteropOperationDtos.fs" />
     <Compile Include="InteropFixtureMapping.fs" />
     <Compile Include="InteropActorSnapshotMapping.fs" />

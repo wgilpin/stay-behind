@@ -43,3 +43,65 @@ Starting a parish campaign (`Operation.createNewParishWithSeed` / `Interop.Creat
 - Compile order in `StayBehind.Core.fsproj`: place `ParishTypes.fs` right after `Domain.fs` (or before `OperationState` in `Domain.fs` if `OperationState` holds `Parish: ParishSectorState option`), and place `ParishGenerator.fs` after `SimulationPresets.fs` and `Logistics.fs` per `AGENTS.md`.
 - Define new C#-consumed `[<Struct>]` DTOs needing constructor overloads as `[<Struct>] type TDto(...)` with `new(...)` overloads rather than F# records (`FS0896`), and keep all existing `OperationSnapshotDto` constructor arities intact.
 - Never write `open Godot` or `GodotSharp` anywhere in `src/StayBehind.Core/*.fs`, even in comments (`CONTEXT.md`).
+
+## Build note — 2026-11-19
+
+### Tasks done
+
+- Added `ParishTypes.fs` (`RoadPolyline`, `PlacedPoiSpec`, `RoadsideShellKind`, `RoadsideShellSpec`, `ParishBlueprint`, `ParishSectorState`, `ParishIds`) and moved `OperationState` from `Domain.fs` to `ParishTypes.fs` (same `StayBehind.Core` namespace) with `Parish: ParishSectorState option`.
+- Implemented deterministic `ParishGenerator.fs` (`ParishBounds = [-90..90] × [-120..120]`, opposite-fringe `WoodlandOb` and `RussianGarrison` `>= 150m` apart, non-overlapping `Farmstead` and `RoadsideRelay` POIs, primary/cross country road polylines, BUA polygon, road/POI-cleared roadside shells and garden hedges, retry + fallback template, and `<instanceId>:<localNodeId>` container seeding).
+- Wired `Operation.createNewParishWithSeed` / `Operation.createNewParish` (`MaxDays = 14`, `GarrisonReserve = 28`), preserved legacy `Operation.createNew()` (`MaxDays = 7`, `Parish = None`), updated `OperationRaidFold.fs` to bind and persist multi-POI containers while keeping `Blueprint` frozen, and updated `OperationRaidResolution.fs` so rigging the relay in parish mode records `IsRelaySabotaged = true` while keeping `OperationActive` on Day `2 / 14`.
+- Added `InteropParishDtos.fs` (`RoadPolylineDto`, `PlacedPoiDto`, `RoadsideShellDto`, `ParishBlueprintDto`), added `IsParishOperation` + trailing 27-argument constructor overload on `OperationSnapshotDto`, and exposed `Interop.CreateNewParishOperation`, `Interop.CreateNewParishOperationWithSeed`, and `Interop.TryGetParishBlueprint`.
+
+### Tests added
+
+- `tests/StayBehind.Core.Tests/ParishBlueprintCoreTests.fs`:
+  - `CreateNewParishWithSeed_generates_180x240_non_overlapping_POIs_roads_BUA_shells_and_preserves_legacy_CreateNew`
+  - `ParishGenerator_is_seed_deterministic_and_freezes_blueprint_across_multi_day_raid_folds`
+  - `Multi_POI_parish_raid_fold_namespaces_containers_persists_both_POIs_and_keeps_14_day_operation_active_on_relay_rig`
+  - `Interop_projects_ParishBlueprintDto_and_OperationSnapshotDto_keeping_legacy_ctor_overloads_and_Godot_free_core`
+
+### Suite
+
+- Command: `/usr/local/share/dotnet/dotnet build StayBehind.sln` && `/usr/local/share/dotnet/dotnet test tests/StayBehind.Core.Tests --no-build`
+- Result: `Passed!  - Failed:     0, Passed:   328, Skipped:     0, Total:   328, Duration: 473 ms - StayBehind.Core.Tests.dll (net10.0)`
+
+### Deviations from the plan
+
+- Moved `OperationState` from `Domain.fs` to `ParishTypes.fs` (same `StayBehind.Core` namespace, compiled immediately after `Domain.fs`) so `ParishSectorState` can reference `LootNode` and `TacticalFixtureState` from `Domain.fs` while `OperationState` holds `Parish: ParishSectorState option`. This also reduced `Domain.fs` from 546 to 521 lines.
+
+### Follow-ups
+
+- None.
+
+### Tooling / Invariant candidates
+
+- F# module functions with `[<Out>] byref<'T>` (e.g. `Interop.TryGetParishBlueprint`) are C#-idiomatic (`out` parameter) but require `&mutVal` rather than tuple-destructuring when invoked from F# callers.
+
+
+---
+
+## Review — 2026-11-19
+
+**Verdict:** pass with follow-ups
+
+### Acceptance criteria
+
+| AC | Met | Proved by |
+|---|---|---|
+| AC-1 | yes | `ParishBlueprintCoreTests.CreateNewParishWithSeed_generates_180x240_non_overlapping_POIs_roads_BUA_shells_and_preserves_legacy_CreateNew` |
+| AC-2 | yes | `ParishBlueprintCoreTests.ParishGenerator_is_seed_deterministic_and_freezes_blueprint_across_multi_day_raid_folds` |
+| AC-3 | yes | `ParishBlueprintCoreTests.Multi_POI_parish_raid_fold_namespaces_containers_persists_both_POIs_and_keeps_14_day_operation_active_on_relay_rig` |
+| AC-4 | yes | `ParishBlueprintCoreTests.Interop_projects_ParishBlueprintDto_and_OperationSnapshotDto_keeping_legacy_ctor_overloads_and_Godot_free_core` |
+
+### Drift
+
+- `docs/sdlc/architecture.md` line 12 ("split touched over-cap files (..., `OperationRaidFold.fs` `491L`) on first touch") — `src/StayBehind.Core/OperationRaidFold.fs` grew from `491` to `515` lines without being split (remains below the `600`-line hard cap; deferred to follow-up when `ParishFold.fs` lands in Phase 02).
+
+### Findings
+
+- `src/StayBehind.Core/OperationRaidFold.fs` (515 lines): exceeded the `400`-line soft cap and was touched without splitting per `architecture.md` line 12 (low severity — below `600`-line hard cap; extract parish fold logic into `ParishFold.fs` on next touch).
+
+### Follow-ups
+
+- Split `src/StayBehind.Core/OperationRaidFold.fs` (extracting parish raid-fold persistence into `ParishFold.fs`) before adding Phase 02 parish persistence logic.

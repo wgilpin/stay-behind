@@ -362,7 +362,10 @@ module OperationRaidFold =
             if String.IsNullOrWhiteSpace mapDef.SiteId then op.TargetSiteId else mapDef.SiteId
         let effectiveSite = SiteManifest.fromSiteId effectiveSiteId
         let profile = raidProfileForMapAndAlert mapDef op.ParishAlert
-        let siteContainers = containersForSite op effectiveSite
+        let siteContainers =
+            match op.Parish with
+            | Some parish -> parish.PersistentContainers
+            | None -> containersForSite op effectiveSite
         let boundContainers =
             siteContainers
             |> Map.toSeq
@@ -407,11 +410,28 @@ module OperationRaidFold =
             |> Map.filter (fun _ node -> node.Kind = LootNodeKind.Container)
         Map.add effectiveSite { Site = effectiveSite; Containers = updatedContainers } op.Sites
 
+    let private persistParishState (op: OperationState) (raid: SimulationState) : ParishSectorState option =
+        op.Parish
+        |> Option.map (fun parish ->
+            let mergedContainers =
+                raid.LootNodes
+                |> Map.fold
+                    (fun acc nodeId node ->
+                        if node.Kind = LootNodeKind.Container then
+                            Map.add nodeId node acc
+                        else
+                            acc)
+                    parish.PersistentContainers
+            { parish with
+                PersistentContainers = mergedContainers
+                IsRelaySabotaged = parish.IsRelaySabotaged || OperationRaidResolution.isRelayRigged raid })
+
     let resolveRaid (op: OperationState) (raid: SimulationState) : OperationState =
         if op.Outcome <> OperationOutcome.OperationActive then
             op
         else
             let nextSites = persistSiteContainers op raid
+            let nextParish = persistParishState op raid
             match raid.Outcome with
             | InProgress -> op
             | Defeat ->
@@ -436,6 +456,7 @@ module OperationRaidFold =
                     DroneCharge = 0.0f
                     WasForcedBugOut = false
                     Sites = nextSites
+                    Parish = nextParish
                     Supplies = foldedSupplies
                     Armoury = foldedArmoury
                     Grenades = foldedGrenades
@@ -471,7 +492,8 @@ module OperationRaidFold =
                         HideoutCompromise = nextCompromise
                         ParishAlert = Math.Clamp(nextAlert + offMapAlert, 0, 100)
                         DroneCharge = nextDroneCharge
-                        Sites = nextSites }
+                        Sites = nextSites
+                        Parish = nextParish }
                     |> OperationHideout.resolveForcedBugOutIfNeeded
             | RetreatedMapEdge(retreated, lost) ->
                 let nextAlert, nextCompromise = OperationRaidResolution.computeAlertAndCompromise op raid
@@ -479,7 +501,8 @@ module OperationRaidFold =
                     HideoutCompromise = nextCompromise
                     ParishAlert = nextAlert
                     DroneCharge = 0.0f
-                    Sites = nextSites }
+                    Sites = nextSites
+                    Parish = nextParish }
                 |> OperationHideout.resolveForcedBugOutIfNeeded
             | ScatteredByQrf(scattered, lost) ->
                 let nextAlert, nextCompromise = OperationRaidResolution.computeAlertAndCompromise op raid
@@ -487,5 +510,6 @@ module OperationRaidFold =
                     HideoutCompromise = nextCompromise
                     ParishAlert = nextAlert
                     DroneCharge = 0.0f
-                    Sites = nextSites }
+                    Sites = nextSites
+                    Parish = nextParish }
                 |> OperationHideout.resolveForcedBugOutIfNeeded

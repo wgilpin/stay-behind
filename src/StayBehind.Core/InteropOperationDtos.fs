@@ -75,8 +75,17 @@ type OperationSnapshotDto
         targetSiteId: string,
         targetRecipePath: string,
         grenades: int,
-        armoury: ArmouryStock
+        armoury: ArmouryStock,
+        isParishOperation: bool
     ) =
+    new(day: int, maxDays: int, firstAidKits: int, weather: WeatherCondition, targetSiteName: string, outcome: OperationOutcomeKind, roster: PersistentSoldierSnapshotDto[], supplies: SupplyStock, availableRifles545: int, parishAlert: int, hideoutCompromise: int, expectedPatrolCount: int, expectedQrfSeconds: int, droneCharge: float32, hasRadioWeatherIntel: bool, hasRadioPatrolIntel: bool, expectedPatrolGoal: PatrolGoalKind, expectedPatrolHp: int, relocationCarryCap: int, currentBulkSupplyUnits: int, wasForcedBugOut: bool, targetSite: RaidSiteKind, targetSiteContainers: LootNodeSnapshotDto[], targetSiteId: string, targetRecipePath: string, grenades: int, armoury: ArmouryStock) =
+        OperationSnapshotDto(
+            day, maxDays, firstAidKits, weather, targetSiteName, outcome, roster, supplies,
+            availableRifles545, parishAlert, hideoutCompromise, expectedPatrolCount, expectedQrfSeconds,
+            droneCharge, hasRadioWeatherIntel, hasRadioPatrolIntel, expectedPatrolGoal, expectedPatrolHp,
+            relocationCarryCap, currentBulkSupplyUnits, wasForcedBugOut, targetSite, targetSiteContainers,
+            targetSiteId, targetRecipePath, grenades, armoury, false)
+
     new
         (
             day: int,
@@ -574,3 +583,4 @@ type OperationSnapshotDto
         if isNull (box targetSiteContainers) then 0 else targetSiteContainers.Length
     member _.Grenades = max 0 grenades
     member _.Armoury = armoury
+    member _.IsParishOperation = isParishOperation

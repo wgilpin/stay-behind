@@ -507,31 +507,6 @@ type SiteIntelState =
     { Site: RaidSiteId
       Containers: Map<NodeId, LootNode> }
 
-type OperationState =
-    { Day: int
-      MaxDays: int
-      HideoutCompromise: int
-      ParishAlert: int
-      DroneCharge: float32
-      Supplies: SupplyStock
-      Armoury: ArmouryStock
-      Weather: WeatherCondition
-      TargetSite: RaidSiteId
-      Sites: Map<RaidSiteId, SiteIntelState>
-      Roster: Map<ActorId, PersistentSoldier>
-      Seed: uint32
-      HasRadioWeatherIntel: bool
-      HasRadioPatrolIntel: bool
-      WasForcedBugOut: bool
-      Grenades: int
-      Outcome: OperationOutcome }
-    member this.FirstAidKits = this.Supplies.Meds
-    member this.TargetSiteId =
-        match this.TargetSite with
-        | Farmstead -> "farmstead"
-        | RoadsideRelay -> "roadside-relay"
-        | CustomSite siteId -> siteId
-
 type HideoutDayPlan =
     { CookHotMeal: bool
       DryKit: bool

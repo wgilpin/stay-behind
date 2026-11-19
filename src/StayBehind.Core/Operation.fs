@@ -39,10 +39,34 @@ module Operation =
           HasRadioPatrolIntel = true
           WasForcedBugOut = false
           Grenades = Logistics.DefaultStartingGrenades
-          Outcome = OperationOutcome.OperationActive }
+          Outcome = OperationOutcome.OperationActive
+          Parish = None }
 
     let createNew () : OperationState =
         createNewWithSeed DeterministicRng.DefaultSeed
+
+    let ParishMaxDays = ParishIds.ParishMaxDays
+
+    let createNewParishWithSeed (seed: uint32) : OperationState =
+        let blueprint = ParishGenerator.generate seed
+        let baseOp = createNewWithSeed seed
+        { baseOp with
+            MaxDays = ParishMaxDays
+            Parish =
+                Some
+                    { Blueprint = blueprint
+                      GarrisonReserve = ParishIds.DefaultGarrisonReserve
+                      IsRelaySabotaged = false
+                      IsFuelSabotaged = false
+                      IsGarrisonHqSabotaged = false
+                      PersistentContainers = ParishGenerator.seedPersistentContainers seed blueprint
+                      FieldStashes = Map.empty
+                      FixtureStates = Map.empty
+                      DiscoveredOccupationIds = Set.empty
+                      IsObDestroyed = false } }
+
+    let createNewParish () : OperationState =
+        createNewParishWithSeed DeterministicRng.DefaultSeed
 
     let expectedPatrolCount (op: OperationState) : int =
         OperationRaidFold.expectedPatrolCount op

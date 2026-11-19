@@ -1,7 +1,7 @@
 # SDLC state
 
 Project: Stay-Behind UK (Slice 2D)
-Updated: 2026-11-18
+Updated: 2026-11-19
 
 ## Stack
 
@@ -22,7 +22,7 @@ Updated: 2026-11-18
 ## Phases
 
 - [ ] 01-seeded-parish-canvas — in progress
-  - [ ] epic-01-parish-blueprint-core — pending
+  - [x] epic-01-parish-blueprint-core — reviewed 2026-11-19
   - [ ] epic-02-parish-session-planner — pending
   - [ ] epic-03-parish-canvas-assembly — pending
 

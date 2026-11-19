@@ -2,6 +2,7 @@ namespace StayBehind.Core
 
 open System
 open System.Collections.Generic
+open System.Runtime.InteropServices
 
 module Interop =
     module CameraMath =
@@ -120,6 +121,15 @@ module Interop =
 
     let CreateNewOperation () : OperationState =
         InteropOperation.CreateNewOperation ()
+
+    let CreateNewParishOperation () : OperationState =
+        InteropOperation.CreateNewParishOperation ()
+
+    let CreateNewParishOperationWithSeed (seed: uint32) : OperationState =
+        InteropOperation.CreateNewParishOperationWithSeed seed
+
+    let TryGetParishBlueprint (op: OperationState, [<Out>] blueprint: byref<ParishBlueprintDto>) : bool =
+        InteropOperation.TryGetParishBlueprint(op, &blueprint)
 
     let BeginRaid (op: OperationState) : SimulationState =
         InteropOperation.BeginRaid op

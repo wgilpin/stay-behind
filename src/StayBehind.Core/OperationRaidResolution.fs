@@ -195,7 +195,7 @@ module OperationRaidResolution =
                 | Some s -> not s.IsDead && s.Hp > 0
                 | None -> false)
         let wonOperation =
-            isVictory && isRelayRigged raid && not allDead && hasLivingSurvivor
+            op.Parish.IsNone && isVictory && isRelayRigged raid && not allDead && hasLivingSurvivor
         let nextOutcome =
             if allDead then
                 OperationOutcome.OperationDefeat
