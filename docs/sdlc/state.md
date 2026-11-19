@@ -26,7 +26,10 @@ Updated: 2026-11-19
   - [x] epic-02-parish-session-planner — merged 2026-11-19
   - [x] epic-03-parish-canvas-assembly — merged 2026-11-19
 
-- [ ] 02-fog-and-recce — pending
+- [ ] 02-fog-and-recce — in progress
+  - [ ] epic-01-parish-persistence-stashes — pending
+  - [ ] epic-02-prewar-fog-recce — pending
+  - [ ] epic-03-scavenge-cottage-scenes — pending
 
 - [ ] 03-garrison-and-qrf — pending
 
