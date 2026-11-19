@@ -60,6 +60,9 @@ type TacticalFixtureSnapshotDto =
       IsLocked: bool
       IsOpen: bool
       TimerRemainingSeconds: float32 }
+    member this.IsDestroyed =
+        this.State = TacticalFixtureStateKind.DestroyedSilent
+        || this.State = TacticalFixtureStateKind.DestroyedBlast
 
 [<Struct>]
 type SimEventDto =

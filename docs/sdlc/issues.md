@@ -134,10 +134,10 @@ Extracting immediately at `BaseEntranceZone` (`Simulation.fs`, `OperationRaidFol
 ## ISS-16 — Split OperationRaidFold.fs by extracting parish raid-fold persistence into ParishFold.fs
 
 **Raised:** 2026-11-19
-**Status:** open
-**Lands in:** unplanned
+**Status:** fixed 2026-11-19
+**Lands in:** epic-01-parish-persistence-stashes
 
-From `epic-01-parish-blueprint-core` review (`pass with follow-ups`). `src/StayBehind.Core/OperationRaidFold.fs` grew from `491` to `515` lines without being split (`architecture.md` line 12 calls for splitting touched over-cap files on first touch); extract parish raid-fold persistence into `ParishFold.fs` before adding Phase 02 parish persistence logic.
+From `epic-01-parish-blueprint-core` review (`pass with follow-ups`). `src/StayBehind.Core/OperationRaidFold.fs` grew from `491` to `515` lines without being split (`architecture.md` line 12 calls for splitting touched over-cap files on first touch); extracted parish hydration and post-raid fold persistence (`FixtureStates`, `FieldStashes`, `DiscoveredOccupationIds`, `PersistentContainers`, off-map PE8 alert) into `src/StayBehind.Core/ParishFold.fs`.
 
 
 ## ISS-17 — Remove direct Microsoft.FSharp.Core OptionModule usage in OperationSession.cs

@@ -25,6 +25,15 @@ module internal InteropOperation =
             blueprint <- Unchecked.defaultof<ParishBlueprintDto>
             false
 
+    let TryGetParishState (op: OperationState, [<Out>] parishState: byref<ParishStateDto>) : bool =
+        match op.Parish with
+        | Some parish ->
+            parishState <- InteropParishMapping.toParishStateDto parish
+            true
+        | None ->
+            parishState <- Unchecked.defaultof<ParishStateDto>
+            false
+
     let BeginRaid (op: OperationState) : SimulationState =
         Operation.beginRaid op
 
@@ -295,6 +304,15 @@ module internal InteropOperation =
                     |> Seq.map (snd >> toLootNodeSnapshotDto)
                     |> Seq.toArray
 
+        let openBreachIds, destroyedFixtureIds, discoveredOccupationIds =
+            match op.Parish with
+            | Some parish ->
+                InteropParishMapping.openBreachIds parish,
+                InteropParishMapping.destroyedFixtureIds parish,
+                parish.DiscoveredOccupationIds |> Set.toArray
+            | None ->
+                Array.empty, Array.empty, Array.empty
+
         OperationSnapshotDto(
             op.Day,
             op.MaxDays,
@@ -323,4 +341,7 @@ module internal InteropOperation =
             targetRecipePath,
             op.Grenades,
             op.Armoury,
-            op.Parish.IsSome)
+            op.Parish.IsSome,
+            openBreachIds,
+            destroyedFixtureIds,
+            discoveredOccupationIds)

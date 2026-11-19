@@ -6,6 +6,7 @@ module ParishGenerator =
     let ParishBounds = MapBounds.create -90.0f 90.0f -120.0f 120.0f
 
     let private PoiHalfExtent = 30.0f
+    let private ScavengeCottageHalfExtent = 10.0f
     let private MinObToGarrisonDistance = 150.0f
 
     let aabbOverlaps (a: MapBounds) (b: MapBounds) : bool =
@@ -98,12 +99,82 @@ module ParishGenerator =
                 a.X + (b.X - a.X) * t
         | None -> 0.0f
 
-    let private makePoi (instanceId: string) (chunkId: string) (origin: Vec3) (rotDeg: int) : PlacedPoiSpec =
+    let private makePoiWithHalfExtent
+        (instanceId: string)
+        (chunkId: string)
+        (origin: Vec3)
+        (rotDeg: int)
+        (halfExtent: float32)
+        : PlacedPoiSpec =
         { InstanceId = instanceId
           ChunkId = chunkId
           Origin = origin
           RotationDegrees = rotDeg
-          FootprintAabb = aabbFromCenter origin PoiHalfExtent PoiHalfExtent }
+          FootprintAabb = aabbFromCenter origin halfExtent halfExtent }
+
+    let private makePoi (instanceId: string) (chunkId: string) (origin: Vec3) (rotDeg: int) : PlacedPoiSpec =
+        makePoiWithHalfExtent instanceId chunkId origin rotDeg PoiHalfExtent
+
+    let private placeScavengeCottages
+        (rng0: DeterministicRng)
+        (mainRoad: RoadPolyline)
+        (allRoads: RoadPolyline list)
+        (fixedPoiBoxes: MapBounds list)
+        : PlacedPoiSpec list * DeterministicRng =
+        let countRoll, r1 = DeterministicRng.nextUInt32 rng0
+        let startRoll, r2 = DeterministicRng.nextUInt32 r1
+        let targetCount = 2 + int (countRoll % 2u)
+        let candidateSlots =
+            [ -43.0f, -1.0f
+              43.0f, 1.0f
+              -43.0f, 1.0f
+              43.0f, -1.0f
+              -24.0f, -1.0f
+              24.0f, 1.0f
+              -24.0f, 1.0f
+              24.0f, -1.0f
+              -68.0f, -1.0f
+              68.0f, 1.0f
+              -68.0f, 1.0f
+              68.0f, -1.0f ]
+        let offset = int (startRoll % uint32 candidateSlots.Length)
+        let rotatedSlots =
+            [ for i in 0 .. candidateSlots.Length - 1 -> candidateSlots.[(i + offset) % candidateSlots.Length] ]
+
+        let mutable rng = r2
+        let mutable placed : PlacedPoiSpec list = []
+
+        for zBase, sideSign in rotatedSlots do
+            if placed.Length < targetCount then
+                let zJitter, rNext1 = nextRange rng -1.5f 1.5f
+                let setback, rNext2 = nextRange rNext1 1.5f 3.5f
+                rng <- rNext2
+
+                let z = zBase + zJitter
+                let roadX = interpolateRoadX mainRoad.Points z
+                let offsetX = mainRoad.WidthMeters * 0.5f + ScavengeCottageHalfExtent + setback
+                let origin = Vec3.create (roadX + sideSign * offsetX) 0.0f z
+                let box = aabbFromCenter origin ScavengeCottageHalfExtent ScavengeCottageHalfExtent
+                let paddedBox = expandAabb box 1.0f
+
+                let insideBounds = aabbInside ParishBounds box
+                let clearsFixedPois = fixedPoiBoxes |> List.forall (fun p -> not (aabbOverlaps paddedBox p))
+                let clearsCottages = placed |> List.forall (fun c -> not (aabbOverlaps paddedBox c.FootprintAabb))
+                let clearsRoads = allRoads |> List.forall (fun rd -> aabbClearsRoad box rd 0.75f)
+
+                if insideBounds && clearsFixedPois && clearsCottages && clearsRoads then
+                    let idx = placed.Length + 1
+                    let rotDeg = if sideSign < 0.0f then 90 else 270
+                    let spec =
+                        makePoiWithHalfExtent
+                            (sprintf "scavenge_cottage_%02d" idx)
+                            ParishIds.ScavengeCottagePoiChunkId
+                            origin
+                            rotDeg
+                            ScavengeCottageHalfExtent
+                    placed <- placed @ [ spec ]
+
+        placed, rng
 
     let private buildRoadsideShells
         (rng0: DeterministicRng)
@@ -180,6 +251,14 @@ module ParishGenerator =
                 |> List.forall (fun v ->
                     v.X >= bp.Bounds.MinX && v.X <= bp.Bounds.MaxX && v.Z >= bp.Bounds.MinZ && v.Z <= bp.Bounds.MaxZ))
 
+        let cottages =
+            bp.Pois
+            |> List.filter (fun p -> String.Equals(p.ChunkId, ParishIds.ScavengeCottagePoiChunkId, StringComparison.OrdinalIgnoreCase))
+        let cottagesValid =
+            cottages.Length >= 2
+            && cottages.Length <= 3
+            && (cottages |> List.forall (fun c -> bp.Roads |> List.forall (fun r -> aabbClearsRoad c.FootprintAabb r 0.5f)))
+
         let shellsValid =
             bp.RoadsideShells.Length >= 4
             && (bp.RoadsideShells
@@ -188,7 +267,7 @@ module ParishGenerator =
                     && (allPois |> List.forall (fun p -> not (aabbOverlaps s.FootprintAabb p.FootprintAabb)))
                     && (bp.Roads |> List.forall (fun r -> aabbClearsRoad s.FootprintAabb r 0.5f))))
 
-        obDist >= MinObToGarrisonDistance && poisInside && poisDisjoint && roadsValid && buaValid && shellsValid
+        obDist >= MinObToGarrisonDistance && poisInside && poisDisjoint && roadsValid && buaValid && cottagesValid && shellsValid
 
     let private buildCandidate (seed: uint32) (attemptSeed: uint32) : ParishBlueprint =
         let rng0 = DeterministicRng.create attemptSeed
@@ -219,7 +298,7 @@ module ParishGenerator =
         let garrison = makePoi ParishIds.RussianGarrisonPoiInstanceId ParishIds.RussianGarrisonPoiChunkId (Vec3.create garrisonX 0.0f garrisonZ) 180
         let farmPoi = makePoi ParishIds.FarmsteadPoiInstanceId ParishIds.FarmsteadPoiChunkId farmOrigin farmRot
         let relayPoi = makePoi ParishIds.RoadsideRelayPoiInstanceId ParishIds.RoadsideRelayPoiChunkId relayOrigin relayRot
-        let pois = [ farmPoi; relayPoi ]
+        let fixedPois = [ farmPoi; relayPoi ]
 
         let bend1X, rng12 = nextRange rng11 -5.0f 5.0f
         let bend2X, rng13 = nextRange rng12 -5.0f 5.0f
@@ -254,11 +333,17 @@ module ParishGenerator =
               Vec3.create -22.0f 0.0f 46.0f
               Vec3.create -24.0f 0.0f 0.0f ]
 
+        let fixedPoiBoxes =
+            ([ woodlandOb; garrison ] @ fixedPois)
+            |> List.map (fun p -> p.FootprintAabb)
+
+        let cottages, rng16 = placeScavengeCottages rng15 mainRoad roads fixedPoiBoxes
+        let pois = fixedPois @ cottages
         let allPoiBoxes =
             ([ woodlandOb; garrison ] @ pois)
             |> List.map (fun p -> p.FootprintAabb)
 
-        let shells, _ = buildRoadsideShells rng15 mainRoad roads allPoiBoxes
+        let shells, _ = buildRoadsideShells rng16 mainRoad roads allPoiBoxes
 
         { Seed = seed
           Bounds = ParishBounds
@@ -274,6 +359,9 @@ module ParishGenerator =
         let garrison = makePoi ParishIds.RussianGarrisonPoiInstanceId ParishIds.RussianGarrisonPoiChunkId (Vec3.create 0.0f 0.0f -86.0f) 180
         let farmPoi = makePoi ParishIds.FarmsteadPoiInstanceId ParishIds.FarmsteadPoiChunkId (Vec3.create -56.0f 0.0f 6.0f) 0
         let relayPoi = makePoi ParishIds.RoadsideRelayPoiInstanceId ParishIds.RoadsideRelayPoiChunkId (Vec3.create 56.0f 0.0f -6.0f) 180
+        let cottage1 = makePoiWithHalfExtent "scavenge_cottage_01" ParishIds.ScavengeCottagePoiChunkId (Vec3.create -14.5f 0.0f -43.0f) 90 ScavengeCottageHalfExtent
+        let cottage2 = makePoiWithHalfExtent "scavenge_cottage_02" ParishIds.ScavengeCottagePoiChunkId (Vec3.create 14.5f 0.0f 43.0f) 270 ScavengeCottageHalfExtent
+        let pois = [ farmPoi; relayPoi; cottage1; cottage2 ]
         let mainRoad : RoadPolyline =
             { Id = "road-main"
               WidthMeters = 6.0f
@@ -283,7 +371,7 @@ module ParishGenerator =
               WidthMeters = 5.0f
               Points = [ Vec3.create -20.0f 0.0f 0.0f; Vec3.create 20.0f 0.0f 0.0f ] }
         let roads = [ mainRoad; crossRoad ]
-        let allPoiBoxes = [ woodlandOb.FootprintAabb; garrison.FootprintAabb; farmPoi.FootprintAabb; relayPoi.FootprintAabb ]
+        let allPoiBoxes = ([ woodlandOb; garrison ] @ pois) |> List.map (fun p -> p.FootprintAabb)
         let shells, _ = buildRoadsideShells (DeterministicRng.create 1u) mainRoad roads allPoiBoxes
         { Seed = seed
           Bounds = ParishBounds
@@ -295,7 +383,7 @@ module ParishGenerator =
               Vec3.create -22.0f 0.0f 46.0f ]
           WoodlandOb = woodlandOb
           RussianGarrison = garrison
-          Pois = [ farmPoi; relayPoi ]
+          Pois = pois
           RoadsideShells = shells }
 
     let generate (seed: uint32) : ParishBlueprint =
@@ -319,18 +407,53 @@ module ParishGenerator =
             fullId, { node with Id = fullId })
         |> Map.ofSeq
 
+    let private seedScavengeCottageContainers (seed: uint32) (cottageIndex: int) : Map<NodeId, LootNode> =
+        let rng0 = DeterministicRng.create (seed + uint32 (cottageIndex * 313 + 701))
+        let r0, rng1 = DeterministicRng.nextUInt32 rng0
+        let r1, rng2 = DeterministicRng.nextUInt32 rng1
+        let r2, _ = DeterministicRng.nextUInt32 rng2
+        let extraSupply =
+            match int (r2 % 3u) with
+            | 0 -> { Kind = SupplyKind.Fuel; Quantity = 1 }
+            | 1 -> { Kind = SupplyKind.Batteries; Quantity = 1 }
+            | _ -> { Kind = SupplyKind.Ammo22Lr; Quantity = 10 }
+        let nodes =
+            [ { Id = NodeId "loot-pantry"
+                Kind = LootNodeKind.Container
+                Position = Vec3.create -3.5f 0.0f -2.0f
+                Label = "Cottage Pantry"
+                Contents =
+                  [ { Kind = SupplyKind.Rations; Quantity = 1 + int (r0 % 2u) }
+                    extraSupply ]
+                SearchDurationSeconds = Logistics.DefaultContainerSearchSeconds
+                IsCorpseDiscovered = false
+                CheckInRemainingSeconds = None }
+              { Id = NodeId "loot-study"
+                Kind = LootNodeKind.Container
+                Position = Vec3.create 3.5f 0.0f 2.0f
+                Label = "Cottage Study"
+                Contents =
+                  [ { Kind = SupplyKind.Meds; Quantity = 1 + int (r1 % 2u) }
+                    { Kind = SupplyKind.Ammo556; Quantity = 15 } ]
+                SearchDurationSeconds = Logistics.DefaultContainerSearchSeconds
+                IsCorpseDiscovered = false
+                CheckInRemainingSeconds = None } ]
+        nodes |> List.map (fun n -> n.Id, n) |> Map.ofList
+
     let seedPersistentContainers (seed: uint32) (blueprint: ParishBlueprint) : Map<NodeId, LootNode> =
         blueprint.Pois
         |> List.fold
-            (fun acc poi ->
-                let seeded =
-                    if String.Equals(poi.ChunkId, ParishIds.FarmsteadPoiChunkId, StringComparison.OrdinalIgnoreCase) then
-                        Logistics.seedFarmsteadContainers seed
-                        |> namespaceContainers poi.InstanceId
-                    elif String.Equals(poi.ChunkId, ParishIds.RoadsideRelayPoiChunkId, StringComparison.OrdinalIgnoreCase) then
-                        Logistics.seedRoadsideRelayContainers (seed + 101u)
-                        |> namespaceContainers poi.InstanceId
-                    else
-                        Map.empty
-                Map.fold (fun m k v -> Map.add k v m) acc seeded)
-            Map.empty
+            (fun (acc, cottageIdx) poi ->
+                if String.Equals(poi.ChunkId, ParishIds.FarmsteadPoiChunkId, StringComparison.OrdinalIgnoreCase) then
+                    let seeded = Logistics.seedFarmsteadContainers seed |> namespaceContainers poi.InstanceId
+                    Map.fold (fun m k v -> Map.add k v m) acc seeded, cottageIdx
+                elif String.Equals(poi.ChunkId, ParishIds.RoadsideRelayPoiChunkId, StringComparison.OrdinalIgnoreCase) then
+                    let seeded = Logistics.seedRoadsideRelayContainers (seed + 101u) |> namespaceContainers poi.InstanceId
+                    Map.fold (fun m k v -> Map.add k v m) acc seeded, cottageIdx
+                elif String.Equals(poi.ChunkId, ParishIds.ScavengeCottagePoiChunkId, StringComparison.OrdinalIgnoreCase) then
+                    let seeded = seedScavengeCottageContainers seed cottageIdx |> namespaceContainers poi.InstanceId
+                    Map.fold (fun m k v -> Map.add k v m) acc seeded, cottageIdx + 1
+                else
+                    acc, cottageIdx)
+            (Map.empty, 1)
+        |> fst

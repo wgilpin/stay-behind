@@ -89,6 +89,7 @@ module ParishIds =
     let RoadsideRelayPoiChunkId = "roadside_relay_poi"
     let RussianGarrisonPoiInstanceId = "russian_garrison_poi"
     let RussianGarrisonPoiChunkId = "russian_garrison_poi"
+    let ScavengeCottagePoiChunkId = "scavenge_cottage_poi"
 
     let namespaceNodeId (instanceId: string) (localNodeId: NodeId) : NodeId =
         let raw = NodeId.value localNodeId

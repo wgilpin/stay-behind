@@ -208,4 +208,5 @@ module internal InteropSnapshotMapping =
             SortieResolution.isUntouchedSortie state,
             SortieResolution.canScrubSortie state,
             state.IsSortieScrubbed,
-            SortieResolution.classifyExtractionTier state)
+            SortieResolution.classifyExtractionTier state,
+            state.DiscoveredOccupationIds |> Set.toArray)

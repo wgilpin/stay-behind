@@ -1,0 +1,153 @@
+namespace StayBehind.Core
+
+open System
+
+/// Parish-specific raid hydration and post-raid folding extracted from OperationRaidFold (ISS-16).
+module ParishFold =
+    let isFieldStashId (nodeId: NodeId) : bool =
+        (NodeId.value nodeId).StartsWith("field-stash-", StringComparison.Ordinal)
+
+    let private nextFieldStashId (day: int) (existing: Map<NodeId, LootNode>) : NodeId =
+        let rec loop n =
+            let candidate = NodeId $"field-stash-d{day}-{n}"
+            if Map.containsKey candidate existing then loop (n + 1) else candidate
+        loop 1
+
+    let hydrateLootNodes
+        (parish: ParishSectorState)
+        (mapDef: RaidMapDefinition)
+        : Map<NodeId, LootNode> =
+        let boundContainers =
+            parish.PersistentContainers
+            |> Map.toSeq
+            |> Seq.choose (fun (nodeId, node) ->
+                match Map.tryFind nodeId mapDef.LootAnchors with
+                | Some anchorPos -> Some(nodeId, { node with Position = anchorPos })
+                | None -> None)
+            |> Map.ofSeq
+
+        let withStashes =
+            parish.FieldStashes
+            |> Map.fold
+                (fun acc stashId stashNode ->
+                    if List.isEmpty stashNode.Contents then acc
+                    else Map.add stashId stashNode acc)
+                boundContainers
+
+        match mapDef.CommsRelayAnchor with
+        | Some relayPos ->
+            let relayNode = { Logistics.createCommsRelayNode () with Position = relayPos }
+            Map.add Logistics.CommsRelayNodeId relayNode withStashes
+        | None -> withStashes
+
+    let hydrateTacticalFixtures
+        (parish: ParishSectorState)
+        (mapFixtures: Map<NodeId, TacticalFixture>)
+        : Map<NodeId, TacticalFixture> =
+        mapFixtures
+        |> Map.map (fun nodeId fixture ->
+            match Map.tryFind nodeId parish.FixtureStates with
+            | Some persistedState -> { fixture with State = persistedState }
+            | None -> fixture)
+
+    let postBlastAlertBonus (raid: SimulationState) : int =
+        let hasArmedPe8 =
+            raid.TacticalFixtures
+            |> Map.exists (fun _ f ->
+                match f.State with
+                | DelayArmed _ -> true
+                | _ -> false)
+        if hasArmedPe8 then Sabotage.PostBlastAlertBonus else 0
+
+    let private persistedFixtureState (resolveArmed: bool) (fixture: TacticalFixture) : TacticalFixtureState option =
+        match fixture.State with
+        | TacticalFixtureState.Open -> Some TacticalFixtureState.Open
+        | TacticalFixtureState.DestroyedSilent -> Some TacticalFixtureState.DestroyedSilent
+        | TacticalFixtureState.DestroyedBlast -> Some TacticalFixtureState.DestroyedBlast
+        | TacticalFixtureState.DelayArmed _ when resolveArmed -> Some TacticalFixtureState.DestroyedBlast
+        | TacticalFixtureState.BurningThermite _ when resolveArmed -> Some TacticalFixtureState.DestroyedSilent
+        | _ -> None
+
+    let private foldFixtureStates
+        (raid: SimulationState)
+        (existing: Map<NodeId, TacticalFixtureState>)
+        : Map<NodeId, TacticalFixtureState> =
+        let isUntouchedScrub = raid.IsSortieScrubbed && SortieResolution.isUntouchedSortie raid
+        let resolveArmed = raid.Outcome <> InProgress && not isUntouchedScrub
+        raid.TacticalFixtures
+        |> Map.fold
+            (fun acc nodeId fixture ->
+                match persistedFixtureState resolveArmed fixture with
+                | Some nextState -> Map.add nodeId nextState acc
+                | None -> acc)
+            existing
+
+    let private foldContainers
+        (raid: SimulationState)
+        (parish: ParishSectorState)
+        : Map<NodeId, LootNode> =
+        raid.LootNodes
+        |> Map.fold
+            (fun acc nodeId node ->
+                if node.Kind = LootNodeKind.Container
+                   && not (isFieldStashId nodeId)
+                   && not (Map.containsKey nodeId parish.FieldStashes) then
+                    Map.add nodeId node acc
+                else
+                    acc)
+            parish.PersistentContainers
+
+    let private foldFieldStashes
+        (op: OperationState)
+        (raid: SimulationState)
+        (parish: ParishSectorState)
+        : Map<NodeId, LootNode> =
+        let updatedExisting =
+            parish.FieldStashes
+            |> Map.fold
+                (fun acc stashId stashNode ->
+                    match Map.tryFind stashId raid.LootNodes with
+                    | Some updatedNode ->
+                        if List.isEmpty updatedNode.Contents then acc
+                        else Map.add stashId { stashNode with Contents = updatedNode.Contents } acc
+                    | None ->
+                        if List.isEmpty stashNode.Contents then acc
+                        else Map.add stashId stashNode acc)
+                Map.empty
+
+        let isLivingExtraction =
+            match raid.Outcome with
+            | Victory(extracted, _) ->
+                not (List.isEmpty extracted)
+                && not (raid.IsSortieScrubbed && SortieResolution.isUntouchedSortie raid)
+            | _ -> false
+
+        if not isLivingExtraction then
+            updatedExisting
+        else
+            match OperationRaidResolution.tryExtractUnrecoveredFieldCache raid with
+            | Some(cachePos, loot) when not (List.isEmpty loot) ->
+                let stashId = nextFieldStashId op.Day updatedExisting
+                let stashNode : LootNode =
+                    { Id = stashId
+                      Kind = LootNodeKind.Container
+                      Position = cachePos
+                      Label = $"Field Stash (Day {op.Day})"
+                      Contents = loot
+                      SearchDurationSeconds = Logistics.DefaultContainerSearchSeconds
+                      IsCorpseDiscovered = false
+                      CheckInRemainingSeconds = None }
+                Map.add stashId stashNode updatedExisting
+            | _ -> updatedExisting
+
+    let foldParishAfterRaid
+        (op: OperationState)
+        (raid: SimulationState)
+        (parish: ParishSectorState)
+        : ParishSectorState =
+        { parish with
+            PersistentContainers = foldContainers raid parish
+            FieldStashes = foldFieldStashes op raid parish
+            FixtureStates = foldFixtureStates raid parish.FixtureStates
+            DiscoveredOccupationIds = Set.union parish.DiscoveredOccupationIds raid.DiscoveredOccupationIds
+            IsRelaySabotaged = parish.IsRelaySabotaged || SortieResolution.isPrimarySabotageComplete raid }
