@@ -33,6 +33,7 @@ module internal SimulationCorpseAlert =
             || memberState.Awareness >= Acoustics.DefaultInvestigateAwareness)
 
     let stepCorpseDiscoveryAndCheckIns
+        (isParishRaid: bool)
         (dt: float32)
         (effectiveSightRange: float32)
         (enableQrfTimer: bool)
@@ -122,12 +123,18 @@ module internal SimulationCorpseAlert =
                                     |> Option.bind (fun pid -> Map.tryFind pid accPatrol)
                                     |> Option.map (fun m -> m.PostAnchor)
                                     |> Option.defaultValue node.Position
+                                let eventPrefixOpt =
+                                    patrolIdOpt
+                                    |> Option.bind (fun pid -> ParishIds.tryInstancePrefix (ActorId.value pid))
+                                    |> Option.orElseWith (fun () -> ParishIds.tryInstancePrefix nodeStr)
                                 let expiredNode = { node with CheckInRemainingSeconds = None }
                                 let nextLoot = Map.add nodeId expiredNode accLoot
                                 let nextPatrol =
                                     accPatrol
-                                    |> Map.map (fun _ m ->
-                                        if not m.IsQrfMember && canRespondToIndirectAlert m then
+                                    |> Map.map (fun pid m ->
+                                        if not m.IsQrfMember
+                                           && canRespondToIndirectAlert m
+                                           && ParishIds.isWithinLocalAlertScope isParishRaid postAnchor eventPrefixOpt pid m.Position then
                                             setPatrolInvestigating postAnchor m
                                         else
                                             m)

@@ -433,6 +433,7 @@ module internal SimulationPresets =
           BaseEntrance = None
           BaseExposure = None
           QrfEntryAnchors = []
+          GarrisonQrfAnchor = None
           RetreatExits = []
           StagedDemolitionParts = 0
           StagedRelayCodes = 0
@@ -568,9 +569,15 @@ module internal SimulationPresets =
 
         { baseState with
             SiteId = def.SiteId
+            QrfTriggerDurationSeconds =
+                if ParishIds.isParishSiteId def.SiteId then
+                    ParishIds.ParishBaseQrfSeconds
+                else
+                    baseState.QrfTriggerDurationSeconds
             MapBounds = MapBounds.create def.Bounds.MinX def.Bounds.MaxX def.Bounds.MinZ def.Bounds.MaxZ
             BaseEntrance = Some def.BaseEntrance
             QrfEntryAnchors = def.QrfEntryAnchors
+            GarrisonQrfAnchor = def.GarrisonQrfAnchor
             RetreatExits = def.RetreatExits
             Weather = WeatherCondition.Clear
             Roe = SquadRoe.WeaponsTight

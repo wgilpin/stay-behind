@@ -80,6 +80,42 @@ type OperationState =
 module ParishIds =
     let ParishMaxDays = 14
     let DefaultGarrisonReserve = 28
+    let ParishSectorSiteId = "parish_sector"
+    let ParishLocalAlertRadiusMeters = 85.0f
+    let ParishBaseQrfSeconds = 25.0f
+    let ParishMaxLivingActiveEnemies = 20
+
+    let isParishSiteId (siteId: string) : bool =
+        not (String.IsNullOrWhiteSpace siteId)
+        && String.Equals(siteId, ParishSectorSiteId, StringComparison.OrdinalIgnoreCase)
+
+    let tryInstancePrefix (rawId: string) : string option =
+        if String.IsNullOrWhiteSpace rawId then
+            None
+        else
+            let sep = rawId.IndexOf(':')
+            if sep > 0 && sep + 1 < rawId.Length then
+                Some(rawId.Substring(0, sep))
+            else
+                None
+
+    let isWithinLocalAlertScope
+        (isParishRaid: bool)
+        (eventPos: Vec3)
+        (eventPrefixOpt: string option)
+        (memberId: ActorId)
+        (memberPos: Vec3)
+        : bool =
+        if not isParishRaid then
+            true
+        else
+            let distOk =
+                Vec3.distance (Vec3.flattenXZ memberPos) (Vec3.flattenXZ eventPos) <= ParishLocalAlertRadiusMeters
+            let prefixOk =
+                match eventPrefixOpt, tryInstancePrefix (ActorId.value memberId) with
+                | Some ep, Some mp -> String.Equals(ep, mp, StringComparison.Ordinal)
+                | _ -> false
+            distOk || prefixOk
 
     let WoodlandBaseInstanceId = "woodland_base"
     let WoodlandBaseChunkId = "woodland_base"

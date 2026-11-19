@@ -502,6 +502,7 @@ module internal InteropSimulationConfigs =
           ReinforcementSpawns = toPatrolAiSpawns dto.ReinforcementSpawns
           CampfirePosition = if dto.HasCampfire then Some dto.CampfirePosition else None
           QrfEntryAnchors = qrfAnchors
+          GarrisonQrfAnchor = None
           RetreatExits = retreatExits
           LootAnchors = lootAnchors
           CommsRelayAnchor = if dto.HasCommsRelay then Some dto.CommsRelayAnchor else None

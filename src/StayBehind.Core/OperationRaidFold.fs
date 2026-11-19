@@ -64,7 +64,12 @@ module OperationRaidFold =
 
     let private raidProfileForMapAndAlert (mapDef: RaidMapDefinition) (parishAlert: int) : AlertRaidProfile =
         let manifest = SiteManifest.getOrDefault mapDef.SiteId
-        let rCount, hp, dmg, goal, useCampfire, qrf = alertTierValues parishAlert manifest.BaseQrfSeconds
+        let baseQrf =
+            if ParishIds.isParishSiteId mapDef.SiteId then
+                ParishIds.ParishBaseQrfSeconds
+            else
+                manifest.BaseQrfSeconds
+        let rCount, hp, dmg, goal, useCampfire, qrf = alertTierValues parishAlert baseQrf
         let baseBivouac =
             if not (List.isEmpty mapDef.BivouacPatrolSpawns) then
                 mapDef.BivouacPatrolSpawns
@@ -123,6 +128,7 @@ module OperationRaidFold =
         (bounds: MapBounds option)
         (baseEntrance: BaseEntranceZone option)
         (qrfEntryAnchors: Vec3 list)
+        (garrisonQrfAnchor: Vec3 option)
         (retreatExits: Vec3 list)
         (lootNodes: Map<NodeId, LootNode>)
         (tacticalFixtures: Map<NodeId, TacticalFixture>)
@@ -305,9 +311,15 @@ module OperationRaidFold =
             TacticalFixtures = tacticalFixtures
             RaidSite = site
             SiteId = siteId
+            QrfTriggerDurationSeconds =
+                if ParishIds.isParishSiteId siteId then
+                    profile.QrfDurationSeconds
+                else
+                    baseState.QrfTriggerDurationSeconds
             MapBounds = bounds |> Option.defaultValue baseState.MapBounds
             BaseEntrance = baseEntrance
             QrfEntryAnchors = qrfEntryAnchors
+            GarrisonQrfAnchor = garrisonQrfAnchor
             RetreatExits = retreatExits
             StagedDemolitionParts = max 0 op.Supplies.DemolitionParts
             StagedRelayCodes = max 0 (op.Supplies.RelayCodes - carriedInPocket.RelayCodes)
@@ -339,6 +351,7 @@ module OperationRaidFold =
             None
             None
             []
+            None
             []
             lootNodes
             Map.empty
@@ -375,7 +388,7 @@ module OperationRaidFold =
         let hydrated =
             buildHydratedRaidState
                 op effectiveSite effectiveSiteId mapDef.SquadSpawns profile retreatExit
-                (Some bounds) (Some mapDef.BaseEntrance) mapDef.QrfEntryAnchors mapDef.RetreatExits
+                (Some bounds) (Some mapDef.BaseEntrance) mapDef.QrfEntryAnchors mapDef.GarrisonQrfAnchor mapDef.RetreatExits
                 lootNodes tacticalFixtures
         { hydrated with DiscoveredOccupationIds = discoveredIds }
 

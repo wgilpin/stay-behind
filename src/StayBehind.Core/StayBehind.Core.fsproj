@@ -22,6 +22,7 @@
     <Compile Include="Sabotage.fs" />
     <Compile Include="Ai.fs" />
     <Compile Include="SimulationPresets.fs" />
+    <Compile Include="ParishCottages.fs" />
     <Compile Include="ParishGenerator.fs" />
     <Compile Include="SquadFormation.fs" />
     <Compile Include="AmbushOrdnance.fs" />
@@ -32,6 +33,7 @@
     <Compile Include="SimulationCommands.fs" />
     <Compile Include="SimulationInteractions.fs" />
     <Compile Include="SimulationSoldiers.fs" />
+    <Compile Include="QrfPursuer.fs" />
     <Compile Include="QrfWave.fs" />
     <Compile Include="SimulationPatrolAlert.fs" />
     <Compile Include="SimulationPatrolFallback.fs" />

@@ -310,8 +310,10 @@ module Simulation =
                 patrolAfterSoldierFireRaw
                 |> Suppression.applySoldierShotsToPatrol input.Sensors.Sightlines suppressiveShots
 
+            let isParishRaid = ParishIds.isParishSiteId stateAfterCommands.SiteId
             let patrolAfterSoldierFireRaw2, rngAfterSoldierFire =
                 applyAcousticEvents
+                    isParishRaid
                     (Ai.usesTacticalAwareness stateAfterCommands.PatrolGoal)
                     effectiveSightRange
                     input.Sensors.Sightlines
@@ -319,7 +321,7 @@ module Simulation =
                     patrolAfterSoldierSuppression
                     rngAfterSoldierFireRaw
 
-            let activeGrenadesAfterStep, patrolAfterSoldierFire, lootNodesAfterGrenades, revEventsAfterGrenades =
+            let activeGrenadesAfterStep, patrolAfterGrenadesRaw, lootNodesAfterGrenades, revEventsAfterGrenades =
                 Grenades.stepActiveGrenades
                     input.DeltaSeconds
                     input.Sensors.Sightlines
@@ -327,6 +329,9 @@ module Simulation =
                     patrolAfterSoldierFireRaw2
                     lootNodesAfterShots
                     revAfterSoldierFire
+
+            let patrolAfterSoldierFire =
+                applyBlastInvestigation isParishRaid revEventsAfterGrenades patrolAfterGrenadesRaw
 
             let soldiersAfterAttackClear =
                 firedSoldiers
@@ -481,6 +486,7 @@ module Simulation =
             let patrolAfterDiscovery, lootNodesAfterDiscovery, nextRadioConfirmRaw, radioConfirmedNow, revEventsAfterDiscovery =
                 if outcome = InProgress then
                     stepCorpseDiscoveryAndCheckIns
+                        isParishRaid
                         input.DeltaSeconds
                         effectiveSightRange
                         stateAfterCommands.EnableQrfTimer

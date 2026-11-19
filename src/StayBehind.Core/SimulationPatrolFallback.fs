@@ -8,48 +8,77 @@ module internal SimulationPatrolFallback =
         (isPatrolRouted: bool)
         (patrolAfterSoldierFire: Map<ActorId, PatrolMemberState>)
         : Map<ActorId, PatrolMemberState> * PatrolFallbackState * float32 * bool =
+        let isParishRaid = ParishIds.isParishSiteId stateAfterCommands.SiteId
         let garrisonPatrol =
             patrolAfterSoldierFire
             |> Map.filter (fun _ m -> not m.IsQrfMember)
 
-        let downedPatrolCount =
+        let downedGarrison =
             garrisonPatrol
+            |> Map.filter (fun _ m -> m.Hp <= 0)
+
+        let isInCasualtyScope (pid: ActorId) (m: PatrolMemberState) : bool =
+            if not isParishRaid then
+                true
+            else
+                downedGarrison
+                |> Map.exists (fun dId dMember ->
+                    let dPrefix = ParishIds.tryInstancePrefix (ActorId.value dId)
+                    ParishIds.isWithinLocalAlertScope true dMember.Position dPrefix pid m.Position)
+
+        let scopedGarrison =
+            if isParishRaid then
+                garrisonPatrol |> Map.filter isInCasualtyScope
+            else
+                garrisonPatrol
+
+        let downedPatrolCount =
+            scopedGarrison
             |> Map.filter (fun _ m -> m.Hp <= 0)
             |> Map.count
 
         let escapedBeforeStepCount =
-            garrisonPatrol
+            scopedGarrison
             |> Map.filter (fun _ m -> m.Hp > 0 && m.Posture = EscapedOffMap)
             |> Map.count
 
         let activePatrolIdsBeforeStep =
-            garrisonPatrol
+            scopedGarrison
             |> Map.toList
             |> List.choose (fun (id, m) ->
                 if m.Hp > 0 && m.Posture <> EscapedOffMap then Some id else None)
 
         let activePatrolCountBeforeStep = List.length activePatrolIdsBeforeStep
         let brokenPatrolCount = downedPatrolCount + escapedBeforeStepCount
+        let effectiveInitialCount =
+            if isParishRaid then
+                brokenPatrolCount + activePatrolCountBeforeStep
+            else
+                stateAfterCommands.InitialPatrolCount
 
         let runnersBreakTriggered =
             stateAfterCommands.EnablePatrolRunners
             && not isPatrolRouted
-            && stateAfterCommands.InitialPatrolCount >= 2
+            && effectiveInitialCount >= 2
             && downedPatrolCount >= 1
             && activePatrolCountBeforeStep > 0
             && (activePatrolCountBeforeStep <= 1
-                || brokenPatrolCount * 10 >= stateAfterCommands.InitialPatrolCount * 7)
+                || brokenPatrolCount * 10 >= effectiveInitialCount * 7)
 
         let patrolPreparedForRunners =
             if runnersBreakTriggered then
                 patrolAfterSoldierFire
-                |> Map.map (fun _ memberState ->
+                |> Map.map (fun id memberState ->
                     let isAlerted =
                         memberState.Awareness >= 1.0f
                         || memberState.Posture = Engaging
                         || memberState.Posture = FallingBack
                         || memberState.Posture = RunningOffMap
-                    if not memberState.IsQrfMember && memberState.Hp > 0 && memberState.Posture <> EscapedOffMap && isAlerted then
+                    if not memberState.IsQrfMember
+                       && memberState.Hp > 0
+                       && memberState.Posture <> EscapedOffMap
+                       && isAlerted
+                       && isInCasualtyScope id memberState then
                         { memberState with
                             Posture = RunningOffMap
                             Cover = None
@@ -74,32 +103,40 @@ module internal SimulationPatrolFallback =
             patrolPreparedForRunners
             |> Map.toList
             |> List.choose (fun (id, m) ->
-                if not m.IsQrfMember && m.Hp > 0 && m.Posture <> EscapedOffMap && m.Posture <> RunningOffMap then
+                if not m.IsQrfMember
+                   && m.Hp > 0
+                   && m.Posture <> EscapedOffMap
+                   && m.Posture <> RunningOffMap
+                   && isInCasualtyScope id m then
                     Some id
                 else
                     None)
 
         let hasAlertedGarrisonSurvivor =
             patrolPreparedForRunners
-            |> Map.exists (fun _ m ->
+            |> Map.exists (fun id m ->
                 not m.IsQrfMember
                 && m.Hp > 0
                 && m.Posture <> EscapedOffMap
                 && m.Posture <> RunningOffMap
+                && isInCasualtyScope id m
                 && (m.Awareness >= 1.0f || m.Posture = Engaging))
 
         let fallbackTriggeredNow =
             not isPatrolRouted
             && not runnersBreakTriggered
             && stateAfterCommands.PatrolFallbackState = PatrolFallbackState.NotTriggered
-            && stateAfterCommands.InitialPatrolCount >= 3
+            && effectiveInitialCount >= 3
             && downedPatrolCount >= 2
             && hasAlertedGarrisonSurvivor
             && not (List.isEmpty fallbackEligibleIds)
 
+        let fallbackEligibleSet = Set.ofList fallbackEligibleIds
+
         let sharedThreatPos =
             patrolPreparedForRunners
-            |> Map.tryPick (fun _ m -> m.KnownThreatPosition)
+            |> Map.tryPick (fun id m ->
+                if Set.contains id fallbackEligibleSet then m.KnownThreatPosition else None)
 
         let patrolPreparedForFallback, activeFallbackState, fallbackElapsedBeforeStep =
             if fallbackTriggeredNow then
@@ -107,10 +144,7 @@ module internal SimulationPatrolFallback =
                 let updated =
                     patrolPreparedForRunners
                     |> Map.map (fun id memberState ->
-                        if memberState.IsQrfMember
-                           || memberState.Hp <= 0
-                           || memberState.Posture = EscapedOffMap
-                           || memberState.Posture = RunningOffMap then
+                        if not (Set.contains id fallbackEligibleSet) then
                             memberState
                         else
                             let rally =
@@ -163,7 +197,11 @@ module internal SimulationPatrolFallback =
                     let regroupedPatrol =
                         steppedPatrolRaw
                         |> Map.map (fun id m ->
-                            if m.IsQrfMember || m.Hp <= 0 || m.Posture = EscapedOffMap || m.Posture = RunningOffMap then
+                            if m.IsQrfMember
+                               || m.Hp <= 0
+                               || m.Posture = EscapedOffMap
+                               || m.Posture = RunningOffMap
+                               || (ParishIds.isParishSiteId stateAfterCommands.SiteId && m.Posture <> FallingBack) then
                                 m
                             else
                                 let adjCover = Map.tryFind id sensors.AdjacentCover
