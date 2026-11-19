@@ -66,6 +66,10 @@ public sealed partial class OperationSessionCoordinator
 
     public string TargetRecipePath => CurrentSnapshot.TargetRecipePath;
 
+    public string[] OpenBreachIds => CurrentSnapshot.OpenBreachIds;
+
+    public string[] DestroyedFixtureIds => CurrentSnapshot.DestroyedFixtureIds;
+
     public bool TryGetParishBlueprint(out ParishBlueprintDto blueprint)
     {
         return Interop.TryGetParishBlueprint(_operationState, out blueprint);

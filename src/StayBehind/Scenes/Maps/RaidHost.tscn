@@ -1,4 +1,4 @@
-[gd_scene load_steps=22 format=3 uid="uid://c8raidhost01"]
+[gd_scene load_steps=23 format=3 uid="uid://c8raidhost01"]
 
 [ext_resource type="Script" path="res://Scripts/CoreBridge/SimulationHost.cs" id="1_simhost"]
 [ext_resource type="Script" path="res://Scripts/Sensors/SpatialSensorService.cs" id="2_sensors"]
@@ -21,6 +21,7 @@
 [ext_resource type="Script" path="res://Scripts/World/RaidSceneAssembler.cs" id="19_assembler"]
 [ext_resource type="Script" path="res://Scripts/Presentation/BaseEntrancePresenter.cs" id="20_base_entrance"]
 [ext_resource type="Script" path="res://Scripts/World/ParishSceneAssembler.cs" id="21_parish_assembler"]
+[ext_resource type="Script" path="res://Scripts/Presentation/OccupationVisibilityController.cs" id="22_occ_vis"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_uk"]
 sky_top_color = Color(0.46, 0.52, 0.58, 1)
@@ -201,6 +202,9 @@ FogMaterial = ExtResource("11_fog_mat")
 
 [node name="BuildingOcclusionController" type="Node" parent="."]
 script = ExtResource("17_building_occ")
+
+[node name="OccupationVisibilityController" type="Node" parent="."]
+script = ExtResource("22_occ_vis")
 
 [node name="ActorPresenter" type="Node3D" parent="."]
 script = ExtResource("3_presenter")

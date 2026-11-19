@@ -22,6 +22,7 @@ public partial class ParishSceneAssembler : Node
     [Export] public NodePath NavigationRegionPath { get; set; } = new("../NavigationRegion3D");
     [Export] public NodePath CameraRigPath { get; set; } = new("../IsometricCameraRig");
     [Export] public NodePath FogOfWarRendererPath { get; set; } = new("../FogOfWarRenderer");
+    [Export] public NodePath OccupationVisibilityControllerPath { get; set; } = new("../OccupationVisibilityController");
 
     private readonly List<Node> _assembledNodes = new();
     private ParishGeometryPlan _assembledPlan;
@@ -35,6 +36,7 @@ public partial class ParishSceneAssembler : Node
             [ParishIds.WoodlandBaseChunkId] = "res://Scenes/Chunks/WoodlandBaseChunk.tscn",
             [ParishIds.FarmsteadPoiChunkId] = "res://Scenes/Chunks/FarmsteadPoiChunk.tscn",
             [ParishIds.RoadsideRelayPoiChunkId] = "res://Scenes/Chunks/RoadsideRelayPoiChunk.tscn",
+            [ParishIds.ScavengeCottagePoiChunkId] = "res://Scenes/Chunks/ScavengeCottageChunk.tscn",
         };
 
     public static bool ShouldAssembleParishForSession(OperationSessionCoordinator coordinator, uint explicitSeed) =>
@@ -48,6 +50,11 @@ public partial class ParishSceneAssembler : Node
         string.IsNullOrWhiteSpace(rawBreachId) || string.IsNullOrWhiteSpace(instanceId)
             ? rawBreachId
             : ParishLayoutPlanner.NamespaceId(instanceId, rawBreachId);
+
+    public static string PrefixOccupationId(string instanceId, string rawOccupationId) =>
+        string.IsNullOrWhiteSpace(rawOccupationId) || string.IsNullOrWhiteSpace(instanceId)
+            ? rawOccupationId
+            : ParishLayoutPlanner.NamespaceId(instanceId, rawOccupationId);
 
     private OperationSession ResolveOperationSession() =>
         IsInsideTree() ? (GetNodeOrNull<OperationSession>("/root/OperationSession") ?? OperationSession.Instance) : OperationSession.Instance;
@@ -63,16 +70,22 @@ public partial class ParishSceneAssembler : Node
     public RaidMapDefinitionDto AssembleForSession(OperationSessionCoordinator coordinator)
     {
         if (coordinator != null && coordinator.TryGetParishBlueprint(out ParishBlueprintDto sessionBlueprint))
-            return AssembleFromBlueprint(sessionBlueprint);
+            return AssembleFromBlueprintWithPersistence(sessionBlueprint, coordinator.OpenBreachIds, coordinator.DestroyedFixtureIds);
 
         uint seed = ExplicitSeed > 0u ? ExplicitSeed : 1u;
         var tempOp = Interop.CreateNewParishOperationWithSeed(seed);
         if (!Interop.TryGetParishBlueprint(tempOp, out ParishBlueprintDto generated))
             throw new InvalidOperationException($"Failed to generate ParishBlueprintDto for seed {seed}.");
-        return AssembleFromBlueprint(generated);
+        return AssembleFromBlueprintWithPersistence(generated, coordinator?.OpenBreachIds, coordinator?.DestroyedFixtureIds);
     }
 
-    public RaidMapDefinitionDto AssembleFromBlueprint(ParishBlueprintDto blueprint)
+    public RaidMapDefinitionDto AssembleFromBlueprint(ParishBlueprintDto blueprint) =>
+        AssembleFromBlueprintWithPersistence(blueprint, openBreachIds: null, destroyedFixtureIds: null);
+
+    public RaidMapDefinitionDto AssembleFromBlueprintWithPersistence(
+        ParishBlueprintDto blueprint,
+        IReadOnlyCollection<string> openBreachIds,
+        IReadOnlyCollection<string> destroyedFixtureIds)
     {
         var navigationRegion = GetNodeOrNull<NavigationRegion3D>(NavigationRegionPath)
             ?? throw new InvalidOperationException($"ParishSceneAssembler could not locate NavigationRegion3D at '{NavigationRegionPath}'.");
@@ -93,17 +106,16 @@ public partial class ParishSceneAssembler : Node
         if (blueprint.Pois != null)
         {
             for (int i = 0; i < blueprint.Pois.Length; i++)
-            {
-                PlacedPoiDto poi = blueprint.Pois[i];
-                bool required = !string.Equals(poi.ChunkId, ParishIds.ScavengeCottagePoiChunkId, StringComparison.Ordinal);
-                PlaceChunk(navigationRegion, poi, chunkCatalog, descriptors, required: required);
-            }
+                PlaceChunk(navigationRegion, blueprint.Pois[i], chunkCatalog, descriptors, required: true);
         }
         PlaceChunk(navigationRegion, blueprint.RussianGarrison, chunkCatalog, descriptors, required: false);
 
         RaidMapDefinitionDto definition = ParishLayoutPlanner.Plan(blueprint, descriptors.Values);
         AssembledBlueprint = blueprint;
         AssembledMapDefinition = definition;
+
+        ApplyPersistedFixtureStates(navigationRegion, openBreachIds);
+        ApplyPersistedFixtureStates(navigationRegion, destroyedFixtureIds);
 
         RaidSceneAssembler.EnsureUnifiedNavigationMesh(navigationRegion);
         if (navigationRegion.IsInsideTree())
@@ -121,6 +133,7 @@ public partial class ParishSceneAssembler : Node
             fogRenderer.ConfigureParishPreExploredFog(true);
             fogRenderer.ConfigureMapBounds(definition.Bounds);
         }
+        GetNodeOrNull<OccupationVisibilityController>(OccupationVisibilityControllerPath)?.RefreshOccupationPropRegistry();
         return definition;
     }
 
@@ -201,7 +214,7 @@ public partial class ParishSceneAssembler : Node
         chunkInstance.RotationDegrees = new Vector3(0.0f, placement.RotationDegrees, 0.0f);
 
         SuppressChildGroundNodesRecursive(chunkInstance);
-        NamespaceBreachMetadataRecursive(chunkInstance, instanceId);
+        NamespaceChunkMetadataRecursive(chunkInstance, instanceId);
 
         navigationRegion.AddChild(chunkInstance);
         _assembledNodes.Add(chunkInstance);
@@ -320,11 +333,23 @@ public partial class ParishSceneAssembler : Node
         foreach (Node child in node.GetChildren()) DisableGroundBodyRecursive(child);
     }
 
-    private static void NamespaceBreachMetadataRecursive(Node node, string instanceId)
+    private static void NamespaceChunkMetadataRecursive(Node node, string instanceId)
     {
         if (node.HasMeta("breach_node_id"))
             node.SetMeta("breach_node_id", PrefixBreachNodeId(instanceId, node.GetMeta("breach_node_id").AsString()));
-        foreach (Node child in node.GetChildren()) NamespaceBreachMetadataRecursive(child, instanceId);
+        if (node.HasMeta("occupation_id"))
+            node.SetMeta("occupation_id", PrefixOccupationId(instanceId, node.GetMeta("occupation_id").AsString()));
+        foreach (Node child in node.GetChildren()) NamespaceChunkMetadataRecursive(child, instanceId);
+    }
+
+    private static void ApplyPersistedFixtureStates(NavigationRegion3D navigationRegion, IReadOnlyCollection<string> fixtureIds)
+    {
+        if (navigationRegion == null || fixtureIds == null || fixtureIds.Count == 0) return;
+        foreach (string id in fixtureIds)
+        {
+            if (!string.IsNullOrWhiteSpace(id))
+                RaidSceneAssembler.OpenBreachObstaclesInRegionWithoutBake(navigationRegion, id.Trim());
+        }
     }
 
     private void ClearAssembledNodes()

@@ -1,0 +1,356 @@
+[gd_scene load_steps=26 format=3 uid="uid://c8scavengecottage01"]
+
+[ext_resource type="Script" path="res://Scripts/World/ChunkAnchorNode.cs" id="1_anchor"]
+[ext_resource type="Script" path="res://Scripts/Presentation/RoofCutawayController.cs" id="2_roof_cutaway"]
+[ext_resource type="Material" path="res://Assets/Environment/mat_uk_pasture_grass.tres" id="3_grass"]
+[ext_resource type="Material" path="res://Assets/Environment/mat_uk_mud_track.tres" id="4_mud"]
+[ext_resource type="Material" path="res://Assets/Environment/mat_uk_farm_stone.tres" id="5_stone"]
+[ext_resource type="Material" path="res://Assets/Environment/mat_uk_dry_stone.tres" id="6_drystone"]
+[ext_resource type="Material" path="res://Assets/Environment/mat_uk_slate_roof.tres" id="7_slate"]
+[ext_resource type="Material" path="res://Assets/Environment/mat_uk_weathered_timber.tres" id="8_timber"]
+[ext_resource type="Material" path="res://Assets/Environment/mat_uk_ironwork.tres" id="9_iron"]
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_ground"]
+material = ExtResource("3_grass")
+size = Vector2(20, 20)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_ground"]
+size = Vector3(20, 1, 20)
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_front_path"]
+material = ExtResource("4_mud")
+size = Vector2(2.2, 6.2)
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_interior_floor"]
+material = ExtResource("8_timber")
+size = Vector2(7.8, 7.8)
+
+[sub_resource type="BoxShape3D" id="Shape_garden_wall"]
+size = Vector3(6.8, 1.2, 0.45)
+
+[sub_resource type="QuadMesh" id="QuadMesh_garden_wall"]
+material = ExtResource("6_drystone")
+size = Vector2(6.8, 1.15)
+
+[sub_resource type="BoxShape3D" id="Shape_wall_ew"]
+size = Vector3(0.36, 3.2, 8)
+
+[sub_resource type="QuadMesh" id="QuadMesh_wall_ew"]
+material = ExtResource("5_stone")
+size = Vector2(8, 3.2)
+
+[sub_resource type="BoxShape3D" id="Shape_front_pier"]
+size = Vector3(3.1, 3.2, 0.36)
+
+[sub_resource type="QuadMesh" id="QuadMesh_front_pier"]
+material = ExtResource("5_stone")
+size = Vector2(3.1, 3.2)
+
+[sub_resource type="BoxShape3D" id="Shape_front_lintel"]
+size = Vector3(1.8, 0.7, 0.36)
+
+[sub_resource type="QuadMesh" id="QuadMesh_front_lintel"]
+material = ExtResource("5_stone")
+size = Vector2(1.8, 0.7)
+
+[sub_resource type="BoxShape3D" id="Shape_back_pier"]
+size = Vector3(3.2, 3.2, 0.36)
+
+[sub_resource type="QuadMesh" id="QuadMesh_back_pier"]
+material = ExtResource("5_stone")
+size = Vector2(3.2, 3.2)
+
+[sub_resource type="BoxShape3D" id="Shape_back_lintel"]
+size = Vector3(1.6, 0.7, 0.36)
+
+[sub_resource type="QuadMesh" id="QuadMesh_back_lintel"]
+material = ExtResource("5_stone")
+size = Vector2(1.6, 0.7)
+
+[sub_resource type="BoxShape3D" id="Shape_interior_divider"]
+size = Vector3(0.24, 2.6, 3)
+
+[sub_resource type="QuadMesh" id="QuadMesh_interior_divider"]
+material = ExtResource("5_stone")
+size = Vector2(3, 2.6)
+
+[sub_resource type="PrismMesh" id="PrismMesh_cottage_roof"]
+material = ExtResource("7_slate")
+left_to_right = 0.5
+size = Vector3(8.8, 1.8, 8.8)
+
+[sub_resource type="BoxShape3D" id="Shape_cottage_floor"]
+size = Vector3(8.2, 0.2, 8.2)
+
+[sub_resource type="BoxShape3D" id="Shape_front_threshold"]
+size = Vector3(2.4, 0.2, 1.1)
+
+[sub_resource type="BoxShape3D" id="Shape_back_threshold"]
+size = Vector3(2.2, 0.2, 1.1)
+
+[sub_resource type="BoxShape3D" id="Shape_cutaway_area"]
+size = Vector3(7.4, 2.4, 7.4)
+
+[sub_resource type="BoxShape3D" id="Shape_back_door"]
+size = Vector3(1.6, 2.5, 0.28)
+
+[sub_resource type="QuadMesh" id="QuadMesh_back_door"]
+material = ExtResource("8_timber")
+size = Vector2(1.55, 2.4)
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_door_bar"]
+material = ExtResource("9_iron")
+top_radius = 0.03
+bottom_radius = 0.03
+height = 1.35
+
+[node name="ScavengeCottagePoi" type="Node3D"]
+metadata/chunk_id = "scavenge_cottage_poi"
+metadata/bounds_min = Vector2(-10, -10)
+metadata/bounds_max = Vector2(10, 10)
+
+[node name="Ground" type="StaticBody3D" parent="."]
+collision_layer = 1
+collision_mask = 0
+
+[node name="TerrainMesh" type="MeshInstance3D" parent="Ground"]
+mesh = SubResource("PlaneMesh_ground")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Ground"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
+shape = SubResource("BoxShape3D_ground")
+
+[node name="FrontGardenPath" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.01, 6.9)
+mesh = SubResource("PlaneMesh_front_path")
+
+[node name="GardenWalls" type="Node3D" parent="."]
+
+[node name="GardenWallWest" type="StaticBody3D" parent="GardenWalls"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5.6, 0, 7.6)
+collision_layer = 16
+collision_mask = 0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="GardenWalls/GardenWallWest"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.6, 0)
+shape = SubResource("Shape_garden_wall")
+
+[node name="VisualSouth" type="MeshInstance3D" parent="GardenWalls/GardenWallWest"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.575, 0.22)
+mesh = SubResource("QuadMesh_garden_wall")
+
+[node name="VisualNorth" type="MeshInstance3D" parent="GardenWalls/GardenWallWest"]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0.575, -0.22)
+mesh = SubResource("QuadMesh_garden_wall")
+
+[node name="GardenWallEast" type="StaticBody3D" parent="GardenWalls"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.6, 0, 7.6)
+collision_layer = 16
+collision_mask = 0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="GardenWalls/GardenWallEast"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.6, 0)
+shape = SubResource("Shape_garden_wall")
+
+[node name="VisualSouth" type="MeshInstance3D" parent="GardenWalls/GardenWallEast"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.575, 0.22)
+mesh = SubResource("QuadMesh_garden_wall")
+
+[node name="VisualNorth" type="MeshInstance3D" parent="GardenWalls/GardenWallEast"]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0.575, -0.22)
+mesh = SubResource("QuadMesh_garden_wall")
+
+[node name="CottageBuilding" type="Node3D" parent="."]
+
+[node name="WallsVisual" type="Node3D" parent="CottageBuilding"]
+
+[node name="WestWallOut" type="MeshInstance3D" parent="CottageBuilding/WallsVisual"]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, -4.18, 1.6, -0.5)
+mesh = SubResource("QuadMesh_wall_ew")
+
+[node name="WestWallIn" type="MeshInstance3D" parent="CottageBuilding/WallsVisual"]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -3.82, 1.6, -0.5)
+mesh = SubResource("QuadMesh_wall_ew")
+
+[node name="EastWallOut" type="MeshInstance3D" parent="CottageBuilding/WallsVisual"]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 4.18, 1.6, -0.5)
+mesh = SubResource("QuadMesh_wall_ew")
+
+[node name="EastWallIn" type="MeshInstance3D" parent="CottageBuilding/WallsVisual"]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 3.82, 1.6, -0.5)
+mesh = SubResource("QuadMesh_wall_ew")
+
+[node name="FrontWestOut" type="MeshInstance3D" parent="CottageBuilding/WallsVisual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.45, 1.6, 3.68)
+mesh = SubResource("QuadMesh_front_pier")
+
+[node name="FrontWestIn" type="MeshInstance3D" parent="CottageBuilding/WallsVisual"]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, -2.45, 1.6, 3.32)
+mesh = SubResource("QuadMesh_front_pier")
+
+[node name="FrontEastOut" type="MeshInstance3D" parent="CottageBuilding/WallsVisual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.45, 1.6, 3.68)
+mesh = SubResource("QuadMesh_front_pier")
+
+[node name="FrontEastIn" type="MeshInstance3D" parent="CottageBuilding/WallsVisual"]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 2.45, 1.6, 3.32)
+mesh = SubResource("QuadMesh_front_pier")
+
+[node name="FrontLintelOut" type="MeshInstance3D" parent="CottageBuilding/WallsVisual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.85, 3.68)
+mesh = SubResource("QuadMesh_front_lintel")
+
+[node name="FrontLintelIn" type="MeshInstance3D" parent="CottageBuilding/WallsVisual"]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 2.85, 3.32)
+mesh = SubResource("QuadMesh_front_lintel")
+
+[node name="BackWestOut" type="MeshInstance3D" parent="CottageBuilding/WallsVisual"]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, -2.4, 1.6, -4.68)
+mesh = SubResource("QuadMesh_back_pier")
+
+[node name="BackWestIn" type="MeshInstance3D" parent="CottageBuilding/WallsVisual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.4, 1.6, -4.32)
+mesh = SubResource("QuadMesh_back_pier")
+
+[node name="BackEastOut" type="MeshInstance3D" parent="CottageBuilding/WallsVisual"]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 2.4, 1.6, -4.68)
+mesh = SubResource("QuadMesh_back_pier")
+
+[node name="BackEastIn" type="MeshInstance3D" parent="CottageBuilding/WallsVisual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.4, 1.6, -4.32)
+mesh = SubResource("QuadMesh_back_pier")
+
+[node name="BackLintelOut" type="MeshInstance3D" parent="CottageBuilding/WallsVisual"]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 2.85, -4.68)
+mesh = SubResource("QuadMesh_back_lintel")
+
+[node name="BackLintelIn" type="MeshInstance3D" parent="CottageBuilding/WallsVisual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.85, -4.32)
+mesh = SubResource("QuadMesh_back_lintel")
+
+[node name="DividerWest" type="MeshInstance3D" parent="CottageBuilding/WallsVisual"]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, -0.12, 1.3, -3)
+mesh = SubResource("QuadMesh_interior_divider")
+
+[node name="DividerEast" type="MeshInstance3D" parent="CottageBuilding/WallsVisual"]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 0.12, 1.3, -3)
+mesh = SubResource("QuadMesh_interior_divider")
+
+[node name="RoofVisual" type="MeshInstance3D" parent="CottageBuilding"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4.1, -0.5)
+mesh = SubResource("PrismMesh_cottage_roof")
+
+[node name="WallsBody" type="StaticBody3D" parent="CottageBuilding"]
+collision_layer = 4
+collision_mask = 0
+
+[node name="WestWall" type="CollisionShape3D" parent="CottageBuilding/WallsBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4, 1.6, -0.5)
+shape = SubResource("Shape_wall_ew")
+
+[node name="EastWall" type="CollisionShape3D" parent="CottageBuilding/WallsBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 1.6, -0.5)
+shape = SubResource("Shape_wall_ew")
+
+[node name="FrontWallWest" type="CollisionShape3D" parent="CottageBuilding/WallsBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.45, 1.6, 3.5)
+shape = SubResource("Shape_front_pier")
+
+[node name="FrontWallEast" type="CollisionShape3D" parent="CottageBuilding/WallsBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.45, 1.6, 3.5)
+shape = SubResource("Shape_front_pier")
+
+[node name="FrontDoorLintel" type="CollisionShape3D" parent="CottageBuilding/WallsBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.85, 3.5)
+shape = SubResource("Shape_front_lintel")
+
+[node name="BackWallWest" type="CollisionShape3D" parent="CottageBuilding/WallsBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.4, 1.6, -4.5)
+shape = SubResource("Shape_back_pier")
+
+[node name="BackWallEast" type="CollisionShape3D" parent="CottageBuilding/WallsBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.4, 1.6, -4.5)
+shape = SubResource("Shape_back_pier")
+
+[node name="BackDoorLintel" type="CollisionShape3D" parent="CottageBuilding/WallsBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.85, -4.5)
+shape = SubResource("Shape_back_lintel")
+
+[node name="InteriorDivider" type="CollisionShape3D" parent="CottageBuilding/WallsBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.3, -3)
+shape = SubResource("Shape_interior_divider")
+
+[node name="FloorBody" type="StaticBody3D" parent="CottageBuilding"]
+collision_layer = 1
+collision_mask = 0
+
+[node name="FloorShape" type="CollisionShape3D" parent="CottageBuilding/FloorBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.1, -0.5)
+shape = SubResource("Shape_cottage_floor")
+
+[node name="FrontThreshold" type="CollisionShape3D" parent="CottageBuilding/FloorBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.1, 3.85)
+shape = SubResource("Shape_front_threshold")
+
+[node name="BackThreshold" type="CollisionShape3D" parent="CottageBuilding/FloorBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.1, -4.85)
+shape = SubResource("Shape_back_threshold")
+
+[node name="FloorVisual" type="MeshInstance3D" parent="CottageBuilding/FloorBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.015, -0.5)
+mesh = SubResource("PlaneMesh_interior_floor")
+
+[node name="InteriorCutawayArea" type="Area3D" parent="CottageBuilding"]
+collision_layer = 0
+collision_mask = 2
+monitoring = true
+monitorable = false
+script = ExtResource("2_roof_cutaway")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="CottageBuilding/InteriorCutawayArea"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.2, -0.5)
+shape = SubResource("Shape_cutaway_area")
+
+[node name="BackDoorLockedObstacle" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.8, 0, -4.5)
+collision_layer = 4
+collision_mask = 0
+metadata/breach_node_id = "breach-cottage-back-door"
+metadata/open_rotation_y_deg = 95.0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="BackDoorLockedObstacle"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.8, 1.25, 0)
+shape = SubResource("Shape_back_door")
+
+[node name="DoorFaceSouth" type="MeshInstance3D" parent="BackDoorLockedObstacle"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.8, 1.2, 0.07)
+mesh = SubResource("QuadMesh_back_door")
+
+[node name="DoorFaceNorth" type="MeshInstance3D" parent="BackDoorLockedObstacle"]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0.8, 1.2, -0.07)
+mesh = SubResource("QuadMesh_back_door")
+
+[node name="IronCrossbar" type="MeshInstance3D" parent="BackDoorLockedObstacle"]
+transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, 0.8, 1.05, 0.09)
+mesh = SubResource("CylinderMesh_door_bar")
+
+[node name="Anchors" type="Node3D" parent="."]
+
+[node name="BackDoorBreachAnchor" type="Marker3D" parent="Anchors"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -4.5)
+script = ExtResource("1_anchor")
+Kind = 13
+AnchorId = "breach-cottage-back-door"
+FixtureLabel = "Cottage Back Door"
+
+[node name="LootPantry" type="Marker3D" parent="Anchors"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.2, 0, -2.5)
+script = ExtResource("1_anchor")
+Kind = 9
+AnchorId = "loot-pantry"
+
+[node name="LootStudy" type="Marker3D" parent="Anchors"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.2, 0, 1.2)
+script = ExtResource("1_anchor")
+Kind = 9
+AnchorId = "loot-study"

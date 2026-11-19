@@ -345,4 +345,9 @@ public partial class SimulationHost
     {
         EnqueueCommand(PlayerCommandDto.ExtractSquad());
     }
+
+    public void EnqueueCacheBergensForTest(string actorId)
+    {
+        EnqueueCommand(PlayerCommandDto.CacheBergens(actorId));
+    }
 }

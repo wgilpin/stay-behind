@@ -336,6 +336,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 15, 0, -13.5)
 collision_layer = 64
 collision_mask = 0
 metadata/breach_node_id = "breach-relay-wire"
+metadata/occupation_id = "occ-relay-wire"
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="RelayEastWireObstacle"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.15, 0)
@@ -410,13 +411,18 @@ mesh = SubResource("CylinderMesh_lookout_post")
 [node name="RelayRackProp" type="MeshInstance3D" parent="RoadsideProps"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -13.4, 0.9, -1.2)
 mesh = SubResource("CylinderMesh_relay_rack")
+metadata/occupation_id = "occ-relay-rack"
 
-[node name="SiteGeneratorProp" type="MeshInstance3D" parent="RoadsideProps"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8, 0.475, -5.5)
+[node name="SiteGenerator" type="Node3D" parent="RoadsideProps"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8, 0, -5.5)
+metadata/occupation_id = "occ-relay-generator"
+
+[node name="SiteGeneratorProp" type="MeshInstance3D" parent="RoadsideProps/SiteGenerator"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.475, 0)
 mesh = SubResource("CylinderMesh_generator_body")
 
-[node name="SiteGeneratorExhaust" type="MeshInstance3D" parent="RoadsideProps"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8.3, 1.3, -5.5)
+[node name="SiteGeneratorExhaust" type="MeshInstance3D" parent="RoadsideProps/SiteGenerator"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.3, 1.3, 0)
 mesh = SubResource("CylinderMesh_generator_exhaust")
 
 [node name="MastPe8Pad" type="MeshInstance3D" parent="RoadsideProps"]
