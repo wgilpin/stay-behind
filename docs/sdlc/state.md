@@ -28,7 +28,7 @@ Updated: 2026-11-19
 
 - [ ] 02-fog-and-recce — in progress
   - [x] epic-01-parish-persistence-stashes — merged 2026-11-19
-  - [x] epic-02-prewar-fog-recce — reviewed 2026-11-19
+  - [x] epic-02-prewar-fog-recce — merged 2026-11-19
   - [ ] epic-03-scavenge-cottage-scenes — pending
 
 - [ ] 03-garrison-and-qrf — pending
