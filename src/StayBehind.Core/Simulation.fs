@@ -312,15 +312,26 @@ module Simulation =
                 |> Suppression.applySoldierShotsToPatrol input.Sensors.Sightlines suppressiveShots
 
             let isParishRaid = ParishIds.isParishSiteId stateAfterCommands.SiteId
-            let patrolAfterSoldierFireRaw2, rngAfterSoldierFire =
+            let isTacticalGoal = Ai.usesTacticalAwareness stateAfterCommands.PatrolGoal
+            let patrolAfterAcousticEvents, rngAfterSoldierFire =
                 applyAcousticEvents
                     isParishRaid
-                    (Ai.usesTacticalAwareness stateAfterCommands.PatrolGoal)
+                    isTacticalGoal
                     effectiveSightRange
                     input.Sensors.Sightlines
                     categorizedShots
                     patrolAfterSoldierSuppression
                     rngAfterSoldierFireRaw
+
+            let patrolAfterSoldierFireRaw2 =
+                SimulationAmbush.applyCloseHuddleWitnessEscalation
+                    isTacticalGoal
+                    effectiveSightRange
+                    weatherAfterCommands
+                    input.Sensors.Sightlines
+                    firedSoldiers
+                    newSoldierShots
+                    patrolAfterAcousticEvents
 
             let activeGrenadesAfterStep, patrolAfterGrenadesRaw, lootNodesAfterGrenades, revEventsAfterGrenades =
                 Grenades.stepActiveGrenades

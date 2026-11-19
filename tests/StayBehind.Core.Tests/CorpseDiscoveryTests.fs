@@ -166,11 +166,11 @@ let ``Silent_kills_create_undiscovered_corpses_with_cone_LOS_discovery_and_cance
     Assert.Equal(0.0f, corpseFragDto.CheckInRemainingSeconds, 3)
 
     // 2. Cone-gated corpse discovery LOS (0.25x ground concealment: <= 7.0m forward, <= 3.85m peripheral)
-    //    patrol-2 at (0, 0, 0) facing +Z (0, 0, 1); corpse-patrol-1 placed behind at (0, 0, -5) (> 1.5m rear blind arc)
+    //    patrol-2 at (0, 0, 0) facing +Z (0, 0, 1); corpse-patrol-1 placed behind at (0, 0, -6) (> 5.5m huddle radius, > 1.5m rear blind arc)
     let losBase0 =
         makeCovertState
             [ "soldier-2", Vec3.create 0.0f 0.0f 30.0f, s2Loadout, ActiveWeaponSlot.Primary, 0, 10, 0, 0 ]
-            [ "patrol-1", Vec3.create 0.0f 0.0f -5.0f, forwardZ, false
+            [ "patrol-1", Vec3.create 0.0f 0.0f -6.0f, forwardZ, false
               "patrol-2", Vec3.create 0.0f 0.0f 0.0f, forwardZ, false ]
             true
     let losKilled =
@@ -178,7 +178,7 @@ let ``Silent_kills_create_undiscovered_corpses_with_cone_LOS_discovery_and_cance
             losBase0
             0.25f
             [| PlayerCommandDto.Attack("soldier-2", "patrol-1") |]
-            (SensorSnapshotDto(Array.empty, [| makeSightline "soldier-2" "patrol-1" true 35.0f |]))
+            (SensorSnapshotDto(Array.empty, [| makeSightline "soldier-2" "patrol-1" true 36.0f |]))
 
     // Rear blind arc (> 1.5m behind patrol-2 even with HasLineOfSight = true) stays undiscovered
     let stepBlindRear =
@@ -186,7 +186,7 @@ let ``Silent_kills_create_undiscovered_corpses_with_cone_LOS_discovery_and_cance
             losKilled.State
             0.25f
             Array.empty
-            (SensorSnapshotDto(Array.empty, [| makeSightline "patrol-2" "corpse-patrol-1" true 5.0f |]))
+            (SensorSnapshotDto(Array.empty, [| makeSightline "patrol-2" "corpse-patrol-1" true 6.0f |]))
     let corpseRear = stepBlindRear.Snapshot.LootNodes |> Array.find (fun n -> n.Id = "corpse-patrol-1")
     let p2Rear = stepBlindRear.Snapshot.Patrol |> Array.find (fun p -> p.Id = "patrol-2")
     Assert.False(corpseRear.IsCorpseDiscovered)
@@ -356,10 +356,11 @@ let ``Undiscovered_corpses_use_0_25x_ground_concealment_range_in_core_and_Spatia
     Assert.Contains(events6m, fun e -> e.Kind = SimEventKind.CorpseDiscovered && e.ActorId = "patrol-2")
 
     // Peripheral 60 deg (sin 60 = 0.866, cos 60 = 0.5): 5.0m (> 3.85m) stays undiscovered, 3.5m (<= 3.85m) discovers after walk + inspect
+    // Kill patrol-1 outside 5.5m huddle radius first, then place corpse at 5.0m peripheral angle
     let periphBase =
         makeCovertState
             [ "soldier-2", Vec3.create 0.0f 0.0f 40.0f, s2Loadout, ActiveWeaponSlot.Primary, 0, 10, 0, 0 ]
-            [ "patrol-1", Vec3.create 4.330f 0.0f 2.5f, forwardZ, false
+            [ "patrol-1", Vec3.create 10.0f 0.0f -10.0f, forwardZ, false
               "patrol-2", Vec3.create 0.0f 0.0f 0.0f, forwardZ, false ]
             false
     let periphKill =
@@ -367,10 +368,15 @@ let ``Undiscovered_corpses_use_0_25x_ground_concealment_range_in_core_and_Spatia
             periphBase
             0.25f
             [| PlayerCommandDto.Attack("soldier-2", "patrol-1") |]
-            (SensorSnapshotDto(Array.empty, [| makeSightline "soldier-2" "patrol-1" true 40.0f |]))
+            (SensorSnapshotDto(Array.empty, [| makeSightline "soldier-2" "patrol-1" true 51.0f |]))
+    let statePeriph5 =
+        { periphKill.State with
+            LootNodes =
+                periphKill.State.LootNodes
+                |> Map.change (NodeId "corpse-patrol-1") (Option.map (fun n -> { n with Position = Vec3.create 4.330f 0.0f 2.5f })) }
     let periph5m =
         Interop.Step
-            periphKill.State
+            statePeriph5
             0.25f
             Array.empty
             (SensorSnapshotDto(Array.empty, [| makeSightline "patrol-2" "corpse-patrol-1" true 5.0f |]))

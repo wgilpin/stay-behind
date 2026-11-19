@@ -372,20 +372,20 @@ let ``Acoustic_radii_allow_subsonic_cluster_chains_and_suppressed_556_isolated_c
             HasFsDagger = true }
     let s556Kit = { Loadout.emptyLoadout with PrimaryWeapon = PrimaryWeaponKind.Suppressed556 }
 
-    // 1a. Subsonic (.22 LR & Sidearm9mm, 4.0m radius): shooter at (0,0,0), patrol-1 at (0,0,-4.5) (4.5m), patrol-2 at (0,0,-5.0) (5.0m > 4.0m from shooter!)
+    // 1a. Subsonic (.22 LR & Sidearm9mm, 4.0m radius): shooter at (0,0,0), patrol-1 at (0,0,-4.5) (4.5m), patrol-2 at (6.0,0,-4.5) (6.0m > 5.5m huddle radius, 7.5m > 4.0m from shooter, facing +X away)
     for slot in [ ActiveWeaponSlot.Primary; ActiveWeaponSlot.Sidearm9mm ] do
         let subState0 =
             buildAmbushState
                 [ "soldier-2", Vec3.create 0.0f 0.0f 0.0f, s2Kit, slot ]
                 [ "patrol-1", Vec3.create 0.0f 0.0f -4.5f, Vec3.create 0.0f 0.0f -1.0f, true, 100
-                  "patrol-2", Vec3.create 0.0f 0.0f -5.0f, Vec3.create 0.0f 0.0f -1.0f, true, 100 ]
+                  "patrol-2", Vec3.create 6.0f 0.0f -4.5f, Vec3.create 1.0f 0.0f 0.0f, true, 100 ]
         let subSensors =
             SensorSnapshotDto(
                 Array.empty,
                 [| makeSightline "soldier-2" "patrol-1" 4.5f CoverGrade.None
                    makeBlockedSightline "patrol-1" "soldier-2" 4.5f
-                   makeSightline "soldier-2" "patrol-2" 5.0f CoverGrade.None
-                   makeBlockedSightline "patrol-2" "soldier-2" 5.0f |])
+                   makeSightline "soldier-2" "patrol-2" 7.5f CoverGrade.None
+                   makeBlockedSightline "patrol-2" "soldier-2" 7.5f |])
         let subKill1 = Interop.Step subState0 0.2f [| PlayerCommandDto.Attack("soldier-2", "patrol-1") |] subSensors
         Assert.Equal(0, (subKill1.Snapshot.Patrol |> Array.find (fun p -> p.Id = "patrol-1")).Hp)
         let p2AfterSub1 = subKill1.Snapshot.Patrol |> Array.find (fun p -> p.Id = "patrol-2")
@@ -396,26 +396,35 @@ let ``Acoustic_radii_allow_subsonic_cluster_chains_and_suppressed_556_isolated_c
         Assert.Equal(0, (subKill2.Snapshot.Patrol |> Array.find (fun p -> p.Id = "patrol-2")).Hp)
         Assert.Equal(QrfPhaseKind.Dormant, subKill2.Snapshot.QrfPhase)
 
-    // 1b. MeleeSilent (DaggerFs, 1.5m radius): shooter at (0,0,0), patrol-1 at (0,0,-1.8), patrol-2 at (0,0,-2.0) (2.0m > 1.5m from shooter, <= 2.2m dagger reach!)
+    // 1b. MeleeSilent (DaggerFs, 1.5m radius): shooter at (0,0,0), patrol-1 at (0,0,-1.8), patrol-2 at (0,0,4.0) (5.8m > 5.5m huddle radius, facing +Z away)
     let daggerState0 =
         buildAmbushState
             [ "soldier-2", Vec3.create 0.0f 0.0f 0.0f, s2Kit, ActiveWeaponSlot.DaggerFs ]
             [ "patrol-1", Vec3.create 0.0f 0.0f -1.8f, Vec3.create 0.0f 0.0f -1.0f, true, 100
-              "patrol-2", Vec3.create 0.0f 0.0f -2.0f, Vec3.create 0.0f 0.0f -1.0f, true, 100 ]
-    let daggerSensors =
+              "patrol-2", Vec3.create 0.0f 0.0f 4.0f, Vec3.create 0.0f 0.0f 1.0f, true, 100 ]
+    let daggerSensors1 =
         SensorSnapshotDto(
             Array.empty,
             [| makeSightline "soldier-2" "patrol-1" 1.8f CoverGrade.None
-               makeBlockedSightline "patrol-1" "soldier-2" 1.8f
-               makeSightline "soldier-2" "patrol-2" 2.0f CoverGrade.None
-               makeBlockedSightline "patrol-2" "soldier-2" 2.0f |])
-    let daggerKill1 = Interop.Step daggerState0 0.2f [| PlayerCommandDto.Attack("soldier-2", "patrol-1") |] daggerSensors
+               makeBlockedSightline "patrol-1" "soldier-2" 1.8f |])
+    let daggerKill1 = Interop.Step daggerState0 0.2f [| PlayerCommandDto.Attack("soldier-2", "patrol-1") |] daggerSensors1
     Assert.Equal(0, (daggerKill1.Snapshot.Patrol |> Array.find (fun p -> p.Id = "patrol-1")).Hp)
     let p2AfterDagger1 = daggerKill1.Snapshot.Patrol |> Array.find (fun p -> p.Id = "patrol-2")
     Assert.Equal(PatrolPostureKind.Patrolling, p2AfterDagger1.Posture)
     Assert.Equal(0.0f, p2AfterDagger1.Awareness, 4)
 
-    let daggerKill2 = Interop.Step daggerKill1.State 0.8f [| PlayerCommandDto.Attack("soldier-2", "patrol-2") |] daggerSensors
+    let daggerMove =
+        Interop.Step
+            daggerKill1.State
+            0.8f
+            [| PlayerCommandDto.Move("soldier-2", Vec3.create 0.0f 0.0f 2.2f) |]
+            (SensorSnapshotDto([| { ActorId = "soldier-2"; Steer = Vec3.create 0.0f 0.0f 1.0f } |], Array.empty))
+    let daggerSensors2 =
+        SensorSnapshotDto(
+            Array.empty,
+            [| makeSightline "soldier-2" "patrol-2" 1.8f CoverGrade.None
+               makeBlockedSightline "patrol-2" "soldier-2" 1.8f |])
+    let daggerKill2 = Interop.Step daggerMove.State 0.2f [| PlayerCommandDto.Attack("soldier-2", "patrol-2") |] daggerSensors2
     Assert.Equal(0, (daggerKill2.Snapshot.Patrol |> Array.find (fun p -> p.Id = "patrol-2")).Hp)
     Assert.Equal(QrfPhaseKind.Dormant, daggerKill2.Snapshot.QrfPhase)
 

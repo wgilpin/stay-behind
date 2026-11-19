@@ -66,7 +66,7 @@ let private steerToward (fromPos: Vec3) (toPos: Vec3) (actorId: string) =
 let ``Corpse_sighting_walks_to_body_inspects_then_discovers_and_seeks_radio_cover`` () =
     let forwardZ = v 0.0f 1.0f
     let s2Loadout = { Loadout.emptyLoadout with PrimaryWeapon = PrimaryWeaponKind.Suppressed22Lr }
-    let corpsePos = v 0.0f 5.0f
+    let corpsePos = v 0.0f 6.0f
     let st0 =
         makeAlarmState
             [ "soldier-2", v 0.0f 30.0f, s2Loadout, ActiveWeaponSlot.Primary, 0, 10 ]
@@ -80,11 +80,11 @@ let ``Corpse_sighting_walks_to_body_inspects_then_discovers_and_seeks_radio_cove
             st0
             0.25f
             [| PlayerCommandDto.Attack("soldier-2", "patrol-1") |]
-            (SensorSnapshotDto(Array.empty, [| makeSightline "soldier-2" "patrol-1" true 25.0f |]))
+            (SensorSnapshotDto(Array.empty, [| makeSightline "soldier-2" "patrol-1" true 24.0f |]))
     let corpseId = NodeId "corpse-patrol-1"
     Assert.False(killed.State.LootNodes.[corpseId].IsCorpseDiscovered)
 
-    // Step until patrol-2 sees corpse 5m ahead and walks part-way (still ~3m away > 2.2m)
+    // Step until patrol-2 sees corpse 6m ahead and walks part-way (still ~3m away > 2.2m)
     let mutable cur = killed.State
     let sightCorpse () =
         let p2 = cur.Patrol.[ActorId "patrol-2"]
@@ -94,7 +94,7 @@ let ``Corpse_sighting_walks_to_body_inspects_then_discovers_and_seeks_radio_cove
 
     let s1 = Interop.Step cur 0.25f Array.empty (sightCorpse ())
     cur <- s1.State
-    let s2 = Interop.Step cur 0.2f Array.empty (sightCorpse ())
+    let s2 = Interop.Step cur 0.45f Array.empty (sightCorpse ())
     cur <- s2.State
 
     let p2Mid = cur.Patrol.[ActorId "patrol-2"]
