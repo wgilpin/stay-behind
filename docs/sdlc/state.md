@@ -30,7 +30,9 @@ Updated: 2026-11-19
   - [x] epic-02-qrf-incident-routing — merged 2026-11-19
   - [x] epic-03-cover-sensor-and-radio-audio — merged 2026-11-19
 
-- [ ] 03-lethality-and-huddles — pending
+- [ ] 03-lethality-and-huddles — in progress
+  - [ ] epic-01-local-unseen-lethality — pending
+  - [ ] epic-02-close-huddle-witness-escalation — pending
 
 ## Notes for a fresh session
 
