@@ -457,6 +457,7 @@ module internal SimulationPresets =
           IsRelaySabotaged = false
           IsFuelSabotaged = false
           IsGarrisonHqSabotaged = false
+          NightMinutes = 0.0f
           Outcome = InProgress }
 
     let tunePatrolForGoal

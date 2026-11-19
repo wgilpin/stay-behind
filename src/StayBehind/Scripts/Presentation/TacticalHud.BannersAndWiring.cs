@@ -77,7 +77,7 @@ public partial class TacticalHud
         UpdateBergenStatus(false, false);
         UpdateFirstAidStatus(Combat.DefaultFirstAidKits);
         UpdateDroneStatus(null);
-        UpdateWeatherStatus(WeatherCondition.Clear, Simulation.DefaultMaxSightRange);
+        UpdateWeatherStatus(null);
         UpdatePatrolStatus(null);
         UpdateQrfStatus(null);
         UpdateRelayObjectiveStatus(null);

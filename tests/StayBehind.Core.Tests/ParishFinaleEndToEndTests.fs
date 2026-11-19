@@ -248,8 +248,8 @@ func _run_checks() -> void:
 	var press_lbl2: Label = hideout2.get_node("CenterContainer/HideoutPanel/MarginContainer/MainStack/ThreatPanel/MarginContainer/ThreatStack/SitePressureLabel") as Label
 	var ord_btn2: Button = hideout2.get_node("CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot2/OrdnanceButton2") as Button
 
-	if day_lbl2.text != "DAY 2 / 14":
-		_fail("Expected Day 2 header 'DAY 2 / 14', got '" + day_lbl2.text + "'")
+	if day_lbl2.text != "DAY 1 / 14":
+		_fail("Expected same-night Day 1 header 'DAY 1 / 14', got '" + day_lbl2.text + "'")
 		return
 	if not press_lbl2.text.contains("QRF: ~60s"):
 		_fail("Expected Day 2 SitePressureLabel to display 'QRF: ~60s', got '" + press_lbl2.text + "'")

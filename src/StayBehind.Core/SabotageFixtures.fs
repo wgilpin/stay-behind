@@ -183,7 +183,11 @@ module SabotageFixtures =
         if state.Outcome <> InProgress || Map.isEmpty sightlines then
             state
         else
-            let sightRange = Weather.effectiveSightRange state.Weather state.MaxSightRange
+            let sightRange =
+                Weather.effectiveSightRangeWithLight
+                    state.Weather
+                    (NightClock.dawnLightLevel state.NightMinutes)
+                    state.MaxSightRange
             let seen =
                 state.TacticalFixtures
                 |> Map.toSeq

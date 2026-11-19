@@ -63,7 +63,8 @@ module Operation =
                       FieldStashes = Map.empty
                       FixtureStates = Map.empty
                       DiscoveredOccupationIds = Set.empty
-                      IsObDestroyed = false } }
+                      IsObDestroyed = false
+                      NightMinutes = 0.0f } }
 
     let createNewParish () : OperationState =
         createNewParishWithSeed DeterministicRng.DefaultSeed

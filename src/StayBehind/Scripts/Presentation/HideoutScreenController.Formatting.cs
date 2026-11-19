@@ -176,14 +176,15 @@ public partial class HideoutScreenController
     {
         if (snapshot == null)
         {
-            return "PARISH SECTOR: MULTI-POI";
+            return "PARISH SECTOR: MULTI-POI | 22:00";
         }
 
+        string clock = FormatParishClockText(snapshot);
         int total = Math.Max(0, snapshot.TargetSiteTotalContainerCount);
         int remaining = Math.Max(0, snapshot.TargetSiteRemainingContainerCount);
         return total > 0
-            ? $"PARISH SECTOR: ACTIVE ({remaining}/{total} CACHES)"
-            : "PARISH SECTOR: ACTIVE (MULTI-POI)";
+            ? $"PARISH SECTOR: ACTIVE ({remaining}/{total} CACHES) | {clock}"
+            : $"PARISH SECTOR: ACTIVE (MULTI-POI) | {clock}";
     }
 
     public static string FormatWeatherText(WeatherCondition weather)
@@ -390,6 +391,7 @@ public partial class HideoutScreenController
             TargetSiteText = snapshot.IsParishOperation
                 ? FormatParishTargetSiteText(snapshot)
                 : FormatTargetSiteText(snapshot.TargetSiteName),
+            ClockText = FormatParishClockText(snapshot),
             IsParishOperation = snapshot.IsParishOperation,
             CanCycleTargetSite = !snapshot.IsParishOperation,
             WeatherText = FormatWeatherText(snapshot.Weather, snapshot.HasRadioWeatherIntel),

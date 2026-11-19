@@ -400,11 +400,11 @@ func _run_checks() -> void:
 	if not bool(sim_host.call("CompleteCampaignRaid")):
 		_fail("CompleteCampaignRaid returned false on Day 1")
 		return
-	if int(session.call("GetOperationDayForTest")) != 2:
-		_fail("Expected Operation Day == 2 after Day 1 extraction fold, got " + str(session.call("GetOperationDayForTest")))
+	if int(session.call("GetOperationDayForTest")) != 1:
+		_fail("Expected Operation Day == 1 (same night) after Day 1 extraction fold, got " + str(session.call("GetOperationDayForTest")))
 		return
 	if not bool(session.call("QueueParishRaidForTest")):
-		_fail("QueueParishRaidForTest returned false on Day 2")
+		_fail("QueueParishRaidForTest returned false on Day 1 sortie 2")
 		return
 
 	raid1.queue_free()

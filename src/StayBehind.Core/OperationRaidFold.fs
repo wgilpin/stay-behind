@@ -343,6 +343,7 @@ module OperationRaidFold =
             IsRelaySabotaged = op.Parish |> Option.map (fun p -> p.IsRelaySabotaged) |> Option.defaultValue false
             IsFuelSabotaged = op.Parish |> Option.map (fun p -> p.IsFuelSabotaged) |> Option.defaultValue false
             IsGarrisonHqSabotaged = op.Parish |> Option.map (fun p -> p.IsGarrisonHqSabotaged) |> Option.defaultValue false
+            NightMinutes = op.Parish |> Option.map (fun p -> NightClock.clampNightMinutes p.NightMinutes) |> Option.defaultValue 0.0f
             ParishAlert = Math.Clamp(op.ParishAlert, 0, 100) }
 
     let beginRaid (op: OperationState) : SimulationState =
@@ -419,7 +420,8 @@ module OperationRaidFold =
             match raid.Outcome with
             | InProgress -> op
             | Defeat ->
-                let nextDay = op.Day + 1
+                let isParish = op.Parish.IsSome
+                let nextDay = if isParish then op.Day else op.Day + 1
                 let nextAlert, nextCompromise = OperationRaidResolution.computeAlertAndCompromise op raid
                 let lostIds = raid.Soldiers |> Map.toList |> List.map fst
                 let nextRoster =
@@ -435,7 +437,7 @@ module OperationRaidFold =
                     Day = nextDay; HideoutCompromise = nextCompromise; ParishAlert = nextAlert
                     DroneCharge = 0.0f; WasForcedBugOut = false; Sites = nextSites; Parish = nextParish
                     Supplies = foldedSupplies; Armoury = foldedArmoury; Grenades = foldedGrenades
-                    Weather = OperationHideout.forecastWeather op.Seed nextDay
+                    Weather = if isParish then op.Weather else OperationHideout.forecastWeather op.Seed nextDay
                     HasRadioWeatherIntel = false; HasRadioPatrolIntel = false
                     Roster = nextRoster; Outcome = OperationOutcome.OperationDefeat }
                 |> OperationHideout.resolveForcedBugOutIfNeeded

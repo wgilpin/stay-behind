@@ -53,3 +53,72 @@ In Parish campaigns, returning to the OB from a sortie drops the squad back into
 - **DTO backwards compatibility:** Append new fields (`nightMinutes`, `dawnLightLevel`, `clockText`) as trailing parameters on `SimulationSnapshotDto` / `ParishStatusDto` and keep all prior constructor arities as forwarding overloads.
 - **Check existing Parish day-advance tests:** Audit `ParishFoldTests.fs` and `ParishFinaleE2ETests.fs` for any test asserting `folded.Day = 2` after a single Parish sortie; update those to reflect same-night multi-sortie semantics (and verify `stepHideoutDay` advances `Day` to `2`).
 - **No ambiguous reflection overloads:** Give any newly exposed C# static helpers (`ResolveAtmosphereForLight`, `FormatWeatherAndClockStatus`, `FormatParishClockText`) unique names so `Type.GetMethod(name, flags)` never throws `AmbiguousMatchException`.
+
+---
+
+## Build note — 2026-11-19
+
+**Result:** green
+
+### Tasks done
+- **Slice 1 (Night clock & multi-sortie Parish fold):** Added pure F# `NightClock.fs` (`22:00` start, `0.30` min/s compression, `+30` min OB turnaround, `05:30–06:30` dawn ramp, `1.65×` sight multiplier, `HH:MM` and `DAWN`/`DAYLIGHT` tag formatting), added `NightMinutes` to `SimulationState` and `ParishSectorState`, wired `Simulation.step`, `ParishFold`, `OperationRaidResolution`, `OperationRaidFold`, and `OperationHideout` (`stepHideoutDay` / `relocateHideout` reset to `22:00`), exposed `NightMinutes`/`DawnLightLevel`/`ClockText` on `SimulationSnapshotDto` and `OperationSnapshotDto` with trailing forwarding overloads, and updated prior single-sortie Parish day-advance assertions in `ParishBlueprintCoreTests.fs`, `ParishPersistenceAndStashesTests.fs`, `ParishCanvasAssemblyTests.fs`, and `ParishFinaleEndToEndTests.fs`.
+- **Slice 2 (Dawn LOS & detection scaling):** Added `Weather.effectiveSightRangeWithLight` and `Acoustics.effectiveSoldierSightRangeWithLight` / `SimulationSoldiers.isPatrolMemberSpottedWithLight`, and wired light-scaled `effectiveSightRange` through `Simulation.fs`, `SimulationPatrol.fs`, `SabotageFixtures.fs`, and `InteropSnapshotMapping.fs`.
+- **Slice 3 (Full-moon night → dawn lighting):** Split `AtmospherePreset`, full-moon night, pre-dawn twilight, morning presets, and `ResolveAtmosphereForLight` into `WeatherAtmosphereController.Lighting.cs` and wired `ApplyAtmosphere(weather, dawnLightLevel)` in `WeatherAtmosphereController.cs` on `_Ready` and `SnapshotChanged`.
+- **Slice 4 (HUD & Hideout clock display):** Added `TacticalHud.FormatWeatherAndClockStatus`, `HideoutScreenController.FormatParishClockText`, `HideoutViewModel.ClockText`, and integrated live 24h clock + `DAWN`/`DAYLIGHT` indicators into `TacticalHud.Panels.cs`, `HideoutScreenController.Parish.cs`, and `HideoutScreenController.Formatting.cs`.
+
+### Tests added
+- `tests/StayBehind.Core.Tests/NightClockTests.fs`:
+  - `Parish_sortie_fold_keeps_same_day_advances_night_clock_and_allows_second_sortie_while_scrub_and_legacy_unchanged` (AC-1)
+  - `Hideout_lay_low_and_relocate_advance_day_and_reset_night_clock_to_2200` (AC-2)
+  - `Simulation_step_advances_night_clock_and_ramps_dawn_light_between_0530_and_0630` (AC-3)
+  - `Rising_dawn_scales_EffectiveSightRange_and_patrol_detection_range_while_night_preserves_baseline` (AC-4)
+  - `WeatherAtmosphereController_resolves_full_moon_night_at_zero_light_and_brightens_through_dawn` (AC-5)
+  - `TacticalHud_and_HideoutScreenController_format_live_24h_clock_and_dawn_tags` (AC-6)
+
+### Suite result
+`/usr/local/share/dotnet/dotnet build StayBehind.sln --no-restore --disable-build-servers && /usr/local/share/dotnet/dotnet test tests/StayBehind.Core.Tests --no-build`
+`Passed!  - Failed:     0, Passed:   364, Skipped:     0, Total:   364, Duration: 1 m 46 s - StayBehind.Core.Tests.dll (net10.0)`
+
+### Deviations from the plan
+- Exposed `NightMinutes`, `DawnLightLevel`, and `ClockText` directly on `OperationSnapshotDto` (with a trailing 32-arg forwarding overload) instead of adding fields to the `[<Struct>]` F# record `ParishStatusSnapshotDto`, because existing tests construct `ParishStatusSnapshotDto` via F# record literal syntax.
+- Kept `DayHeaderText` (`DAY N / 14`) unchanged in `HideoutScreenController` (verified by `ParishSessionAndPlannerTests` and `ParishFinaleEndToEndTests`) and surfaced `FormatParishClockText` in both `FormatParishTargetSiteText` (top briefing header) and `FormatParishStatusText` (parish status summary).
+- Same-night Parish sortie folds (`OperationRaidResolution.resolveRosterWithSurvivors`) preserve `HasRadioWeatherIntel` and `HasRadioPatrolIntel` until overnight `stepHideoutDay` / `relocateHideout` rather than clearing radio intel between sorties on the same night.
+
+### Follow-ups
+- None.
+
+### Tooling / Invariant candidates
+- None.
+
+---
+
+## Review — 2026-11-19
+
+**Verdict:** pass with follow-ups
+
+### Acceptance criteria
+
+| AC | Met | Proved by |
+|---|---|---|
+| AC-1 | yes | `NightClockTests.Parish_sortie_fold_keeps_same_day_advances_night_clock_and_allows_second_sortie_while_scrub_and_legacy_unchanged` |
+| AC-2 | yes | `NightClockTests.Hideout_lay_low_and_relocate_advance_day_and_reset_night_clock_to_2200` |
+| AC-3 | yes | `NightClockTests.Simulation_step_advances_night_clock_and_ramps_dawn_light_between_0530_and_0630` |
+| AC-4 | yes | `NightClockTests.Rising_dawn_scales_EffectiveSightRange_and_patrol_detection_range_while_night_preserves_baseline` |
+| AC-5 | yes | `NightClockTests.WeatherAtmosphereController_resolves_full_moon_night_at_zero_light_and_brightens_through_dawn` |
+| AC-6 | yes | `NightClockTests.TacticalHud_and_HideoutScreenController_format_live_24h_clock_and_dawn_tags` |
+
+### Drift
+
+- `docs/sdlc/concept.md` (line 24 under `## Out of scope`: `Day/night cycles, daylight street exposure, NVGs, and thermals (Slice 5)`) is out of date after Phase 05 was added to `phases.md`.
+- `docs/sdlc/architecture.md` (lines 53–66 & 78–86) omits `NightClock.fs`, `WeatherAtmosphereController.Lighting.cs`, and `ParishSectorState.NightMinutes` (`doc out of date`).
+- `docs/sdlc/architecture.md` (line 12: split touched over-cap files on first touch) — `src/StayBehind.Core/OperationRaidFold.fs` was modified to `494` lines without splitting (already tracked in `ISS-20`).
+
+### Findings
+
+1. `docs/sdlc/concept.md:24` & `docs/sdlc/architecture.md:53-86` — Slice 2D concept/architecture docs lag behind Phase 05 (`NightClock.fs`, `WeatherAtmosphereController.Lighting.cs`, `NightMinutes`) — low severity (`doc out of date`).
+2. `src/StayBehind.Core/OperationRaidFold.fs` (`494` lines, already `ISS-20`) & `src/StayBehind/Scripts/Presentation/WeatherAtmosphereController.cs` (`401` lines) — slightly over the `400`-line soft target in `AGENTS.md`, well under the `600`-line hard cap — low severity.
+
+### Follow-ups
+
+1. Update `docs/sdlc/concept.md` and `docs/sdlc/architecture.md` to reflect Phase 05 (`NightClock.fs`, `WeatherAtmosphereController.Lighting.cs`, and `ParishSectorState.NightMinutes`).
+2. Trim `src/StayBehind/Scripts/Presentation/WeatherAtmosphereController.cs` by `>= 2` lines (below `400`) alongside `ISS-20` (`OperationRaidFold.fs`).

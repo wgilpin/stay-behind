@@ -159,7 +159,8 @@ module OperationRaidResolution =
         (lost: ActorId list)
         (isVictory: bool)
         : OperationState =
-        let nextDay = op.Day + 1
+        let isParish = op.Parish.IsSome
+        let nextDay = if isParish then op.Day else op.Day + 1
         let survivorSet = Set.ofList survivors
         let lostSet = Set.ofList lost
         let nextRoster =
@@ -227,9 +228,9 @@ module OperationRaidResolution =
             Supplies = finalSupplies
             Armoury = foldedArmoury
             Grenades = foldedGrenades
-            Weather = OperationHideout.forecastWeather op.Seed nextDay
-            HasRadioWeatherIntel = false
-            HasRadioPatrolIntel = false
+            Weather = if isParish then op.Weather else OperationHideout.forecastWeather op.Seed nextDay
+            HasRadioWeatherIntel = if isParish then op.HasRadioWeatherIntel else false
+            HasRadioPatrolIntel = if isParish then op.HasRadioPatrolIntel else false
             Roster = nextRoster
             Outcome = nextOutcome }
 

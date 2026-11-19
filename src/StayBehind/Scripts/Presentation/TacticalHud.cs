@@ -285,7 +285,7 @@ public partial class TacticalHud : CanvasLayer
         UpdateFirstAidStatus(snapshot.FirstAidKits);
         UpdateStashLootStatus(snapshot);
         UpdateDroneStatus(snapshot);
-        UpdateWeatherStatus(snapshot.Weather, snapshot.EffectiveSightRange);
+        UpdateWeatherStatus(snapshot);
         UpdatePatrolStatus(snapshot);
         UpdateQrfStatus(snapshot);
         UpdateRelayObjectiveStatus(snapshot);

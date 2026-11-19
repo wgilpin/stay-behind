@@ -93,7 +93,7 @@ let ``ParishFold_persists_open_breaches_and_destroyed_or_offmap_PE8_fixtures_acr
 
     let op1 = Operation.resolveRaid op0 raid1Done
     Assert.Equal(OperationOutcome.OperationActive, op1.Outcome)
-    Assert.Equal(2, op1.Day)
+    Assert.Equal(1, op1.Day)
     Assert.Equal(op0.ParishAlert + Sabotage.PostBlastAlertBonus, op1.ParishAlert)
 
     let parish1 = op1.Parish.Value
@@ -153,7 +153,7 @@ let ``FightingOrder_extraction_converts_cached_bergens_into_persistent_FieldStas
     Assert.Equal(MissionOutcomeKind.Victory, afterExtract.Snapshot.Outcome)
 
     let op1 = Operation.resolveRaid op0 afterExtract.State
-    Assert.Equal(2, op1.Day)
+    Assert.Equal(1, op1.Day)
     Assert.Equal(op0.Supplies.Rations, op1.Supplies.Rations)
     Assert.Equal(op0.Supplies.Fuel, op1.Supplies.Fuel)
 

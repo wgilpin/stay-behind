@@ -49,7 +49,8 @@ type ParishSectorState =
       FieldStashes: Map<NodeId, LootNode>
       FixtureStates: Map<NodeId, TacticalFixtureState>
       DiscoveredOccupationIds: Set<string>
-      IsObDestroyed: bool }
+      IsObDestroyed: bool
+      NightMinutes: float32 }
 
 type OperationState =
     { Day: int

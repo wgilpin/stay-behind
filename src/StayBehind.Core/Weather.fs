@@ -22,6 +22,9 @@ module Weather =
     let effectiveSightRange (weather: WeatherCondition) (maxSightRange: float32) : float32 =
         MathF.Max(0.0f, maxSightRange) * sightMultiplier weather
 
+    let effectiveSightRangeWithLight (weather: WeatherCondition) (dawnLightLevel: float32) (maxSightRange: float32) : float32 =
+        effectiveSightRange weather maxSightRange * NightClock.sightMultiplierForLight dawnLightLevel
+
     let patrolDetectionMultiplier (weather: WeatherCondition) : float32 =
         match weather with
         | WeatherCondition.Snow -> SnowTrackDetectionMultiplier
