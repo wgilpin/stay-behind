@@ -22,7 +22,7 @@ Updated: 2026-11-19
 ## Phases
 
 - [ ] 01-posts-and-cones — in progress
-  - [ ] epic-01-static-bivouac-posts — pending
+  - [x] epic-01-static-bivouac-posts — reviewed 2026-11-19
   - [ ] epic-02-cones-and-concealment — pending
 
 - [ ] 02-radio-and-qrf — pending

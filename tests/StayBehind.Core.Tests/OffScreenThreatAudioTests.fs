@@ -409,12 +409,11 @@ let ``ThreatAudioPresenter_emits_staggered_3D_footsteps_only_for_moving_living_u
                         None)
             SensorSnapshotDto(steers, extraSightlines)
 
-        // Bivouac: warmers (patrol-1..3) stay silent; sentries (patrol-4..6) emit staggered walking footsteps
+        // Bivouac: all stationary warmers (patrol-1..3) and outer sentries (patrol-4..6) emit zero walking footsteps
         let mutable bivouacState = Interop.CreateSlice1Scenario(Interop.CreateSlice1ConfigForGoal(PatrolGoalKind.Bivouac))
         let bivouacInitSnap = Interop.ToSnapshot(bivouacState)
         Assert.Empty(evaluate tracker bivouacInitSnap offScreen)
 
-        let bivouacTickFireSets = ResizeArray<Set<string>>()
         let bivouacEmittedByActor = System.Collections.Generic.Dictionary<string, int>()
         let validCueKeys = Set.ofList [ "sfx_patrol_footstep_1"; "sfx_patrol_footstep_2"; "sfx_patrol_footstep_3" ]
 
@@ -427,23 +426,11 @@ let ``ThreatAudioPresenter_emits_staggered_3D_footsteps_only_for_moving_living_u
             let stepRes = Interop.Step bivouacState 0.05f noCmds (sensorsWithNav Array.empty bivouacState)
             bivouacState <- stepRes.State
             let cues = evaluate tracker stepRes.Snapshot offScreen
-            if not (List.isEmpty cues) then
-                bivouacTickFireSets.Add(cues |> List.map (fun (id, _, _, _) -> id) |> Set.ofList)
-            for (actorId, cueKey, intervalSec, isSprint) in cues do
+            for (actorId, cueKey, _, _) in cues do
                 Assert.Contains(cueKey, validCueKeys)
-                Assert.Equal(walkInterval, intervalSec, 4)
-                Assert.False(isSprint)
                 bivouacEmittedByActor.[actorId] <- getCount bivouacEmittedByActor actorId + 1
 
-        Assert.False(bivouacEmittedByActor.ContainsKey("patrol-1"), "Campfire warmer patrol-1 must stay silent")
-        Assert.False(bivouacEmittedByActor.ContainsKey("patrol-2"), "Campfire warmer patrol-2 must stay silent")
-        Assert.False(bivouacEmittedByActor.ContainsKey("patrol-3"), "Campfire warmer patrol-3 must stay silent")
-        Assert.True(getCount bivouacEmittedByActor "patrol-4" >= 2, "Sentry patrol-4 should step")
-        Assert.True(getCount bivouacEmittedByActor "patrol-5" >= 2, "Sentry patrol-5 should step")
-        Assert.True(getCount bivouacEmittedByActor "patrol-6" >= 2, "Sentry patrol-6 should step")
-        Assert.True(
-            bivouacTickFireSets |> Seq.exists (fun s -> s.Count < 3),
-            "Expected staggered initial phases so sentries do not all fire on the exact same tick")
+        Assert.Empty(bivouacEmittedByActor)
 
         // AC-2 / AC-3: dt == 0 command preview emits zero cues
         let previewSnap = Interop.PreviewCommands bivouacState [| PlayerCommandDto.Move("soldier-1", Vec3.create 0.0f 0.0f 10.0f) |]
@@ -477,6 +464,24 @@ let ``ThreatAudioPresenter_emits_staggered_3D_footsteps_only_for_moving_living_u
         for i in 1 .. 6 do
             Assert.True(getCount sweepEmittedCount $"patrol-{i}" >= 3, $"Expected patrol-{i} to emit footsteps during VillageSweep")
         Assert.True(sweepTickCounts |> Seq.exists (fun c -> c < 6), "Expected 6 VillageSweep patrol members to step out of phase")
+
+        // WaypointPatrol: all 6 patrol members advance loops and emit staggered walking footsteps
+        let wpTracker = createTracker ()
+        let mutable wpState = Interop.CreateSlice1Scenario(Interop.CreateSlice1ConfigForGoal(PatrolGoalKind.WaypointPatrol))
+        Assert.Empty(evaluate wpTracker (Interop.ToSnapshot(wpState)) offScreen)
+        let wpEmittedCount = System.Collections.Generic.Dictionary<string, int>()
+        let wpTickCounts = ResizeArray<int>()
+        for _ in 1 .. 80 do
+            let stepRes = Interop.Step wpState 0.05f noCmds (sensorsWithNav Array.empty wpState)
+            wpState <- stepRes.State
+            let cues = evaluate wpTracker stepRes.Snapshot offScreen
+            if not (List.isEmpty cues) then
+                wpTickCounts.Add(cues.Length)
+            for (actorId, _, _, _) in cues do
+                wpEmittedCount.[actorId] <- getCount wpEmittedCount actorId + 1
+        for i in 1 .. 6 do
+            Assert.True(getCount wpEmittedCount $"patrol-{i}" >= 3, $"Expected patrol-{i} to emit footsteps during WaypointPatrol")
+        Assert.True(wpTickCounts |> Seq.exists (fun c -> c < 6), "Expected 6 WaypointPatrol members to step out of phase")
 
         // Spotted & on-screen vs spotted & off-screen vs unspotted & on-screen vs downed
         let cloneSnapWithPatrol (patrolArr: PatrolMemberSnapshotDto[]) (snap: SimulationSnapshotDto) =

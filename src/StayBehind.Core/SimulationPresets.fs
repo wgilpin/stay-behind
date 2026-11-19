@@ -467,39 +467,7 @@ module internal SimulationPresets =
         (patrolHp: int)
         (patrol: Map<ActorId, PatrolMemberState>)
         : Map<ActorId, PatrolMemberState> =
-        let safeHp = max 1 patrolHp
-        patrol
-        |> Map.map (fun actorId memberState ->
-            let idStr = ActorId.value actorId
-            let baseId =
-                let colonIdx = idStr.LastIndexOf(':')
-                if colonIdx >= 0 && colonIdx + 1 < idStr.Length then
-                    idStr.Substring(colonIdx + 1)
-                else
-                    idStr
-            let isStationedWarmer =
-                match patrolGoal, campfirePositionOpt with
-                | PatrolGoalKind.Bivouac, Some campfirePos ->
-                    (baseId = "patrol-1" || baseId = "patrol-2" || baseId = "patrol-3")
-                    && Vec3.distance (Vec3.flattenXZ memberState.Position) (Vec3.flattenXZ campfirePos) <= 8.0f
-                    && (memberState.Waypoints
-                        |> List.forall (fun wp ->
-                            Vec3.distance (Vec3.flattenXZ wp) (Vec3.flattenXZ memberState.Position) <= max 0.35f arrivalRadius))
-                | _ -> false
-            if isStationedWarmer then
-                let restStance =
-                    if baseId = "patrol-3" then SoldierStance.Standing else SoldierStance.Kneeling
-                let facing =
-                    directionXZ memberState.Position campfirePositionOpt.Value memberState.Facing
-                { memberState with
-                    Hp = safeHp
-                    IsCampfireWarmer = true
-                    RestStance = restStance
-                    Stance = restStance
-                    Facing = facing
-                    MoveTarget = None }
-            else
-                { memberState with Hp = safeHp })
+        SimulationPatrolTuning.tunePatrolForGoal arrivalRadius patrolGoal campfirePositionOpt patrolHp patrol
 
     let createFromMapDefinition (def: RaidMapDefinition) : SimulationState =
         let patrolSpawns, patrolGoal, campfirePos, dwellSeconds =

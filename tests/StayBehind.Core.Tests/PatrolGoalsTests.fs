@@ -64,7 +64,7 @@ let private decodeGridMapCells (gmBlock: string) =
                yield float32 ix + 0.5f, float32 iz + 0.5f |]
 
 [<Fact>]
-let ``Bivouac_seeds_campfire_warmers_facing_fire_and_perimeter_sentries_with_scan_dwells`` () =
+let ``Bivouac_holds_campfire_warmers_and_outer_sentries_stationary_at_posts_while_VillageSweep_walks_loops`` () =
     let cfg = Interop.CreateSlice1ConfigForGoal(PatrolGoalKind.Bivouac)
     Assert.Equal(PatrolGoalKind.Bivouac, cfg.PatrolGoal)
     Assert.True(cfg.HasCampfire)
@@ -78,19 +78,22 @@ let ``Bivouac_seeds_campfire_warmers_facing_fire_and_perimeter_sentries_with_sca
     let firePos = snap0.CampfirePosition
     Assert.True(firePos.Z <= -15.0f, $"Expected campfire in northern farmyard clearing, got Z={firePos.Z}")
 
-    // 3 campfire warmers stationed around fire, facing inward, HasMoveTarget = false
-    let warmers =
+    // All 6 Bivouac members start stationary (HasMoveTarget = false): patrol-1..3 warmers, patrol-4..6 outer sentries
+    Assert.Equal(6, snap0.Patrol.Length)
+    for p in snap0.Patrol do
+        Assert.False(p.HasMoveTarget, $"Expected Bivouac member {p.Id} to start stationary with HasMoveTarget = false")
+
+    let warmers0 =
         snap0.Patrol
-        |> Array.filter (fun p -> not p.HasMoveTarget)
-
-    let sentries =
+        |> Array.filter (fun p -> state0.Patrol.[ActorId p.Id].IsCampfireWarmer)
+    let outerSentries0 =
         snap0.Patrol
-        |> Array.filter (fun p -> p.HasMoveTarget)
+        |> Array.filter (fun p -> not state0.Patrol.[ActorId p.Id].IsCampfireWarmer)
 
-    Assert.Equal(3, warmers.Length)
-    Assert.Equal(3, sentries.Length)
+    Assert.Equal(3, warmers0.Length)
+    Assert.Equal(3, outerSentries0.Length)
 
-    for w in warmers do
+    for w in warmers0 do
         let distToFire = Vec3.distance (Vec3.flattenXZ w.Position) (Vec3.flattenXZ firePos)
         Assert.True(distToFire >= 1.2f && distToFire <= 4.5f, $"Warmer {w.Id} dist to fire was {distToFire}")
         let expectedFacing = Vec3.normalize (Vec3.flattenXZ (Vec3.sub firePos w.Position))
@@ -101,14 +104,25 @@ let ``Bivouac_seeds_campfire_warmers_facing_fire_and_perimeter_sentries_with_sca
             $"Expected warmer {w.Id} in Kneeling or Standing rest, got {w.Stance}")
 
     Assert.True(
-        warmers |> Array.exists (fun w -> w.Stance = SoldierStance.Kneeling),
+        warmers0 |> Array.exists (fun w -> w.Stance = SoldierStance.Kneeling),
         "Expected at least one Bivouac campfire warmer resting in Kneeling stance")
 
-    // Step 1 second without squad contact: warmers remain stationary around fire; sentries advance toward MoveTarget
-    let mutable state = state0
-    let sentryInitialPositions = sentries |> Array.map (fun s -> s.Id, s.Position) |> Map.ofArray
+    let initialOuterFacingById =
+        outerSentries0
+        |> Array.map (fun s ->
+            let memberState = state0.Patrol.[ActorId s.Id]
+            let expectedFacing =
+                match List.tryHead memberState.Waypoints with
+                | Some wp -> Vec3.normalize (Vec3.flattenXZ (Vec3.sub wp memberState.PostAnchor))
+                | None -> Vec3.normalize (Vec3.flattenXZ s.Facing)
+            let dot = Vec3.dot (Vec3.normalize (Vec3.flattenXZ s.Facing)) expectedFacing
+            Assert.True(dot > 0.95f, $"Expected outer sentry {s.Id} facing outward post direction (dot={dot})")
+            s.Id, expectedFacing)
+        |> Map.ofArray
 
-    for _ in 1 .. 4 do
+    // Step 10.0s with zero squad contact: every Bivouac member stays within 0.01m of PostAnchor with HasMoveTarget = false
+    let mutable state = state0
+    for _ in 1 .. 40 do
         let snap = Interop.ToSnapshot state
         let steers =
             [| for p in snap.Patrol do
@@ -118,56 +132,45 @@ let ``Bivouac_seeds_campfire_warmers_facing_fire_and_perimeter_sentries_with_sca
         let stepRes = Interop.Step state 0.25f Array.empty (SensorSnapshotDto(steers))
         state <- stepRes.State
 
-    let snapAfterWalk = Interop.ToSnapshot state
-    for w in warmers do
-        let after = snapAfterWalk.Patrol |> Array.find (fun p -> p.Id = w.Id)
-        Assert.Equal(0.0f, Vec3.distance w.Position after.Position, 4)
-        Assert.False(after.HasMoveTarget)
+    let snapAfter = Interop.ToSnapshot state
+    for p in snapAfter.Patrol do
+        let postAnchor = state.Patrol.[ActorId p.Id].PostAnchor
+        Assert.False(p.HasMoveTarget, $"Expected Bivouac member {p.Id} to remain stationary after 10.0s")
+        Assert.True(
+            Vec3.distance (Vec3.flattenXZ p.Position) (Vec3.flattenXZ postAnchor) <= 0.01f,
+            $"Expected Bivouac member {p.Id} within 0.01m of PostAnchor")
+
+    for w in warmers0 do
+        let after = snapAfter.Patrol |> Array.find (fun p -> p.Id = w.Id)
+        Assert.True(state.Patrol.[ActorId w.Id].IsCampfireWarmer)
         let expectedFacing = Vec3.normalize (Vec3.flattenXZ (Vec3.sub firePos after.Position))
         Assert.True(Vec3.dot (Vec3.normalize (Vec3.flattenXZ after.Facing)) expectedFacing > 0.95f)
 
-    for s in sentries do
-        let after = snapAfterWalk.Patrol |> Array.find (fun p -> p.Id = s.Id)
-        let movedDist = Vec3.distance sentryInitialPositions.[s.Id] after.Position
-        Assert.True(movedDist > 2.0f, $"Expected perimeter sentry {s.Id} to walk > 2m, moved {movedDist:F2}m")
+    for s in outerSentries0 do
+        let after = snapAfter.Patrol |> Array.find (fun p -> p.Id = s.Id)
+        Assert.False(state.Patrol.[ActorId s.Id].IsCampfireWarmer)
+        let expectedFacing = initialOuterFacingById.[s.Id]
+        Assert.True(
+            Vec3.dot (Vec3.normalize (Vec3.flattenXZ after.Facing)) expectedFacing > 0.95f,
+            $"Expected outer sentry {s.Id} to preserve initial post direction after 10.0s")
 
-    // Continue stepping until a sentry arrives at a waypoint and enters WaypointDwellSeconds pause
-    let trackSentryId = sentries.[0].Id
-    let mutable dwellObserved = false
-    let mutable dwellPos = Vec3.zero
-    let mutable outwardFacingDot = -1.0f
-    let mutable resumedAfterDwell = false
-    let mutable ticks = 0
-
-    while not resumedAfterDwell && ticks < 120 do
-        ticks <- ticks + 1
-        let snap = Interop.ToSnapshot state
+    // WaypointPatrol still advances across waypoint loops when given nav steering
+    let wpCfg = Interop.CreateSlice1ConfigForGoal(PatrolGoalKind.WaypointPatrol)
+    let mutable wpState = Interop.CreateSlice1Scenario wpCfg
+    let wpSnap0 = Interop.ToSnapshot wpState
+    let wpInitPos = wpSnap0.Patrol |> Array.map (fun p -> p.Id, p.Position) |> Map.ofArray
+    for _ in 1 .. 16 do
+        let snap = Interop.ToSnapshot wpState
         let steers =
             [| for p in snap.Patrol do
                    if p.HasMoveTarget then
                        let dir = Vec3.normalize (Vec3.flattenXZ (Vec3.sub p.MoveTarget p.Position))
                        yield { ActorId = p.Id; Steer = dir } |]
-        let res = Interop.Step state 0.25f Array.empty (SensorSnapshotDto(steers))
-        state <- res.State
-        let tracked = res.Snapshot.Patrol |> Array.find (fun p -> p.Id = trackSentryId)
-
-        if not dwellObserved && not tracked.HasMoveTarget then
-            dwellObserved <- true
-            dwellPos <- tracked.Position
-            let outward = Vec3.normalize (Vec3.flattenXZ (Vec3.sub tracked.Position firePos))
-            outwardFacingDot <- Vec3.dot (Vec3.normalize (Vec3.flattenXZ tracked.Facing)) outward
-        elif dwellObserved && tracked.HasMoveTarget then
-            // Step once more with steer so we verify it actually resumes walking
-            let dir = Vec3.normalize (Vec3.flattenXZ (Vec3.sub tracked.MoveTarget tracked.Position))
-            let resumeRes = Interop.Step state 0.25f Array.empty (SensorSnapshotDto([| { ActorId = trackSentryId; Steer = dir } |]))
-            state <- resumeRes.State
-            let resumed = resumeRes.Snapshot.Patrol |> Array.find (fun p -> p.Id = trackSentryId)
-            Assert.True(Vec3.distance dwellPos resumed.Position > 0.5f, "Expected sentry to resume walking after dwell expired")
-            resumedAfterDwell <- true
-
-    Assert.True(dwellObserved, "Expected perimeter sentry to pause for WaypointDwellSeconds upon arriving at waypoint")
-    Assert.True(outwardFacingDot > 0.85f, $"Expected dwelling perimeter sentry to face outward from campfire (dot={outwardFacingDot:F3})")
-    Assert.True(resumedAfterDwell, "Expected perimeter sentry to resume walking once dwell expired")
+        wpState <- (Interop.Step wpState 0.25f Array.empty (SensorSnapshotDto(steers))).State
+    let wpSnapEnd = Interop.ToSnapshot wpState
+    for p in wpSnapEnd.Patrol do
+        let moved = Vec3.distance (Vec3.flattenXZ wpInitPos.[p.Id]) (Vec3.flattenXZ p.Position)
+        Assert.True(moved > 1.0f, $"Expected WaypointPatrol member {p.Id} to walk waypoint loop, moved {moved:F2}m")
 
 [<Fact>]
 let ``VillageSweep_advances_patrol_southward_with_building_inspection_dwells_and_updates_Facing_and_MoveTarget`` () =
@@ -480,3 +483,181 @@ let ``ISS_21_Bivouac_campfire_is_hidden_when_covered_by_FogOfWar`` () =
         Assert.False(shouldShowMethod.Invoke(null, [| box false; box false |]) :?> bool)
     finally
         loadCtx.Unload()
+
+[<Fact>]
+let ``Bivouac_outer_sentry_returns_to_PostAnchor_after_investigation_and_holds_stationary`` () =
+    let cfg = Interop.CreateSlice1ConfigForGoal(PatrolGoalKind.Bivouac)
+    let state0 = Interop.CreateSlice1Scenario cfg
+    let p4Id = ActorId "patrol-4"
+    let p4Init = state0.Patrol.[p4Id]
+    let postAnchor = p4Init.PostAnchor
+    let expectedOutwardFacing =
+        match List.tryHead p4Init.Waypoints with
+        | Some wp -> Vec3.normalize (Vec3.flattenXZ (Vec3.sub wp postAnchor))
+        | None -> Vec3.normalize (Vec3.flattenXZ p4Init.Facing)
+
+    // Lure patrol-4 8m away from PostAnchor into Posture = Investigating
+    let lurePos = Vec3.add postAnchor (Vec3.create 0.0f 0.0f 8.0f)
+    let luredPatrol =
+        state0.Patrol
+        |> Map.change p4Id (Option.map (fun p ->
+            { p with
+                Position = lurePos
+                Posture = Investigating
+                Awareness = Acoustics.DefaultInvestigateAwareness
+                InvestigateTarget = Some(lurePos, 0.5f)
+                MoveTarget = None }))
+    let mutable state = { state0 with Patrol = luredPatrol }
+
+    // Step until InvestigateTarget expires, sentry returns to PostAnchor, and holds stationary
+    let mutable sawReturnMove = false
+    let mutable returnedAndStoppedAtTick = -1
+    for tick in 1 .. 40 do
+        let snap = Interop.ToSnapshot state
+        let steers =
+            [| for p in snap.Patrol do
+                   if p.HasMoveTarget then
+                       let delta = Vec3.flattenXZ (Vec3.sub p.MoveTarget p.Position)
+                       if Vec3.lengthSq delta > 1e-6f then
+                           yield { ActorId = p.Id; Steer = Vec3.normalize delta } |]
+        let step = Interop.Step state 0.25f Array.empty (SensorSnapshotDto(steers))
+        state <- step.State
+        let p4 = step.Snapshot.Patrol |> Array.find (fun p -> p.Id = "patrol-4")
+        if p4.HasMoveTarget then
+            Assert.True(
+                Vec3.distance (Vec3.flattenXZ p4.MoveTarget) (Vec3.flattenXZ postAnchor) <= 0.01f,
+                $"Expected returning Bivouac sentry MoveTarget to be PostAnchor, got {p4.MoveTarget}")
+            sawReturnMove <- true
+        elif sawReturnMove && returnedAndStoppedAtTick < 0 then
+            returnedAndStoppedAtTick <- tick
+
+    Assert.True(sawReturnMove, "Expected lured Bivouac sentry to walk back toward PostAnchor after InvestigateTarget expired")
+    Assert.True(returnedAndStoppedAtTick > 0, "Expected lured Bivouac sentry to arrive at PostAnchor and clear MoveTarget")
+
+    // Continue stepping another 5.0s: must stay stationary at PostAnchor (never resume waypoint cycling)
+    for _ in 1 .. 20 do
+        let snap = Interop.ToSnapshot state
+        let steers =
+            [| for p in snap.Patrol do
+                   if p.HasMoveTarget then
+                       let delta = Vec3.flattenXZ (Vec3.sub p.MoveTarget p.Position)
+                       if Vec3.lengthSq delta > 1e-6f then
+                           yield { ActorId = p.Id; Steer = Vec3.normalize delta } |]
+        state <- (Interop.Step state 0.25f Array.empty (SensorSnapshotDto(steers))).State
+        let p4After = (Interop.ToSnapshot state).Patrol |> Array.find (fun p -> p.Id = "patrol-4")
+        Assert.False(p4After.HasMoveTarget, "Expected returned Bivouac sentry to hold stationary without resuming waypoint cycling")
+        Assert.True(
+            Vec3.distance (Vec3.flattenXZ p4After.Position) (Vec3.flattenXZ postAnchor) <= 0.01f,
+            $"Expected returned sentry within 0.01m of PostAnchor, was at {p4After.Position}")
+
+    let finalP4 = (Interop.ToSnapshot state).Patrol |> Array.find (fun p -> p.Id = "patrol-4")
+    let finalDot = Vec3.dot (Vec3.normalize (Vec3.flattenXZ finalP4.Facing)) expectedOutwardFacing
+    Assert.True(finalDot > 0.95f, $"Expected returned sentry to restore outward post facing (dot={finalDot:F3})")
+
+[<Fact>]
+let ``Parish_low_alert_Bivouac_holds_all_POI_sentries_stationary_while_high_alert_VillageSweep_moves`` () =
+    let campfire = Vec3.create -56.0f 0.0f -13.0f
+    let parishMap : RaidMapDefinition =
+        { SiteId = ParishIds.ParishSectorSiteId
+          Bounds = ParishGenerator.ParishBounds
+          BaseEntrance = { Center = Vec3.create 0.0f 0.0f 88.0f; Radius = 8.0f; IsWoodland = true }
+          SquadSpawns =
+            [ { Id = ActorId "soldier-1"; SpawnPosition = Vec3.create -3.0f 0.0f 88.0f }
+              { Id = ActorId "soldier-2"; SpawnPosition = Vec3.create -1.0f 0.0f 88.0f }
+              { Id = ActorId "soldier-3"; SpawnPosition = Vec3.create 1.0f 0.0f 88.0f }
+              { Id = ActorId "soldier-4"; SpawnPosition = Vec3.create 3.0f 0.0f 88.0f } ]
+          BivouacPatrolSpawns =
+            [ // Farmstead campfire warmers
+              { Id = ActorId "farmstead_poi:patrol-1"; SpawnPosition = Vec3.create -58.0f 0.0f -12.0f; Waypoints = [ Vec3.create -58.0f 0.0f -12.0f ] }
+              { Id = ActorId "farmstead_poi:patrol-2"; SpawnPosition = Vec3.create -54.0f 0.0f -12.0f; Waypoints = [ Vec3.create -54.0f 0.0f -12.0f ] }
+              { Id = ActorId "farmstead_poi:patrol-3"; SpawnPosition = Vec3.create -56.0f 0.0f -15.2f; Waypoints = [ Vec3.create -56.0f 0.0f -15.2f ] }
+              // Farmstead outer sentry
+              { Id = ActorId "farmstead_poi:patrol-4"; SpawnPosition = Vec3.create -64.5f 0.0f -11.5f; Waypoints = [ Vec3.create -67.5f 0.0f -14.5f; Vec3.create -60.5f 0.0f -15.5f ] }
+              // Roadside Relay POI sentries
+              { Id = ActorId "roadside_relay_poi:patrol-1"; SpawnPosition = Vec3.create 58.0f 0.0f -11.5f; Waypoints = [ Vec3.create 58.0f 0.0f -16.0f; Vec3.create 61.5f 0.0f -11.5f ] }
+              { Id = ActorId "roadside_relay_poi:patrol-2"; SpawnPosition = Vec3.create 50.0f 0.0f 3.0f; Waypoints = [ Vec3.create 45.0f 0.0f 3.0f; Vec3.create 50.0f 0.0f 8.0f ] }
+              // Russian Garrison POI sentries
+              { Id = ActorId "russian_garrison_poi:patrol-1"; SpawnPosition = Vec3.create -6.0f 0.0f -82.0f; Waypoints = [ Vec3.create -6.0f 0.0f -76.0f; Vec3.create -12.0f 0.0f -82.0f ] }
+              { Id = ActorId "russian_garrison_poi:patrol-2"; SpawnPosition = Vec3.create 6.0f 0.0f -82.0f; Waypoints = [ Vec3.create 6.0f 0.0f -76.0f; Vec3.create 12.0f 0.0f -82.0f ] } ]
+          SweepPatrolSpawns =
+            [ { Id = ActorId "farmstead_poi:sweep-1"; SpawnPosition = Vec3.create -58.0f 0.0f -12.0f; Waypoints = [ Vec3.create -58.0f 0.0f -2.0f; Vec3.create -50.0f 0.0f -2.0f ] }
+              { Id = ActorId "roadside_relay_poi:sweep-1"; SpawnPosition = Vec3.create 56.0f 0.0f -10.0f; Waypoints = [ Vec3.create 56.0f 0.0f 0.0f; Vec3.create 48.0f 0.0f 0.0f ] }
+              { Id = ActorId "russian_garrison_poi:sweep-1"; SpawnPosition = Vec3.create 0.0f 0.0f -82.0f; Waypoints = [ Vec3.create 0.0f 0.0f -72.0f; Vec3.create 8.0f 0.0f -72.0f ] } ]
+          ReinforcementSpawns = []
+          CampfirePosition = Some campfire
+          QrfEntryAnchors = [ Vec3.create 0.0f 0.0f -108.0f ]
+          GarrisonQrfAnchor = Some(Vec3.create 0.0f 0.0f -90.0f)
+          RetreatExits = [ Vec3.create 0.0f 0.0f -114.0f ]
+          LootAnchors = Map.empty
+          CommsRelayAnchor = None
+          TacticalFixtures = Map.empty }
+
+    // Low alert (ParishAlert < 40) -> Bivouac: all POI sentries hold stationary while preserving IsCampfireWarmer flags
+    let opLow = Operation.createNewParishWithSeed 42u
+    Assert.True(opLow.ParishAlert < 40)
+    let mutable lowState = Operation.beginRaidWithMap opLow parishMap
+    Assert.Equal(PatrolGoalKind.Bivouac, lowState.PatrolGoal)
+
+    for idx in 1 .. 3 do
+        Assert.True(lowState.Patrol.[ActorId $"farmstead_poi:patrol-{idx}"].IsCampfireWarmer)
+    for outerId in
+        [ "farmstead_poi:patrol-4"
+          "roadside_relay_poi:patrol-1"
+          "roadside_relay_poi:patrol-2"
+          "russian_garrison_poi:patrol-1"
+          "russian_garrison_poi:patrol-2" ] do
+        Assert.False(lowState.Patrol.[ActorId outerId].IsCampfireWarmer, $"Expected {outerId} to keep IsCampfireWarmer = false")
+
+    for _ in 1 .. 40 do
+        let snap = Interop.ToSnapshot lowState
+        let steers =
+            [| for p in snap.Patrol do
+                   if p.HasMoveTarget then
+                       let dir = Vec3.normalize (Vec3.flattenXZ (Vec3.sub p.MoveTarget p.Position))
+                       yield { ActorId = p.Id; Steer = dir } |]
+        lowState <- (Interop.Step lowState 0.25f Array.empty (SensorSnapshotDto(steers))).State
+
+    let lowSnapAfter = Interop.ToSnapshot lowState
+    for p in lowSnapAfter.Patrol do
+        let anchor = lowState.Patrol.[ActorId p.Id].PostAnchor
+        Assert.False(p.HasMoveTarget, $"Expected Parish Bivouac sentry {p.Id} to remain stationary")
+        Assert.True(
+            Vec3.distance (Vec3.flattenXZ p.Position) (Vec3.flattenXZ anchor) <= 0.01f,
+            $"Expected Parish Bivouac sentry {p.Id} within 0.01m of PostAnchor")
+
+    // High alert (ParishAlert >= 40) -> VillageSweep: sentries advance along waypoints
+    let opHigh = { opLow with ParishAlert = 50 }
+    let mutable highState = Operation.beginRaidWithMap opHigh parishMap
+    Assert.Equal(PatrolGoalKind.VillageSweep, highState.PatrolGoal)
+    let highInitPos = (Interop.ToSnapshot highState).Patrol |> Array.map (fun p -> p.Id, p.Position) |> Map.ofArray
+
+    for _ in 1 .. 16 do
+        let snap = Interop.ToSnapshot highState
+        let steers =
+            [| for p in snap.Patrol do
+                   if p.HasMoveTarget then
+                       let dir = Vec3.normalize (Vec3.flattenXZ (Vec3.sub p.MoveTarget p.Position))
+                       yield { ActorId = p.Id; Steer = dir } |]
+        highState <- (Interop.Step highState 0.25f Array.empty (SensorSnapshotDto(steers))).State
+
+    let highSnapAfter = Interop.ToSnapshot highState
+    for p in highSnapAfter.Patrol do
+        let moved = Vec3.distance (Vec3.flattenXZ highInitPos.[p.Id]) (Vec3.flattenXZ p.Position)
+        Assert.True(moved > 2.0f, $"Expected high-alert Parish VillageSweep sentry {p.Id} to move > 2m, moved {moved:F2}m")
+
+[<Fact>]
+let ``Phase01_Epic01_core_modules_respect_line_caps_and_zero_Godot_dependency`` () =
+    let repoRoot = findRepoRoot ()
+    let coreDir = Path.Combine(repoRoot, "src", "StayBehind.Core")
+    let tuningLines = File.ReadAllLines(Path.Combine(coreDir, "SimulationPatrolTuning.fs")).Length
+    let presetsLines = File.ReadAllLines(Path.Combine(coreDir, "SimulationPresets.fs")).Length
+    let modesLines = File.ReadAllLines(Path.Combine(coreDir, "SimulationPatrolModes.fs")).Length
+
+    Assert.True(tuningLines < 400, $"Expected SimulationPatrolTuning.fs < 400 lines, got {tuningLines}")
+    Assert.True(presetsLines < 600, $"Expected SimulationPresets.fs < 600 lines, got {presetsLines}")
+    Assert.True(modesLines < 600, $"Expected SimulationPatrolModes.fs < 600 lines, got {modesLines}")
+
+    for fsFile in Directory.GetFiles(coreDir, "*.fs", SearchOption.AllDirectories) do
+        let text = File.ReadAllText(fsFile)
+        Assert.DoesNotContain("Godot", text, StringComparison.OrdinalIgnoreCase)
+        Assert.DoesNotContain("GodotSharp", text, StringComparison.OrdinalIgnoreCase)

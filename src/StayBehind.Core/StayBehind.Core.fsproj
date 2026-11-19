@@ -22,6 +22,7 @@
     <Compile Include="Grenades.fs" />
     <Compile Include="Sabotage.fs" />
     <Compile Include="Ai.fs" />
+    <Compile Include="SimulationPatrolTuning.fs" />
     <Compile Include="SimulationPresets.fs" />
     <Compile Include="ParishCottages.fs" />
     <Compile Include="ParishGenerator.fs" />
