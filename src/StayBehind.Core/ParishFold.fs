@@ -149,6 +149,9 @@ module ParishFold =
         let nextFixtureStates = foldFixtureStates raid parish.FixtureStates
         let nextReserve, nextRelay, nextFuel, nextHq =
             ParishGarrison.foldGarrisonAfterRaid parish raid nextFixtureStates isUntouchedScrub
+        let nextNightMinutes =
+            if isUntouchedScrub then parish.NightMinutes
+            else NightClock.addTurnaround raid.NightMinutes
         { parish with
             GarrisonReserve = nextReserve
             IsRelaySabotaged = nextRelay
@@ -157,4 +160,5 @@ module ParishFold =
             PersistentContainers = foldContainers raid parish
             FieldStashes = foldFieldStashes op raid parish
             FixtureStates = nextFixtureStates
-            DiscoveredOccupationIds = Set.union parish.DiscoveredOccupationIds raid.DiscoveredOccupationIds }
+            DiscoveredOccupationIds = Set.union parish.DiscoveredOccupationIds raid.DiscoveredOccupationIds
+            NightMinutes = nextNightMinutes }

@@ -80,21 +80,35 @@ public partial class TacticalHud
         _qrfCountdownBar?.AddThemeStyleboxOverride("fill", _qrfCountdownFillStyle);
     }
 
-    private void UpdateWeatherStatus(WeatherCondition weather, float effectiveSightRange)
+    public static string FormatWeatherAndClockStatus(SimulationSnapshotDto snapshot)
     {
-        if (_weatherStatusLabel == null)
+        if (snapshot == null)
         {
-            return;
+            return $"WEATHER: CLEAR | 22:00 | LOS: {Simulation.DefaultMaxSightRange:0.#}m";
         }
 
-        string label = weather switch
+        string label = snapshot.Weather switch
         {
             WeatherCondition.Rain => "WEATHER: RAIN",
             WeatherCondition.Fog => "WEATHER: FOG",
             WeatherCondition.Snow => "WEATHER: SNOW",
             _ => "WEATHER: CLEAR"
         };
-        _weatherStatusLabel.Text = $"{label} | LOS: {effectiveSightRange:0.#}m";
+        string clockText = string.IsNullOrWhiteSpace(snapshot.ClockText)
+            ? NightClock.formatClock24h(snapshot.NightMinutes)
+            : snapshot.ClockText;
+        string clockWithTag = NightClock.formatClockWithLight(clockText, snapshot.DawnLightLevel);
+        return $"{label} | {clockWithTag} | LOS: {snapshot.EffectiveSightRange:0.#}m";
+    }
+
+    private void UpdateWeatherStatus(SimulationSnapshotDto snapshot)
+    {
+        if (_weatherStatusLabel == null)
+        {
+            return;
+        }
+
+        _weatherStatusLabel.Text = FormatWeatherAndClockStatus(snapshot);
     }
 
     private void UpdatePatrolStatus(SimulationSnapshotDto snapshot)

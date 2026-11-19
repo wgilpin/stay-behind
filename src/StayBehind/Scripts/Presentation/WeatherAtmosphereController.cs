@@ -53,56 +53,6 @@ public partial class WeatherAtmosphereController : Node3D
     [Export]
     public NodePath SnowParticlesPath { get; set; } = new("SnowParticles");
 
-    private readonly struct AtmospherePreset
-    {
-        public readonly bool EmitRain;
-        public readonly bool EmitFog;
-        public readonly bool EmitSnow;
-        public readonly bool FogEnabled;
-        public readonly float FogDensity;
-        public readonly Color FogLightColor;
-        public readonly float FogSkyAffect;
-        public readonly Color AmbientLightColor;
-        public readonly float AmbientLightEnergy;
-        public readonly Color SkyTopColor;
-        public readonly Color SkyHorizonColor;
-        public readonly Color GroundHorizonColor;
-        public readonly Color LightColor;
-        public readonly float LightEnergy;
-
-        public AtmospherePreset(
-            bool emitRain,
-            bool emitFog,
-            bool emitSnow,
-            bool fogEnabled,
-            float fogDensity,
-            Color fogLightColor,
-            float fogSkyAffect,
-            Color ambientLightColor,
-            float ambientLightEnergy,
-            Color skyTopColor,
-            Color skyHorizonColor,
-            Color groundHorizonColor,
-            Color lightColor,
-            float lightEnergy)
-        {
-            EmitRain = emitRain;
-            EmitFog = emitFog;
-            EmitSnow = emitSnow;
-            FogEnabled = fogEnabled;
-            FogDensity = fogDensity;
-            FogLightColor = fogLightColor;
-            FogSkyAffect = fogSkyAffect;
-            AmbientLightColor = ambientLightColor;
-            AmbientLightEnergy = ambientLightEnergy;
-            SkyTopColor = skyTopColor;
-            SkyHorizonColor = skyHorizonColor;
-            GroundHorizonColor = groundHorizonColor;
-            LightColor = lightColor;
-            LightEnergy = lightEnergy;
-        }
-    }
-
     private SimulationHost _simulationHost;
     private IsometricCameraRig _cameraRig;
     private WorldEnvironment _worldEnvironment;
@@ -118,8 +68,10 @@ public partial class WeatherAtmosphereController : Node3D
     private readonly List<ShaderMaterial> _weatherMaterials = new(4);
     private readonly Vector3[] _playerPositionsBuffer = new Vector3[MaxClearedSoldiers];
     private WeatherCondition? _currentWeather;
+    private float _currentDawnLightLevel = -1.0f;
 
     public WeatherCondition CurrentWeather => _currentWeather ?? WeatherCondition.Clear;
+    public float CurrentDawnLightLevel => _currentDawnLightLevel < 0.0f ? 0.0f : _currentDawnLightLevel;
 
     public static float ResolveAtmosphereFogOverlayAlpha(WeatherCondition weather)
     {
@@ -128,6 +80,7 @@ public partial class WeatherAtmosphereController : Node3D
             WeatherCondition.Rain => 0.14f,
             WeatherCondition.Fog => 0.34f,
             WeatherCondition.Snow => 0.10f,
+            WeatherCondition.Clear => 0.0f,
             _ => 0.0f,
         };
     }
@@ -188,7 +141,10 @@ public partial class WeatherAtmosphereController : Node3D
         var initialWeather = _simulationHost != null
             ? _simulationHost.CurrentSnapshot.Weather
             : WeatherCondition.Clear;
-        ApplyWeather(initialWeather);
+        float initialLight = _simulationHost != null
+            ? _simulationHost.CurrentSnapshot.DawnLightLevel
+            : 0.0f;
+        ApplyAtmosphere(initialWeather, initialLight);
         SyncPlayerClearingUniforms();
     }
 
@@ -208,13 +164,20 @@ public partial class WeatherAtmosphereController : Node3D
 
     public void ApplyWeather(WeatherCondition weather)
     {
-        if (_currentWeather == weather)
+        ApplyAtmosphere(weather, CurrentDawnLightLevel);
+    }
+
+    public void ApplyAtmosphere(WeatherCondition weather, float dawnLightLevel)
+    {
+        float clampedLight = Math.Clamp(float.IsNaN(dawnLightLevel) ? 0.0f : dawnLightLevel, 0.0f, 1.0f);
+        if (_currentWeather == weather && MathF.Abs(_currentDawnLightLevel - clampedLight) < 0.0005f)
         {
             return;
         }
 
         _currentWeather = weather;
-        var preset = GetPreset(weather);
+        _currentDawnLightLevel = clampedLight;
+        var preset = ResolveAtmosphereForLight(weather, clampedLight);
 
         SetEmitterActive(_rainParticles, preset.EmitRain);
         SetEmitterActive(_fogParticles, preset.EmitFog);
@@ -259,7 +222,8 @@ public partial class WeatherAtmosphereController : Node3D
             return;
         }
 
-        ApplyWeather(_simulationHost.CurrentSnapshot.Weather);
+        var snapshot = _simulationHost.CurrentSnapshot;
+        ApplyAtmosphere(snapshot.Weather, snapshot.DawnLightLevel);
         SyncPlayerClearingUniforms();
     }
 
@@ -433,75 +397,5 @@ public partial class WeatherAtmosphereController : Node3D
         {
             emitter.Emitting = false;
         }
-    }
-
-    private static AtmospherePreset GetPreset(WeatherCondition weather)
-    {
-        return weather switch
-        {
-            WeatherCondition.Rain => new AtmospherePreset(
-                emitRain: true,
-                emitFog: false,
-                emitSnow: false,
-                fogEnabled: false,
-                fogDensity: 0.0f,
-                fogLightColor: new Color(0.38f, 0.45f, 0.53f),
-                fogSkyAffect: 0.45f,
-                ambientLightColor: new Color(0.46f, 0.53f, 0.62f),
-                ambientLightEnergy: 0.70f,
-                skyTopColor: new Color(0.21f, 0.26f, 0.33f),
-                skyHorizonColor: new Color(0.37f, 0.42f, 0.48f),
-                groundHorizonColor: new Color(0.33f, 0.38f, 0.40f),
-                lightColor: new Color(0.58f, 0.67f, 0.79f),
-                lightEnergy: 0.54f),
-
-            WeatherCondition.Fog => new AtmospherePreset(
-                emitRain: false,
-                emitFog: true,
-                emitSnow: false,
-                fogEnabled: false,
-                fogDensity: 0.0f,
-                fogLightColor: new Color(0.73f, 0.77f, 0.79f),
-                fogSkyAffect: 0.85f,
-                ambientLightColor: new Color(0.69f, 0.73f, 0.75f),
-                ambientLightEnergy: 0.88f,
-                skyTopColor: new Color(0.58f, 0.62f, 0.65f),
-                skyHorizonColor: new Color(0.75f, 0.78f, 0.80f),
-                groundHorizonColor: new Color(0.62f, 0.66f, 0.66f),
-                lightColor: new Color(0.76f, 0.80f, 0.82f),
-                lightEnergy: 0.48f),
-
-            WeatherCondition.Snow => new AtmospherePreset(
-                emitRain: false,
-                emitFog: false,
-                emitSnow: true,
-                fogEnabled: false,
-                fogDensity: 0.0f,
-                fogLightColor: new Color(0.83f, 0.88f, 0.94f),
-                fogSkyAffect: 0.40f,
-                ambientLightColor: new Color(0.80f, 0.86f, 0.95f),
-                ambientLightEnergy: 1.12f,
-                skyTopColor: new Color(0.62f, 0.70f, 0.80f),
-                skyHorizonColor: new Color(0.84f, 0.88f, 0.93f),
-                groundHorizonColor: new Color(0.70f, 0.75f, 0.78f),
-                lightColor: new Color(0.89f, 0.94f, 1.00f),
-                lightEnergy: 0.92f),
-
-            _ => new AtmospherePreset(
-                emitRain: false,
-                emitFog: false,
-                emitSnow: false,
-                fogEnabled: false,
-                fogDensity: 0.0f,
-                fogLightColor: new Color(0.68f, 0.72f, 0.75f),
-                fogSkyAffect: 0.0f,
-                ambientLightColor: new Color(0.76f, 0.81f, 0.85f),
-                ambientLightEnergy: 1.05f,
-                skyTopColor: new Color(0.46f, 0.52f, 0.58f),
-                skyHorizonColor: new Color(0.68f, 0.72f, 0.75f),
-                groundHorizonColor: new Color(0.52f, 0.56f, 0.53f),
-                lightColor: new Color(0.92f, 0.94f, 0.98f),
-                lightEnergy: 1.15f),
-        };
     }
 }

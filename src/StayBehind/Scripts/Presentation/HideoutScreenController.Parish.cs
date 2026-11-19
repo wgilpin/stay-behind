@@ -28,13 +28,27 @@ public partial class HideoutScreenController
         return "FULL STRENGTH";
     }
 
+    public static string FormatParishClockText(OperationSnapshotDto snapshot)
+    {
+        if (snapshot == null)
+        {
+            return "22:00";
+        }
+
+        string clockText = string.IsNullOrWhiteSpace(snapshot.ClockText)
+            ? NightClock.formatClock24h(snapshot.NightMinutes)
+            : snapshot.ClockText;
+        return NightClock.formatClockWithLight(clockText, snapshot.DawnLightLevel);
+    }
+
     public static string FormatParishStatusText(OperationSnapshotDto snapshot)
     {
         if (snapshot == null)
         {
-            return "GARRISON: UNKNOWN | [COMMS: INTACT | FUEL: INTACT | HQ: INTACT]";
+            return "22:00 | GARRISON: UNKNOWN | [COMMS: INTACT | FUEL: INTACT | HQ: INTACT]";
         }
 
+        string clock = FormatParishClockText(snapshot);
         var status = snapshot.ParishStatus;
         int reserve = Math.Max(0, status.GarrisonReserve);
         string garrisonPart = snapshot.HasRadioPatrolIntel
@@ -43,7 +57,7 @@ public partial class HideoutScreenController
         string commsTag = status.IsRelaySabotaged ? "CUT" : "INTACT";
         string fuelTag = status.IsFuelSabotaged ? "BURNED" : "INTACT";
         string hqTag = status.IsGarrisonHqSabotaged ? "DESTROYED" : "INTACT";
-        return $"{garrisonPart} | [COMMS: {commsTag} | FUEL: {fuelTag} | HQ: {hqTag}]";
+        return $"{clock} | {garrisonPart} | [COMMS: {commsTag} | FUEL: {fuelTag} | HQ: {hqTag}]";
     }
 
     public static bool IsParishSabotageComplete(OperationSnapshotDto snapshot)

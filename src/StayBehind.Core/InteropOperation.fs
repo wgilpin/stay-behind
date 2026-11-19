@@ -313,6 +313,10 @@ module internal InteropOperation =
             | None ->
                 Array.empty, Array.empty, Array.empty
 
+        let nightMinutes = op.Parish |> Option.map (fun p -> p.NightMinutes) |> Option.defaultValue 0.0f
+        let dawnLightLevel = NightClock.dawnLightLevel nightMinutes
+        let clockText = NightClock.formatClock24h nightMinutes
+
         OperationSnapshotDto(
             op.Day,
             op.MaxDays,
@@ -345,4 +349,7 @@ module internal InteropOperation =
             openBreachIds,
             destroyedFixtureIds,
             discoveredOccupationIds,
-            InteropParishMapping.toParishStatusSnapshotDto op)
+            InteropParishMapping.toParishStatusSnapshotDto op,
+            nightMinutes,
+            dawnLightLevel,
+            clockText)

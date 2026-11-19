@@ -137,15 +137,18 @@ module Simulation =
         else
             let soldiersBeforeStep =
                 soldiersWithCommands |> Suppression.applyDecayToSoldiers input.DeltaSeconds
+            let nextNightMinutes = NightClock.advanceMinutes input.DeltaSeconds state.NightMinutes
+            let dawnLightLevel = NightClock.dawnLightLevel nextNightMinutes
             let stateAfterCommands =
                 { state with
                     Weather = weatherAfterCommands
                     Roe = roeAfterCommands
                     Drone = droneAfterCommands
                     BergenCache = bergenCacheAfterCommands
-                    CachedBergenLoot = cachedLootAfterCommands }
+                    CachedBergenLoot = cachedLootAfterCommands
+                    NightMinutes = nextNightMinutes }
             let effectiveSightRange =
-                Weather.effectiveSightRange weatherAfterCommands stateAfterCommands.MaxSightRange
+                Weather.effectiveSightRangeWithLight weatherAfterCommands dawnLightLevel stateAfterCommands.MaxSightRange
             let droneReconRadius =
                 Weather.droneReconRadius weatherAfterCommands DefaultDroneReconRadius
             let rawMovedSoldiers, revMoveEvents =
@@ -206,9 +209,10 @@ module Simulation =
                     else
                         { memberState with
                             IsSpotted =
-                                isPatrolMemberSpotted
+                                isPatrolMemberSpottedWithLight
                                     stateAfterCommands.MaxSightRange
                                     weatherAfterCommands
+                                    dawnLightLevel
                                     droneReconRadius
                                     steppedDrone
                                     movedSoldiersAfterDrone
@@ -259,7 +263,7 @@ module Simulation =
                                 None
                             else
                                 let weaponRange = Acoustics.effectiveWeaponRange stateAfterCommands.WeaponRange weatherAfterCommands soldier
-                                let soldierSightRange = Acoustics.effectiveSoldierSightRange stateAfterCommands.MaxSightRange weatherAfterCommands soldier
+                                let soldierSightRange = Acoustics.effectiveSoldierSightRangeWithLight stateAfterCommands.MaxSightRange weatherAfterCommands dawnLightLevel soldier
                                 match soldier.ActiveOrder with
                                 | Hold ->
                                     Ai.selectAutonomousPatrolTarget
@@ -537,6 +541,7 @@ module Simulation =
 
             { state with
                 ElapsedSeconds = state.ElapsedSeconds + input.DeltaSeconds
+                NightMinutes = nextNightMinutes
                 Rng = qrfStep.Rng
                 Weather = weatherAfterCommands
                 Roe = roeAfterCommands

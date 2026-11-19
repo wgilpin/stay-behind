@@ -51,12 +51,15 @@ module Acoustics =
             | _ -> baseWeaponRange
         | _ -> baseWeaponRange
 
-    let effectiveSoldierSightRange (maxSightRange: float32) (weather: WeatherCondition) (soldier: SoldierState) : float32 =
-        let baseSight = Weather.effectiveSightRange weather maxSightRange
+    let effectiveSoldierSightRangeWithLight (maxSightRange: float32) (weather: WeatherCondition) (dawnLightLevel: float32) (soldier: SoldierState) : float32 =
+        let baseSight = Weather.effectiveSightRangeWithLight weather dawnLightLevel maxSightRange
         if soldier.Loadout.PrimaryWeapon = PrimaryWeaponKind.Suppressed22Lr then
-            max baseSight (Varmint22LrRangeMeters * Weather.sightMultiplier weather)
+            max baseSight (Varmint22LrRangeMeters * Weather.sightMultiplier weather * NightClock.sightMultiplierForLight dawnLightLevel)
         else
             baseSight
+
+    let effectiveSoldierSightRange (maxSightRange: float32) (weather: WeatherCondition) (soldier: SoldierState) : float32 =
+        effectiveSoldierSightRangeWithLight maxSightRange weather 0.0f soldier
 
     let canSoldierAttackWithActiveWeapon (trackAmmo: bool) (soldier: SoldierState) : bool =
         match soldier.ActiveWeaponSlot with

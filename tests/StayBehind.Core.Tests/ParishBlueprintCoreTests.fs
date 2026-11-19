@@ -201,12 +201,12 @@ let ``ParishGenerator_is_seed_deterministic_and_freezes_blueprint_across_multi_d
             Outcome = Victory([ ActorId "soldier-1"; ActorId "soldier-2"; ActorId "soldier-3"; ActorId "soldier-4" ], []) }
 
     let op2 = Operation.resolveRaid op1 raidCompleted
-    Assert.Equal(2, op2.Day)
+    Assert.Equal(1, op2.Day)
     Assert.True(op2.Parish.IsSome)
     Assert.Equal(initialBp, op2.Parish.Value.Blueprint)
 
     let op3 = Operation.stepHideoutColdRest op2
-    Assert.Equal(3, op3.Day)
+    Assert.Equal(2, op3.Day)
     Assert.True(op3.Parish.IsSome)
     Assert.Equal(initialBp, op3.Parish.Value.Blueprint)
 
@@ -257,7 +257,7 @@ let ``Multi_POI_parish_raid_fold_namespaces_containers_persists_both_POIs_and_ke
 
     let op1 = Operation.resolveRaid op0 raidExtracted
     Assert.Equal(OperationOutcome.OperationActive, op1.Outcome)
-    Assert.Equal(2, op1.Day)
+    Assert.Equal(1, op1.Day)
     Assert.Equal(14, op1.MaxDays)
     Assert.True(op1.Parish.IsSome)
 

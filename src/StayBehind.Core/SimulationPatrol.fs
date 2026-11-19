@@ -67,7 +67,11 @@ module internal SimulationPatrol =
             let baseStepDistance = state.BaseMoveSpeed * dt
             let stepDistance = baseStepDistance * Suppression.moveSpeedMultiplier memberState.Suppression
             let steer, hasSteer = normalizedSteer sensors.NavSteer memberState.Id
-            let effectiveSightRange = Weather.effectiveSightRange state.Weather state.MaxSightRange
+            let effectiveSightRange =
+                Weather.effectiveSightRangeWithLight
+                    state.Weather
+                    (NightClock.dawnLightLevel state.NightMinutes)
+                    state.MaxSightRange
             let effectiveWeaponRange = min state.WeaponRange effectiveSightRange
             let isTactical = Ai.usesTacticalAwareness state.PatrolGoal
             let adjacentCoverOpt = Map.tryFind memberState.Id sensors.AdjacentCover

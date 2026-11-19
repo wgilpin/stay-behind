@@ -17,6 +17,7 @@ public sealed class HideoutViewModel
     public string TargetSiteId { get; init; } = "farmstead";
     public string TargetRecipePath { get; init; } = string.Empty;
     public string TargetSiteText { get; init; } = "TARGET SITE: Farmstead";
+    public string ClockText { get; init; } = "22:00";
     public string WeatherText { get; init; } = "WEATHER: CLEAR";
     public string ParishAlertText { get; init; } = "PARISH ALERT: 0%";
     public string HideoutCompromiseText { get; init; } = "HIDEOUT COMPROMISE: 0%";

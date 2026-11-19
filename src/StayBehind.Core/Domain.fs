@@ -372,6 +372,7 @@ type SimulationState =
       IsRelaySabotaged: bool
       IsFuelSabotaged: bool
       IsGarrisonHqSabotaged: bool
+      NightMinutes: float32
       Outcome: MissionOutcome }
 
 type SortieExtractionTier =

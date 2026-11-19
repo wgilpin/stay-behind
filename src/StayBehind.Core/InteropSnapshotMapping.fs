@@ -41,7 +41,9 @@ module internal InteropSnapshotMapping =
             | Uncached -> false, Vec3.zero
             | CachedAt pos -> true, pos
 
-        let effectiveSightRange = Weather.effectiveSightRange state.Weather state.MaxSightRange
+        let dawnLightLevel = NightClock.dawnLightLevel state.NightMinutes
+        let effectiveSightRange = Weather.effectiveSightRangeWithLight state.Weather dawnLightLevel state.MaxSightRange
+        let clockText = NightClock.formatClock24h state.NightMinutes
 
         let droneSnapshot =
             match state.Drone with
@@ -211,4 +213,7 @@ module internal InteropSnapshotMapping =
             SortieResolution.classifyExtractionTier state,
             state.DiscoveredOccupationIds |> Set.toArray,
             state.RemainingGarrisonReserve,
-            state.SiteId)
+            state.SiteId,
+            state.NightMinutes,
+            dawnLightLevel,
+            clockText)

@@ -274,7 +274,8 @@ module OperationHideout =
                 HasRadioWeatherIntel = nextHasWeatherIntel
                 HasRadioPatrolIntel = nextHasPatrolIntel
                 Roster = nextRoster
-                Outcome = nextOutcome }
+                Outcome = nextOutcome
+                Parish = op.Parish |> Option.map (fun p -> { p with NightMinutes = 0.0f }) }
             |> resolveOvernightObOrBugOut
 
     let stepHideoutColdRest (op: OperationState) : OperationState =
@@ -321,4 +322,5 @@ module OperationHideout =
                 HasRadioWeatherIntel = false
                 HasRadioPatrolIntel = false
                 Roster = nextRoster
-                Outcome = nextOutcome }
+                Outcome = nextOutcome
+                Parish = op.Parish |> Option.map (fun p -> { p with NightMinutes = 0.0f }) }

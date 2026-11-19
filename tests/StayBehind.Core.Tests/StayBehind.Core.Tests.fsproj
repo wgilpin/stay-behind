@@ -114,6 +114,7 @@
     <Compile Include="GarrisonAttritionAndObCoreTests.fs" />
     <Compile Include="ParishHideoutAndHudBridgeTests.fs" />
     <Compile Include="ParishFinaleEndToEndTests.fs" />
+    <Compile Include="NightClockTests.fs" />
   </ItemGroup>
 
   <ItemGroup>

@@ -418,16 +418,17 @@ module internal SimulationSoldiers =
                     IsSprinting = false },
                 None
 
-    let isPatrolMemberSpotted
+    let isPatrolMemberSpottedWithLight
         (maxSightRange: float32)
         (weather: WeatherCondition)
+        (dawnLightLevel: float32)
         (droneReconRadius: float32)
         (drone: DroneState option)
         (soldiers: Map<ActorId, SoldierState>)
         (sightlines: Map<ActorId * ActorId, SightlineSample>)
         (patrolId: ActorId)
         : bool =
-        let effectiveSightRange = Weather.effectiveSightRange weather maxSightRange
+        let effectiveSightRange = Weather.effectiveSightRangeWithLight weather dawnLightLevel maxSightRange
         let spottedBySoldier =
             soldiers
             |> Map.exists (fun soldierId soldier ->
@@ -447,6 +448,17 @@ module internal SimulationSoldiers =
             | _ -> false
 
         spottedBySoldier || spottedByDrone
+
+    let isPatrolMemberSpotted
+        (maxSightRange: float32)
+        (weather: WeatherCondition)
+        (droneReconRadius: float32)
+        (drone: DroneState option)
+        (soldiers: Map<ActorId, SoldierState>)
+        (sightlines: Map<ActorId * ActorId, SightlineSample>)
+        (patrolId: ActorId)
+        : bool =
+        isPatrolMemberSpottedWithLight maxSightRange weather 0.0f droneReconRadius drone soldiers sightlines patrolId
 
     let snapSoldierCover
         (state: SimulationState)
