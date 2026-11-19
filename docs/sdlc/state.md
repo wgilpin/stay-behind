@@ -1,6 +1,6 @@
 # SDLC state
 
-Project: Stay-Behind UK (Slice 2D)
+Project: Stay-Behind UK (Slice 2E: Realistic Enemy Awareness & Patrol Behaviour)
 Updated: 2026-11-19
 
 ## Stack
@@ -13,39 +13,24 @@ Updated: 2026-11-19
 
 ## Stages
 
-- concept: approved 2026-11-18
-- explore: skipped
-- architecture: approved 2026-11-18
-- design: pending
-- phases: approved 2026-11-18
+- concept: approved 2026-11-19
+- explore: approved 2026-11-19
+- architecture: approved 2026-11-19
+- design: skipped
+- phases: approved 2026-11-19
 
 ## Phases
 
-- [x] 01-seeded-parish-canvas — done
-  - [x] epic-01-parish-blueprint-core — merged 2026-11-19
-  - [x] epic-02-parish-session-planner — merged 2026-11-19
-  - [x] epic-03-parish-canvas-assembly — merged 2026-11-19
+- [ ] 01-posts-and-cones — in progress
+  - [ ] epic-01-static-bivouac-posts — pending
+  - [ ] epic-02-cones-and-concealment — pending
 
-- [x] 02-fog-and-recce — done
-  - [x] epic-01-parish-persistence-stashes — merged 2026-11-19
-  - [x] epic-02-prewar-fog-recce — merged 2026-11-19
-  - [x] epic-03-scavenge-cottage-scenes — merged 2026-11-19
+- [ ] 02-radio-and-qrf — pending
 
-- [x] 03-garrison-and-qrf — done
-  - [x] epic-01-local-alerts-qrf — merged 2026-11-19
-  - [x] epic-02-garrison-planner-bridge — merged 2026-11-19
-  - [x] epic-03-russian-garrison-scene — merged 2026-11-19
-
-- [x] 04-attrition-and-ob — done
-  - [x] epic-01-garrison-attrition-core — merged 2026-11-19
-  - [x] epic-02-parish-hideout-hud — merged 2026-11-19
-  - [x] epic-03-parish-finale-e2e — merged 2026-11-19
-
-- [x] 05-night-clock-and-dawn — done
-  - [x] epic-01-night-clock-dawn-and-moonlight — merged 2026-11-19
+- [ ] 03-lethality-and-huddles — pending
 
 ## Notes for a fresh session
 
-- Completed Slice 1, 2A, 2B, and 2C artifacts are archived in `docs/sdlc-slice-1/`, `docs/sdlc-slice-2a/`, `docs/sdlc-slice-2b/`, and `docs/sdlc-slice-2c/`.
-- `docs/sdlc/issues.md` retains `ISS-1` and `ISS-2` (fixed); both are asserted by tests.
-- Pre-slice product exploration lives in `.exploration/seeded-persistent-parish-sector.md`; full north-star design lives in `docs/stay-behind full concept.md`.
+- Completed Slice 1, 2A, 2B, 2C, and 2D artifacts are archived in `docs/sdlc-slice-1/`, `docs/sdlc-slice-2a/`, `docs/sdlc-slice-2b/`, `docs/sdlc-slice-2c/`, and `docs/sdlc-slice-2d/`.
+- `docs/sdlc/issues.md` retains `ISS-1` and `ISS-2` (fixed); both are asserted by xUnit tests and must stay in `docs/sdlc/`.
+- Full north-star design lives in `docs/stay-behind full concept.md`.

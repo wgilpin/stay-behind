@@ -1,29 +1,49 @@
-# Stay-Behind UK (Slice 2D: Seeded Persistent Parish & Garrison Attrition)
+# Stay-Behind UK (Slice 2E: Realistic Enemy Awareness & Patrol Behaviour)
 
 ## Problem
 
-In Slice 2C, raids launch into isolated single-target corridors where the woodland hatch teleports 120m south of whichever site was picked on a menu. Narrow corridors block lateral flanking, 4-man QRF waves can be farmed in stand-up fights, and menu-chosen raids prevent walking out purely to recce and scavenge, dodging roving foot patrols, stashing kit forward, and working multiple targets around one town over two weeks.
+Enemies currently act as if they share an omniscient view of the map instead of reacting only to what they see and hear. Silent kills still attach an invisible 40-second missed check-in timer that triggers an unavoidable alarm without anyone finding the body; one alerted guard locks out unseen ambush lethality across the entire parish; non-campfire `Bivouac` sentries pace waypoint loops nonstop; wide cones and fast awareness gain expose prone operators too quickly; corpses are spotted at full standing sight range; and distant body sightings start a global radio countdown immediately.
 
 ## Who it is for
 
-Me — a solo developer building this for my own enjoyment. If walking out of the same woodland hatch across ten days feels like a tedious commute, or bleeding down the Russian garrison feels flat, I will rethink parish scale before building the regional map.
+Me — solo-developing and playtesting Stay-Behind UK for my own enjoyment. Right now I have to skip quiet sentry picks or accept an unavoidable QRF alarm ~46 seconds after a clean stealth kill. If stealth still feels rigged or conversely lets one operator solo-plink a tight huddle unchallenged, the tactical loop fails before expanding to regional play.
 
 ## The smallest thing that proves it
 
-A compact (`~200m × 240m`), seed-generated persistent parish map supports a multi-week tour from one woodland OB hatch:
+Enemy awareness and reaction feel grounded in what each sentry actually perceives:
 
-- **Seeded persistent parish**: Sector start generates country roads, a built-up area lined with closed house shells and hedges, non-overlapping POIs (`Farmstead`, `RoadsideRelay`, enterable scavenge cottages), the woodland OB hatch on one fringe, and a Russian QRF base opposite. Every road, building, hedge, and POI stays at fixed coordinates across all sorties.
-- **Known town, hidden occupation**: Pre-war roads, hedges, farms, and buildings start visible in dimmed fog on Day 1, while Russian fortifications, vehicles, loot crates, and patrols stay hidden until seen—with spotted fixed installations remembered across days.
-- **Persistent field state**: Cut wire, pried doors, looted containers, wrecked targets, and dropped bergen/supply stashes persist across sorties instead of vanishing on extraction, while pack limits and weather readiness drain pace each trip.
-- **Far-side QRF garrison & sector win/loss**: Strong QRF detachments march physically from the Russian base, making Day 1 wave-farming suicidal. Infrastructure sabotage and patrol attrition drain the finite garrison until reducing QRF strength to zero wins the sector; 100% OB compromise blows up the bunker and its stockpile, forfeiting the sector.
+- **Static POI discipline**: Only `VillageSweep` patrols walk sweeping loops; in `Bivouac`, all static POI sentries stay still and warm at their posts until alerted.
+- **Narrower vision, slower spotting, and ground concealment**: Narrower spotting cones and slower awareness buildup make lying prone genuinely hard to detect, and downed corpses on the ground share prone-class short visibility rather than standing sight range.
+- **Physical discovery-to-alarm chain with audible radio tell**: Missed check-in timers are removed completely. Spotting a corpse or suspicious sign triggers *walk over → inspect → realise → move to cover/hide → radio alarm* with an audible radio call cue; killing the caller before transmission finishes means the call was never made.
+- **Per-target unseen first-shot lethality & close-huddle protection**: Any deliberate unseen shot against an unalerted or `Investigating` (`Awareness < 1.0`) enemy—armoured or unarmoured—kills in one hit, scoped locally rather than map-wide. However, if a comrade is shot or drops within `~5–6m` of a mate or inside a mate's vision cone, that mate snaps straight to full alert (`Awareness = 1.0`, cover + radio), requiring coordinated squad volleys against tight groups.
 
 ## Out of scope
 
-- Custom Godot `EditorPlugin` map-authoring UI (`ISS-7`).
-- Walkable interiors for procedural BUA filler houses.
-- Day/night cycles, daylight street exposure, NVGs, and thermals (Slice 5).
-- Multi-district 1:50,000 OS travel UI, cell seeding, and civilian crowds/recruitment (Slices 3–4).
+- POI map layouts and initial patrol spawn counts.
+- Dawn/daylight mechanics beyond existing sight-range scaling.
+- QRF wave spawning and behaviour once a radio alarm completes.
+- Open-firefight gunplay after an enemy reaches full combat alert (`Awareness = 1.0`) and sees you.
+- Future-slice systems: civilian/grey-man disguises, enemy thermals, and enemy drones.
 
 ## Open questions
 
 None.
+
+## Decisions made while we explored
+
+- **Scope unseen lethality locally, including `Investigating` and armoured targets**: Alerting one POI must not revoke stealth across the parish, and armour should matter in stand-up fights rather than turning unseen head/vital ambush shots into chip damage.
+- **Remove corpse check-in timers completely**: Invisible 40-second `CheckInMissed` timers caused phantom QRF alarms on hidden bodies and violated physical perception rules.
+- **Cancel incomplete radio calls cleanly and add an audio cue**: Killing the radioing witness before completion leaves zero alarm progress, and a radio squelch/call SFX makes the intercept window readable in the dark without UI clutter.
+- **Keep all `Bivouac` sentries stationary at their posts**: Only `VillageSweep` patrols pace routes; low-alert POI guards stay still and warm.
+- **Snap close mates (`~5–6m` or cone LOS) straight to `Awareness = 1.0`**: Prevents solo chain-plinking of huddles while rewarding multi-operator sync-shots.
+- **Keep cone/stance/corpse multipliers independent of dawn**: Dawn continues scaling sight range only.
+
+## Risks
+
+- **Existing stealth & acoustic test suite churn**: Existing xUnit suites explicitly assert the 40-second corpse check-in timer, `.22 LR` armour chip damage on `Investigating` guards, `Bivouac` outer-sentry waypoint pacing, and map-wide `AmbushVolleyWindowSeconds`; those tests must be deliberately updated rather than preserved by accident.
+- **Sentries stuck without nearby cover during the radio step**: If a sentry discovers a body in an open yard with no aligned cover within search radius, the *move to cover → radio* step needs a clean crouch-in-place fallback so the radio call never deadlocks.
+
+## Feasibility flags
+
+- **Multi-stage corpse/radio state machine in pure F# (`SimulationCorpseAlert` / `SimulationPatrolModes`)**: Medium — replaces global `SiteRadioConfirmRemainingSeconds` witness ticking with per-sentry inspect → cover → radio progression while staying under the 400-line module soft cap.
+- **Procedural radio call audio cue**: Small — follows existing managed PCM synthesis rules in `ThreatAudioPresenter` / `CombatAudioPresenter` without requiring external `.wav` assets.
