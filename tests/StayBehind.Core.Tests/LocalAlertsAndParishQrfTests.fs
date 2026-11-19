@@ -59,8 +59,11 @@ let ``QrfWave_and_ParishGenerator_splits_stay_under_450_lines_and_preserve_legac
                 legacyBase0.Patrol
                 |> Map.map (fun _ m -> { m with Awareness = 1.0f; Posture = Engaging }) }
 
-    let countdownStep = Interop.Step legacyRaid0 0.25f Array.empty (SensorSnapshotDto(Array.empty))
-    match countdownStep.State.QrfWaveState with
+    let mutable curLegacy = legacyRaid0
+    for _ in 1 .. 20 do
+        if curLegacy.QrfWaveState = Dormant then
+            curLegacy <- (Interop.Step curLegacy 0.25f Array.empty (SensorSnapshotDto(Array.empty))).State
+    match curLegacy.QrfWaveState with
     | Countdown rem -> Assert.InRange(rem, 119.5f, 120.5f)
     | other -> Assert.Fail($"Expected legacy 120s Countdown, got {other}")
 
@@ -229,17 +232,31 @@ let ``Parish_gunshots_blasts_missed_checkins_and_fallbacks_stay_local_within_85m
                 |> Map.change (ActorId "farmstead_poi:patrol-1") (Option.map (fun m -> { m with Hp = 0 }))
                 |> Map.change (ActorId "farmstead_poi:patrol-2") (Option.map (fun m -> { m with Facing = Vec3.create -1.0f 0.0f 0.0f }))
             LootNodes = Map.add corpseId corpseNode baseRaid.LootNodes }
-    let corpseSight =
-        [| { ObserverId = "farmstead_poi:patrol-2"
-             TargetId = NodeId.value corpseId
-             HasLineOfSight = true
-             TargetCover = CoverGrade.None
-             Distance = 6.0f } |]
-    let afterCorpseDiscover = Interop.Step withLocalCorpse 0.25f Array.empty (SensorSnapshotDto(Array.empty, corpseSight))
-    Assert.DoesNotContain(afterCorpseDiscover.Events, fun e -> e.Kind = SimEventKind.CheckInMissed)
-    Assert.Contains(afterCorpseDiscover.Events, fun e -> e.Kind = SimEventKind.CorpseDiscovered && e.TargetId = NodeId.value corpseId)
-    Assert.Equal(Investigating, afterCorpseDiscover.State.Patrol.[ActorId "farmstead_poi:patrol-2"].Posture)
-    assertDistantCalm "LocalCorpseDiscovery" afterCorpseDiscover.State
+    let mutable corpseCur = withLocalCorpse
+    let corpseEvents = ResizeArray<SimEventDto>()
+    for _ in 1 .. 25 do
+        let p2 = corpseCur.Patrol.[ActorId "farmstead_poi:patrol-2"]
+        let dist = Vec3.distance (Vec3.flattenXZ p2.Position) (Vec3.flattenXZ corpsePos)
+        let dir =
+            let d = Vec3.flattenXZ (Vec3.sub corpsePos p2.Position)
+            if Vec3.lengthSq d > 1e-6f then Vec3.normalize d else Vec3.zero
+        let steers =
+            match p2.MoveTarget with
+            | Some _ -> [| { ActorId = "farmstead_poi:patrol-2"; Steer = dir } |]
+            | None -> Array.empty
+        let sight =
+            [| { ObserverId = "farmstead_poi:patrol-2"
+                 TargetId = NodeId.value corpseId
+                 HasLineOfSight = true
+                 TargetCover = CoverGrade.None
+                 Distance = dist } |]
+        let s = Interop.Step corpseCur 0.2f Array.empty (SensorSnapshotDto(steers, sight))
+        corpseEvents.AddRange(s.Events)
+        corpseCur <- s.State
+    Assert.DoesNotContain(corpseEvents, fun e -> e.Kind = SimEventKind.CheckInMissed)
+    Assert.Contains(corpseEvents, fun e -> e.Kind = SimEventKind.CorpseDiscovered && e.TargetId = NodeId.value corpseId)
+    Assert.True(corpseCur.LootNodes.[corpseId].IsCorpseDiscovered)
+    assertDistantCalm "LocalCorpseDiscovery" corpseCur
 
     // 4. 2-casualty fallback at Farmstead (including post-fallback regroup)
     let fallbackSetup =
@@ -313,7 +330,8 @@ let ``Parish_QRF_musters_in_25s_spawns_8_armoured_troops_up_to_20_cap_at_Garriso
                     { m with
                         Awareness = 1.0f
                         Posture = Engaging
-                        KnownThreatPosition = Some contactPos })) }
+                        KnownThreatPosition = Some contactPos
+                        AlarmPhase = TransmittingRadio(contactPos, 0.2f) })) }
 
     let emptySensors = SensorSnapshotDto(Array.empty, Array.empty)
 

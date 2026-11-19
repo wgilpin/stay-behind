@@ -52,3 +52,74 @@ When a sentry spots an undiscovered corpse inside `0.25x` cone sight range, it w
 - Retain `SimEventKind.CheckInMissed` untouched in `InteropEventDtos.fs` so existing audio reflection and source-scan tests stay green; append `RadioCallStarted = 29` after `FixtureDestroyed = 28`.
 - When QRF is already non-`Dormant` (e.g., triggered by a loud shot or another sentry's completed radio call), clear active `SeekingRadioCover` / `TransmittingRadio` phases back to `NoAlarm` so sentries do not emit redundant radio calls.
 - A sentry in `SeekingRadioCover` or `TransmittingRadio` who sees an operator in weapon sights can still return fire; firing a loud patrol rifle immediately triggers acoustic QRF anyway.
+
+---
+
+## Build note — 2026-11-19
+
+**Result:** green
+
+### Tasks done
+
+- Added `PatrolAlarmPhase` DU (`NoAlarm`, `ApproachingCorpse`, `InspectingCorpse`, `SeekingRadioCover`, `TransmittingRadio`), `PatrolMemberState.AlarmPhase`, and `SimEvent.RadioCallStarted` in `Domain.fs`, plus `AlarmPhase = NoAlarm` defaults in `SimulationPresets.fs`, `QrfWave.fs`, and test fixtures (`GrenadesAndFinaleTests.fs`, `SuppressionAndPinningTests.fs`).
+- Added `SimulationRadioAlarm.fs` (`385L`, registered after `SimulationCorpseAlert.fs` in `StayBehind.Core.fsproj`) implementing per-sentry physical walk-to-corpse (`<= 2.2m`), `1.8s` inspection, post-inspection `CorpseDiscovered` + mate alert, aligned `NearbyCover` / `0.4s` crouch fallback `SeekingRadioCover`, `3.5s` `TransmittingRadio` emitting `RadioCallStarted` once, death/non-combat cancellation, and clearing active radio phases when QRF leaves `Dormant`.
+- Slimmed `SimulationCorpseAlert.fs` (`90L`) to pure corpse-sighting and mate-alert helpers, retiring `SiteRadioConfirmRemainingSeconds` countdowns.
+- Routed burning-fixture witnesses in `SabotageFixtures.spotBurning` into `SeekingRadioCover` (clearing `SiteRadioConfirmRemainingSeconds`), respected `AlarmPhase <> NoAlarm` in `SimulationPatrol.stepPatrolMember`, removed `patrolConfirmedThisStep` instant QRF triggering from `QrfWave.fs` (`379L`), and wired `SimulationRadioAlarm` into `Simulation.fs` (`592L`).
+- Exposed trailing `SimEventKind.RadioCallStarted = 29` (preserving `0..28` including `CheckInMissed = 20`) in `InteropEventDtos.fs` / `InteropStepMapping.fs`, added `IsSeekingRadioCover` and `IsRadioCalling` to `PatrolMemberSnapshotDto` / `InteropActorSnapshotMapping.fs`, and handled `RadioCallStarted` in `SortieResolution.fs`.
+- Realigned superseded pre-2E assertions in `CorpseDiscoveryTests.fs`, `SabotageThermiteTests.fs`, `QrfWaveSpawningTests.fs`, `LocalAlertsAndParishQrfTests.fs`, `GarrisonPlannerAndBridgeTests.fs`, and `GarrisonAttritionAndObCoreTests.fs`.
+
+### Tests added
+
+- `tests/StayBehind.Core.Tests/RadioAlarmChainTests.fs`:
+  - `Corpse_sighting_walks_to_body_inspects_then_discovers_and_seeks_radio_cover`
+  - `Interop_maps_RadioCallStarted_trailing_enum_and_patrol_radio_flags`
+  - `SeekingRadioCover_uses_nearby_cover_or_crouch_fallback_then_emits_RadioCallStarted_once`
+  - `Killing_caller_in_any_alarm_phase_cancels_radio_while_completed_transmission_triggers_QRF`
+  - `Awareness_one_without_loud_shot_or_completed_radio_keeps_QRF_dormant_while_loud_acoustics_trigger_immediately`
+
+### Suite result
+
+`/usr/local/share/dotnet/dotnet build StayBehind.sln && /usr/local/share/dotnet/dotnet test tests/StayBehind.Core.Tests --no-build`
+`Passed!  - Failed:     0, Passed:   377, Skipped:     0, Total:   377, Duration: 9 s - StayBehind.Core.Tests.dll (net10.0)`
+
+### Deviations from the plan
+
+- Kept `PatrolMemberSnapshotDto` as an F# `[<Struct>]` record (with trailing `IsSeekingRadioCover` and `IsRadioCalling` fields) instead of converting it to a class/struct with constructor overloads, because existing F# tests use `{ p with ... }` record-update syntax and zero callers invoke a constructor directly.
+- Updated `GarrisonAttritionAndObCoreTests.fs` in addition to the listed legacy test files because its sabotage muster test also relied on `Awareness = 1.0f; Posture = Engaging` to trigger QRF in one tick; `QrfScatterTests.fs` already passed without edits.
+- Added `RadioCallStarted` to `SortieResolution.isMaterialSortieEvent` to keep the `SimEvent` match exhaustive.
+
+### Follow-ups
+
+- Epic 02 (`QrfDispatchOrigin` incident-site routing) and Epic 03 (`SpatialSensorService.Cover.cs` cover probing for `SeekingRadioCover` + `"sfx_radio_call"` synthesis in `CombatAudioPresenter`).
+
+### Tooling / Invariant candidates
+
+- None.
+
+---
+
+## Review — 2026-11-19
+
+**Verdict:** pass
+
+### Acceptance criteria
+
+| AC | Met | Proved by |
+|---|---|---|
+| AC-1 | yes | `RadioAlarmChainTests.Corpse_sighting_walks_to_body_inspects_then_discovers_and_seeks_radio_cover` |
+| AC-2 | yes | `RadioAlarmChainTests.SeekingRadioCover_uses_nearby_cover_or_crouch_fallback_then_emits_RadioCallStarted_once` |
+| AC-3 | yes | `RadioAlarmChainTests.Killing_caller_in_any_alarm_phase_cancels_radio_while_completed_transmission_triggers_QRF` |
+| AC-4 | yes | `RadioAlarmChainTests.Killing_caller_in_any_alarm_phase_cancels_radio_while_completed_transmission_triggers_QRF`, `RadioAlarmChainTests.Awareness_one_without_loud_shot_or_completed_radio_keeps_QRF_dormant_while_loud_acoustics_trigger_immediately` |
+| AC-5 | yes | `RadioAlarmChainTests.Interop_maps_RadioCallStarted_trailing_enum_and_patrol_radio_flags`, `RadioAlarmChainTests.SeekingRadioCover_uses_nearby_cover_or_crouch_fallback_then_emits_RadioCallStarted_once` |
+
+### Drift
+
+- `docs/sdlc/architecture.md:98` mentions `SimEventKind.RadioCallStarted = 25` (`0..24`), whereas `src/StayBehind.Core/InteropEventDtos.fs:35` appends `RadioCallStarted = 29` after existing `0..28` (`FixtureDestroyed = 28`), matching `phase.md` and `epic-01` (`doc out of date`).
+
+### Findings
+
+None.
+
+### Follow-ups
+
+None.

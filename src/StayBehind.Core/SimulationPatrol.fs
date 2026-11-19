@@ -50,7 +50,8 @@ module internal SimulationPatrol =
                 ShockRemainingSeconds = 0.0f
                 ShockFlinchRemainingSeconds = 0.0f
                 KnownThreatPosition = None
-                FallbackTarget = None }
+                FallbackTarget = None
+                AlarmPhase = NoAlarm }
         elif memberState.Hp <= 0 then
             { memberState with
                 Cover = None
@@ -61,7 +62,8 @@ module internal SimulationPatrol =
                 ShockRemainingSeconds = 0.0f
                 ShockFlinchRemainingSeconds = 0.0f
                 KnownThreatPosition = None
-                FallbackTarget = None }
+                FallbackTarget = None
+                AlarmPhase = NoAlarm }
         else
             let cooledCooldown = max 0.0f (memberState.WeaponCooldown - dt)
             let baseStepDistance = state.BaseMoveSpeed * dt
@@ -119,7 +121,8 @@ module internal SimulationPatrol =
                         MoveTarget = Some state.PatrolRetreatExit
                         ShockRemainingSeconds = 0.0f
                         ShockFlinchRemainingSeconds = 0.0f
-                        FallbackTarget = None }
+                        FallbackTarget = None
+                        AlarmPhase = NoAlarm }
             elif isPatrolRouted && not memberState.IsQrfMember then
                 let nextPos, _ =
                     advanceTowardDestination
@@ -146,7 +149,8 @@ module internal SimulationPatrol =
                     MoveTarget = Some state.PatrolRetreatExit
                     ShockRemainingSeconds = 0.0f
                     ShockFlinchRemainingSeconds = 0.0f
-                    FallbackTarget = None }
+                    FallbackTarget = None
+                    AlarmPhase = NoAlarm }
             elif fallbackState = PatrolFallbackState.FallingBack
                  && not memberState.IsQrfMember
                  && (not (ParishIds.isParishSiteId state.SiteId) || memberState.Posture = FallingBack) then
@@ -182,7 +186,8 @@ module internal SimulationPatrol =
                     MoveTarget = if arrived then None else Some target
                     Awareness = max memberState.Awareness 1.0f
                     ShockRemainingSeconds = 0.0f
-                    ShockFlinchRemainingSeconds = 0.0f }
+                    ShockFlinchRemainingSeconds = 0.0f
+                    AlarmPhase = NoAlarm }
             elif isTactical && memberState.ShockFlinchRemainingSeconds > 0.0f then
                 let facing =
                     match memberState.KnownThreatPosition with
@@ -201,6 +206,16 @@ module internal SimulationPatrol =
                     selectPatrolVisibleTarget state effectiveSightRange sensors.Sightlines soldiers memberState
                 match QrfWave.stepQrfPursuer state dt sensors soldiers memberState visibleTargetOpt with
                 | Some qrfStepped -> qrfStepped
+                | None when memberState.AlarmPhase <> NoAlarm ->
+                    let facing, threat =
+                        match visibleTargetOpt with
+                        | Some(target, _) ->
+                            directionXZ memberState.Position target.Position memberState.Facing, Some target.Position
+                        | None -> memberState.Facing, memberState.KnownThreatPosition
+                    { memberState with
+                        WeaponCooldown = cooledCooldown
+                        Facing = facing
+                        KnownThreatPosition = threat }
                 | None ->
                 let threatPosOpt =
                     match visibleTargetOpt with

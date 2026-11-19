@@ -173,6 +173,13 @@ type PatrolPosture =
     | RunningOffMap
     | EscapedOffMap
 
+type PatrolAlarmPhase =
+    | NoAlarm
+    | ApproachingCorpse of corpseId: NodeId * corpsePos: Vec3
+    | InspectingCorpse of corpseId: NodeId * corpsePos: Vec3 * remainingSeconds: float32
+    | SeekingRadioCover of anchorThreatPos: Vec3 * coverTarget: Vec3 option * remainingSeconds: float32
+    | TransmittingRadio of callOrigin: Vec3 * remainingSeconds: float32
+
 type AcousticTier =
     | LoudUnsuppressed = 0
     | SuppressedSupersonic = 1
@@ -204,7 +211,8 @@ type PatrolMemberState =
       Suppression: float32
       IsArmoured: bool
       PostAnchor: Vec3
-      InvestigateTarget: (Vec3 * float32) option }
+      InvestigateTarget: (Vec3 * float32) option
+      AlarmPhase: PatrolAlarmPhase }
 
 [<Struct>]
 type SightlineSample =
@@ -444,6 +452,7 @@ type SimEvent =
     | Pe8Armed of actorId: ActorId * fixtureId: NodeId * position: Vec3
     | ThermiteStarted of actorId: ActorId * fixtureId: NodeId * position: Vec3
     | FixtureDestroyed of fixtureId: NodeId * position: Vec3 * isBlast: bool
+    | RadioCallStarted of actorId: ActorId * position: Vec3
 
 type SoldierSpawnConfig =
     { Id: ActorId

@@ -123,17 +123,20 @@ let private burningScenario () =
 let ``Patrol_with_los_to_burning_fixture_investigates_and_starts_radio_qrf`` () =
     let r = step (burningScenario ()) 0.25f [] (sightTo "server-1" true)
     let p = r.State.Patrol.[patrolId]
-    Assert.Equal(Investigating, p.Posture)
-    Assert.Equal(Some(v 0.0f 18.0f), p.InvestigateTarget |> Option.map fst)
-    Assert.Equal(Some Acoustics.SiteRadioConfirmSeconds, r.State.SiteRadioConfirmRemainingSeconds)
+    Assert.Equal(Engaging, p.Posture)
+    Assert.True(r.Snapshot.Patrol.[0].IsSeekingRadioCover)
+    Assert.True(r.State.SiteRadioConfirmRemainingSeconds.IsNone)
     Assert.True(r.State.QrfRemainingSeconds.IsNone)
-    // the radio window runs out while the witness lives, then the QRF countdown starts
+    // the witness seeks cover, emits RadioCallStarted, and completes transmission to start QRF countdown
     let mutable cur = r.State
+    let mutable radioStarted = false
     let mutable qrf = false
     for _ in 1..40 do
         let s = step cur 0.25f [] (sightTo "server-1" true)
+        radioStarted <- radioStarted || (s.Events |> Array.exists (fun e -> e.Kind = SimEventKind.RadioCallStarted))
         qrf <- qrf || (s.Events |> Array.exists (fun e -> e.Kind = SimEventKind.QrfTriggered))
         cur <- s.State
+    Assert.True(radioStarted)
     Assert.True(qrf)
     Assert.True(cur.QrfRemainingSeconds.IsSome)
 

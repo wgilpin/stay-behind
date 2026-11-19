@@ -144,6 +144,8 @@ module internal InteropStepMapping =
         | Pe8Armed _
         | ThermiteStarted _
         | FixtureDestroyed _ -> InteropFixtureMapping.toSabotageEventDto ev
+        | RadioCallStarted(actorId, pos) ->
+            makeEventDto SimEventKind.RadioCallStarted (ActorId.value actorId) "" pos pos true 0 0 AcousticTier.LoudUnsuppressed
 
     let PreviewCommands (state: SimulationState) (commands: IReadOnlyList<PlayerCommandDto>) : SimulationSnapshotDto =
         let cmdList = toCommandList commands

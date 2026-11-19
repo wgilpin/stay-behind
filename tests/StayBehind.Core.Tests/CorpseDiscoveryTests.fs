@@ -208,54 +208,82 @@ let ``Silent_kills_create_undiscovered_corpses_with_cone_LOS_discovery_and_cance
     Assert.False((stepOccludedFront.Snapshot.LootNodes |> Array.find (fun n -> n.Id = "corpse-patrol-1")).IsCorpseDiscovered)
     Assert.Equal(PatrolPostureKind.Patrolling, (stepOccludedFront.Snapshot.Patrol |> Array.find (fun p -> p.Id = "patrol-2")).Posture)
 
-    // Forward cone with HasLineOfSight = true at 6.0m (<= 7.0m) discovers corpse, emits CorpseDiscovered,
-    // transitions patrol-2 to Investigating targeting corpse position with KnownThreatPosition = None, and starts 6.0s radio window
-    let stepDiscovered =
+    // Forward cone with HasLineOfSight = true at 6.0m (<= 7.0m) enters ApproachingCorpse without instant discovery or QRF;
+    // walking to <= 2.2m and inspecting 1.8s marks IsCorpseDiscovered = true, emits CorpseDiscovered, and enters SeekingRadioCover
+    let stepApproaching =
         Interop.Step
             stepOccludedFront.State
             0.25f
             Array.empty
             (SensorSnapshotDto(Array.empty, [| makeSightline "patrol-2" "corpse-patrol-1" true 6.0f |]))
-    let corpseDiscoveredDto = stepDiscovered.Snapshot.LootNodes |> Array.find (fun n -> n.Id = "corpse-patrol-1")
-    let p2Discovered = stepDiscovered.Snapshot.Patrol |> Array.find (fun p -> p.Id = "patrol-2")
+    let p2Approach = stepApproaching.Snapshot.Patrol |> Array.find (fun p -> p.Id = "patrol-2")
+    Assert.False((stepApproaching.Snapshot.LootNodes |> Array.find (fun n -> n.Id = "corpse-patrol-1")).IsCorpseDiscovered)
+    Assert.Equal(PatrolPostureKind.Investigating, p2Approach.Posture)
+    Assert.True(p2Approach.HasMoveTarget)
+    Assert.False(stepApproaching.Snapshot.HasSiteRadioConfirmTimer)
+    Assert.Equal(QrfPhaseKind.Dormant, stepApproaching.Snapshot.QrfPhase)
+
+    let mutable walkState = stepApproaching.State
+    let discoverEvents = ResizeArray<SimEventDto>()
+    for _ in 1 .. 25 do
+        if not walkState.LootNodes.[NodeId "corpse-patrol-1"].IsCorpseDiscovered then
+            let p2 = walkState.Patrol.[ActorId "patrol-2"]
+            let dist = Vec3.distance (Vec3.flattenXZ p2.Position) (Vec3.flattenXZ corpseInFrontPos)
+            let dir =
+                let d = Vec3.flattenXZ (Vec3.sub corpseInFrontPos p2.Position)
+                if Vec3.lengthSq d > 1e-6f then Vec3.normalize d else Vec3.zero
+            let steers =
+                match p2.MoveTarget with
+                | Some _ -> [| { ActorId = "patrol-2"; Steer = dir } |]
+                | None -> Array.empty
+            let s = Interop.Step walkState 0.2f Array.empty (SensorSnapshotDto(steers, [| makeSightline "patrol-2" "corpse-patrol-1" true dist |]))
+            discoverEvents.AddRange(s.Events)
+            walkState <- s.State
+
+    let discoveredSnap = Interop.ToSnapshot walkState
+    let corpseDiscoveredDto = discoveredSnap.LootNodes |> Array.find (fun n -> n.Id = "corpse-patrol-1")
+    let p2Discovered = discoveredSnap.Patrol |> Array.find (fun p -> p.Id = "patrol-2")
     Assert.True(corpseDiscoveredDto.IsCorpseDiscovered)
     Assert.Equal(0.0f, corpseDiscoveredDto.CheckInRemainingSeconds, 3)
-    Assert.Contains(stepDiscovered.Events, fun e -> e.Kind = SimEventKind.CorpseDiscovered && e.ActorId = "patrol-2" && e.TargetId = "corpse-patrol-1")
-    Assert.Equal(PatrolPostureKind.Investigating, p2Discovered.Posture)
-    Assert.True(p2Discovered.HasMoveTarget)
-    Assert.True(Vec3.distance (Vec3.flattenXZ p2Discovered.MoveTarget) (Vec3.flattenXZ corpseInFrontPos) <= 0.1f)
-    Assert.False(p2Discovered.HasKnownThreat)
-    Assert.True(stepDiscovered.Snapshot.HasSiteRadioConfirmTimer)
-    Assert.Equal(6.0f, stepDiscovered.Snapshot.SiteRadioConfirmRemainingSeconds, 3)
-    Assert.Equal(QrfPhaseKind.Dormant, stepDiscovered.Snapshot.QrfPhase)
+    Assert.Contains(discoverEvents, fun e -> e.Kind = SimEventKind.CorpseDiscovered && e.ActorId = "patrol-2" && e.TargetId = "corpse-patrol-1")
+    Assert.True(p2Discovered.IsSeekingRadioCover)
+    Assert.True(p2Discovered.HasKnownThreat)
+    Assert.False(discoveredSnap.HasSiteRadioConfirmTimer)
+    Assert.Equal(QrfPhaseKind.Dormant, discoveredSnap.QrfPhase)
 
-    // Branch 3a: Witness survives 6.0s -> QrfTriggered emits at 6.0s
-    let mutable surviveState = stepDiscovered.State
-    for _ in 1 .. 11 do
-        let step = Interop.Step surviveState 0.5f Array.empty (SensorSnapshotDto(Array.empty, Array.empty))
-        Assert.DoesNotContain(step.Events, fun e -> e.Kind = SimEventKind.QrfTriggered)
-        Assert.Equal(QrfPhaseKind.Dormant, step.Snapshot.QrfPhase)
+    // Branch 3a: Witness survives SeekingRadioCover + TransmittingRadio -> emits RadioCallStarted then QrfTriggered
+    let mutable surviveState = walkState
+    let branch3aEvents = ResizeArray<SimEventDto>()
+    for _ in 1 .. 20 do
+        let step = Interop.Step surviveState 0.25f Array.empty (SensorSnapshotDto(Array.empty, Array.empty))
+        branch3aEvents.AddRange(step.Events)
         surviveState <- step.State
-    let qrfConfirmStep = Interop.Step surviveState 0.5f Array.empty (SensorSnapshotDto(Array.empty, Array.empty))
-    Assert.Contains(qrfConfirmStep.Events, fun e -> e.Kind = SimEventKind.QrfTriggered)
-    Assert.Equal(QrfPhaseKind.Countdown, qrfConfirmStep.Snapshot.QrfPhase)
-    Assert.False(qrfConfirmStep.Snapshot.HasSiteRadioConfirmTimer)
+    Assert.Contains(branch3aEvents, fun e -> e.Kind = SimEventKind.RadioCallStarted && e.ActorId = "patrol-2")
+    Assert.Contains(branch3aEvents, fun e -> e.Kind = SimEventKind.QrfTriggered)
+    Assert.Equal(QrfPhaseKind.Countdown, (Interop.ToSnapshot surviveState).QrfPhase)
 
-    // Branch 3b: Eliminating all living alerted witnesses within the 6.0s window cancels the radio call and keeps QrfWaveState = Dormant
-    let step2sIntoRadio = Interop.Step stepDiscovered.State 2.0f Array.empty (SensorSnapshotDto(Array.empty, Array.empty))
-    Assert.True(step2sIntoRadio.Snapshot.HasSiteRadioConfirmTimer)
-    Assert.Equal(4.0f, step2sIntoRadio.Snapshot.SiteRadioConfirmRemainingSeconds, 2)
-    let killWitnessStep =
-        Interop.Step
-            step2sIntoRadio.State
-            0.6f
-            [| PlayerCommandDto.Attack("soldier-2", "patrol-2") |]
-            (SensorSnapshotDto(Array.empty, [| makeSightline "soldier-2" "patrol-2" true 30.0f |]))
-    Assert.False(killWitnessStep.Snapshot.HasSiteRadioConfirmTimer)
-    Assert.Equal(0.0f, killWitnessStep.Snapshot.SiteRadioConfirmRemainingSeconds, 3)
-    Assert.Equal(QrfPhaseKind.Dormant, killWitnessStep.Snapshot.QrfPhase)
+    // Branch 3b: Eliminating the witness midway through TransmittingRadio cancels the radio call and keeps QrfWaveState = Dormant
+    let mutable intoRadioState = walkState
+    for _ in 1 .. 3 do
+        intoRadioState <- (Interop.Step intoRadioState 0.25f Array.empty (SensorSnapshotDto(Array.empty, Array.empty))).State
+    Assert.True((Interop.ToSnapshot intoRadioState).Patrol |> Array.find (fun p -> p.Id = "patrol-2") |> fun p -> p.IsRadioCalling)
+    let mutable killState = intoRadioState
+    let mutable killTicks = 0
+    while killState.Patrol.[ActorId "patrol-2"].Hp > 0 && killTicks < 6 do
+        killTicks <- killTicks + 1
+        let s =
+            Interop.Step
+                killState
+                0.6f
+                [| PlayerCommandDto.Attack("soldier-2", "patrol-2") |]
+                (SensorSnapshotDto(Array.empty, [| makeSightline "soldier-2" "patrol-2" true 30.0f |]))
+        killState <- s.State
+    let killSnap = Interop.ToSnapshot killState
+    Assert.Equal(0, (killSnap.Patrol |> Array.find (fun p -> p.Id = "patrol-2")).Hp)
+    Assert.Equal(NoAlarm, killState.Patrol.[ActorId "patrol-2"].AlarmPhase)
+    Assert.Equal(QrfPhaseKind.Dormant, killSnap.QrfPhase)
 
-    let afterWindowStep = Interop.Step killWitnessStep.State 5.0f Array.empty (SensorSnapshotDto(Array.empty, Array.empty))
+    let afterWindowStep = Interop.Step killState 5.0f Array.empty (SensorSnapshotDto(Array.empty, Array.empty))
     Assert.DoesNotContain(afterWindowStep.Events, fun e -> e.Kind = SimEventKind.QrfTriggered)
     Assert.Equal(QrfPhaseKind.Dormant, afterWindowStep.Snapshot.QrfPhase)
 
@@ -297,16 +325,37 @@ let ``Undiscovered_corpses_use_0_25x_ground_concealment_range_in_core_and_Spatia
             LootNodes =
                 stepAt10m.State.LootNodes
                 |> Map.change (NodeId "corpse-patrol-1") (Option.map (fun n -> { n with Position = Vec3.create 0.0f 0.0f 6.0f })) }
+    let walkAndInspect (startState: SimulationState) (corpsePos: Vec3) =
+        let mutable cur = startState
+        let events = ResizeArray<SimEventDto>()
+        for _ in 1 .. 25 do
+            if not cur.LootNodes.[NodeId "corpse-patrol-1"].IsCorpseDiscovered then
+                let p2 = cur.Patrol.[ActorId "patrol-2"]
+                let dist = Vec3.distance (Vec3.flattenXZ p2.Position) (Vec3.flattenXZ corpsePos)
+                let dir =
+                    let d = Vec3.flattenXZ (Vec3.sub corpsePos p2.Position)
+                    if Vec3.lengthSq d > 1e-6f then Vec3.normalize d else Vec3.zero
+                let steers =
+                    match p2.MoveTarget with
+                    | Some _ -> [| { ActorId = "patrol-2"; Steer = dir } |]
+                    | None -> Array.empty
+                let s = Interop.Step cur 0.2f Array.empty (SensorSnapshotDto(steers, [| makeSightline "patrol-2" "corpse-patrol-1" true dist |]))
+                events.AddRange(s.Events)
+                cur <- s.State
+        cur, events
+
     let stepAt6m =
         Interop.Step
             stateAt6m
             0.25f
             Array.empty
             (SensorSnapshotDto(Array.empty, [| makeSightline "patrol-2" "corpse-patrol-1" true 6.0f |]))
-    Assert.True((stepAt6m.Snapshot.LootNodes |> Array.find (fun n -> n.Id = "corpse-patrol-1")).IsCorpseDiscovered)
-    Assert.Contains(stepAt6m.Events, fun e -> e.Kind = SimEventKind.CorpseDiscovered && e.ActorId = "patrol-2")
+    Assert.Equal(ApproachingCorpse(NodeId "corpse-patrol-1", Vec3.create 0.0f 0.0f 6.0f), stepAt6m.State.Patrol.[ActorId "patrol-2"].AlarmPhase)
+    let stateDiscovered6m, events6m = walkAndInspect stepAt6m.State (Vec3.create 0.0f 0.0f 6.0f)
+    Assert.True(stateDiscovered6m.LootNodes.[NodeId "corpse-patrol-1"].IsCorpseDiscovered)
+    Assert.Contains(events6m, fun e -> e.Kind = SimEventKind.CorpseDiscovered && e.ActorId = "patrol-2")
 
-    // Peripheral 60 deg (sin 60 = 0.866, cos 60 = 0.5): 5.0m (> 3.85m) stays undiscovered, 3.5m (<= 3.85m) discovers
+    // Peripheral 60 deg (sin 60 = 0.866, cos 60 = 0.5): 5.0m (> 3.85m) stays undiscovered, 3.5m (<= 3.85m) discovers after walk + inspect
     let periphBase =
         makeCovertState
             [ "soldier-2", Vec3.create 0.0f 0.0f 40.0f, s2Loadout, ActiveWeaponSlot.Primary, 0, 10, 0, 0 ]
@@ -326,19 +375,23 @@ let ``Undiscovered_corpses_use_0_25x_ground_concealment_range_in_core_and_Spatia
             Array.empty
             (SensorSnapshotDto(Array.empty, [| makeSightline "patrol-2" "corpse-patrol-1" true 5.0f |]))
     Assert.False((periph5m.Snapshot.LootNodes |> Array.find (fun n -> n.Id = "corpse-patrol-1")).IsCorpseDiscovered)
+    Assert.Equal(NoAlarm, periph5m.State.Patrol.[ActorId "patrol-2"].AlarmPhase)
 
+    let periph35Pos = Vec3.create 3.031f 0.0f 1.75f
     let statePeriph35 =
         { periph5m.State with
             LootNodes =
                 periph5m.State.LootNodes
-                |> Map.change (NodeId "corpse-patrol-1") (Option.map (fun n -> { n with Position = Vec3.create 3.031f 0.0f 1.75f })) }
-    let periph35m =
+                |> Map.change (NodeId "corpse-patrol-1") (Option.map (fun n -> { n with Position = periph35Pos })) }
+    let periph35mStart =
         Interop.Step
             statePeriph35
             0.25f
             Array.empty
             (SensorSnapshotDto(Array.empty, [| makeSightline "patrol-2" "corpse-patrol-1" true 3.5f |]))
-    Assert.True((periph35m.Snapshot.LootNodes |> Array.find (fun n -> n.Id = "corpse-patrol-1")).IsCorpseDiscovered)
+    Assert.Equal(ApproachingCorpse(NodeId "corpse-patrol-1", periph35Pos), periph35mStart.State.Patrol.[ActorId "patrol-2"].AlarmPhase)
+    let periph35mDone, _ = walkAndInspect periph35mStart.State periph35Pos
+    Assert.True(periph35mDone.LootNodes.[NodeId "corpse-patrol-1"].IsCorpseDiscovered)
 
     // 2. Reflection against StayBehind.dll SpatialSensorService.SelectUndiscoveredCorpseSightlinePairs
     let repoRoot = findRepoRoot ()
@@ -568,6 +621,5 @@ let ``BeginRaid_seeds_mixed_patrol_armour_and_Interop_projects_Investigating_arm
     let p2Dto = discoverStep.Snapshot.Patrol |> Array.find (fun p -> p.Id = "patrol-2")
     Assert.True(p2Dto.IsArmoured)
     Assert.Equal(PatrolPostureKind.Investigating, p2Dto.Posture)
-    Assert.True(discoverStep.Snapshot.HasSiteRadioConfirmTimer)
-    Assert.Equal(6.0f, discoverStep.Snapshot.SiteRadioConfirmRemainingSeconds, 3)
+    Assert.False(discoverStep.Snapshot.HasSiteRadioConfirmTimer)
 

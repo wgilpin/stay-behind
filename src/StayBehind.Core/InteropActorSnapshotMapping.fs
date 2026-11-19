@@ -138,6 +138,16 @@ module internal InteropActorSnapshotMapping =
             | Some pos -> true, pos
             | None -> false, Vec3.zero
 
+        let isSeekingRadioCover =
+            match memberState.AlarmPhase with
+            | SeekingRadioCover _ -> true
+            | _ -> false
+
+        let isRadioCalling =
+            match memberState.AlarmPhase with
+            | TransmittingRadio _ -> true
+            | _ -> false
+
         { Id = ActorId.value memberState.Id
           Position = memberState.Position
           Hp = memberState.Hp
@@ -159,4 +169,6 @@ module internal InteropActorSnapshotMapping =
           IsQrfMember = memberState.IsQrfMember
           Suppression = memberState.Suppression
           IsPinned = Suppression.isPinned memberState.Suppression
-          IsArmoured = memberState.IsArmoured }
+          IsArmoured = memberState.IsArmoured
+          IsSeekingRadioCover = isSeekingRadioCover
+          IsRadioCalling = isRadioCalling }
