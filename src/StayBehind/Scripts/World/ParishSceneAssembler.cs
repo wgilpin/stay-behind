@@ -37,6 +37,7 @@ public partial class ParishSceneAssembler : Node
             [ParishIds.FarmsteadPoiChunkId] = "res://Scenes/Chunks/FarmsteadPoiChunk.tscn",
             [ParishIds.RoadsideRelayPoiChunkId] = "res://Scenes/Chunks/RoadsideRelayPoiChunk.tscn",
             [ParishIds.ScavengeCottagePoiChunkId] = "res://Scenes/Chunks/ScavengeCottageChunk.tscn",
+            [ParishIds.RussianGarrisonPoiChunkId] = "res://Scenes/Chunks/RussianGarrisonPoiChunk.tscn",
         };
 
     public static bool ShouldAssembleParishForSession(OperationSessionCoordinator coordinator, uint explicitSeed) =>
@@ -108,7 +109,7 @@ public partial class ParishSceneAssembler : Node
             for (int i = 0; i < blueprint.Pois.Length; i++)
                 PlaceChunk(navigationRegion, blueprint.Pois[i], chunkCatalog, descriptors, required: true);
         }
-        PlaceChunk(navigationRegion, blueprint.RussianGarrison, chunkCatalog, descriptors, required: false);
+        PlaceChunk(navigationRegion, blueprint.RussianGarrison, chunkCatalog, descriptors, required: true);
 
         RaidMapDefinitionDto definition = ParishLayoutPlanner.Plan(blueprint, descriptors.Values);
         AssembledBlueprint = blueprint;
@@ -158,6 +159,9 @@ public partial class ParishSceneAssembler : Node
         summary["road_segment_count"] = _assembledPlan?.RoadSegments.Count ?? 0;
         summary["base_spawn"] = ToVector3(def.BaseEntranceZone.Center);
         summary["woodland_origin"] = ToVector3(bp.WoodlandOb.Origin);
+        summary["garrison_origin"] = ToVector3(bp.RussianGarrison.Origin);
+        summary["garrison_qrf_anchor"] = ToVector3(def.GarrisonQrfAnchor);
+        summary["has_garrison_qrf_anchor"] = def.HasGarrisonQrfAnchor;
 
         Vector3 farmOrigin = Vector3.Zero, relayOrigin = Vector3.Zero, farmApproach = Vector3.Zero, relayApproach = Vector3.Zero;
         if (bp.Pois != null)

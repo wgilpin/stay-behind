@@ -1,0 +1,695 @@
+[gd_scene load_steps=44 format=3 uid="uid://c8russiangarrison01"]
+
+[ext_resource type="Script" path="res://Scripts/World/ChunkAnchorNode.cs" id="1_anchor"]
+[ext_resource type="Script" path="res://Scripts/Presentation/RoofCutawayController.cs" id="2_roof_cutaway"]
+[ext_resource type="Material" path="res://Assets/Environment/mat_uk_pasture_grass.tres" id="3_grass"]
+[ext_resource type="Material" path="res://Assets/Environment/mat_uk_mud_track.tres" id="4_mud"]
+[ext_resource type="Material" path="res://Assets/Environment/mat_uk_farm_stone.tres" id="5_stone"]
+[ext_resource type="Material" path="res://Assets/Environment/mat_uk_dry_stone.tres" id="6_drystone"]
+[ext_resource type="Material" path="res://Assets/Environment/mat_uk_slate_roof.tres" id="7_slate"]
+[ext_resource type="Material" path="res://Assets/Environment/mat_uk_weathered_timber.tres" id="8_timber"]
+[ext_resource type="Material" path="res://Assets/Environment/mat_uk_ironwork.tres" id="9_iron"]
+[ext_resource type="Material" path="res://Assets/Environment/mat_uk_straw_bale.tres" id="10_sandbag"]
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_ground"]
+material = ExtResource("3_grass")
+size = Vector2(60, 60)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_ground"]
+size = Vector3(60, 1, 60)
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_gate_apron"]
+material = ExtResource("4_mud")
+size = Vector2(7.0, 28.0)
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_courtyard_track"]
+material = ExtResource("4_mud")
+size = Vector2(22.0, 12.0)
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_hq_floor"]
+material = ExtResource("8_timber")
+size = Vector2(11.8, 7.8)
+
+[sub_resource type="BoxShape3D" id="Shape_south_wall"]
+size = Vector3(11.0, 1.8, 0.6)
+
+[sub_resource type="QuadMesh" id="QuadMesh_south_wall"]
+material = ExtResource("6_drystone")
+size = Vector2(11.0, 1.8)
+
+[sub_resource type="BoxShape3D" id="Shape_west_perimeter"]
+size = Vector3(0.6, 1.8, 44.0)
+
+[sub_resource type="QuadMesh" id="QuadMesh_west_perimeter"]
+material = ExtResource("6_drystone")
+size = Vector2(44.0, 1.8)
+
+[sub_resource type="BoxShape3D" id="Shape_north_perimeter"]
+size = Vector3(36.6, 1.8, 0.6)
+
+[sub_resource type="QuadMesh" id="QuadMesh_north_perimeter"]
+material = ExtResource("6_drystone")
+size = Vector2(36.6, 1.8)
+
+[sub_resource type="BoxShape3D" id="Shape_east_half"]
+size = Vector3(0.6, 1.8, 20.2)
+
+[sub_resource type="QuadMesh" id="QuadMesh_east_half"]
+material = ExtResource("6_drystone")
+size = Vector2(20.2, 1.8)
+
+[sub_resource type="BoxShape3D" id="Shape_guard_post"]
+size = Vector3(2.2, 1.4, 1.6)
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_sandbag"]
+material = ExtResource("10_sandbag")
+top_radius = 0.55
+bottom_radius = 0.65
+height = 1.35
+
+[sub_resource type="BoxShape3D" id="Shape_wire_garrison"]
+size = Vector3(0.5, 2.0, 3.6)
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_wire_post"]
+material = ExtResource("8_timber")
+top_radius = 0.055
+bottom_radius = 0.065
+height = 1.85
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_wire_strand"]
+material = ExtResource("9_iron")
+top_radius = 0.015
+bottom_radius = 0.015
+height = 3.5
+
+[sub_resource type="BoxShape3D" id="Shape_hq_west_wall"]
+size = Vector3(0.4, 3.2, 8.0)
+
+[sub_resource type="QuadMesh" id="QuadMesh_hq_west_wall"]
+material = ExtResource("5_stone")
+size = Vector2(8.0, 3.2)
+
+[sub_resource type="BoxShape3D" id="Shape_hq_back_wall"]
+size = Vector3(12.0, 3.2, 0.4)
+
+[sub_resource type="QuadMesh" id="QuadMesh_hq_back_wall"]
+material = ExtResource("5_stone")
+size = Vector2(12.0, 3.2)
+
+[sub_resource type="BoxShape3D" id="Shape_hq_front_pier"]
+size = Vector3(5.0, 3.2, 0.4)
+
+[sub_resource type="QuadMesh" id="QuadMesh_hq_front_pier"]
+material = ExtResource("5_stone")
+size = Vector2(5.0, 3.2)
+
+[sub_resource type="BoxShape3D" id="Shape_hq_front_lintel"]
+size = Vector3(2.0, 0.7, 0.4)
+
+[sub_resource type="QuadMesh" id="QuadMesh_hq_front_lintel"]
+material = ExtResource("5_stone")
+size = Vector2(2.0, 0.7)
+
+[sub_resource type="BoxShape3D" id="Shape_hq_east_pier"]
+size = Vector3(0.4, 3.2, 3.0)
+
+[sub_resource type="QuadMesh" id="QuadMesh_hq_east_pier"]
+material = ExtResource("5_stone")
+size = Vector2(3.0, 3.2)
+
+[sub_resource type="BoxShape3D" id="Shape_hq_side_lintel"]
+size = Vector3(0.4, 0.7, 2.0)
+
+[sub_resource type="QuadMesh" id="QuadMesh_hq_side_lintel"]
+material = ExtResource("5_stone")
+size = Vector2(2.0, 0.7)
+
+[sub_resource type="PrismMesh" id="PrismMesh_hq_roof"]
+material = ExtResource("7_slate")
+left_to_right = 0.5
+size = Vector3(12.8, 1.8, 8.8)
+
+[sub_resource type="BoxShape3D" id="Shape_hq_floor"]
+size = Vector3(12.4, 0.2, 8.4)
+
+[sub_resource type="BoxShape3D" id="Shape_hq_front_threshold"]
+size = Vector3(2.6, 0.2, 1.2)
+
+[sub_resource type="BoxShape3D" id="Shape_hq_side_threshold"]
+size = Vector3(1.2, 0.2, 2.6)
+
+[sub_resource type="BoxShape3D" id="Shape_hq_cutaway_area"]
+size = Vector3(11.2, 2.4, 7.2)
+
+[sub_resource type="BoxShape3D" id="Shape_side_door"]
+size = Vector3(0.35, 2.5, 2.0)
+
+[sub_resource type="QuadMesh" id="QuadMesh_side_door"]
+material = ExtResource("8_timber")
+size = Vector2(1.9, 2.4)
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_door_bar"]
+material = ExtResource("9_iron")
+top_radius = 0.035
+bottom_radius = 0.035
+height = 1.6
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_truck_body"]
+material = ExtResource("9_iron")
+top_radius = 0.65
+bottom_radius = 0.65
+height = 3.2
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_truck_wheel"]
+material = ExtResource("8_timber")
+top_radius = 0.45
+bottom_radius = 0.45
+height = 0.3
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_fuel_drum"]
+material = ExtResource("9_iron")
+top_radius = 0.35
+bottom_radius = 0.35
+height = 1.05
+
+[sub_resource type="PrismMesh" id="PrismMesh_hq_dump"]
+material = ExtResource("8_timber")
+left_to_right = 0.5
+size = Vector3(2.8, 1.4, 2.2)
+
+[node name="RussianGarrisonPoi" type="Node3D"]
+metadata/chunk_id = "russian_garrison_poi"
+metadata/bounds_min = Vector2(-30, -30)
+metadata/bounds_max = Vector2(30, 30)
+
+[node name="Ground" type="StaticBody3D" parent="."]
+collision_layer = 1
+collision_mask = 0
+
+[node name="TerrainMesh" type="MeshInstance3D" parent="Ground"]
+mesh = SubResource("PlaneMesh_ground")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Ground"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
+shape = SubResource("BoxShape3D_ground")
+
+[node name="GateApronTrack" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.01, -16)
+mesh = SubResource("PlaneMesh_gate_apron")
+
+[node name="CourtyardTrack" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.01, -3)
+mesh = SubResource("PlaneMesh_courtyard_track")
+
+[node name="PerimeterWalls" type="Node3D" parent="."]
+
+[node name="SouthWallWest" type="StaticBody3D" parent="PerimeterWalls"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -12.5, 0, -22)
+collision_layer = 4
+collision_mask = 0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="PerimeterWalls/SouthWallWest"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
+shape = SubResource("Shape_south_wall")
+
+[node name="VisualSouth" type="MeshInstance3D" parent="PerimeterWalls/SouthWallWest"]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0.9, -0.3)
+mesh = SubResource("QuadMesh_south_wall")
+
+[node name="VisualNorth" type="MeshInstance3D" parent="PerimeterWalls/SouthWallWest"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0.3)
+mesh = SubResource("QuadMesh_south_wall")
+
+[node name="SouthWallEast" type="StaticBody3D" parent="PerimeterWalls"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12.5, 0, -22)
+collision_layer = 4
+collision_mask = 0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="PerimeterWalls/SouthWallEast"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
+shape = SubResource("Shape_south_wall")
+
+[node name="VisualSouth" type="MeshInstance3D" parent="PerimeterWalls/SouthWallEast"]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0.9, -0.3)
+mesh = SubResource("QuadMesh_south_wall")
+
+[node name="VisualNorth" type="MeshInstance3D" parent="PerimeterWalls/SouthWallEast"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0.3)
+mesh = SubResource("QuadMesh_south_wall")
+
+[node name="WestPerimeterWall" type="StaticBody3D" parent="PerimeterWalls"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -18, 0, 0)
+collision_layer = 4
+collision_mask = 0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="PerimeterWalls/WestPerimeterWall"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
+shape = SubResource("Shape_west_perimeter")
+
+[node name="VisualWest" type="MeshInstance3D" parent="PerimeterWalls/WestPerimeterWall"]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, -0.3, 0.9, 0)
+mesh = SubResource("QuadMesh_west_perimeter")
+
+[node name="VisualEast" type="MeshInstance3D" parent="PerimeterWalls/WestPerimeterWall"]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 0.3, 0.9, 0)
+mesh = SubResource("QuadMesh_west_perimeter")
+
+[node name="NorthPerimeterWall" type="StaticBody3D" parent="PerimeterWalls"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 22)
+collision_layer = 4
+collision_mask = 0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="PerimeterWalls/NorthPerimeterWall"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
+shape = SubResource("Shape_north_perimeter")
+
+[node name="VisualSouth" type="MeshInstance3D" parent="PerimeterWalls/NorthPerimeterWall"]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0.9, -0.3)
+mesh = SubResource("QuadMesh_north_perimeter")
+
+[node name="VisualNorth" type="MeshInstance3D" parent="PerimeterWalls/NorthPerimeterWall"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0.3)
+mesh = SubResource("QuadMesh_north_perimeter")
+
+[node name="EastPerimeterSouth" type="StaticBody3D" parent="PerimeterWalls"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 18, 0, -11.9)
+collision_layer = 4
+collision_mask = 0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="PerimeterWalls/EastPerimeterSouth"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
+shape = SubResource("Shape_east_half")
+
+[node name="VisualWest" type="MeshInstance3D" parent="PerimeterWalls/EastPerimeterSouth"]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, -0.3, 0.9, 0)
+mesh = SubResource("QuadMesh_east_half")
+
+[node name="VisualEast" type="MeshInstance3D" parent="PerimeterWalls/EastPerimeterSouth"]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 0.3, 0.9, 0)
+mesh = SubResource("QuadMesh_east_half")
+
+[node name="EastPerimeterNorth" type="StaticBody3D" parent="PerimeterWalls"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 18, 0, 11.9)
+collision_layer = 4
+collision_mask = 0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="PerimeterWalls/EastPerimeterNorth"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
+shape = SubResource("Shape_east_half")
+
+[node name="VisualWest" type="MeshInstance3D" parent="PerimeterWalls/EastPerimeterNorth"]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, -0.3, 0.9, 0)
+mesh = SubResource("QuadMesh_east_half")
+
+[node name="VisualEast" type="MeshInstance3D" parent="PerimeterWalls/EastPerimeterNorth"]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 0.3, 0.9, 0)
+mesh = SubResource("QuadMesh_east_half")
+
+[node name="GuardPostWest" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5.6, 0, -22)
+collision_layer = 16
+collision_mask = 0
+metadata/occupation_id = "occ-garrison-guardpost-west"
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="GuardPostWest"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.7, 0)
+shape = SubResource("Shape_guard_post")
+
+[node name="SandbagLeft" type="MeshInstance3D" parent="GuardPostWest"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.5, 0.675, 0)
+mesh = SubResource("CylinderMesh_sandbag")
+
+[node name="SandbagRight" type="MeshInstance3D" parent="GuardPostWest"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.5, 0.675, 0)
+mesh = SubResource("CylinderMesh_sandbag")
+
+[node name="GuardPostEast" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5.6, 0, -22)
+collision_layer = 16
+collision_mask = 0
+metadata/occupation_id = "occ-garrison-guardpost-east"
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="GuardPostEast"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.7, 0)
+shape = SubResource("Shape_guard_post")
+
+[node name="SandbagLeft" type="MeshInstance3D" parent="GuardPostEast"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.5, 0.675, 0)
+mesh = SubResource("CylinderMesh_sandbag")
+
+[node name="SandbagRight" type="MeshInstance3D" parent="GuardPostEast"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.5, 0.675, 0)
+mesh = SubResource("CylinderMesh_sandbag")
+
+[node name="GarrisonWireFenceObstacle" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 18, 0, 0)
+collision_layer = 64
+collision_mask = 0
+metadata/breach_node_id = "breach-garrison-wire"
+metadata/occupation_id = "occ-garrison-wire"
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="GarrisonWireFenceObstacle"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+shape = SubResource("Shape_wire_garrison")
+
+[node name="PostNorth" type="MeshInstance3D" parent="GarrisonWireFenceObstacle"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.925, -1.65)
+mesh = SubResource("CylinderMesh_wire_post")
+
+[node name="PostMid" type="MeshInstance3D" parent="GarrisonWireFenceObstacle"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.925, 0)
+mesh = SubResource("CylinderMesh_wire_post")
+
+[node name="PostSouth" type="MeshInstance3D" parent="GarrisonWireFenceObstacle"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.925, 1.65)
+mesh = SubResource("CylinderMesh_wire_post")
+
+[node name="WireLow" type="MeshInstance3D" parent="GarrisonWireFenceObstacle"]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0.45, 0)
+mesh = SubResource("CylinderMesh_wire_strand")
+
+[node name="WireMid" type="MeshInstance3D" parent="GarrisonWireFenceObstacle"]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0.95, 0)
+mesh = SubResource("CylinderMesh_wire_strand")
+
+[node name="WireHigh" type="MeshInstance3D" parent="GarrisonWireFenceObstacle"]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 1.45, 0)
+mesh = SubResource("CylinderMesh_wire_strand")
+
+[node name="GarrisonHqBuilding" type="Node3D" parent="."]
+
+[node name="WallsVisual" type="Node3D" parent="GarrisonHqBuilding"]
+
+[node name="WestWallOut" type="MeshInstance3D" parent="GarrisonHqBuilding/WallsVisual"]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, -6.2, 1.6, 8)
+mesh = SubResource("QuadMesh_hq_west_wall")
+
+[node name="WestWallIn" type="MeshInstance3D" parent="GarrisonHqBuilding/WallsVisual"]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -5.8, 1.6, 8)
+mesh = SubResource("QuadMesh_hq_west_wall")
+
+[node name="BackWallOut" type="MeshInstance3D" parent="GarrisonHqBuilding/WallsVisual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.6, 12.2)
+mesh = SubResource("QuadMesh_hq_back_wall")
+
+[node name="BackWallIn" type="MeshInstance3D" parent="GarrisonHqBuilding/WallsVisual"]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 1.6, 11.8)
+mesh = SubResource("QuadMesh_hq_back_wall")
+
+[node name="FrontWestOut" type="MeshInstance3D" parent="GarrisonHqBuilding/WallsVisual"]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, -3.5, 1.6, 3.8)
+mesh = SubResource("QuadMesh_hq_front_pier")
+
+[node name="FrontWestIn" type="MeshInstance3D" parent="GarrisonHqBuilding/WallsVisual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.5, 1.6, 4.2)
+mesh = SubResource("QuadMesh_hq_front_pier")
+
+[node name="FrontEastOut" type="MeshInstance3D" parent="GarrisonHqBuilding/WallsVisual"]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 3.5, 1.6, 3.8)
+mesh = SubResource("QuadMesh_hq_front_pier")
+
+[node name="FrontEastIn" type="MeshInstance3D" parent="GarrisonHqBuilding/WallsVisual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.5, 1.6, 4.2)
+mesh = SubResource("QuadMesh_hq_front_pier")
+
+[node name="FrontLintelOut" type="MeshInstance3D" parent="GarrisonHqBuilding/WallsVisual"]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 2.85, 3.8)
+mesh = SubResource("QuadMesh_hq_front_lintel")
+
+[node name="FrontLintelIn" type="MeshInstance3D" parent="GarrisonHqBuilding/WallsVisual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.85, 4.2)
+mesh = SubResource("QuadMesh_hq_front_lintel")
+
+[node name="EastNorthOut" type="MeshInstance3D" parent="GarrisonHqBuilding/WallsVisual"]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 6.2, 1.6, 10.5)
+mesh = SubResource("QuadMesh_hq_east_pier")
+
+[node name="EastNorthIn" type="MeshInstance3D" parent="GarrisonHqBuilding/WallsVisual"]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 5.8, 1.6, 10.5)
+mesh = SubResource("QuadMesh_hq_east_pier")
+
+[node name="EastSouthOut" type="MeshInstance3D" parent="GarrisonHqBuilding/WallsVisual"]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 6.2, 1.6, 5.5)
+mesh = SubResource("QuadMesh_hq_east_pier")
+
+[node name="EastSouthIn" type="MeshInstance3D" parent="GarrisonHqBuilding/WallsVisual"]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 5.8, 1.6, 5.5)
+mesh = SubResource("QuadMesh_hq_east_pier")
+
+[node name="SideLintelOut" type="MeshInstance3D" parent="GarrisonHqBuilding/WallsVisual"]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 6.2, 2.85, 8)
+mesh = SubResource("QuadMesh_hq_side_lintel")
+
+[node name="SideLintelIn" type="MeshInstance3D" parent="GarrisonHqBuilding/WallsVisual"]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 5.8, 2.85, 8)
+mesh = SubResource("QuadMesh_hq_side_lintel")
+
+[node name="RoofVisual" type="MeshInstance3D" parent="GarrisonHqBuilding"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4.1, 8)
+mesh = SubResource("PrismMesh_hq_roof")
+
+[node name="WallsBody" type="StaticBody3D" parent="GarrisonHqBuilding"]
+collision_layer = 4
+collision_mask = 0
+
+[node name="WestWall" type="CollisionShape3D" parent="GarrisonHqBuilding/WallsBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6, 1.6, 8)
+shape = SubResource("Shape_hq_west_wall")
+
+[node name="BackWall" type="CollisionShape3D" parent="GarrisonHqBuilding/WallsBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.6, 12)
+shape = SubResource("Shape_hq_back_wall")
+
+[node name="FrontWallWest" type="CollisionShape3D" parent="GarrisonHqBuilding/WallsBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.5, 1.6, 4)
+shape = SubResource("Shape_hq_front_pier")
+
+[node name="FrontWallEast" type="CollisionShape3D" parent="GarrisonHqBuilding/WallsBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.5, 1.6, 4)
+shape = SubResource("Shape_hq_front_pier")
+
+[node name="FrontDoorLintel" type="CollisionShape3D" parent="GarrisonHqBuilding/WallsBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.85, 4)
+shape = SubResource("Shape_hq_front_lintel")
+
+[node name="EastWallNorth" type="CollisionShape3D" parent="GarrisonHqBuilding/WallsBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 1.6, 10.5)
+shape = SubResource("Shape_hq_east_pier")
+
+[node name="EastWallSouth" type="CollisionShape3D" parent="GarrisonHqBuilding/WallsBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 1.6, 5.5)
+shape = SubResource("Shape_hq_east_pier")
+
+[node name="SideDoorLintel" type="CollisionShape3D" parent="GarrisonHqBuilding/WallsBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 2.85, 8)
+shape = SubResource("Shape_hq_side_lintel")
+
+[node name="FloorBody" type="StaticBody3D" parent="GarrisonHqBuilding"]
+collision_layer = 1
+collision_mask = 0
+
+[node name="FloorShape" type="CollisionShape3D" parent="GarrisonHqBuilding/FloorBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.1, 8)
+shape = SubResource("Shape_hq_floor")
+
+[node name="FrontThreshold" type="CollisionShape3D" parent="GarrisonHqBuilding/FloorBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.1, 3.8)
+shape = SubResource("Shape_hq_front_threshold")
+
+[node name="SideThreshold" type="CollisionShape3D" parent="GarrisonHqBuilding/FloorBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.2, -0.1, 8)
+shape = SubResource("Shape_hq_side_threshold")
+
+[node name="FloorVisual" type="MeshInstance3D" parent="GarrisonHqBuilding/FloorBody"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.015, 8)
+mesh = SubResource("PlaneMesh_hq_floor")
+
+[node name="InteriorCutawayArea" type="Area3D" parent="GarrisonHqBuilding"]
+collision_layer = 0
+collision_mask = 2
+monitoring = true
+monitorable = false
+script = ExtResource("2_roof_cutaway")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="GarrisonHqBuilding/InteriorCutawayArea"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.2, 8)
+shape = SubResource("Shape_hq_cutaway_area")
+
+[node name="SideDoorLockedObstacle" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 0, 7)
+collision_layer = 4
+collision_mask = 0
+metadata/breach_node_id = "breach-garrison-door"
+metadata/open_rotation_y_deg = 95.0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="SideDoorLockedObstacle"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.25, 1)
+shape = SubResource("Shape_side_door")
+
+[node name="DoorFaceEast" type="MeshInstance3D" parent="SideDoorLockedObstacle"]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 0.08, 1.2, 1)
+mesh = SubResource("QuadMesh_side_door")
+
+[node name="DoorFaceWest" type="MeshInstance3D" parent="SideDoorLockedObstacle"]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, -0.08, 1.2, 1)
+mesh = SubResource("QuadMesh_side_door")
+
+[node name="IronCrossbar" type="MeshInstance3D" parent="SideDoorLockedObstacle"]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0.1, 1.05, 1)
+mesh = SubResource("CylinderMesh_door_bar")
+
+[node name="GarrisonProps" type="Node3D" parent="."]
+
+[node name="GarrisonSupplyTruck" type="Node3D" parent="GarrisonProps"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -11, 0, -4)
+metadata/occupation_id = "occ-garrison-supply-truck"
+
+[node name="TruckChassis" type="MeshInstance3D" parent="GarrisonProps/GarrisonSupplyTruck"]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0.95, 0)
+mesh = SubResource("CylinderMesh_truck_body")
+
+[node name="WheelNW" type="MeshInstance3D" parent="GarrisonProps/GarrisonSupplyTruck"]
+transform = Transform3D(0, 1, 0, -1, 0, 0, 0, 0, 1, -0.7, 0.45, -1.05)
+mesh = SubResource("CylinderMesh_truck_wheel")
+
+[node name="WheelNE" type="MeshInstance3D" parent="GarrisonProps/GarrisonSupplyTruck"]
+transform = Transform3D(0, 1, 0, -1, 0, 0, 0, 0, 1, 0.7, 0.45, -1.05)
+mesh = SubResource("CylinderMesh_truck_wheel")
+
+[node name="WheelSW" type="MeshInstance3D" parent="GarrisonProps/GarrisonSupplyTruck"]
+transform = Transform3D(0, 1, 0, -1, 0, 0, 0, 0, 1, -0.7, 0.45, 1.05)
+mesh = SubResource("CylinderMesh_truck_wheel")
+
+[node name="WheelSE" type="MeshInstance3D" parent="GarrisonProps/GarrisonSupplyTruck"]
+transform = Transform3D(0, 1, 0, -1, 0, 0, 0, 0, 1, 0.7, 0.45, 1.05)
+mesh = SubResource("CylinderMesh_truck_wheel")
+
+[node name="FuelDrumNorth" type="MeshInstance3D" parent="GarrisonProps/GarrisonSupplyTruck"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.4, 0.525, -0.6)
+mesh = SubResource("CylinderMesh_fuel_drum")
+
+[node name="FuelDrumSouth" type="MeshInstance3D" parent="GarrisonProps/GarrisonSupplyTruck"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.4, 0.525, 0.5)
+mesh = SubResource("CylinderMesh_fuel_drum")
+
+[node name="GarrisonHqDumpStack" type="Node3D" parent="GarrisonProps"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 11, 0, -4)
+metadata/occupation_id = "occ-garrison-hq-dump"
+
+[node name="DumpBunker" type="MeshInstance3D" parent="GarrisonProps/GarrisonHqDumpStack"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.7, 0)
+mesh = SubResource("PrismMesh_hq_dump")
+
+[node name="Anchors" type="Node3D" parent="."]
+
+[node name="GarrisonQrfAnchor" type="Marker3D" parent="Anchors"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -24)
+script = ExtResource("1_anchor")
+Kind = 7
+AnchorId = "qrf-garrison-gate"
+
+[node name="WireFenceBreachAnchor" type="Marker3D" parent="Anchors"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 18, 0, 0)
+script = ExtResource("1_anchor")
+Kind = 12
+AnchorId = "breach-garrison-wire"
+FixtureLabel = "Garrison Flank Wire"
+
+[node name="LockedDoorBreachAnchor" type="Marker3D" parent="Anchors"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 0, 8)
+script = ExtResource("1_anchor")
+Kind = 13
+AnchorId = "breach-garrison-door"
+FixtureLabel = "HQ Side Door"
+
+[node name="FuelDepotThermiteAnchor" type="Marker3D" parent="Anchors"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -11, 0, -4)
+script = ExtResource("1_anchor")
+Kind = 15
+AnchorId = "garrison-fuel-depot"
+FixtureLabel = "Garrison Fuel Depot"
+
+[node name="HqDumpPe8Anchor" type="Marker3D" parent="Anchors"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 11, 0, -4)
+script = ExtResource("1_anchor")
+Kind = 14
+AnchorId = "garrison-hq-dump"
+FixtureLabel = "Garrison HQ Dump"
+
+[node name="LootGarrisonArmoury" type="Marker3D" parent="Anchors"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.2, 0, 8.5)
+script = ExtResource("1_anchor")
+Kind = 9
+AnchorId = "loot-garrison-armoury"
+
+[node name="LootGarrisonStores" type="Marker3D" parent="Anchors"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.2, 0, 9)
+script = ExtResource("1_anchor")
+Kind = 9
+AnchorId = "loot-garrison-stores"
+
+[node name="RetreatExit" type="Marker3D" parent="Anchors"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 26)
+script = ExtResource("1_anchor")
+Kind = 8
+AnchorId = "retreat-garrison-north"
+
+[node name="BivouacPatrol1" type="Marker3D" parent="Anchors"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7.5, 0, -14)
+script = ExtResource("1_anchor")
+Kind = 3
+AnchorId = "patrol-1"
+
+[node name="Wp1" type="Marker3D" parent="Anchors/BivouacPatrol1"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 6)
+script = ExtResource("1_anchor")
+Kind = 11
+AnchorId = "wp-1"
+
+[node name="BivouacPatrol2" type="Marker3D" parent="Anchors"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7.5, 0, -14)
+script = ExtResource("1_anchor")
+Kind = 3
+AnchorId = "patrol-2"
+
+[node name="Wp1" type="Marker3D" parent="Anchors/BivouacPatrol2"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 6)
+script = ExtResource("1_anchor")
+Kind = 11
+AnchorId = "wp-1"
+
+[node name="SweepPatrol1" type="Marker3D" parent="Anchors"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -14, 0, -6)
+script = ExtResource("1_anchor")
+Kind = 4
+AnchorId = "sweep-1"
+
+[node name="Wp1" type="Marker3D" parent="Anchors/SweepPatrol1"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 16)
+script = ExtResource("1_anchor")
+Kind = 11
+AnchorId = "wp-1"
+
+[node name="Wp2" type="Marker3D" parent="Anchors/SweepPatrol1"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 0, 22)
+script = ExtResource("1_anchor")
+Kind = 11
+AnchorId = "wp-2"
+
+[node name="SweepPatrol2" type="Marker3D" parent="Anchors"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 0, -6)
+script = ExtResource("1_anchor")
+Kind = 4
+AnchorId = "sweep-2"
+
+[node name="Wp1" type="Marker3D" parent="Anchors/SweepPatrol2"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 16)
+script = ExtResource("1_anchor")
+Kind = 11
+AnchorId = "wp-1"
+
+[node name="Wp2" type="Marker3D" parent="Anchors/SweepPatrol2"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -14, 0, 8)
+script = ExtResource("1_anchor")
+Kind = 11
+AnchorId = "wp-2"
