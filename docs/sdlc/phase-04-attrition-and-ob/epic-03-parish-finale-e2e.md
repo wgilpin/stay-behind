@@ -35,3 +35,47 @@
 
 - **Headless GDScript ↔ C# Interop (`AGENTS.md`):** GDScript `--script` checks cannot call C# methods returning non-`Variant` F# DTOs; drive `HideoutScreen` / `OperationSession` via button `pressed` signals and `Variant`-returning properties/methods (`bool`, `int`, `float`, `string`, `Godot.Collections.Dictionary`), and defer UI assertions via `call_deferred` after `get_root().add_child(...)` so `_Ready()` runs first!
 - **Headless patrol staging (`AGENTS.md`):** Use `SimulationHost.StageOperatorForCombatTest` (`Interop.StageOperatorKeepPatrol`) rather than `StageOperatorForBreachTest` whenever verifying live patrol / QRF wave behaviour.
+
+## Build note — 2026-11-19
+
+- **Tasks done:**
+  - Verified `HideoutScreen.tscn`, `HideoutScreenController.Bindings.cs`, and `TacticalHud.tscn` parish victory/defeat banner bindings, `mouse_filter = 2` on all non-button Controls, and zero `BoxMesh` usage (`AC-1`).
+  - Updated `HideoutScreenController.Formatting.FormatSitePressureText` so Parish mode keeps `QRF: ~Ns` visible on `SitePressureLabel` even before Radio Transmit re-confirms patrol count/HP (`AC-2`).
+  - Split `SimulationPatrol.fs` (`645L` → `SimulationPatrolModes.fs` + `SimulationPatrol.fs`), `BuildingOcclusionController.cs` (`710L` → `BuildingOcclusionController.Raycasting.cs` + `BuildingOcclusionController.cs`), and `SpatialSensorService.cs` (`725L` → `SpatialSensorService.Navigation.cs` + `SpatialSensorService.cs`) so every `.fs` and `.cs` file in `src/` stays strictly `< 600` lines while preserving all exact-path reflection/source scans (`AC-1`).
+  - Added `Variant`-returning GDScript E2E helpers in `OperationSession.cs` / `OperationSession.Parish.cs`, `SimulationHost.Queries.cs`, and `Interop.fs` (`StartParishOperationForTest`, `SetHideoutCompromiseForTest`, `GetParishStateForTest`, `EnqueueUseKitItemAtForTest`, `StagePatrolMemberForTest`, `EliminateRemainingEnemyForceForTest`).
+  - Added `tests/StayBehind.Core.Tests/ParishFinaleEndToEndTests.fs` (registered in `StayBehind.Core.Tests.fsproj`) running a batched headless Godot `4.7.2` `--script` across `HideoutScreen.tscn` and `RaidHost.tscn` (`AC-2`, `AC-3`, `AC-4`).
+- **Tests added:** `2` (`ParishFinaleEndToEndTests.Hideout_and_Hud_scenes_bind_parish_banners_preserve_mouse_filter_zero_BoxMesh_and_enforce_600_line_cap`, `ParishFinaleEndToEndTests.Headless_Hideout_and_RaidHost_complete_parish_sabotage_attrition_victory_and_OB_destruction_flows_under_600_lines`).
+- **Suite result:** `/usr/local/share/dotnet/dotnet build StayBehind.sln && /usr/local/share/dotnet/dotnet test tests/StayBehind.Core.Tests --no-build` → `Passed!  - Failed:     0, Passed:   358, Skipped:     0, Total:   358, Duration: 9 s`.
+- **Deviations from plan:** Added `OperationSession.Parish.cs`, `SimulationPatrolModes.fs`, `BuildingOcclusionController.Raycasting.cs`, and `SpatialSensorService.Navigation.cs` so every `.fs` and `.cs` file in `src/` satisfies `< 600` lines; `HideoutScreen.tscn` needed no edits because Epic 02's label/banner bindings already matched.
+
+### Tooling / Invariant candidates
+
+- **Parish `SitePressureLabel` QRF visibility:** When `IsParishOperation` is true and `HasRadioPatrolIntel` resets between days, keep `QRF: ~Ns` appended after `PATROL: UNCONFIRMED [USE RADIO TRANSMIT]` in `HideoutScreenController.Formatting.FormatSitePressureText` so Comms-sabotage QRF delays remain visible without breaking legacy `HideoutMedicalRadioTests`.
+- **Headless GDScript `SceneTree` early-fail safety:** Always validate C# helper availability or avoid uncaught GDScript runtime errors before `quit(1)` in `--script` `SceneTree` verifications, otherwise Godot stays open in its main loop until `WaitForExit` times out.
+
+---
+
+## Review — 2026-11-19
+
+**Verdict:** pass
+
+### Acceptance criteria
+
+| AC | Met | Proved by |
+|---|---|---|
+| AC-1 | yes | `ParishFinaleEndToEndTests.Hideout_and_Hud_scenes_bind_parish_banners_preserve_mouse_filter_zero_BoxMesh_and_enforce_600_line_cap` |
+| AC-2 | yes | `ParishFinaleEndToEndTests.Headless_Hideout_and_RaidHost_complete_parish_sabotage_attrition_victory_and_OB_destruction_flows_under_600_lines` |
+| AC-3 | yes | `ParishFinaleEndToEndTests.Headless_Hideout_and_RaidHost_complete_parish_sabotage_attrition_victory_and_OB_destruction_flows_under_600_lines` |
+| AC-4 | yes | `ParishFinaleEndToEndTests.Headless_Hideout_and_RaidHost_complete_parish_sabotage_attrition_victory_and_OB_destruction_flows_under_600_lines` |
+
+### Drift
+
+None.
+
+### Findings
+
+None.
+
+### Follow-ups
+
+None.

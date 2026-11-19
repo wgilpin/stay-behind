@@ -261,3 +261,30 @@ module Interop =
 
     let ToOperationSnapshot (op: OperationState) : OperationSnapshotDto =
         InteropOperation.ToOperationSnapshot op
+
+    let SetHideoutCompromiseForTest (op: OperationState) (compromise: int) : OperationState =
+        { op with HideoutCompromise = Math.Clamp(compromise, 0, 100) }
+
+    let StagePatrolMemberForTest (state: SimulationState) (patrolId: string) (position: Vec3) : SimulationState =
+        let targetId = ActorId patrolId
+        let clamped = MapBounds.clampXZ state.MapBounds position
+        let nextPos = Vec3.create clamped.X position.Y clamped.Z
+        let nextPatrol =
+            state.Patrol
+            |> Map.change targetId (Option.map (fun m ->
+                { m with
+                    Position = nextPos
+                    MoveTarget = None
+                    DwellRemainingSeconds = 0.0f }))
+        { state with Patrol = nextPatrol }
+
+    let EliminateRemainingEnemyForceForTest (state: SimulationState) : SimulationState =
+        let nextPatrol =
+            state.Patrol
+            |> Map.map (fun _ m ->
+                if m.Hp > 0 then { m with Hp = 0; MoveTarget = None } else m)
+        let nextReserve =
+            if ParishIds.isParishSiteId state.SiteId then 0 else state.RemainingGarrisonReserve
+        { state with
+            Patrol = nextPatrol
+            RemainingGarrisonReserve = nextReserve }

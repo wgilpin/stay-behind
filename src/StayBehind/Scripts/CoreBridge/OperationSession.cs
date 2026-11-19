@@ -115,6 +115,7 @@ public sealed partial class OperationSessionCoordinator
     public OperationSnapshotDto SelectTargetSite(RaidSiteKind site) => SetOperationState(Interop.SelectTargetSite(_operationState, site));
     public OperationSnapshotDto SelectTargetSiteById(string siteId) => SetOperationState(Interop.SelectTargetSiteById(_operationState, siteId));
     public OperationSnapshotDto CycleTargetSite() => SetOperationState(Interop.CycleTargetSite(_operationState));
+    public OperationSnapshotDto SetHideoutCompromiseForTest(int compromise) => SetOperationState(Interop.SetHideoutCompromiseForTest(_operationState, compromise));
 
     private OperationSnapshotDto SetOperationState(OperationState next, bool clearPending = false)
     {
