@@ -96,10 +96,16 @@ public partial class HideoutScreenController : Control
     public NodePath OperationFailedBannerPath { get; set; } = new("CenterContainer/HideoutPanel/MarginContainer/MainStack/OperationFailedBanner");
 
     [Export]
+    public NodePath OperationFailedLabelPath { get; set; } = new("CenterContainer/HideoutPanel/MarginContainer/MainStack/OperationFailedBanner/MarginContainer/BannerStack/OperationFailedLabel");
+
+    [Export]
     public NodePath NewOperationButtonPath { get; set; } = new("CenterContainer/HideoutPanel/MarginContainer/MainStack/OperationFailedBanner/MarginContainer/BannerStack/NewOperationButton");
 
     [Export]
     public NodePath OperationVictoryBannerPath { get; set; } = new("CenterContainer/HideoutPanel/MarginContainer/MainStack/OperationVictoryBanner");
+
+    [Export]
+    public NodePath OperationVictoryLabelPath { get; set; } = new("CenterContainer/HideoutPanel/MarginContainer/MainStack/OperationVictoryBanner/MarginContainer/BannerStack/OperationVictoryLabel");
 
     [Export]
     public NodePath VictoryNewOperationButtonPath { get; set; } = new("CenterContainer/HideoutPanel/MarginContainer/MainStack/OperationVictoryBanner/MarginContainer/BannerStack/VictoryNewOperationButton");
@@ -139,8 +145,10 @@ public partial class HideoutScreenController : Control
     private Control _bugOutBanner;
     private Label _bugOutBannerLabel;
     private Control _operationFailedBanner;
+    private Label _operationFailedLabel;
     private Button _newOperationButton;
     private Control _operationVictoryBanner;
+    private Label _operationVictoryLabel;
     private Button _victoryNewOperationButton;
 
     public HideoutDayPlan CurrentDayPlan => _dayPlan;

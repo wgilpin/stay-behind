@@ -76,7 +76,9 @@ public sealed class HideoutViewModel
     public bool IsBugOutBannerVisible { get; init; }
     public string BugOutBannerText { get; init; } = "MIDNIGHT BUG-OUT — STORES LOST";
     public bool IsDefeatBannerVisible { get; init; }
+    public string DefeatBannerText { get; init; } = "OPERATION FAILED";
     public bool IsVictoryBannerVisible { get; init; }
+    public string VictoryBannerText { get; init; } = "OPERATION COMPLETE — RELAY DESTROYED";
     public bool CanRestOrLaunch { get; init; } = true;
     public bool IsParishOperation { get; init; }
     public bool CanCycleTargetSite { get; init; } = true;

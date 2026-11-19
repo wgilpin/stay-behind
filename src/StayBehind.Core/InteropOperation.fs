@@ -344,4 +344,5 @@ module internal InteropOperation =
             op.Parish.IsSome,
             openBreachIds,
             destroyedFixtureIds,
-            discoveredOccupationIds)
+            discoveredOccupationIds,
+            InteropParishMapping.toParishStatusSnapshotDto op)

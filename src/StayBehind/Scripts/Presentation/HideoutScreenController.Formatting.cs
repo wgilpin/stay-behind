@@ -297,7 +297,9 @@ public partial class HideoutScreenController
     {
         int totalCompromise = snapshot != null ? preview.ProjectedCompromise : 0;
         bool willBugOut = snapshot != null && snapshot.Outcome == OperationOutcomeKind.Active && preview.ProjectedCompromise >= 100;
-        string warning = willBugOut ? " - BUG-OUT!" : string.Empty;
+        string warning = !willBugOut
+            ? string.Empty
+            : (snapshot.IsParishOperation ? " - OB DESTROYED — ALL KIA!" : " - BUG-OUT!");
         return $"PLAN COST: {preview.FuelCost} FUEL, {preview.RationsCost} RATIONS, {preview.MedsCost} MEDS | SIG: +{preview.CompromiseDelta}% (TOTAL {totalCompromise}%{warning})";
     }
 
@@ -435,19 +437,23 @@ public partial class HideoutScreenController
             Rifles545Text = $"5.45 RIFLES: {Math.Max(0, snapshot.AvailableRifles545)}/{Math.Max(0, snapshot.Rifles545)}",
             DemolitionParts = Math.Max(0, snapshot.DemolitionParts),
             RelayCodes = Math.Max(0, snapshot.RelayCodes),
-            IsDemolitionReady = snapshot.IsDemolitionReady,
-            DemolitionStatusText = FormatDemolitionStatusText(snapshot.DemolitionParts, snapshot.RelayCodes),
+            IsDemolitionReady = snapshot.IsParishOperation ? IsParishSabotageComplete(snapshot) : snapshot.IsDemolitionReady,
+            DemolitionStatusText = snapshot.IsParishOperation
+                ? FormatParishStatusText(snapshot)
+                : FormatDemolitionStatusText(snapshot.DemolitionParts, snapshot.RelayCodes),
             SiteRemainingContainers = Math.Max(0, snapshot.TargetSiteRemainingContainerCount),
             SiteTotalContainers = Math.Max(0, snapshot.TargetSiteTotalContainerCount),
             SiteLootIntelText = FormatSiteLootIntelText(snapshot),
             RelocationCarryText = FormatRelocationCarryText(bulkUnits, carryCap),
             IsRelocationOverflow = isOverflow,
-            CanRelocate = isActive,
+            CanRelocate = isActive && !snapshot.IsParishOperation,
             WillTriggerBugOut = willBugOut,
             IsBugOutBannerVisible = showBugOutBanner,
             BugOutBannerText = "MIDNIGHT BUG-OUT — STORES LOST",
             IsDefeatBannerVisible = isDefeat,
+            DefeatBannerText = snapshot.IsParishOperation ? FormatParishDefeatBannerText(snapshot) : "OPERATION FAILED",
             IsVictoryBannerVisible = isVictory,
+            VictoryBannerText = snapshot.IsParishOperation ? FormatParishVictoryBannerText(snapshot) : "OPERATION COMPLETE — RELAY DESTROYED",
             CanRestOrLaunch = isActive
         };
     }

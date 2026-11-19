@@ -65,8 +65,10 @@ public partial class HideoutScreenController
         _bugOutBanner = GetNodeOrNull<Control>(BugOutBannerPath);
         _bugOutBannerLabel = GetNodeOrNull<Label>(BugOutBannerLabelPath);
         _operationFailedBanner = GetNodeOrNull<Control>(OperationFailedBannerPath);
+        _operationFailedLabel = GetNodeOrNull<Label>(OperationFailedLabelPath);
         _newOperationButton = GetNodeOrNull<Button>(NewOperationButtonPath);
         _operationVictoryBanner = GetNodeOrNull<Control>(OperationVictoryBannerPath);
+        _operationVictoryLabel = GetNodeOrNull<Label>(OperationVictoryLabelPath);
         _victoryNewOperationButton = GetNodeOrNull<Button>(VictoryNewOperationButtonPath);
 
         if (_cookHotMealToggle != null)
@@ -356,9 +358,19 @@ public partial class HideoutScreenController
             _operationFailedBanner.Visible = vm.IsDefeatBannerVisible;
         }
 
+        if (_operationFailedLabel != null)
+        {
+            _operationFailedLabel.Text = vm.DefeatBannerText;
+        }
+
         if (_operationVictoryBanner != null)
         {
             _operationVictoryBanner.Visible = vm.IsVictoryBannerVisible;
+        }
+
+        if (_operationVictoryLabel != null)
+        {
+            _operationVictoryLabel.Text = vm.VictoryBannerText;
         }
 
         if (_restDayButton != null)

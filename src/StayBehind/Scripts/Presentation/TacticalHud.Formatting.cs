@@ -273,8 +273,52 @@ public partial class TacticalHud
         return $"SOLDIER: {soldier.Id}{sprintTag}{suppressionTag}";
     }
 
+    public const string ParishGarrisonEliminatedPrompt = "GARRISON ELIMINATED — EXTRACT AT HATCH";
+
+    public static bool IsParishGarrisonEliminated(SimulationSnapshotDto snapshot)
+    {
+        if (snapshot == null ||
+            snapshot.Outcome != MissionOutcomeKind.InProgress ||
+            !ParishIds.isParishSiteId(snapshot.SiteId) ||
+            snapshot.RemainingGarrisonReserve != 0)
+        {
+            return false;
+        }
+
+        var patrol = snapshot.Patrol;
+        if (patrol != null)
+        {
+            for (int i = 0; i < patrol.Length; i++)
+            {
+                if (patrol[i].Hp > 0)
+                {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    public static string FormatParishObjectiveText(SimulationSnapshotDto snapshot)
+    {
+        if (IsParishGarrisonEliminated(snapshot))
+        {
+            return ParishGarrisonEliminatedPrompt;
+        }
+
+        if (snapshot != null && ParishIds.isParishSiteId(snapshot.SiteId) && snapshot.Outcome == MissionOutcomeKind.InProgress)
+        {
+            return $"PARISH GARRISON RESERVE: {Math.Max(0, snapshot.RemainingGarrisonReserve)}";
+        }
+
+        return "";
+    }
+
     public static string FormatRelayObjectiveText(SimulationSnapshotDto snapshot) =>
-        ResolveRelayObjectiveText(snapshot);
+        IsParishGarrisonEliminated(snapshot)
+            ? ParishGarrisonEliminatedPrompt
+            : ResolveRelayObjectiveText(snapshot);
 
     public static string FormatCalibreLabel(RifleCalibre calibre)
     {
@@ -411,6 +455,11 @@ public partial class TacticalHud
         if (snapshot == null)
         {
             return "BERGEN: CARRIED";
+        }
+
+        if (IsParishGarrisonEliminated(snapshot))
+        {
+            return ParishGarrisonEliminatedPrompt;
         }
 
         if (!snapshot.HasBaseEntrance)

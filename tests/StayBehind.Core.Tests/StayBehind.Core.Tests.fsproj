@@ -112,6 +112,7 @@
     <Compile Include="GarrisonPlannerAndBridgeTests.fs" />
     <Compile Include="RussianGarrisonSceneTests.fs" />
     <Compile Include="GarrisonAttritionAndObCoreTests.fs" />
+    <Compile Include="ParishHideoutAndHudBridgeTests.fs" />
   </ItemGroup>
 
   <ItemGroup>
