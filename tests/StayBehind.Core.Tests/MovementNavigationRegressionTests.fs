@@ -135,7 +135,7 @@ let ``Vertical_navmesh_projection_prevents_sloped_terrain_XZ_shift_and_50mm_port
 
 [<Fact>]
 let ``Patrol_sensor_seam_prevents_Engaging_to_Patrolling_velocity_dropout_and_obstacle_shadow_oscillation`` () =
-    let config = Interop.DefaultSlice1Config()
+    let config = Interop.CreateSlice1ConfigForGoal(PatrolGoalKind.VillageSweep)
     let rawState0 = Interop.CreateSlice1Scenario config
     let state0 =
         let s4Pos = rawState0.Soldiers.[ActorId "soldier-4"].Position

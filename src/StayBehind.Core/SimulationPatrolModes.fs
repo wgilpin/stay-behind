@@ -64,13 +64,18 @@ module internal SimulationPatrolModes =
                             MoveTarget = None
                             InvestigateTarget = Some(investigatePos, nextRem) }
                     else
+                        let returnTarget =
+                            if Vec3.distance (Vec3.flattenXZ memberState.Position) (Vec3.flattenXZ memberState.PostAnchor) > state.ArrivalRadius then
+                                Some memberState.PostAnchor
+                            else
+                                None
                         { memberState with
                             Posture = Patrolling
                             Cover = adjacentCoverOpt
                             WeaponCooldown = cooledCooldown
                             Stance = memberState.RestStance
                             DwellRemainingSeconds = 0.0f
-                            MoveTarget = Some memberState.PostAnchor
+                            MoveTarget = returnTarget
                             InvestigateTarget = None
                             Awareness = 0.0f }
             | None ->
@@ -142,6 +147,63 @@ module internal SimulationPatrolModes =
                 DwellRemainingSeconds = 0.0f
                 MoveTarget = None }
 
+    let private stepBivouacPostSentry
+        (state: SimulationState)
+        (sensors: SensorSnapshot)
+        (memberState: PatrolMemberState)
+        (cooledCooldown: float32)
+        (stepDistance: float32)
+        (steer: Vec3)
+        (hasSteer: bool)
+        : PatrolMemberState =
+        let distToPost = Vec3.distance (Vec3.flattenXZ memberState.Position) (Vec3.flattenXZ memberState.PostAnchor)
+        if distToPost > state.ArrivalRadius then
+            let nextPos, arrived =
+                advanceTowardDestination
+                    memberState.Position
+                    memberState.PostAnchor
+                    stepDistance
+                    state.ArrivalRadius
+                    steer
+                    hasSteer
+            if arrived then
+                let postFacing =
+                    match List.tryHead memberState.Waypoints with
+                    | Some wp -> directionXZ nextPos wp memberState.Facing
+                    | None -> memberState.Facing
+                { memberState with
+                    Position = nextPos
+                    Posture = Patrolling
+                    Cover = Map.tryFind memberState.Id sensors.AdjacentCover
+                    WeaponCooldown = cooledCooldown
+                    Stance = memberState.RestStance
+                    DwellRemainingSeconds = 0.0f
+                    MoveTarget = None
+                    Facing = postFacing }
+            else
+                let moveFacing =
+                    directionXZ
+                        memberState.Position
+                        nextPos
+                        (directionXZ memberState.Position memberState.PostAnchor memberState.Facing)
+                { memberState with
+                    Position = nextPos
+                    Posture = Patrolling
+                    Cover = None
+                    WeaponCooldown = cooledCooldown
+                    Stance = SoldierStance.Standing
+                    DwellRemainingSeconds = 0.0f
+                    MoveTarget = Some memberState.PostAnchor
+                    Facing = moveFacing }
+        else
+            { memberState with
+                Posture = Patrolling
+                Cover = Map.tryFind memberState.Id sensors.AdjacentCover
+                WeaponCooldown = cooledCooldown
+                Stance = memberState.RestStance
+                DwellRemainingSeconds = 0.0f
+                MoveTarget = None }
+
     let stepWaypointPatrol
         (state: SimulationState)
         (dt: float32)
@@ -152,6 +214,9 @@ module internal SimulationPatrolModes =
         (steer: Vec3)
         (hasSteer: bool)
         : PatrolMemberState =
+        if state.PatrolGoal = PatrolGoalKind.Bivouac then
+            stepBivouacPostSentry state sensors memberState cooledCooldown stepDistance steer hasSteer
+        else
         match memberState.Waypoints with
         | [] ->
             { memberState with
