@@ -27,7 +27,7 @@ Updated: 2026-11-19
 
 - [ ] 02-radio-and-qrf — in progress
   - [x] epic-01-physical-radio-alarm — merged 2026-11-19
-  - [x] epic-02-qrf-incident-routing — reviewed 2026-11-19
+  - [x] epic-02-qrf-incident-routing — merged 2026-11-19
   - [ ] epic-03-cover-sensor-and-radio-audio — pending
 
 - [ ] 03-lethality-and-huddles — pending
