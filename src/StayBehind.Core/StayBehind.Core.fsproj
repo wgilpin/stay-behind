@@ -36,6 +36,7 @@
     <Compile Include="SimulationSquadCommands.fs" />
     <Compile Include="SimulationCommands.fs" />
     <Compile Include="SimulationInteractions.fs" />
+    <Compile Include="SimulationAmbush.fs" />
     <Compile Include="SimulationSoldiers.fs" />
     <Compile Include="QrfPursuer.fs" />
     <Compile Include="QrfWave.fs" />

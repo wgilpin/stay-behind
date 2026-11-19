@@ -128,12 +128,12 @@ let ``ActiveWeaponSlot_profiles_enforce_range_ammo_consumption_dagger_stalk_and_
     Assert.Equal(9, s2AfterHeadshot.Ammo22LrRounds)
     Assert.Contains(step22Headshot.Events, fun e -> e.Kind = SimEventKind.ActorDowned && e.ActorId = "patrol-1")
 
-    // 2b. .22 LR at 60m against an alerted (Investigating) body-armoured regular deflects off torso armour for 5 chip damage and escalates to Engaging
+    // 2b. .22 LR at 60m against a combat-alerted (Engaging) body-armoured regular deflects off torso armour for 5 chip damage
     let mutable state22AlertedArmoured =
         { state22Armoured with
             Patrol =
                 state22Armoured.Patrol
-                |> Map.map (fun _ p -> { p with Posture = PatrolPosture.Investigating; Awareness = 0.65f; InvestigateTarget = Some(Vec3.zero, 10.0f) }) }
+                |> Map.map (fun _ p -> { p with Posture = PatrolPosture.Engaging; Awareness = 1.0f; KnownThreatPosition = Some(Vec3.create 0.0f 0.0f 30.0f) }) }
     let mutable chipSnap : SimulationSnapshotDto option = None
     let mutable chipEvents : SimEventDto[] = Array.empty
     let mutable chipTicks = 0

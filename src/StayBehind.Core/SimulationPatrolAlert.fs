@@ -13,33 +13,6 @@ module internal SimulationPatrolAlert =
                 || m.Posture = RunningOffMap
                 || m.Awareness >= 1.0f))
 
-    let isAmbushVolleyEligible
-        (dt: float32)
-        (currentAlertElapsed: float32 option)
-        (spottedPatrol: Map<ActorId, PatrolMemberState>)
-        : bool =
-        if not (isPatrolCombatAlerted spottedPatrol) then
-            true
-        else
-            let elapsed =
-                match currentAlertElapsed with
-                | Some prev -> prev + dt
-                | None -> dt
-            elapsed <= Acoustics.AmbushVolleyWindowSeconds
-
-    let stepAmbushAlertElapsed
-        (dt: float32)
-        (previousAlertElapsed: float32 option)
-        (wasAlertedBeforeShots: bool)
-        (finalPatrol: Map<ActorId, PatrolMemberState>)
-        : float32 option =
-        if not (isPatrolCombatAlerted finalPatrol) then
-            None
-        else
-            match previousAlertElapsed with
-            | Some prev -> Some(prev + dt)
-            | None -> Some(if wasAlertedBeforeShots then dt else 0.0f)
-
     let stepPatrolAwareness
         (dt: float32)
         (effectiveSightRange: float32)
