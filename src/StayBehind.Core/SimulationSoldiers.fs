@@ -427,15 +427,15 @@ module internal SimulationSoldiers =
         (sightlines: Map<ActorId * ActorId, SightlineSample>)
         (patrolId: ActorId)
         : bool =
+        let effectiveSightRange = Weather.effectiveSightRange weather maxSightRange
         let spottedBySoldier =
             soldiers
             |> Map.exists (fun soldierId soldier ->
                 if soldier.Hp <= 0 then
                     false
                 else
-                    let soldierSightRange = Acoustics.effectiveSoldierSightRange maxSightRange weather soldier
                     match Map.tryFind (soldierId, patrolId) sightlines with
-                    | Some sample -> sample.HasLineOfSight && sample.Distance >= 0.0f && sample.Distance <= soldierSightRange
+                    | Some sample -> sample.HasLineOfSight && sample.Distance >= 0.0f && sample.Distance <= effectiveSightRange
                     | None -> false)
 
         let spottedByDrone =

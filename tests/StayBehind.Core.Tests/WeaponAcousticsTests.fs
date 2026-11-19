@@ -100,7 +100,7 @@ let ``ActiveWeaponSlot_profiles_enforce_range_ammo_consumption_dagger_stalk_and_
             HasSuppressed9mm = true
             HasFsDagger = true }
 
-    // 1. .22 LR engages at 60m (<= 75m optic envelope), spots target, kills unarmoured sentry in 1 hit (100 dmg, Ammo22LrRounds - 1)
+    // 1. .22 LR engages at 60m (<= 75m optic envelope) without self-spotting beyond fog visibility radius, kills unarmoured sentry in 1 hit (100 dmg, Ammo22LrRounds - 1)
     let state22Unarmoured =
         baseCovertTestState
             [ "soldier-2", Vec3.create 0.0f 0.0f 30.0f, s2Loadout, ActiveWeaponSlot.Primary, 0, 10, 5 ]
@@ -109,7 +109,7 @@ let ``ActiveWeaponSlot_profiles_enforce_range_ammo_consumption_dagger_stalk_and_
     let step22Kill = Interop.Step state22Unarmoured 0.25f [| PlayerCommandDto.Attack("soldier-2", "patrol-1") |] sensors60m
     let p1After22 = step22Kill.Snapshot.Patrol |> Array.find (fun p -> p.Id = "patrol-1")
     let s2After22 = step22Kill.Snapshot.Soldiers |> Array.find (fun s -> s.Id = "soldier-2")
-    Assert.True(p1After22.IsSpotted, ".22 LR optic must spot target at 60m")
+    Assert.False(p1After22.IsSpotted, ".22 LR carrier alone must not spot target at 60m beyond fog visibility radius")
     Assert.Equal(0, p1After22.Hp)
     Assert.Equal(9, s2After22.Ammo22LrRounds)
     Assert.Equal(100, Acoustics.resolveWeaponAttackDamage 35 state22Unarmoured.Soldiers.[ActorId "soldier-2"] state22Unarmoured.Patrol.[ActorId "patrol-1"])

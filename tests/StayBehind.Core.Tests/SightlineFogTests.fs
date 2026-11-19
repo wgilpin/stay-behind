@@ -143,3 +143,71 @@ let ``Downed_zero_hp_soldier_does_not_contribute_sightlines`` () =
     let patrol1 = result.Snapshot.Patrol |> Array.find (fun p -> p.Id = "patrol-1")
 
     Assert.False(patrol1.IsSpotted)
+
+[<Fact>]
+let ``Suppressed22Lr_carrier_does_not_spot_patrol_beyond_fog_visibility_radius_without_spotter_or_drone`` () =
+    let config : PatrolScenarioConfigDto =
+        { BaseMoveSpeed = 4.5f
+          ArrivalRadius = 0.25f
+          MaxSightRange = 28.0f
+          Soldiers =
+            [| { Id = "soldier-1"; Position = Vec3.create 0.0f 0.0f -12.0f }
+               { Id = "soldier-2"; Position = Vec3.create 0.0f 0.0f 30.0f } |]
+          Patrol =
+            [| { Id = "patrol-1"; Position = Vec3.create 0.0f 0.0f -30.0f } |] }
+
+    let seeded = Interop.CreatePatrolScenario config
+    let s2Loadout =
+        { Loadout.emptyLoadout with
+            PrimaryWeapon = PrimaryWeaponKind.Suppressed22Lr }
+    let state =
+        { seeded with
+            TrackAmmo = true
+            Soldiers =
+                seeded.Soldiers
+                |> Map.change (ActorId "soldier-2") (Option.map (fun s ->
+                    { s with
+                        Loadout = s2Loadout
+                        ActiveWeaponSlot = ActiveWeaponSlot.Primary
+                        Ammo22LrRounds = 10 })) }
+
+    // Only soldier-2 (.22 LR) has LOS at 60m (outside the 28m fog visibility radius): patrol must stay unspotted.
+    let solo22Sensors =
+        SensorSnapshotDto(
+            Array.empty,
+            [| { ObserverId = "soldier-2"
+                 TargetId = "patrol-1"
+                 HasLineOfSight = true
+                 TargetCover = CoverGrade.None
+                 Distance = 60.0f } |])
+
+    let soloStep = Interop.Step state 0.1f Array.empty solo22Sensors
+    let p1Solo = soloStep.Snapshot.Patrol |> Array.find (fun p -> p.Id = "patrol-1")
+    Assert.False(p1Solo.IsSpotted, "Patrol outside 28m fog visibility radius must not be spotted by .22 LR carrier alone")
+
+    // Once a forward scout within 28m spots patrol-1, patrol-1 becomes spotted and soldier-2 can still engage at 60m.
+    let spottedSensors =
+        SensorSnapshotDto(
+            Array.empty,
+            [| { ObserverId = "soldier-1"
+                 TargetId = "patrol-1"
+                 HasLineOfSight = true
+                 TargetCover = CoverGrade.None
+                 Distance = 18.0f }
+               { ObserverId = "soldier-2"
+                 TargetId = "patrol-1"
+                 HasLineOfSight = true
+                 TargetCover = CoverGrade.None
+                 Distance = 60.0f } |])
+
+    let spottedStep =
+        Interop.Step
+            soloStep.State
+            0.25f
+            [| PlayerCommandDto.Attack("soldier-2", "patrol-1") |]
+            spottedSensors
+    let p1Spotted = spottedStep.Snapshot.Patrol |> Array.find (fun p -> p.Id = "patrol-1")
+    let s2AfterShot = spottedStep.Snapshot.Soldiers |> Array.find (fun s -> s.Id = "soldier-2")
+    Assert.True(p1Spotted.IsSpotted, "Forward scout within 28m must spot patrol-1")
+    Assert.Equal(9, s2AfterShot.Ammo22LrRounds)
+    Assert.True(p1Spotted.Hp < 100, ".22 LR carrier must still be able to engage a spotted target at 60m")
