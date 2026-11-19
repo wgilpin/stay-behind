@@ -100,9 +100,25 @@ module QrfWave =
                     if node.Kind = LootNodeKind.CommsRelay then Some node.Position else None)
             else
                 None
-        soldierShotPos
+        state.QrfDispatchOrigin
+        |> Option.orElse soldierShotPos
         |> Option.orElse patrolKnownPos
         |> Option.orElse riggedRelayPos
+
+    let withLiveDispatchOrigin
+        (state: SimulationState)
+        (effectiveSightRange: float32)
+        (weather: WeatherCondition)
+        (sightlines: Map<ActorId * ActorId, SightlineSample>)
+        (soldiers: Map<ActorId, SoldierState>)
+        (patrol: Map<ActorId, PatrolMemberState>)
+        : SimulationState =
+        if effectiveState state = Dormant then
+            state
+        else
+            match QrfPursuer.tryFindLiveSpotterThreatPos effectiveSightRange weather sightlines soldiers patrol with
+            | Some spottedPos -> { state with QrfDispatchOrigin = Some spottedPos }
+            | None -> state
 
     let spawnWave
         (waveIndex: int)
@@ -148,10 +164,9 @@ module QrfWave =
                     if state.ParishAlert >= 60 then 90
                     elif state.ParishAlert >= 25 then 75
                     else 60
-                let initialApproachTarget =
+                let initialApproachTargetOpt =
                     contactHintOpt
-                    |> Option.orElse (state.BaseEntrance |> Option.map (fun z -> z.Center))
-                    |> Option.defaultValue state.PatrolRetreatExit
+                    |> Option.orElse state.CampfirePosition
                 let nextPatrol =
                     [ 0 .. spawnCount - 1 ]
                     |> List.fold
@@ -162,10 +177,13 @@ module QrfWave =
                             let pos = Vec3.create clampedFlat.X entryPos.Y clampedFlat.Z
                             let id = ActorId $"patrol-qrf-w{waveIndex}-{i + 1}"
                             let facing =
-                                SimulationPresets.directionXZ
-                                    pos
-                                    initialApproachTarget
-                                    SimulationPresets.DefaultPatrolFacing
+                                match initialApproachTargetOpt with
+                                | Some target ->
+                                    SimulationPresets.directionXZ
+                                        pos
+                                        target
+                                        SimulationPresets.DefaultPatrolFacing
+                                | None -> SimulationPresets.DefaultPatrolFacing
                             let memberState : PatrolMemberState =
                                 { Id = id
                                   Position = pos
@@ -181,7 +199,7 @@ module QrfWave =
                                   RestStance = SoldierStance.Standing
                                   IsCampfireWarmer = false
                                   DwellRemainingSeconds = 0.0f
-                                  MoveTarget = Some initialApproachTarget
+                                  MoveTarget = initialApproachTargetOpt
                                   Awareness = 1.0f
                                   ShockRemainingSeconds = 0.0f
                                   ShockFlinchRemainingSeconds = 0.0f
@@ -217,7 +235,8 @@ module QrfWave =
         (bergenCache: BergenCacheState)
         (cachedBergenLoot: SupplyBundle list)
         (isRelayRiggedAfterLoot: bool)
-        (radioConfirmedThisStep: bool)
+        (radioOriginOpt: Vec3 option)
+        (liveSpotterPosOpt: Vec3 option)
         (rng: DeterministicRng)
         (revEventsAfterPatrolFire: SimEvent list)
         (revAllEvents: SimEvent list)
@@ -233,6 +252,7 @@ module QrfWave =
               QrfRemainingSeconds = state.QrfRemainingSeconds
               QrfWaveState = state.QrfWaveState
               QrfWaveCount = state.QrfWaveCount
+              QrfDispatchOrigin = state.QrfDispatchOrigin
               RemainingGarrisonReserve = state.RemainingGarrisonReserve
               Rng = rng
               ReversedEvents = revAllEvents }
@@ -251,16 +271,22 @@ module QrfWave =
               QrfRemainingSeconds = remainingSecondsOption nextWaveState
               QrfWaveState = nextWaveState
               QrfWaveCount = state.QrfWaveCount
+              QrfDispatchOrigin = state.QrfDispatchOrigin
               RemainingGarrisonReserve = state.RemainingGarrisonReserve
               Rng = rng
               ReversedEvents = revAllEvents }
         else
+            let refreshedDispatchOrigin =
+                liveSpotterPosOpt |> Option.orElse state.QrfDispatchOrigin
+            let stateWithDispatchOrigin =
+                { state with QrfDispatchOrigin = refreshedDispatchOrigin }
+
             let trySpawnFollowUpWave () : QrfStepResult =
-                let nextWaveIndex = state.QrfWaveCount + 1
-                let nextDelay = nextWaveDelaySeconds state.ParishAlert
-                let contactHint = resolveContactHint state soldiers patrol isRelayRiggedAfterLoot revEventsAfterPatrolFire
+                let nextWaveIndex = stateWithDispatchOrigin.QrfWaveCount + 1
+                let nextDelay = nextWaveDelaySeconds stateWithDispatchOrigin.ParishAlert
+                let contactHint = resolveContactHint stateWithDispatchOrigin soldiers patrol isRelayRiggedAfterLoot revEventsAfterPatrolFire
                 let patrolAfterSpawn, nextRng, spawnedCount, maybeEntry =
-                    spawnWave nextWaveIndex state patrol rng contactHint
+                    spawnWave nextWaveIndex stateWithDispatchOrigin patrol rng contactHint
                 match spawnedCount, maybeEntry with
                 | count, Some entryPos when count > 0 ->
                     let nextWaveState = WaveActive(nextWaveIndex, nextDelay)
@@ -273,11 +299,12 @@ module QrfWave =
                       QrfRemainingSeconds = Some nextDelay
                       QrfWaveState = nextWaveState
                       QrfWaveCount = nextWaveIndex
-                      RemainingGarrisonReserve = ParishGarrison.deductWaveSpawnFromReserve state count
+                      QrfDispatchOrigin = refreshedDispatchOrigin
+                      RemainingGarrisonReserve = ParishGarrison.deductWaveSpawnFromReserve stateWithDispatchOrigin count
                       Rng = nextRng
                       ReversedEvents = QrfWaveSpawned(nextWaveIndex, count, entryPos) :: revAllEvents }
                 | _ ->
-                    let heldWaveIndex = state.QrfWaveCount
+                    let heldWaveIndex = stateWithDispatchOrigin.QrfWaveCount
                     let nextWaveState = WaveActive(heldWaveIndex, nextDelay)
                     { Outcome = outcome
                       Soldiers = soldiers
@@ -287,8 +314,9 @@ module QrfWave =
                       CachedBergenLoot = cachedBergenLoot
                       QrfRemainingSeconds = Some nextDelay
                       QrfWaveState = nextWaveState
-                      QrfWaveCount = state.QrfWaveCount
-                      RemainingGarrisonReserve = state.RemainingGarrisonReserve
+                      QrfWaveCount = stateWithDispatchOrigin.QrfWaveCount
+                      QrfDispatchOrigin = refreshedDispatchOrigin
+                      RemainingGarrisonReserve = stateWithDispatchOrigin.RemainingGarrisonReserve
                       Rng = nextRng
                       ReversedEvents = revAllEvents }
 
@@ -299,7 +327,7 @@ module QrfWave =
                     if supportsWaveSpawning state then
                         trySpawnFollowUpWave ()
                     else
-                        QrfPursuer.scatterSquad soldiers patrol isPatrolRouted rng state.QrfWaveCount state.RemainingGarrisonReserve revAllEvents
+                        QrfPursuer.scatterSquad soldiers patrol isPatrolRouted rng state.QrfWaveCount refreshedDispatchOrigin state.RemainingGarrisonReserve revAllEvents
                 else
                     { Outcome = outcome
                       Soldiers = soldiers
@@ -310,6 +338,7 @@ module QrfWave =
                       QrfRemainingSeconds = Some nextRemaining
                       QrfWaveState = Countdown nextRemaining
                       QrfWaveCount = state.QrfWaveCount
+                      QrfDispatchOrigin = refreshedDispatchOrigin
                       RemainingGarrisonReserve = state.RemainingGarrisonReserve
                       Rng = rng
                       ReversedEvents = revAllEvents }
@@ -327,22 +356,31 @@ module QrfWave =
                       QrfRemainingSeconds = Some nextRemaining
                       QrfWaveState = WaveActive(activeWaveIndex, nextRemaining)
                       QrfWaveCount = state.QrfWaveCount
+                      QrfDispatchOrigin = refreshedDispatchOrigin
                       RemainingGarrisonReserve = state.RemainingGarrisonReserve
                       Rng = rng
                       ReversedEvents = revAllEvents }
             | Dormant ->
-                let shotFiredThisStep =
+                let acousticOriginOpt =
                     revEventsAfterPatrolFire
-                    |> List.exists (function
-                        | ShotFired(shooterId, _, _, _, _) ->
+                    |> List.rev
+                    |> List.tryPick (function
+                        | ShotFired(shooterId, _, shooterPos, _, _) ->
                             match Map.tryFind shooterId soldiers with
-                            | Some soldier -> Acoustics.tierForSoldier soldier = AcousticTier.LoudUnsuppressed
-                            | None -> true
-                        | GrenadeDetonated _
-                        | ClaymoreDetonated _
-                        | FixtureDestroyed(_, _, true) -> true
-                        | _ -> false)
-                if shotFiredThisStep || radioConfirmedThisStep then
+                            | Some soldier ->
+                                if Acoustics.tierForSoldier soldier = AcousticTier.LoudUnsuppressed then
+                                    Some shooterPos
+                                else
+                                    None
+                            | None -> Some shooterPos
+                        | GrenadeDetonated(_, _, pos)
+                        | ClaymoreDetonated(_, _, pos)
+                        | FixtureDestroyed(_, pos, true) -> Some pos
+                        | _ -> None)
+                let triggerOriginOpt =
+                    acousticOriginOpt
+                    |> Option.orElse radioOriginOpt
+                if Option.isSome triggerOriginOpt then
                     let isParish = ParishIds.isParishSiteId state.SiteId
                     let baseDuration =
                         if isParish then
@@ -352,6 +390,8 @@ module QrfWave =
                         else
                             SimulationPresets.clampQrfDuration state.QrfTriggerDurationSeconds
                     let duration = baseDuration * SabotageFixtures.qrfDurationScale state
+                    let dispatchOrigin =
+                        liveSpotterPosOpt |> Option.orElse triggerOriginOpt
                     { Outcome = outcome
                       Soldiers = soldiers
                       Patrol = patrol
@@ -361,6 +401,7 @@ module QrfWave =
                       QrfRemainingSeconds = Some duration
                       QrfWaveState = Countdown duration
                       QrfWaveCount = state.QrfWaveCount
+                      QrfDispatchOrigin = dispatchOrigin
                       RemainingGarrisonReserve = state.RemainingGarrisonReserve
                       Rng = rng
                       ReversedEvents = QrfTriggered duration :: revAllEvents }
@@ -374,6 +415,7 @@ module QrfWave =
                       QrfRemainingSeconds = None
                       QrfWaveState = Dormant
                       QrfWaveCount = state.QrfWaveCount
+                      QrfDispatchOrigin = state.QrfDispatchOrigin
                       RemainingGarrisonReserve = state.RemainingGarrisonReserve
                       Rng = rng
                       ReversedEvents = revAllEvents }

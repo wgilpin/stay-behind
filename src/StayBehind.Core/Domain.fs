@@ -327,6 +327,7 @@ type SimulationState =
       QrfRemainingSeconds: float32 option
       QrfWaveState: QrfWaveState
       QrfWaveCount: int
+      QrfDispatchOrigin: Vec3 option
       SiteRadioConfirmRemainingSeconds: float32 option
       AmbushAlertElapsedSeconds: float32 option
       ParishAlert: int

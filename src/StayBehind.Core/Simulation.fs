@@ -360,17 +360,11 @@ module Simulation =
                     lootNodesAfterGrenades
                     patrolPreparedForFallback
 
+            let stateForPatrolStep = QrfWave.withLiveDispatchOrigin stateAfterCommands effectiveSightRange weatherAfterCommands input.Sensors.Sightlines soldiersAfterAttackClear patrolPreparedForAlarm
             let steppedPatrolRaw =
                 patrolPreparedForAlarm
                 |> Map.map (fun _ memberState ->
-                    stepPatrolMember
-                        stateAfterCommands
-                        state.IsPatrolRouted
-                        activeFallbackState
-                        input.DeltaSeconds
-                        input.Sensors
-                        soldiersAfterAttackClear
-                        memberState)
+                    stepPatrolMember stateForPatrolStep state.IsPatrolRouted activeFallbackState input.DeltaSeconds input.Sensors soldiersAfterAttackClear memberState)
 
             let steppedPatrol, nextFallbackState, nextFallbackElapsed, escapedRunnerIdsAfterStep, isPatrolRouted, revEventsAfterRout =
                 resolveFallbackRegroupAndRout
@@ -496,7 +490,7 @@ module Simulation =
                 else
                     state.Outcome, finalSoldiers, bergenCacheAfterCommands, cachedLootAfterCommands, state.AbandonedFieldCache, state.BaseExposure, revEventsAfterPatrolFire
 
-            let patrolAfterDiscovery, lootNodesAfterDiscovery, radioConfirmedNow, revEventsAfterDiscovery =
+            let patrolAfterDiscovery, lootNodesAfterDiscovery, radioOriginOpt, revEventsAfterDiscovery =
                 if outcome = InProgress then
                     stepAlarmPhases
                         stateAfterCommands
@@ -508,11 +502,14 @@ module Simulation =
                         lootNodesAfterGrenades
                         revAllEvents
                 else
-                    finalPatrol, lootNodesAfterGrenades, false, revAllEvents
+                    finalPatrol, lootNodesAfterGrenades, None, revAllEvents
+
+            let liveSpotterAfterStep =
+                QrfPursuer.tryFindLiveSpotterThreatPos effectiveSightRange weatherAfterCommands input.Sensors.Sightlines finalSoldiersAfterOutcome patrolAfterDiscovery
 
             let qrfStep =
                 QrfWave.stepQrf
-                    stateAfterCommands
+                    stateForPatrolStep
                     input.DeltaSeconds
                     outcome
                     finalSoldiersAfterOutcome
@@ -521,7 +518,8 @@ module Simulation =
                     finalBergenCache
                     finalCachedLoot
                     isRelayRiggedAfterLoot
-                    radioConfirmedNow
+                    radioOriginOpt
+                    liveSpotterAfterStep
                     nextRng
                     revEventsAfterPatrolFire
                     revEventsAfterDiscovery
@@ -554,6 +552,7 @@ module Simulation =
                 QrfRemainingSeconds = qrfStep.QrfRemainingSeconds
                 QrfWaveState = qrfStep.QrfWaveState
                 QrfWaveCount = qrfStep.QrfWaveCount
+                QrfDispatchOrigin = qrfStep.QrfDispatchOrigin
                 RemainingGarrisonReserve = qrfStep.RemainingGarrisonReserve
                 SiteRadioConfirmRemainingSeconds = None
                 AmbushAlertElapsedSeconds =

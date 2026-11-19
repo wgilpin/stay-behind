@@ -258,20 +258,23 @@ let ``Qrf_pursuers_sweep_withdrawal_corridor_never_rout_or_skew_garrison_runners
     Assert.NotEqual(Routing, qrfMember.Posture)
     Assert.NotEqual(RunningOffMap, qrfMember.Posture)
 
-    // Place QRF member with KnownThreatPosition at (0, 0, -5) and step with NavSteer toward MoveTarget:
-    // sweeps through KnownThreatPosition toward zone.Center (0, 0, 24), holding outside zone.Radius + 6.0m (10.5m)
+    // Place QRF member with QrfDispatchOrigin at (0, 0, -5) and step with NavSteer toward MoveTarget:
+    // sweeps to incident site (0, 0, -5) and holds there (MoveTarget = None) while squad is unspotted;
+    // once a squadmate inside BaseEntranceZone is spotted, QrfDispatchOrigin refreshes and QRF clamps at standoff ring (~10.5m).
+    let incidentPos = Vec3.create 0.0f 0.0f -5.0f
     let pursuitSetup =
         { postWipeStep.State with
+            QrfDispatchOrigin = Some incidentPos
             Patrol =
                 postWipeStep.State.Patrol
                 |> Map.change qrfMemberId (Option.map (fun m ->
                     { m with
                         Position = Vec3.create 0.0f 0.0f -12.0f
-                        KnownThreatPosition = Some(Vec3.create 0.0f 0.0f -5.0f)
-                        MoveTarget = Some(Vec3.create 0.0f 0.0f -5.0f) })) }
+                        KnownThreatPosition = Some incidentPos
+                        MoveTarget = Some incidentPos })) }
 
     let mutable chaseState = pursuitSetup
-    for _ in 1 .. 25 do
+    for _ in 1 .. 15 do
         let curr = chaseState.Patrol.[qrfMemberId]
         let steers =
             match curr.MoveTarget with
@@ -282,16 +285,22 @@ let ``Qrf_pursuers_sweep_withdrawal_corridor_never_rout_or_skew_garrison_runners
         let step = Interop.Step chaseState 0.5f Array.empty (SensorSnapshotDto(steers))
         chaseState <- step.State
 
-    let heldQrf = chaseState.Patrol.[qrfMemberId]
-    let distToZone = Vec3.distance (Vec3.flattenXZ heldQrf.Position) (Vec3.flattenXZ woodlandEntrance.Center)
-    Assert.True(distToZone >= woodlandEntrance.Radius + 5.5f, $"QRF must hold outside zone.Radius + 6.0m (10.5m), was {distToZone:F2}m")
-    Assert.True(distToZone <= woodlandEntrance.Radius + 7.0f, $"QRF should advance up to standoff ring (~10.5m), was {distToZone:F2}m")
-    Assert.Equal(None, heldQrf.MoveTarget)
+    let heldAtIncident = chaseState.Patrol.[qrfMemberId]
+    Assert.True(Vec3.distance (Vec3.flattenXZ heldAtIncident.Position) (Vec3.flattenXZ incidentPos) <= 1.25f)
+    Assert.Equal(None, heldAtIncident.MoveTarget)
 
-    // Once a squadmate inside BaseEntranceZone is spotted, QRF engages and extraction records BaseExposureSummary
-    let extractSightlines = buildFullSightlines (Interop.ToSnapshot chaseState)
+    // Spotter at (0, 0, 5) facing south sees squadmate inside BaseEntranceZone -> QRF advances to standoff ring (~10.5m)
+    let chaseWithSpotter =
+        { chaseState with
+            Patrol =
+                chaseState.Patrol
+                |> Map.change qrfMemberId (Option.map (fun m ->
+                    { m with
+                        Position = Vec3.create 0.0f 0.0f 5.0f
+                        Facing = Vec3.create 0.0f 0.0f 1.0f })) }
+    let extractSightlines = buildFullSightlines (Interop.ToSnapshot chaseWithSpotter)
     let extractStep =
-        Interop.Step chaseState 0.25f [| PlayerCommandDto.ExtractSquad() |] (SensorSnapshotDto(Array.empty, extractSightlines))
+        Interop.Step chaseWithSpotter 0.25f [| PlayerCommandDto.ExtractSquad() |] (SensorSnapshotDto(Array.empty, extractSightlines))
     Assert.Equal(MissionOutcomeKind.Victory, extractStep.Snapshot.Outcome)
     Assert.True(extractStep.Snapshot.HasBaseExposure)
     Assert.True(extractStep.Snapshot.BaseExposure.AnySquadmateInEnemyLos)
@@ -329,3 +338,177 @@ let ``Legacy_BaseEntrance_None_scenarios_preserve_ScatteredByQrf_and_PlayerComma
     let resolvedLegacy = Operation.resolveRaid op scatterStep.State
     // No wave alert bonus (+0) on legacy ScatteredByQrf
     Assert.Equal(15 + 10 + 15, resolvedLegacy.ParishAlert)
+
+[<Fact>]
+let ``Qrf_records_QrfDispatchOrigin_from_radio_or_loud_shot_and_routes_spawned_wave_there`` () =
+    let northAnchor = Vec3.create -12.0f 0.0f -76.0f
+    let callPos = Vec3.create -4.0f 0.0f -42.0f
+    let radioRaid0 = makeWoodlandWaveRaid 0 [ northAnchor ]
+    let radioRaid =
+        { radioRaid0 with
+            Patrol =
+                radioRaid0.Patrol
+                |> Map.change (ActorId "patrol-1") (Option.map (fun m ->
+                    { m with
+                        Position = callPos
+                        Awareness = 1.0f
+                        Posture = Engaging
+                        KnownThreatPosition = Some(Vec3.create 0.0f 0.0f -36.0f)
+                        AlarmPhase = TransmittingRadio(callPos, 0.2f) })) }
+    let radioStep = Interop.Step radioRaid 0.25f Array.empty (SensorSnapshotDto(Array.empty))
+    Assert.Contains(radioStep.Events, fun e -> e.Kind = SimEventKind.QrfTriggered)
+    Assert.Equal(Some callPos, radioStep.State.QrfDispatchOrigin)
+
+    let radioWaveReady =
+        { radioStep.State with
+            QrfWaveState = Countdown 0.1f
+            QrfRemainingSeconds = Some 0.1f }
+    let radioWaveStep = Interop.Step radioWaveReady 0.25f Array.empty (SensorSnapshotDto(Array.empty))
+    let radioQrfMembers =
+        radioWaveStep.State.Patrol
+        |> Map.toList
+        |> List.choose (fun (_, m) -> if m.IsQrfMember then Some m else None)
+    Assert.NotEmpty(radioQrfMembers)
+    Assert.All(radioQrfMembers, fun m ->
+        Assert.Equal(Some callPos, m.KnownThreatPosition)
+        Assert.Equal(Some callPos, m.MoveTarget))
+
+    // LoudUnsuppressed soldier shot triggers Countdown with QrfDispatchOrigin = Some shotPos and routes spawned wave there
+    let shotPos = Vec3.create 3.0f 0.0f -18.0f
+    let shotRaid0 = makeWoodlandWaveRaid 0 [ northAnchor ]
+    let shotRaid =
+        { shotRaid0 with
+            Soldiers =
+                shotRaid0.Soldiers
+                |> Map.change (ActorId "soldier-1") (Option.map (fun s ->
+                    { s with
+                        Position = shotPos
+                        ActiveWeaponSlot = ActiveWeaponSlot.Primary
+                        Loadout = { s.Loadout with PrimaryWeapon = PrimaryWeaponKind.Unsuppressed556 } }))
+            Patrol =
+                shotRaid0.Patrol
+                |> Map.map (fun pid m ->
+                    if pid = ActorId "patrol-1" then
+                        { m with Position = Vec3.create 3.0f 0.0f -30.0f; IsSpotted = true }
+                    else
+                        m) }
+    let sightlines =
+        [| { ObserverId = "soldier-1"; TargetId = "patrol-1"; HasLineOfSight = true; TargetCover = CoverGrade.None; Distance = 12.0f } |]
+    let shotStep = Interop.Step shotRaid 0.25f [| PlayerCommandDto.Attack("soldier-1", "patrol-1") |] (SensorSnapshotDto(Array.empty, sightlines))
+    Assert.Contains(shotStep.Events, fun e -> e.Kind = SimEventKind.QrfTriggered)
+    Assert.Equal(Some shotPos, shotStep.State.QrfDispatchOrigin)
+
+    let shotWaveReady =
+        { shotStep.State with
+            QrfWaveState = Countdown 0.1f
+            QrfRemainingSeconds = Some 0.1f }
+    let shotWaveStep = Interop.Step shotWaveReady 0.25f Array.empty (SensorSnapshotDto(Array.empty))
+    let shotQrfMembers =
+        shotWaveStep.State.Patrol
+        |> Map.toList
+        |> List.choose (fun (_, m) -> if m.IsQrfMember then Some m else None)
+    Assert.NotEmpty(shotQrfMembers)
+    Assert.All(shotQrfMembers, fun m ->
+        Assert.Equal(Some shotPos, m.KnownThreatPosition)
+        Assert.Equal(Some shotPos, m.MoveTarget))
+
+[<Fact>]
+let ``Qrf_marches_to_QrfDispatchOrigin_and_holds_when_unspotted_while_refreshing_and_clamping_standoff_when_spotted`` () =
+    let northAnchor = Vec3.create -12.0f 0.0f -76.0f
+    let incidentPos = Vec3.create 0.0f 0.0f -20.0f
+    let raid0 = makeWoodlandWaveRaid 0 [ northAnchor ]
+    let raid =
+        { raid0 with
+            Soldiers = raid0.Soldiers |> Map.map (fun _ s -> { s with Hp = 500 })
+            Patrol =
+                raid0.Patrol
+                |> Map.change (ActorId "patrol-1") (Option.map (fun m ->
+                    { m with
+                        Position = incidentPos
+                        Awareness = 1.0f
+                        Posture = Engaging
+                        KnownThreatPosition = Some incidentPos
+                        AlarmPhase = TransmittingRadio(incidentPos, 0.2f) })) }
+    let triggered = (Interop.Step raid 0.25f Array.empty (SensorSnapshotDto(Array.empty))).State
+    Assert.Equal(Some incidentPos, triggered.QrfDispatchOrigin)
+
+    let ready = { triggered with QrfWaveState = Countdown 0.1f; QrfRemainingSeconds = Some 0.1f }
+    let mutable cur = (Interop.Step ready 0.2f Array.empty (SensorSnapshotDto(Array.empty))).State
+    let w1Ids =
+        cur.Patrol
+        |> Map.toList
+        |> List.choose (fun (id, m) -> if m.IsQrfMember then Some id else None)
+    Assert.NotEmpty(w1Ids)
+
+    let steerTowardMoveTarget (st: SimulationState) =
+        st.Patrol
+        |> Map.toArray
+        |> Array.choose (fun (id, m) ->
+            if m.IsQrfMember && m.Hp > 0 && m.MoveTarget.IsSome then
+                let delta = Vec3.flattenXZ (Vec3.sub m.MoveTarget.Value m.Position)
+                if Vec3.lengthSq delta > 1e-6f then Some { ActorId = ActorId.value id; Steer = Vec3.normalize delta } else None
+            else
+                None)
+
+    // AC-2: Advance past arrival at QrfDispatchOrigin with zero sightlines -> QRF stops and holds at incidentPos
+    for _ in 1 .. 60 do
+        cur <- (Interop.Step cur 0.25f Array.empty (SensorSnapshotDto(steerTowardMoveTarget cur))).State
+
+    for id in w1Ids do
+        let m = cur.Patrol.[id]
+        Assert.Equal(None, m.MoveTarget)
+        Assert.True(Vec3.distance (Vec3.flattenXZ m.Position) (Vec3.flattenXZ incidentPos) <= 1.25f)
+        Assert.True(Vec3.distance (Vec3.flattenXZ m.Position) (Vec3.flattenXZ woodlandEntrance.Center) > 40.0f)
+
+    // AC-3: A living patrol sentry spots soldier-1 at spottedPos (outside BaseEntrance) -> QrfDispatchOrigin updates and QRF advances
+    let spottedPos = Vec3.create 14.0f 0.0f 14.0f
+    let spotterPos = Vec3.create 12.0f 0.0f 4.0f
+    let withSpotter =
+        { cur with
+            Soldiers =
+                cur.Soldiers
+                |> Map.change (ActorId "soldier-1") (Option.map (fun s -> { s with Position = spottedPos }))
+            Patrol =
+                cur.Patrol
+                |> Map.change (ActorId "patrol-2") (Option.map (fun m ->
+                    { m with
+                        Position = spotterPos
+                        Facing = Vec3.create 0.0f 0.0f 1.0f })) }
+    let spotSightlines =
+        [| { ObserverId = "patrol-2"; TargetId = "soldier-1"; HasLineOfSight = true; TargetCover = CoverGrade.None; Distance = 10.2f } |]
+    let spottedStep = Interop.Step withSpotter 0.25f Array.empty (SensorSnapshotDto(steerTowardMoveTarget withSpotter, spotSightlines))
+    Assert.Equal(Some spottedPos, spottedStep.State.QrfDispatchOrigin)
+    let advanceStep = Interop.Step spottedStep.State 0.25f Array.empty (SensorSnapshotDto(steerTowardMoveTarget spottedStep.State, spotSightlines))
+    for id in w1Ids do
+        let beforeDist = Vec3.distance (Vec3.flattenXZ cur.Patrol.[id].Position) (Vec3.flattenXZ spottedPos)
+        let afterM = advanceStep.State.Patrol.[id]
+        let afterDist = Vec3.distance (Vec3.flattenXZ afterM.Position) (Vec3.flattenXZ spottedPos)
+        Assert.Equal(Some spottedPos, afterM.MoveTarget)
+        Assert.True(afterDist < beforeDist, $"Expected QRF {id} to advance toward spottedPos ({afterDist:F2} < {beforeDist:F2})")
+
+    // AC-4: Squadmate actively spotted inside BaseEntrance -> clampTargetOutsideStandoff keeps QRF outside standoff ring
+    let baseSpotState =
+        { advanceStep.State with
+            Soldiers =
+                spottedStep.State.Soldiers
+                |> Map.map (fun _ s -> { s with Position = woodlandEntrance.Center })
+            Patrol =
+                spottedStep.State.Patrol
+                |> Map.change (ActorId "patrol-2") (Option.map (fun m ->
+                    { m with
+                        Position = Vec3.create 0.0f 0.0f 10.0f
+                        Facing = Vec3.create 0.0f 0.0f 1.0f })) }
+    let baseSightlines =
+        [| { ObserverId = "patrol-2"; TargetId = "soldier-1"; HasLineOfSight = true; TargetCover = CoverGrade.None; Distance = 14.0f } |]
+    let mutable standoffCur = baseSpotState
+    for _ in 1 .. 60 do
+        standoffCur <- (Interop.Step standoffCur 0.25f Array.empty (SensorSnapshotDto(steerTowardMoveTarget standoffCur, baseSightlines))).State
+
+    Assert.Equal(Some woodlandEntrance.Center, standoffCur.QrfDispatchOrigin)
+    let minStandoff = woodlandEntrance.Radius + QrfPursuer.QrfStandoffExtraMeters
+    for id in w1Ids do
+        let m = standoffCur.Patrol.[id]
+        let distToBase = Vec3.distance (Vec3.flattenXZ m.Position) (Vec3.flattenXZ woodlandEntrance.Center)
+        Assert.True(distToBase >= minStandoff - 0.1f, $"Expected QRF {id} outside standoff ring ({minStandoff:F2}m), was {distToBase:F2}m")
+        Assert.True(distToBase <= minStandoff + 1.5f, $"Expected QRF {id} holding at standoff edge (~{minStandoff:F2}m), was {distToBase:F2}m")
+        Assert.Equal(None, m.MoveTarget)
