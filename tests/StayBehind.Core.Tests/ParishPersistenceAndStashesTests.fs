@@ -46,6 +46,7 @@ let private buildParishTestMapDef (op: OperationState) (fixtures: TacticalFixtur
       ReinforcementSpawns = []
       CampfirePosition = None
       QrfEntryAnchors = [ parish.Blueprint.RussianGarrison.Origin ]
+      GarrisonQrfAnchor = None
       RetreatExits = [ Vec3.create 88.0f 0.0f 0.0f ]
       LootAnchors = lootAnchors
       CommsRelayAnchor = Some(Vec3.add relayPoi.Origin (Vec3.create 4.0f 0.0f 0.0f))

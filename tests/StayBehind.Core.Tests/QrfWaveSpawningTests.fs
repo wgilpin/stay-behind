@@ -38,6 +38,7 @@ let private makeWoodlandWaveRaid (parishAlert: int) (anchors: Vec3 list) : Simul
           ReinforcementSpawns = []
           CampfirePosition = Some(Vec3.create 0.0f 0.0f -60.0f)
           QrfEntryAnchors = anchors
+          GarrisonQrfAnchor = None
           RetreatExits = [ Vec3.create 0.0f 0.0f -85.0f ]
           LootAnchors = Map.empty
           CommsRelayAnchor = None

@@ -134,6 +134,7 @@ module internal SimulationPatrolAlert =
                     | None -> mateState)
 
     let applyAmbushContactShock
+        (isParishRaid: bool)
         (effectiveSightRange: float32)
         (sightlines: Map<ActorId * ActorId, SightlineSample>)
         (soldierShots: (ActorId * ActorId * Vec3 * Vec3 * bool) list)
@@ -218,7 +219,12 @@ module internal SimulationPatrolAlert =
                             Map.add patrolId shocked accPatrol, rng3
                         elif memberState.Posture <> Routing
                              && memberState.Posture <> FallingBack
-                             && memberState.Posture <> Engaging then
+                             && memberState.Posture <> Engaging
+                             && (not isParishRaid
+                                 || (soldierShots
+                                     |> List.exists (fun (_, tid, spos, _, _) ->
+                                         let eventPrefix = ParishIds.tryInstancePrefix (ActorId.value tid)
+                                         ParishIds.isWithinLocalAlertScope true spos eventPrefix patrolId memberState.Position))) then
                             let uAngle, rng1 = DeterministicRng.nextFloat01 accRng
                             let uRad, rng2 = DeterministicRng.nextFloat01 rng1
                             let jitterRadius = 3.0f + uRad * (Acoustics.DistantGunshotSectorJitterMeters - 3.0f)
@@ -311,7 +317,57 @@ module internal SimulationPatrolAlert =
                         (Map.empty, accRng))
                 (patrol, rng)
 
+    let applyBlastInvestigation
+        (isParishRaid: bool)
+        (revEvents: SimEvent list)
+        (patrol: Map<ActorId, PatrolMemberState>)
+        : Map<ActorId, PatrolMemberState> =
+        let blasts =
+            revEvents
+            |> List.choose (function
+                | GrenadeDetonated(_, _, pos) -> Some(pos, None)
+                | ClaymoreDetonated(_, _, pos) -> Some(pos, None)
+                | FixtureDestroyed(fixtureId, pos, true) ->
+                    Some(pos, ParishIds.tryInstancePrefix (NodeId.value fixtureId))
+                | _ -> None)
+        if List.isEmpty blasts then
+            patrol
+        else
+            patrol
+            |> Map.map (fun patrolId memberState ->
+                if memberState.Hp <= 0
+                   || memberState.Posture = EscapedOffMap
+                   || memberState.Posture = RunningOffMap
+                   || memberState.Posture = Routing
+                   || memberState.Posture = FallingBack
+                   || memberState.Posture = Engaging
+                   || memberState.Awareness >= 1.0f then
+                    memberState
+                else
+                    let matchingBlasts =
+                        blasts
+                        |> List.filter (fun (blastPos, prefixOpt) ->
+                            ParishIds.isWithinLocalAlertScope isParishRaid blastPos prefixOpt patrolId memberState.Position)
+                    match matchingBlasts with
+                    | [] -> memberState
+                    | _ ->
+                        let nearestPos =
+                            matchingBlasts
+                            |> List.minBy (fun (blastPos, _) ->
+                                Vec3.distance (Vec3.flattenXZ memberState.Position) (Vec3.flattenXZ blastPos))
+                            |> fst
+                        { memberState with
+                            Posture = Investigating
+                            Awareness = max memberState.Awareness Acoustics.DefaultInvestigateAwareness
+                            Cover = None
+                            Stance = SoldierStance.Standing
+                            DwellRemainingSeconds = 0.0f
+                            MoveTarget = Some nearestPos
+                            InvestigateTarget = Some(nearestPos, Acoustics.DefaultInvestigateDurationSeconds)
+                            Facing = directionXZ memberState.Position nearestPos memberState.Facing })
+
     let applyAcousticEvents
+        (isParishRaid: bool)
         (isTacticalGoal: bool)
         (effectiveSightRange: float32)
         (sightlines: Map<ActorId * ActorId, SightlineSample>)
@@ -330,7 +386,7 @@ module internal SimulationPatrolAlert =
 
         let patrolAfterLoud, rngAfterLoud =
             if isTacticalGoal then
-                applyAmbushContactShock effectiveSightRange sightlines loudShots patrol rng
+                applyAmbushContactShock isParishRaid effectiveSightRange sightlines loudShots patrol rng
             else
                 patrol, rng
         applyNonLoudAcousticEvents nonLoudShots patrolAfterLoud rngAfterLoud

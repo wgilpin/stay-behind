@@ -341,6 +341,7 @@ let ``BeginRaid_seeds_mixed_patrol_armour_and_Interop_projects_Investigating_arm
           ReinforcementSpawns = []
           CampfirePosition = Some(Vec3.create 0.0f 0.0f -19.0f)
           QrfEntryAnchors = [ Vec3.create 0.0f 0.0f -26.0f ]
+          GarrisonQrfAnchor = None
           RetreatExits = [ Vec3.create 0.0f 0.0f -26.0f ]
           LootAnchors = Map.empty
           CommsRelayAnchor = None

@@ -183,6 +183,7 @@ let ``BeginRaidWithMap_hydrates_persistent_squad_and_loot_anchors_and_ResolveRai
             [ { Id = ActorId "patrol-7"; SpawnPosition = Vec3.create 15.0f 0.0f -75.0f; Waypoints = [ Vec3.create 10.0f 0.0f -65.0f ] } ]
           CampfirePosition = Some(Vec3.create 2.0f 0.0f -72.0f)
           QrfEntryAnchors = [ Vec3.create 20.0f 0.0f -80.0f ]
+          GarrisonQrfAnchor = None
           RetreatExits = [ Vec3.create 0.0f 0.0f -86.0f ]
           LootAnchors = Map.ofList [ NodeId "loot-approach-crate", anchorPos ]
           CommsRelayAnchor = None

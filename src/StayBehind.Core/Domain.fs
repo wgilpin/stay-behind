@@ -348,6 +348,7 @@ type SimulationState =
       BaseEntrance: BaseEntranceZone option
       BaseExposure: BaseExposureSummary option
       QrfEntryAnchors: Vec3 list
+      GarrisonQrfAnchor: Vec3 option
       RetreatExits: Vec3 list
       StagedDemolitionParts: int
       StagedRelayCodes: int
@@ -458,6 +459,7 @@ type RaidMapDefinition =
       ReinforcementSpawns: PatrolSpawnConfig list
       CampfirePosition: Vec3 option
       QrfEntryAnchors: Vec3 list
+      GarrisonQrfAnchor: Vec3 option
       RetreatExits: Vec3 list
       LootAnchors: Map<NodeId, Vec3>
       CommsRelayAnchor: Vec3 option

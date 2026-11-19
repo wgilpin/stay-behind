@@ -52,6 +52,7 @@ let private mkWoodlandMapDef () : RaidMapDefinition =
       ReinforcementSpawns = []
       CampfirePosition = None
       QrfEntryAnchors = [ Vec3.create 0.0f 0.0f -55.0f ]
+      GarrisonQrfAnchor = None
       RetreatExits = [ Vec3.create 0.0f 0.0f -58.0f ]
       LootAnchors = Map.ofList [ NodeId "relay-pharmacy-shelves", Vec3.create -8.0f 0.0f -20.0f ]
       CommsRelayAnchor = Some(Vec3.create 0.0f 0.0f -30.0f)

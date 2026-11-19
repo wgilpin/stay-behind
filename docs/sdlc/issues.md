@@ -159,7 +159,7 @@ From `epic-02-parish-session-planner` review (`pass with follow-ups`). `src/Stay
 ## ISS-19 — Split scavenge-cottage placement and container seeding out of ParishGenerator.fs
 
 **Raised:** 2026-11-19
-**Status:** open
-**Lands in:** unplanned
+**Status:** fixed 2026-11-19
+**Lands in:** epic-01-local-alerts-qrf
 
-From `epic-01-parish-persistence-stashes` review (`pass with follow-ups`). `src/StayBehind.Core/ParishGenerator.fs` grew from `336` to `459` lines (above the `400`-line soft target in `architecture.md`, while still under the `600`-line hard cap); split cottage placement and container seeding into a companion module on next touch.
+From `epic-01-parish-persistence-stashes` review (`pass with follow-ups`). Extracted cottage placement, roadside BUA shells, namespacing, and cottage/garrison container seeding into `src/StayBehind.Core/ParishCottages.fs` (`< 220` lines), leaving `src/StayBehind.Core/ParishGenerator.fs` under `260` lines (alongside `QrfWave.fs` → `QrfPursuer.fs` + `QrfWave.fs`).

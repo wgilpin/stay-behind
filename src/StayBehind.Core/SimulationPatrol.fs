@@ -143,7 +143,9 @@ module internal SimulationPatrol =
                     ShockRemainingSeconds = 0.0f
                     ShockFlinchRemainingSeconds = 0.0f
                     FallbackTarget = None }
-            elif fallbackState = PatrolFallbackState.FallingBack && not memberState.IsQrfMember then
+            elif fallbackState = PatrolFallbackState.FallingBack
+                 && not memberState.IsQrfMember
+                 && (not (ParishIds.isParishSiteId state.SiteId) || memberState.Posture = FallingBack) then
                 let target = memberState.FallbackTarget |> Option.defaultValue state.PatrolRetreatExit
                 let fallbackStepDistance = baseStepDistance * Ai.FallbackSpeedMultiplier
                 let nextPos, arrived =
@@ -336,7 +338,11 @@ module internal SimulationPatrol =
                             Awareness = nextAwareness
                             KnownThreatPosition = nextThreat }
                 | None ->
-                    if fallbackState = PatrolFallbackState.Regrouped then
+                    if fallbackState = PatrolFallbackState.Regrouped
+                       && (not (ParishIds.isParishSiteId state.SiteId)
+                           || memberState.Posture = Engaging
+                           || memberState.Posture = FallingBack
+                           || memberState.Awareness >= 1.0f) then
                         let facing =
                             match memberState.KnownThreatPosition with
                             | Some threatPos -> directionXZ memberState.Position threatPos memberState.Facing

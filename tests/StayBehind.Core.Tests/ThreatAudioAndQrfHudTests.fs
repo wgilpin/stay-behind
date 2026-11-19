@@ -52,6 +52,7 @@ let private makeWaveRaidState () : SimulationState =
           ReinforcementSpawns = []
           CampfirePosition = Some(Vec3.create 0.0f 0.0f -60.0f)
           QrfEntryAnchors = [ Vec3.create -14.0f 0.0f -72.0f; Vec3.create 14.0f 0.0f -20.0f ]
+          GarrisonQrfAnchor = None
           RetreatExits = [ Vec3.create 0.0f 0.0f -85.0f ]
           LootAnchors = Map.empty
           CommsRelayAnchor = None
