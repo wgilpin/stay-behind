@@ -1,0 +1,219 @@
+using Godot;
+using StayBehind.Core;
+
+namespace StayBehind.CoreBridge;
+
+public partial class SimulationHost
+{
+    public int PendingCommandCount => _pendingCommands.Count;
+
+    public float ElapsedSeconds => _state != null ? Interop.ToSnapshot(_state).ElapsedSeconds : 0.0f;
+
+    public bool IsPatrolRouted => _state != null && Interop.ToSnapshot(_state).IsPatrolRouted;
+
+    public bool HasBergenCache => _state != null && CurrentSnapshot.HasBergenCache;
+
+    public bool AllowOpenExtraction => _state != null && _state.AllowOpenExtraction;
+
+    public int FirstAidKits => _state != null ? CurrentSnapshot.FirstAidKits : 0;
+
+    public int ExtractedCount => _state != null ? CurrentSnapshot.ExtractedSoldierIds.Length : 0;
+
+    public int LostCount => _state != null ? CurrentSnapshot.LostSoldierIds.Length : 0;
+
+    public bool HasDrone => _state != null && CurrentSnapshot.HasDrone;
+
+    public int DroneFlightMode =>
+        _state != null && CurrentSnapshot.HasDrone
+            ? (int)CurrentSnapshot.Drone.FlightMode
+            : (int)StayBehind.Core.DroneFlightMode.Grounded;
+
+    public float DroneBattery => _state != null && CurrentSnapshot.HasDrone ? CurrentSnapshot.Drone.Battery : 0.0f;
+
+    public float DroneSignalQuality => _state != null && CurrentSnapshot.HasDrone ? CurrentSnapshot.Drone.SignalQuality : 0.0f;
+
+    public string DroneOperatorId => _state != null && CurrentSnapshot.HasDrone ? CurrentSnapshot.Drone.OperatorId : "";
+
+    public int Weather => _state != null ? (int)CurrentSnapshot.Weather : (int)WeatherCondition.Clear;
+
+    public PatrolFallbackState CurrentPatrolFallbackState =>
+        _state != null ? CurrentSnapshot.PatrolFallbackState : PatrolFallbackState.NotTriggered;
+
+    public bool IsQrfEnabled => _state != null && CurrentSnapshot.IsQrfEnabled;
+
+    public bool HasQrfTimer => _state != null && CurrentSnapshot.HasQrfTimer;
+
+    public float QrfRemainingSeconds => _state != null ? CurrentSnapshot.QrfRemainingSeconds : 0.0f;
+
+    public bool HasCommsRelay => _state != null && CurrentSnapshot.HasCommsRelay;
+
+    public bool IsRelayRigged => _state != null && CurrentSnapshot.IsRelayRigged;
+
+    public bool CanRigRelay => _state != null && CurrentSnapshot.CanRigRelay;
+
+    public float EffectiveSightRange => _state != null ? CurrentSnapshot.EffectiveSightRange : Simulation.DefaultMaxSightRange;
+
+    public float DroneMaxRange => _state != null && CurrentSnapshot.HasDrone ? CurrentSnapshot.Drone.MaxRange : 0.0f;
+
+    public float DroneReconRadius => _state != null && CurrentSnapshot.HasDrone ? CurrentSnapshot.Drone.ReconRadius : 0.0f;
+
+    public Vector3 DronePosition
+    {
+        get
+        {
+            if (_state == null || !CurrentSnapshot.HasDrone)
+            {
+                return Vector3.Zero;
+            }
+
+            var pos = CurrentSnapshot.Drone.Position;
+            return new Vector3(pos.X, pos.Y, pos.Z);
+        }
+    }
+
+    public void StageOperatorForBreachTest(string actorId, Vector3 position)
+    {
+        if (_state == null || string.IsNullOrWhiteSpace(actorId))
+        {
+            return;
+        }
+
+        _pendingCommands.Clear();
+        _state = Interop.StageBreachOperator(_state, actorId, new Vec3(position.X, position.Y, position.Z));
+        var snapshot = Interop.ToSnapshot(_state);
+        _actorPresenter?.Present(snapshot, System.Array.Empty<SimEventDto>());
+        EmitSignal(SignalName.SnapshotChanged);
+    }
+
+    public bool IsTacticalFixtureOpen(string nodeId)
+    {
+        var fixtures = CurrentSnapshot.TacticalFixtures;
+        if (fixtures == null || string.IsNullOrEmpty(nodeId))
+        {
+            return false;
+        }
+
+        for (int i = 0; i < fixtures.Length; i++)
+        {
+            if (fixtures[i].Id == nodeId)
+            {
+                return fixtures[i].IsOpen;
+            }
+        }
+
+        return false;
+    }
+
+    public Vector3 GetSoldierPosition(string actorId)
+    {
+        var snapshot = CurrentSnapshot;
+        for (int i = 0; i < snapshot.Soldiers.Length; i++)
+        {
+            if (snapshot.Soldiers[i].Id == actorId)
+            {
+                var p = snapshot.Soldiers[i].Position;
+                return new Vector3(p.X, p.Y, p.Z);
+            }
+        }
+
+        return Vector3.Zero;
+    }
+
+    private bool TryGetSoldier(string actorId, out SoldierSnapshotDto soldier)
+    {
+        var snapshot = CurrentSnapshot;
+        for (int i = 0; i < snapshot.Soldiers.Length; i++)
+        {
+            if (snapshot.Soldiers[i].Id == actorId)
+            {
+                soldier = snapshot.Soldiers[i];
+                return true;
+            }
+        }
+
+        soldier = default;
+        return false;
+    }
+
+    private bool TryGetPatrolMember(string patrolId, out PatrolMemberSnapshotDto member)
+    {
+        var snapshot = CurrentSnapshot;
+        for (int i = 0; i < snapshot.Patrol.Length; i++)
+        {
+            if (snapshot.Patrol[i].Id == patrolId)
+            {
+                member = snapshot.Patrol[i];
+                return true;
+            }
+        }
+
+        member = default;
+        return false;
+    }
+
+    public bool IsSoldierCarryingBergen(string actorId) =>
+        TryGetSoldier(actorId, out var s) && s.CarryingBergen;
+
+    public int GetSoldierOrderKind(string actorId) =>
+        TryGetSoldier(actorId, out var s) ? (int)s.OrderKind : -1;
+
+    public int GetSoldierStance(string actorId) =>
+        TryGetSoldier(actorId, out var s) ? (int)s.Stance : -1;
+
+    public int GetSoldierCoverGrade(string actorId) =>
+        TryGetSoldier(actorId, out var s) ? (int)s.CoverGrade : -1;
+
+    public string GetSoldierAttackTargetId(string actorId) =>
+        TryGetSoldier(actorId, out var s) ? (s.AttackTargetId ?? "") : "";
+
+    public int GetSoldierHp(string actorId) =>
+        TryGetSoldier(actorId, out var s) ? s.Hp : -1;
+
+    public int GetSoldierRevivedCap(string actorId) =>
+        TryGetSoldier(actorId, out var s) ? s.RevivedCap : -1;
+
+    public int GetSoldierAmmoRounds(string actorId) =>
+        TryGetSoldier(actorId, out var s) ? s.AmmoRounds : -1;
+
+    public int GetSoldierGrenades(string actorId) =>
+        TryGetSoldier(actorId, out var s) ? s.Grenades : -1;
+
+    public int GetActiveGrenadeCount() =>
+        _state != null && CurrentSnapshot.ActiveGrenades != null ? CurrentSnapshot.ActiveGrenades.Length : 0;
+
+    public StayBehind.Core.RifleCalibre GetSoldierEquippedCalibre(string actorId) =>
+        TryGetSoldier(actorId, out var s) ? s.EquippedCalibre : StayBehind.Core.RifleCalibre.Nato556;
+
+    public float GetSoldierHpRatio(string actorId) =>
+        TryGetSoldier(actorId, out var s) ? s.HpRatio : -1.0f;
+
+    public float GetSoldierStamina(string actorId) =>
+        TryGetSoldier(actorId, out var s) ? s.Stamina : -1.0f;
+
+    public float GetSoldierMaxStamina(string actorId) =>
+        TryGetSoldier(actorId, out var s) ? s.MaxStamina : -1.0f;
+
+    public bool IsSoldierSprinting(string actorId) =>
+        TryGetSoldier(actorId, out var s) && s.IsSprinting;
+
+    public float GetSoldierAccuracyMultiplier(string actorId) =>
+        TryGetSoldier(actorId, out var s) ? s.AccuracyMultiplier : -1.0f;
+
+    public float GetSoldierFood(string actorId) =>
+        TryGetSoldier(actorId, out var s) ? s.Food : -1.0f;
+
+    public float GetSoldierHydration(string actorId) =>
+        TryGetSoldier(actorId, out var s) ? s.Hydration : -1.0f;
+
+    public float GetSoldierWarmth(string actorId) =>
+        TryGetSoldier(actorId, out var s) ? s.Warmth : -1.0f;
+
+    public float GetSoldierDryness(string actorId) =>
+        TryGetSoldier(actorId, out var s) ? s.Dryness : -1.0f;
+
+    public int GetPatrolHp(string patrolId) =>
+        TryGetPatrolMember(patrolId, out var p) ? p.Hp : -1;
+
+    public int GetPatrolPosture(string patrolId) =>
+        TryGetPatrolMember(patrolId, out var p) ? (int)p.Posture : -1;
+}

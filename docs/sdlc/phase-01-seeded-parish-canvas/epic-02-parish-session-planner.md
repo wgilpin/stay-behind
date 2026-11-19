@@ -45,3 +45,67 @@
   - Never add `ChangeSceneToFile`, `FarmsteadScenePath`, `RoadsideRelayScenePath`, or `"res://Scenes/"` to `HideoutScreenController.cs` or `HideoutScreenController.Formatting.cs` (`HideoutScreenTests.ISS_12`).
 - Avoid overloading public C# methods tested via `Type.GetMethod(name, flags)` without parameter types (`AGENTS.md`: throws `AmbiguousMatchException`); give new methods distinct names (`CreateParish`, `StartNewParishOperation`, `ConsumeOrBeginParishRaid`).
 - Run `Godot_mono.app --headless --path src/StayBehind --import --quit` (or provide matching `.cs.uid` files) if Godot requires `.uid` registration for new C# scripts.
+
+## Build note — 2026-11-19
+
+### Tasks done
+
+- Split `OperationSession.cs` (`366` lines) into `OperationSession.cs` + `OperationSession.Loadouts.cs` (`289` lines) and `SimulationHost.cs` (`388` lines) into `SimulationHost.cs` + `SimulationHost.Queries.cs` (`219` lines), keeping all source-scanned members (`OperationOutcomeKind.Active`, `ChangeSceneToFile`, `FarmsteadScenePath`, `RoadsideRelayScenePath`, `HideoutScenePath`, `ReturnToHideout`, `EnqueueCommand`, `StepEventsDispatched`, `TryOpenBreachObstacle`, `StartHatchExtraction`, `CompleteCampaignRaid`, `CurrentRoe`, `CanExtract`) in the primary files.
+- Wired `OperationSessionCoordinator` and `OperationSession` for `14`-day Parish Sector campaigns (`CreateParish()`, `CreateParishWithSeed`, `StartNewParishOperation()`, `StartNewParishOperationWithSeed`, `ConsumeOrBeginParishRaid`, `TryGetParishBlueprint`, `IsParishOperation`, `RaidHostScenePath` snapshot routing, and defaulting live `OperationSession` autoload to `CreateParish()`) while preserving parameterless `new OperationSessionCoordinator()` legacy `DAY 1 / 7` `"farmstead"` compatibility.
+- Updated `HideoutScreenViewModel.cs`, `HideoutScreenController.Formatting.cs` (`FormatParishTargetSiteText`), and `HideoutScreenController.Bindings.cs` to render `DAY 1 / 14` and parish sector status while hiding and disabling `CycleTargetSiteButton` when `IsParishOperation = true` (without adding scene paths or `ChangeSceneToFile` to `HideoutScreenController*.cs`).
+- Added pure C# `ParishLayoutPlanner.cs` (`325` lines) transforming `ParishBlueprintDto` + `ChunkDescriptor`s (`woodland_base`, `farmstead_poi`, `roadside_relay_poi`) into `180m × 240m` `RaidMapDefinitionDto` with `<instanceId>:<id>` namespaced loot, tactical fixtures, and patrol `ActorId`s (`patrol-1..3` / `sweep-1..N`).
+- Added pure C# `ParishGeometryBuilder.cs` (`366` lines) emitting `Quad` ground/road strips, `ArrayExtrusion` closed house bodies and garden hedges, and `Prism` gable roofs (`0` `BoxMesh` references) with road and POI footprint clearance checks, and registered `.cs.uid` files via Godot `--import --quit`.
+
+### Tests added
+
+- `tests/StayBehind.Core.Tests/ParishSessionAndPlannerTests.fs`:
+  - `OperationSession_and_SimulationHost_partials_stay_under_600_lines_and_route_14_day_parish_vs_legacy_7_day_operations`
+  - `ParishLayoutPlanner_namespaces_multi_POI_anchors_and_patrol_IDs_without_collision`
+  - `ParishGeometryBuilder_emits_road_shell_and_hedge_specs_with_zero_BoxMesh`
+
+### Suite
+
+- Command: `/usr/local/share/dotnet/dotnet build StayBehind.sln && /usr/local/share/dotnet/dotnet test tests/StayBehind.Core.Tests --no-build`
+- Result: `Passed!  - Failed:     0, Passed:   331, Skipped:     0, Total:   331, Duration: 457 ms - StayBehind.Core.Tests.dll (net10.0)`
+
+### Deviations from the plan
+
+- Updated `SimulationPresets.tunePatrolForGoal` in `src/StayBehind.Core/SimulationPresets.fs` to strip optional `<instanceId>:` prefixes when matching `patrol-1..3` (mirroring `Acoustics.isDesignatedFlankLookoutId`), so namespaced `ParishLayoutPlanner` campfire warmers (`<instanceId>:patrol-1..3`) preserve `IsCampfireWarmer = true` in `Interop.CreateScenarioFromMapDefinition`.
+- `ParishGeometryBuilder.cs` is `366` lines (below `400`-line soft cap and `600`-line hard cap, `16` lines over the `< 350L` estimate in `## Files`).
+
+### Follow-ups
+
+- None.
+
+### Tooling / Invariant candidates
+
+- `SquadRoeTests` and `OpenExtractionTests` scan `SimulationHost.cs` directly for `"CurrentRoe"` and `"CanExtract"`; keep those properties in `SimulationHost.cs` when extracting read-only query members into `SimulationHost.Queries.cs`.
+- `PresenterInputSplitTests` reflects `HideoutScreenController.FormatTargetSiteText` without parameter types; use distinct method names (such as `FormatParishTargetSiteText`) instead of overloading existing reflected C# methods.
+
+
+---
+
+## Review — 2026-11-19
+
+**Verdict:** pass with follow-ups
+
+### Acceptance criteria
+
+| AC | Met | Proved by |
+|---|---|---|
+| AC-1 | yes | `ParishSessionAndPlannerTests.OperationSession_and_SimulationHost_partials_stay_under_600_lines_and_route_14_day_parish_vs_legacy_7_day_operations` |
+| AC-2 | yes | `ParishSessionAndPlannerTests.OperationSession_and_SimulationHost_partials_stay_under_600_lines_and_route_14_day_parish_vs_legacy_7_day_operations` |
+| AC-3 | yes | `ParishSessionAndPlannerTests.ParishLayoutPlanner_namespaces_multi_POI_anchors_and_patrol_IDs_without_collision` |
+| AC-4 | yes | `ParishSessionAndPlannerTests.ParishGeometryBuilder_emits_road_shell_and_hedge_specs_with_zero_BoxMesh` |
+
+### Drift
+
+- `docs/adr/0001-fsharp-core-sensor-snapshot.md` L22 (`CONTEXT.md` L39): `src/StayBehind/Scripts/CoreBridge/OperationSession.cs:2,31` imports `Microsoft.FSharp.Core` and inspects `_operationState.Parish` via `OptionModule.IsSome` instead of calling `Interop.TryGetParishBlueprint(_operationState, out _)` or `CurrentSnapshot.IsParishOperation` (minor, non-blocking).
+
+### Findings
+
+- `src/StayBehind/Scripts/CoreBridge/OperationSession.cs:2,31`: Direct `Microsoft.FSharp.Core.OptionModule.IsSome(_operationState.Parish)` bypasses the `Interop` façade (low severity — log as follow-up).
+
+### Follow-ups
+
+- Remove `using Microsoft.FSharp.Core;` and replace `OptionModule.IsSome(_operationState.Parish)` in `src/StayBehind/Scripts/CoreBridge/OperationSession.cs:2,31` with `Interop.TryGetParishBlueprint(_operationState, out _)` or `CurrentSnapshot.IsParishOperation`.

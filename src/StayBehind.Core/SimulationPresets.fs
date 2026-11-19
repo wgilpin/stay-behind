@@ -463,10 +463,16 @@ module internal SimulationPresets =
         patrol
         |> Map.map (fun actorId memberState ->
             let idStr = ActorId.value actorId
+            let baseId =
+                let colonIdx = idStr.LastIndexOf(':')
+                if colonIdx >= 0 && colonIdx + 1 < idStr.Length then
+                    idStr.Substring(colonIdx + 1)
+                else
+                    idStr
             let isStationedWarmer =
                 match patrolGoal, campfirePositionOpt with
                 | PatrolGoalKind.Bivouac, Some campfirePos ->
-                    (idStr = "patrol-1" || idStr = "patrol-2" || idStr = "patrol-3")
+                    (baseId = "patrol-1" || baseId = "patrol-2" || baseId = "patrol-3")
                     && Vec3.distance (Vec3.flattenXZ memberState.Position) (Vec3.flattenXZ campfirePos) <= 8.0f
                     && (memberState.Waypoints
                         |> List.forall (fun wp ->
@@ -474,7 +480,7 @@ module internal SimulationPresets =
                 | _ -> false
             if isStationedWarmer then
                 let restStance =
-                    if idStr = "patrol-3" then SoldierStance.Standing else SoldierStance.Kneeling
+                    if baseId = "patrol-3" then SoldierStance.Standing else SoldierStance.Kneeling
                 let facing =
                     directionXZ memberState.Position campfirePositionOpt.Value memberState.Facing
                 { memberState with

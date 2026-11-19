@@ -9,63 +9,28 @@ namespace StayBehind.CoreBridge;
 
 public partial class SimulationHost : Node
 {
-    [Signal]
-    public delegate void PauseChangedEventHandler(bool isPaused);
-
-    [Signal]
-    public delegate void PatrolRoutedEventHandler();
-
-    [Signal]
-    public delegate void SquadDefeatedEventHandler();
-
-    [Signal]
-    public delegate void BergensCachedEventHandler(string actorId, Vector3 position);
-
-    [Signal]
-    public delegate void AllyRevivedEventHandler(string rescuerId, string allyId, int restoredHp);
-
-    [Signal]
-    public delegate void SquadExtractedEventHandler(int extractedCount, int lostCount);
-
-    [Signal]
-    public delegate void SquadRetreatedMapEdgeEventHandler(int retreatedCount, int lostCount);
-
-    [Signal]
-    public delegate void QrfTriggeredEventHandler(float durationSeconds);
-
-    [Signal]
-    public delegate void QrfWaveSpawnedEventHandler(int waveIndex, int spawnedCount, Vector3 entryPosition);
-
-    [Signal]
-    public delegate void SquadScatteredByQrfEventHandler(int scatteredCount, int lostCount);
-
-    [Signal]
-    public delegate void RelayRiggedEventHandler(string actorId, string nodeId);
-
-    [Signal]
-    public delegate void BreachOpenedEventHandler(string actorId, string nodeId);
-
-    [Signal]
-    public delegate void SnapshotChangedEventHandler();
+    [Signal] public delegate void PauseChangedEventHandler(bool isPaused);
+    [Signal] public delegate void PatrolRoutedEventHandler();
+    [Signal] public delegate void SquadDefeatedEventHandler();
+    [Signal] public delegate void BergensCachedEventHandler(string actorId, Vector3 position);
+    [Signal] public delegate void AllyRevivedEventHandler(string rescuerId, string allyId, int restoredHp);
+    [Signal] public delegate void SquadExtractedEventHandler(int extractedCount, int lostCount);
+    [Signal] public delegate void SquadRetreatedMapEdgeEventHandler(int retreatedCount, int lostCount);
+    [Signal] public delegate void QrfTriggeredEventHandler(float durationSeconds);
+    [Signal] public delegate void QrfWaveSpawnedEventHandler(int waveIndex, int spawnedCount, Vector3 entryPosition);
+    [Signal] public delegate void SquadScatteredByQrfEventHandler(int scatteredCount, int lostCount);
+    [Signal] public delegate void RelayRiggedEventHandler(string actorId, string nodeId);
+    [Signal] public delegate void BreachOpenedEventHandler(string actorId, string nodeId);
+    [Signal] public delegate void SnapshotChangedEventHandler();
 
     public event System.Action<SimulationSnapshotDto, SimEventDto[]> StepEventsDispatched;
-
     public event System.Action<PlayerCommandDto> CommandEnqueued;
 
-    [Export]
-    public NodePath SensorServicePath { get; set; } = new("../SpatialSensorService");
-
-    [Export]
-    public NodePath ActorPresenterPath { get; set; } = new("../ActorPresenter");
-
-    [Export]
-    public NodePath AssemblerPath { get; set; } = new("../RaidSceneAssembler");
-
-    [Export]
-    public NodePath FogOfWarRendererPath { get; set; } = new("../FogOfWarRenderer");
-
-    [Export]
-    public NodePath BaseEntrancePresenterPath { get; set; } = new("../BaseEntrancePresenter");
+    [Export] public NodePath SensorServicePath { get; set; } = new("../SpatialSensorService");
+    [Export] public NodePath ActorPresenterPath { get; set; } = new("../ActorPresenter");
+    [Export] public NodePath AssemblerPath { get; set; } = new("../RaidSceneAssembler");
+    [Export] public NodePath FogOfWarRendererPath { get; set; } = new("../FogOfWarRenderer");
+    [Export] public NodePath BaseEntrancePresenterPath { get; set; } = new("../BaseEntrancePresenter");
 
     private readonly List<PlayerCommandDto> _pendingCommands = new();
     private SimulationState _state;
@@ -76,6 +41,7 @@ public partial class SimulationHost : Node
     private RaidMapDefinitionDto? _assembledMapDefinition;
     private bool _isPaused;
     private bool _campaignRaidResolved;
+    private RaidSiteKind _fallbackSite = RaidSiteKind.Farmstead;
 
     public readonly struct RaidBootSelection
     {
@@ -90,84 +56,12 @@ public partial class SimulationHost : Node
     }
 
     public bool IsPaused => _isPaused;
-
     public bool IsCampaignRaid { get; private set; }
-
-    public int PendingCommandCount => _pendingCommands.Count;
-
-    public float ElapsedSeconds => _state != null ? Interop.ToSnapshot(_state).ElapsedSeconds : 0.0f;
-
-    public bool IsPatrolRouted => _state != null && Interop.ToSnapshot(_state).IsPatrolRouted;
-
     public int MissionOutcome => _state != null ? (int)Interop.ToSnapshot(_state).Outcome : (int)MissionOutcomeKind.InProgress;
-
-    public bool HasBergenCache => _state != null && CurrentSnapshot.HasBergenCache;
-
-    public bool AllowOpenExtraction => _state != null && _state.AllowOpenExtraction;
-
     public bool CanExtract => _state != null && CurrentSnapshot.CanExtract;
-
-    public int FirstAidKits => _state != null ? CurrentSnapshot.FirstAidKits : 0;
-
-    public int ExtractedCount => _state != null ? CurrentSnapshot.ExtractedSoldierIds.Length : 0;
-
-    public int LostCount => _state != null ? CurrentSnapshot.LostSoldierIds.Length : 0;
-
-    public bool HasDrone => _state != null && CurrentSnapshot.HasDrone;
-
-    public int DroneFlightMode =>
-        _state != null && CurrentSnapshot.HasDrone
-            ? (int)CurrentSnapshot.Drone.FlightMode
-            : (int)StayBehind.Core.DroneFlightMode.Grounded;
-
-    public float DroneBattery => _state != null && CurrentSnapshot.HasDrone ? CurrentSnapshot.Drone.Battery : 0.0f;
-
-    public float DroneSignalQuality => _state != null && CurrentSnapshot.HasDrone ? CurrentSnapshot.Drone.SignalQuality : 0.0f;
-
-    public string DroneOperatorId => _state != null && CurrentSnapshot.HasDrone ? CurrentSnapshot.Drone.OperatorId : "";
-
-    public int Weather => _state != null ? (int)CurrentSnapshot.Weather : (int)WeatherCondition.Clear;
-
     public SquadRoe CurrentRoe => _state != null ? CurrentSnapshot.Roe : SquadRoe.WeaponsTight;
-
     public PatrolGoalKind CurrentPatrolGoal => _state != null ? CurrentSnapshot.PatrolGoal : PatrolGoalKind.Bivouac;
-
-    public PatrolFallbackState CurrentPatrolFallbackState =>
-        _state != null ? CurrentSnapshot.PatrolFallbackState : PatrolFallbackState.NotTriggered;
-
     public bool HasCampfire => _state != null && CurrentSnapshot.HasCampfire;
-
-    public bool IsQrfEnabled => _state != null && CurrentSnapshot.IsQrfEnabled;
-
-    public bool HasQrfTimer => _state != null && CurrentSnapshot.HasQrfTimer;
-
-    public float QrfRemainingSeconds => _state != null ? CurrentSnapshot.QrfRemainingSeconds : 0.0f;
-
-    public bool HasCommsRelay => _state != null && CurrentSnapshot.HasCommsRelay;
-
-    public bool IsRelayRigged => _state != null && CurrentSnapshot.IsRelayRigged;
-
-    public bool CanRigRelay => _state != null && CurrentSnapshot.CanRigRelay;
-
-    public float EffectiveSightRange => _state != null ? CurrentSnapshot.EffectiveSightRange : Simulation.DefaultMaxSightRange;
-
-    public float DroneMaxRange => _state != null && CurrentSnapshot.HasDrone ? CurrentSnapshot.Drone.MaxRange : 0.0f;
-
-    public float DroneReconRadius => _state != null && CurrentSnapshot.HasDrone ? CurrentSnapshot.Drone.ReconRadius : 0.0f;
-
-    public Vector3 DronePosition
-    {
-        get
-        {
-            if (_state == null || !CurrentSnapshot.HasDrone)
-            {
-                return Vector3.Zero;
-            }
-
-            var pos = CurrentSnapshot.Drone.Position;
-            return new Vector3(pos.X, pos.Y, pos.Z);
-        }
-    }
 
     public SimulationSnapshotDto CurrentSnapshot =>
         _state != null
@@ -178,8 +72,6 @@ public partial class SimulationHost : Node
                 0.0f,
                 System.Array.Empty<SoldierSnapshotDto>(),
                 System.Array.Empty<PatrolMemberSnapshotDto>());
-
-    private RaidSiteKind _fallbackSite = RaidSiteKind.Farmstead;
 
     public static RaidSiteKind ResolveFallbackSiteForScenePath(string scenePath)
     {
@@ -192,10 +84,8 @@ public partial class SimulationHost : Node
         return RaidSiteKind.Farmstead;
     }
 
-    public static RaidBootSelection ResolveBootScenario(OperationSessionCoordinator coordinator)
-    {
-        return ResolveBootScenarioForSite(coordinator, RaidSiteKind.Farmstead);
-    }
+    public static RaidBootSelection ResolveBootScenario(OperationSessionCoordinator coordinator) =>
+        ResolveBootScenarioForSite(coordinator, RaidSiteKind.Farmstead);
 
     public static RaidBootSelection ResolveBootScenarioForSite(
         OperationSessionCoordinator coordinator,
@@ -355,78 +245,67 @@ public partial class SimulationHost : Node
         StepEventsDispatched?.Invoke(result.Snapshot, result.Events);
         EmitSignal(SignalName.SnapshotChanged);
 
-        for (int i = 0; i < result.Events.Length; i++)
+        DispatchStepSignals(result.Snapshot, result.Events);
+    }
+
+    private void DispatchStepSignals(SimulationSnapshotDto snapshot, SimEventDto[] events)
+    {
+        for (int i = 0; i < events.Length; i++)
         {
-            if (result.Events[i].Kind == SimEventKind.PatrolRouted)
+            var ev = events[i];
+            if (ev.Kind == SimEventKind.PatrolRouted)
             {
                 EmitSignal(SignalName.PatrolRouted);
             }
-            else if (result.Events[i].Kind == SimEventKind.SquadDefeated)
+            else if (ev.Kind == SimEventKind.SquadDefeated)
             {
                 EmitSignal(SignalName.SquadDefeated);
             }
-            else if (result.Events[i].Kind == SimEventKind.BergensCached)
+            else if (ev.Kind == SimEventKind.BergensCached)
             {
-                var pos = result.Events[i].Position;
-                EmitSignal(SignalName.BergensCached, result.Events[i].ActorId, new Vector3(pos.X, pos.Y, pos.Z));
+                var pos = ev.Position;
+                EmitSignal(SignalName.BergensCached, ev.ActorId, new Vector3(pos.X, pos.Y, pos.Z));
             }
-            else if (result.Events[i].Kind == SimEventKind.AllyRevived)
+            else if (ev.Kind == SimEventKind.AllyRevived)
             {
-                EmitSignal(
-                    SignalName.AllyRevived,
-                    result.Events[i].ActorId,
-                    result.Events[i].TargetId,
-                    result.Events[i].RemainingHp);
+                EmitSignal(SignalName.AllyRevived, ev.ActorId, ev.TargetId, ev.RemainingHp);
             }
-            else if (result.Events[i].Kind == SimEventKind.SquadExtracted)
+            else if (ev.Kind == SimEventKind.SquadExtracted)
             {
-                if (result.Snapshot.HasBaseEntrance)
+                if (snapshot.HasBaseEntrance)
                 {
-                    StartHatchExtraction(result.Snapshot);
+                    StartHatchExtraction(snapshot);
                 }
 
-                EmitSignal(
-                    SignalName.SquadExtracted,
-                    result.Snapshot.ExtractedSoldierIds.Length,
-                    result.Snapshot.LostSoldierIds.Length);
+                EmitSignal(SignalName.SquadExtracted, snapshot.ExtractedSoldierIds.Length, snapshot.LostSoldierIds.Length);
             }
-            else if (result.Events[i].Kind == SimEventKind.SquadRetreatedMapEdge)
+            else if (ev.Kind == SimEventKind.SquadRetreatedMapEdge)
             {
-                EmitSignal(
-                    SignalName.SquadRetreatedMapEdge,
-                    result.Snapshot.ExtractedSoldierIds.Length,
-                    result.Snapshot.LostSoldierIds.Length);
+                EmitSignal(SignalName.SquadRetreatedMapEdge, snapshot.ExtractedSoldierIds.Length, snapshot.LostSoldierIds.Length);
             }
-            else if (result.Events[i].Kind == SimEventKind.QrfTriggered)
+            else if (ev.Kind == SimEventKind.QrfTriggered)
             {
-                EmitSignal(SignalName.QrfTriggered, (float)result.Events[i].Damage);
+                EmitSignal(SignalName.QrfTriggered, (float)ev.Damage);
             }
-            else if (result.Events[i].Kind == SimEventKind.QrfWaveSpawned)
+            else if (ev.Kind == SimEventKind.QrfWaveSpawned)
             {
-                var entryPos = result.Events[i].Position;
-                EmitSignal(
-                    SignalName.QrfWaveSpawned,
-                    result.Events[i].Damage,
-                    result.Events[i].RemainingHp,
-                    new Vector3(entryPos.X, entryPos.Y, entryPos.Z));
+                var entryPos = ev.Position;
+                EmitSignal(SignalName.QrfWaveSpawned, ev.Damage, ev.RemainingHp, new Vector3(entryPos.X, entryPos.Y, entryPos.Z));
             }
-            else if (result.Events[i].Kind == SimEventKind.SquadScatteredByQrf)
+            else if (ev.Kind == SimEventKind.SquadScatteredByQrf)
             {
-                EmitSignal(
-                    SignalName.SquadScatteredByQrf,
-                    result.Snapshot.ExtractedSoldierIds.Length,
-                    result.Snapshot.LostSoldierIds.Length);
+                EmitSignal(SignalName.SquadScatteredByQrf, snapshot.ExtractedSoldierIds.Length, snapshot.LostSoldierIds.Length);
             }
-            else if (result.Events[i].Kind == SimEventKind.RelayRigged)
+            else if (ev.Kind == SimEventKind.RelayRigged)
             {
-                EmitSignal(SignalName.RelayRigged, result.Events[i].ActorId, result.Events[i].TargetId);
+                EmitSignal(SignalName.RelayRigged, ev.ActorId, ev.TargetId);
             }
-            else if (result.Events[i].Kind == SimEventKind.BreachOpened)
+            else if (ev.Kind == SimEventKind.BreachOpened)
             {
-                string breachNodeId = result.Events[i].TargetId;
+                string breachNodeId = ev.TargetId;
                 _assembler?.TryOpenBreachObstacle(breachNodeId);
                 _fogRenderer?.InvalidateStaticObstacles();
-                EmitSignal(SignalName.BreachOpened, result.Events[i].ActorId, breachNodeId);
+                EmitSignal(SignalName.BreachOpened, ev.ActorId, breachNodeId);
             }
         }
     }
@@ -442,10 +321,7 @@ public partial class SimulationHost : Node
         EmitSignal(SignalName.PauseChanged, _isPaused);
     }
 
-    public void TogglePause()
-    {
-        SetPaused(!_isPaused);
-    }
+    public void TogglePause() => SetPaused(!_isPaused);
 
     public void SetSquadRoe(SquadRoe roe)
     {
@@ -509,150 +385,4 @@ public partial class SimulationHost : Node
     {
         EnqueueCommand(PlayerCommandDto.Interact(actorId, targetId));
     }
-
-    public void StageOperatorForBreachTest(string actorId, Vector3 position)
-    {
-        if (_state == null || string.IsNullOrWhiteSpace(actorId))
-        {
-            return;
-        }
-
-        _pendingCommands.Clear();
-        _state = Interop.StageBreachOperator(_state, actorId, new Vec3(position.X, position.Y, position.Z));
-        var snapshot = Interop.ToSnapshot(_state);
-        _actorPresenter?.Present(snapshot, System.Array.Empty<SimEventDto>());
-        EmitSignal(SignalName.SnapshotChanged);
-    }
-
-    public bool IsTacticalFixtureOpen(string nodeId)
-    {
-        var fixtures = CurrentSnapshot.TacticalFixtures;
-        if (fixtures == null || string.IsNullOrEmpty(nodeId))
-        {
-            return false;
-        }
-
-        for (int i = 0; i < fixtures.Length; i++)
-        {
-            if (fixtures[i].Id == nodeId)
-            {
-                return fixtures[i].IsOpen;
-            }
-        }
-
-        return false;
-    }
-
-    public Vector3 GetSoldierPosition(string actorId)
-    {
-        var snapshot = CurrentSnapshot;
-        for (int i = 0; i < snapshot.Soldiers.Length; i++)
-        {
-            if (snapshot.Soldiers[i].Id == actorId)
-            {
-                var p = snapshot.Soldiers[i].Position;
-                return new Vector3(p.X, p.Y, p.Z);
-            }
-        }
-
-        return Vector3.Zero;
-    }
-
-    private bool TryGetSoldier(string actorId, out SoldierSnapshotDto soldier)
-    {
-        var snapshot = CurrentSnapshot;
-        for (int i = 0; i < snapshot.Soldiers.Length; i++)
-        {
-            if (snapshot.Soldiers[i].Id == actorId)
-            {
-                soldier = snapshot.Soldiers[i];
-                return true;
-            }
-        }
-
-        soldier = default;
-        return false;
-    }
-
-    private bool TryGetPatrolMember(string patrolId, out PatrolMemberSnapshotDto member)
-    {
-        var snapshot = CurrentSnapshot;
-        for (int i = 0; i < snapshot.Patrol.Length; i++)
-        {
-            if (snapshot.Patrol[i].Id == patrolId)
-            {
-                member = snapshot.Patrol[i];
-                return true;
-            }
-        }
-
-        member = default;
-        return false;
-    }
-
-    public bool IsSoldierCarryingBergen(string actorId) =>
-        TryGetSoldier(actorId, out var s) && s.CarryingBergen;
-
-    public int GetSoldierOrderKind(string actorId) =>
-        TryGetSoldier(actorId, out var s) ? (int)s.OrderKind : -1;
-
-    public int GetSoldierStance(string actorId) =>
-        TryGetSoldier(actorId, out var s) ? (int)s.Stance : -1;
-
-    public int GetSoldierCoverGrade(string actorId) =>
-        TryGetSoldier(actorId, out var s) ? (int)s.CoverGrade : -1;
-
-    public string GetSoldierAttackTargetId(string actorId) =>
-        TryGetSoldier(actorId, out var s) ? (s.AttackTargetId ?? "") : "";
-
-    public int GetSoldierHp(string actorId) =>
-        TryGetSoldier(actorId, out var s) ? s.Hp : -1;
-
-    public int GetSoldierRevivedCap(string actorId) =>
-        TryGetSoldier(actorId, out var s) ? s.RevivedCap : -1;
-
-    public int GetSoldierAmmoRounds(string actorId) =>
-        TryGetSoldier(actorId, out var s) ? s.AmmoRounds : -1;
-
-    public int GetSoldierGrenades(string actorId) =>
-        TryGetSoldier(actorId, out var s) ? s.Grenades : -1;
-
-    public int GetActiveGrenadeCount() =>
-        _state != null && CurrentSnapshot.ActiveGrenades != null ? CurrentSnapshot.ActiveGrenades.Length : 0;
-
-    public StayBehind.Core.RifleCalibre GetSoldierEquippedCalibre(string actorId) =>
-        TryGetSoldier(actorId, out var s) ? s.EquippedCalibre : StayBehind.Core.RifleCalibre.Nato556;
-
-    public float GetSoldierHpRatio(string actorId) =>
-        TryGetSoldier(actorId, out var s) ? s.HpRatio : -1.0f;
-
-    public float GetSoldierStamina(string actorId) =>
-        TryGetSoldier(actorId, out var s) ? s.Stamina : -1.0f;
-
-    public float GetSoldierMaxStamina(string actorId) =>
-        TryGetSoldier(actorId, out var s) ? s.MaxStamina : -1.0f;
-
-    public bool IsSoldierSprinting(string actorId) =>
-        TryGetSoldier(actorId, out var s) && s.IsSprinting;
-
-    public float GetSoldierAccuracyMultiplier(string actorId) =>
-        TryGetSoldier(actorId, out var s) ? s.AccuracyMultiplier : -1.0f;
-
-    public float GetSoldierFood(string actorId) =>
-        TryGetSoldier(actorId, out var s) ? s.Food : -1.0f;
-
-    public float GetSoldierHydration(string actorId) =>
-        TryGetSoldier(actorId, out var s) ? s.Hydration : -1.0f;
-
-    public float GetSoldierWarmth(string actorId) =>
-        TryGetSoldier(actorId, out var s) ? s.Warmth : -1.0f;
-
-    public float GetSoldierDryness(string actorId) =>
-        TryGetSoldier(actorId, out var s) ? s.Dryness : -1.0f;
-
-    public int GetPatrolHp(string patrolId) =>
-        TryGetPatrolMember(patrolId, out var p) ? p.Hp : -1;
-
-    public int GetPatrolPosture(string patrolId) =>
-        TryGetPatrolMember(patrolId, out var p) ? (int)p.Posture : -1;
 }

@@ -383,7 +383,8 @@ public partial class HideoutScreenController
 
         if (_cycleTargetSiteButton != null)
         {
-            _cycleTargetSiteButton.Disabled = !vm.CanRestOrLaunch;
+            _cycleTargetSiteButton.Visible = vm.CanCycleTargetSite;
+            _cycleTargetSiteButton.Disabled = !vm.CanRestOrLaunch || !vm.CanCycleTargetSite;
         }
     }
 }

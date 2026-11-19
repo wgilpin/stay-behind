@@ -172,6 +172,20 @@ public partial class HideoutScreenController
         return $"TARGET SITE: {safeName}";
     }
 
+    public static string FormatParishTargetSiteText(OperationSnapshotDto snapshot)
+    {
+        if (snapshot == null)
+        {
+            return "PARISH SECTOR: MULTI-POI";
+        }
+
+        int total = Math.Max(0, snapshot.TargetSiteTotalContainerCount);
+        int remaining = Math.Max(0, snapshot.TargetSiteRemainingContainerCount);
+        return total > 0
+            ? $"PARISH SECTOR: ACTIVE ({remaining}/{total} CACHES)"
+            : "PARISH SECTOR: ACTIVE (MULTI-POI)";
+    }
+
     public static string FormatWeatherText(WeatherCondition weather)
     {
         return weather switch
@@ -369,7 +383,11 @@ public partial class HideoutScreenController
             FirstAidText = FormatFirstAidText(snapshot.FirstAidKits),
             TargetSiteId = string.IsNullOrWhiteSpace(snapshot.TargetSiteId) ? "farmstead" : snapshot.TargetSiteId,
             TargetRecipePath = snapshot.TargetRecipePath ?? string.Empty,
-            TargetSiteText = FormatTargetSiteText(snapshot.TargetSiteName),
+            TargetSiteText = snapshot.IsParishOperation
+                ? FormatParishTargetSiteText(snapshot)
+                : FormatTargetSiteText(snapshot.TargetSiteName),
+            IsParishOperation = snapshot.IsParishOperation,
+            CanCycleTargetSite = !snapshot.IsParishOperation,
             WeatherText = FormatWeatherText(snapshot.Weather, snapshot.HasRadioWeatherIntel),
             ParishAlertText = FormatParishAlertText(snapshot.ParishAlert),
             HideoutCompromiseText = FormatHideoutCompromiseText(snapshot.HideoutCompromise),
