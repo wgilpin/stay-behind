@@ -34,3 +34,55 @@
 
 - Remember `AGENTS.md`: `RaidMapDefinitionDto` is a C#-consumed `[<Struct>]` DTO — add `(hasGarrisonQrfAnchor: bool, garrisonQrfAnchor: Vec3)` as a trailing `new(...)` constructor overload and keep all existing constructor arities delegating with `(false, Vec3.zero)`.
 - Do not add a 3rd partial file to `ThreatAudioPresenter*.cs` or a 4th partial file to `AmbienceAndUiAudioPresenter*.cs` (`architecture.md`: exact partial-file counts `2` and `3` are asserted by tests!).
+
+## Build note — 2026-11-19
+
+### Tasks done
+- Added trailing `(hasGarrisonQrfAnchor: bool, garrisonQrfAnchor: Vec3)` constructor overload and `HasGarrisonQrfAnchor` / `GarrisonQrfAnchor` members on `RaidMapDefinitionDto` in `src/StayBehind.Core/InteropScenarioConfigDtos.fs`, preserving 14-arg and 15-arg legacy constructors and wiring `GarrisonQrfAnchor` in `src/StayBehind.Core/InteropSimulationConfigs.fs`.
+- Updated `Acoustics.assignDefaultCampaignPatrolArmour` in `src/StayBehind.Core/Acoustics.fs` so `russian_garrison_poi:*` sentries hydrate as `IsArmoured = true`.
+- Updated `ParishLayoutPlanner.Plan` in `src/StayBehind/Scripts/World/ParishLayoutPlanner.cs` to resolve `HasGarrisonQrfAnchor` / `GarrisonQrfAnchor` from `blueprint.RussianGarrison`'s world-transformed `QrfEntryLocalAnchors` with fallback to `blueprint.RussianGarrison.Origin` when `russian_garrison_poi` is omitted from legacy 3-descriptor catalogs.
+- Extended `LootInteractablePresenter.ShouldDisplayTacticalFixture`, `LootInteractablePresenter.FormatTacticalFixtureLabelText` (`src/StayBehind/Scripts/Presentation/LootInteractablePresenter.cs`), and `BuildTacticalFixturePropVisual` (`src/StayBehind/Scripts/Presentation/LootInteractablePresenter.Props.cs`) to display intact `ExteriorPe8Target` (`[PLANT PE8]`) and `InteriorThermiteTarget` (`[BURN WITH THERMITE]`) fixtures with non-`BoxMesh` visuals and Parish LOS discovery support.
+
+### Tests added
+- `tests/StayBehind.Core.Tests/GarrisonPlannerAndBridgeTests.fs` (registered in `tests/StayBehind.Core.Tests/StayBehind.Core.Tests.fsproj`):
+  - `ParishLayoutPlanner_and_Interop_bind_RussianGarrison_gate_anchor_containers_and_fixtures_preserving_legacy_overloads` (`AC-1`, `AC-2`)
+  - `Parish_raid_bridge_hydrates_25s_muster_and_presents_8_man_Garrison_QRF_wave_and_sabotage_labels_under_600_lines` (`AC-3`)
+
+### Suite
+- Command: `/usr/local/share/dotnet/dotnet build StayBehind.sln && /usr/local/share/dotnet/dotnet test tests/StayBehind.Core.Tests --no-build`
+- Output: `Passed!  - Failed:     0, Passed:   347, Skipped:     0, Total:   347, Duration: 3 s - StayBehind.Core.Tests.dll (net10.0)`
+
+### Deviations from the plan
+- Also updated `src/StayBehind.Core/Acoustics.fs` (`assignDefaultCampaignPatrolArmour`) so any sentry namespaced under `russian_garrison_poi:*` is guaranteed armoured regardless of suffix, and updated `src/StayBehind/Scripts/Presentation/LootInteractablePresenter.cs` + `LootInteractablePresenter.Props.cs` so `ShouldDisplayTacticalFixture` / `FormatTacticalFixtureLabelText` surface intact `ExteriorPe8Target` (`[PLANT PE8]`) and `InteriorThermiteTarget` (`[BURN WITH THERMITE]`) sabotage targets in Parish mode.
+
+### Follow-ups
+- None.
+
+### Tooling / Invariant candidates
+- None.
+
+---
+
+## Review — 2026-11-19
+
+**Verdict:** pass
+
+### Acceptance criteria
+
+| AC | Met | Proved by |
+|---|---|---|
+| AC-1 | yes | `GarrisonPlannerAndBridgeTests.ParishLayoutPlanner_and_Interop_bind_RussianGarrison_gate_anchor_containers_and_fixtures_preserving_legacy_overloads` |
+| AC-2 | yes | `GarrisonPlannerAndBridgeTests.ParishLayoutPlanner_and_Interop_bind_RussianGarrison_gate_anchor_containers_and_fixtures_preserving_legacy_overloads` |
+| AC-3 | yes | `GarrisonPlannerAndBridgeTests.Parish_raid_bridge_hydrates_25s_muster_and_presents_8_man_Garrison_QRF_wave_and_sabotage_labels_under_600_lines` |
+
+### Drift
+
+None.
+
+### Findings
+
+None.
+
+### Follow-ups
+
+None.

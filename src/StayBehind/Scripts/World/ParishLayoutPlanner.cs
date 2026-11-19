@@ -83,9 +83,12 @@ public static class ParishLayoutPlanner
         bool hasGarrisonDescriptor = !string.IsNullOrWhiteSpace(blueprint.RussianGarrison.ChunkId)
             && catalog.TryGetValue(blueprint.RussianGarrison.ChunkId, out ChunkDescriptor garrisonDesc)
             && garrisonDesc != null;
+        PlacedChunk? garrisonPlaced = null;
         if (hasGarrisonDescriptor)
         {
-            placedChunks.Add(ResolveRequiredChunk(blueprint.RussianGarrison, catalog, usedInstanceIds));
+            PlacedChunk placedGarrison = ResolveRequiredChunk(blueprint.RussianGarrison, catalog, usedInstanceIds);
+            placedChunks.Add(placedGarrison);
+            garrisonPlaced = placedGarrison;
         }
 
         BaseEntranceZone baseEntrance = ResolveBaseEntrance(woodlandChunk);
@@ -160,9 +163,28 @@ public static class ParishLayoutPlanner
             }
         }
 
-        if (!hasGarrisonDescriptor && !string.IsNullOrWhiteSpace(blueprint.RussianGarrison.InstanceId))
+        bool hasGarrisonPlacement = !string.IsNullOrWhiteSpace(blueprint.RussianGarrison.InstanceId)
+            || !string.IsNullOrWhiteSpace(blueprint.RussianGarrison.ChunkId);
+        bool hasGarrisonQrfAnchor = false;
+        Vec3 garrisonQrfAnchor = new Vec3(0.0f, 0.0f, 0.0f);
+
+        if (garrisonPlaced.HasValue)
         {
-            qrfEntryAnchors.Add(blueprint.RussianGarrison.Origin);
+            PlacedChunk g = garrisonPlaced.Value;
+            hasGarrisonQrfAnchor = true;
+            garrisonQrfAnchor = g.Descriptor.QrfEntryLocalAnchors.Count > 0
+                ? RaidLayoutPlanner.TransformPoint(g.Poi.Origin, g.NormalizedRotation, g.Descriptor.QrfEntryLocalAnchors[0])
+                : g.Poi.Origin;
+            if (g.Descriptor.QrfEntryLocalAnchors.Count == 0)
+            {
+                qrfEntryAnchors.Add(garrisonQrfAnchor);
+            }
+        }
+        else if (hasGarrisonPlacement)
+        {
+            hasGarrisonQrfAnchor = true;
+            garrisonQrfAnchor = blueprint.RussianGarrison.Origin;
+            qrfEntryAnchors.Add(garrisonQrfAnchor);
         }
 
         SortRetreatExits(retreatExits, baseEntrance.Center);
@@ -184,7 +206,9 @@ public static class ParishLayoutPlanner
             lootAnchors.ToArray(),
             hasCommsRelay,
             commsRelayPos,
-            tacticalFixtures.ToArray());
+            tacticalFixtures.ToArray(),
+            hasGarrisonQrfAnchor,
+            garrisonQrfAnchor);
     }
 
     public static string NamespaceId(string instanceId, string localId)

@@ -32,10 +32,19 @@ public partial class LootInteractablePresenter : Node3D
 
     public static bool ShouldDisplayTacticalFixture(TacticalFixtureSnapshotDto fixture)
     {
-        return fixture.IsLocked &&
-               fixture.State == TacticalFixtureStateKind.Locked &&
-               (fixture.Kind == TacticalFixtureKind.WireFenceBreach ||
-                fixture.Kind == TacticalFixtureKind.LockedDoorBreach);
+        if (fixture.Kind == TacticalFixtureKind.WireFenceBreach ||
+            fixture.Kind == TacticalFixtureKind.LockedDoorBreach)
+        {
+            return fixture.IsLocked && fixture.State == TacticalFixtureStateKind.Locked;
+        }
+
+        if (fixture.Kind == TacticalFixtureKind.ExteriorPe8Target ||
+            fixture.Kind == TacticalFixtureKind.InteriorThermiteTarget)
+        {
+            return fixture.State == TacticalFixtureStateKind.Intact;
+        }
+
+        return false;
     }
 
     public static bool ShouldDisplayTacticalFixtureInParish(
@@ -65,9 +74,14 @@ public partial class LootInteractablePresenter : Node3D
             return "";
         }
 
-        return fixture.Kind == TacticalFixtureKind.LockedDoorBreach
-            ? "[PRY DOOR]"
-            : "[CUT WIRE]";
+        return fixture.Kind switch
+        {
+            TacticalFixtureKind.LockedDoorBreach => "[PRY DOOR]",
+            TacticalFixtureKind.WireFenceBreach => "[CUT WIRE]",
+            TacticalFixtureKind.InteriorThermiteTarget => "[BURN WITH THERMITE]",
+            TacticalFixtureKind.ExteriorPe8Target => "[PLANT PE8]",
+            _ => ""
+        };
     }
 
     public static bool ShouldDisplayLootNode(LootNodeSnapshotDto nodeDto)

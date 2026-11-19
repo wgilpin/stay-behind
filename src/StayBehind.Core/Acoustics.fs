@@ -168,8 +168,10 @@ module Acoustics =
 
         patrol
         |> Map.map (fun id m ->
+            let isGarrisonSentry =
+                ParishIds.tryInstancePrefix (ActorId.value id) = Some ParishIds.RussianGarrisonPoiInstanceId
             let isArmoured =
-                if m.IsQrfMember then true
+                if m.IsQrfMember || isGarrisonSentry then true
                 elif m.IsCampfireWarmer || isDesignatedFlankLookoutId id then false
                 elif hasExplicitLookouts then true
                 else not (Set.contains id fallbackLookoutIds)

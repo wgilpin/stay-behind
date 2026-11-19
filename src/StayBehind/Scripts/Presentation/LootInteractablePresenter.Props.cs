@@ -179,6 +179,12 @@ public partial class LootInteractablePresenter
             AddPart(propRoot, "LatchPlate", BuildCuboidMesh(new Vector3(0.16f, 0.24f, 0.06f)), new Vector3(0.0f, 0.92f, 0.0f), markerSteel);
             AddPart(propRoot, "PadlockShackle", new CylinderMesh { TopRadius = 0.045f, BottomRadius = 0.045f, Height = 0.10f, RadialSegments = 10 }, new Vector3(0.0f, 0.86f, 0.04f), hazardAmber);
         }
+        else if (fixture.Kind == TacticalFixtureKind.ExteriorPe8Target || fixture.Kind == TacticalFixtureKind.InteriorThermiteTarget)
+        {
+            var sabotageRed = GetPropMaterial("sabotage_red", new Color(0.84f, 0.24f, 0.18f), 0.45f);
+            AddPart(propRoot, "TargetCollar", new CylinderMesh { TopRadius = 0.16f, BottomRadius = 0.20f, Height = 0.10f, RadialSegments = 12 }, new Vector3(0.0f, 0.05f, 0.0f), markerSteel);
+            AddPart(propRoot, "TargetMarker", BuildCuboidMesh(new Vector3(0.18f, 0.18f, 0.18f)), new Vector3(0.0f, 0.20f, 0.0f), sabotageRed);
+        }
         else
         {
             AddPart(propRoot, "WireMarkerStake", new CylinderMesh { TopRadius = 0.03f, BottomRadius = 0.035f, Height = 0.92f, RadialSegments = 10 }, new Vector3(0.0f, 0.46f, 0.0f), markerSteel);
