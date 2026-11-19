@@ -249,9 +249,6 @@ module Simulation =
                 else
                     false
 
-            let wasAlertedBeforeShots = isPatrolCombatAlerted spottedPatrol
-            let patrolEligibleForAmbush = isAmbushVolleyEligible input.DeltaSeconds state.AmbushAlertElapsedSeconds spottedPatrol
-
             let firedSoldiers, patrolAfterSoldierFireRaw, lootNodesAfterShots, rngAfterSoldierFireRaw, revAfterSoldierFire =
                 movedSoldiersAfterDrone
                 |> Map.fold
@@ -289,7 +286,7 @@ module Simulation =
                             let wasSprinting =
                                 soldiersBeforeStep |> Map.tryFind id |> Option.exists (fun s -> s.IsSprinting)
                             let updatedSoldier, nextPatrol, nextLootNodes, rngAfterShot, eventsAfterHit =
-                                resolveSoldierShot stateAfterCommands effectiveSightRange input.Sensors.Sightlines patrolEligibleForAmbush wasSprinting soldier target sightline accPatrol accLootNodes accRng accEvents
+                                resolveSoldierShot stateAfterCommands effectiveSightRange input.Sensors.Sightlines wasSprinting soldier target sightline accPatrol accLootNodes accRng accEvents
                             Map.add id updatedSoldier accSoldiers, nextPatrol, nextLootNodes, rngAfterShot, eventsAfterHit
                         | None -> Map.add id soldier accSoldiers, accPatrol, accLootNodes, accRng, accEvents)
                     (Map.empty, spottedPatrol, lootNodesAfterInteractions, state.Rng, revEventsAfterLoot)
@@ -555,8 +552,7 @@ module Simulation =
                 QrfDispatchOrigin = qrfStep.QrfDispatchOrigin
                 RemainingGarrisonReserve = qrfStep.RemainingGarrisonReserve
                 SiteRadioConfirmRemainingSeconds = None
-                AmbushAlertElapsedSeconds =
-                    stepAmbushAlertElapsed input.DeltaSeconds state.AmbushAlertElapsedSeconds wasAlertedBeforeShots finalPatrolAfterQrf
+                AmbushAlertElapsedSeconds = None
                 EscapedRunnerIds = escapedRunnerIdsAfterStep
                 PatrolFallbackState = nextFallbackState
                 FallbackElapsedSeconds = nextFallbackElapsed

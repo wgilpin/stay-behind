@@ -245,13 +245,22 @@ let ``Opening_volley_grace_window_allows_synchronized_squad_kills_then_closes_af
     let p2Within = withinWindowStep.Snapshot.Patrol |> Array.find (fun p -> p.Id = "patrol-2")
     Assert.Equal(0, p2Within.Hp)
 
-    // Advance past 0.40s window (+0.30s -> 0.50s > 0.40s): volley window is now closed -> soldier-3 deals standard rifle damage (not 100)
+    // Advance past 0.40s after patrol-1 combat alert (+0.30s -> 0.50s > 0.40s):
+    // local unseen lethality at distant patrol-3 remains intact (100-dmg kill),
+    // while combat-alerted patrol-1 takes standard weapon damage (not 100).
     let expiredWindowStep =
         Interop.Step withinWindowStep.State 0.30f Array.empty staggerSensors
     let postWindowAttackStep =
         Interop.Step expiredWindowStep.State 0.10f [| PlayerCommandDto.Attack("soldier-3", "patrol-3") |] staggerSensors
     let p3AfterWindow = postWindowAttackStep.Snapshot.Patrol |> Array.find (fun p -> p.Id = "patrol-3")
-    Assert.True(p3AfterWindow.Hp >= 75, $"Expected post-window rifle shot NOT to deal 100 ambush damage, got Hp={p3AfterWindow.Hp}")
+    Assert.Equal(0, p3AfterWindow.Hp)
+
+    let p1BeforeAlertedShot = postWindowAttackStep.Snapshot.Patrol |> Array.find (fun p -> p.Id = "patrol-1")
+    let alertedTargetStep =
+        Interop.Step postWindowAttackStep.State 0.80f [| PlayerCommandDto.Attack("soldier-1", "patrol-1") |] staggerSensors
+    let p1AfterAlertedShot = alertedTargetStep.Snapshot.Patrol |> Array.find (fun p -> p.Id = "patrol-1")
+    let dmgToAlerted = p1BeforeAlertedShot.Hp - p1AfterAlertedShot.Hp
+    Assert.True(p1AfterAlertedShot.Hp > 0 && (dmgToAlerted = 0 || dmgToAlerted = 25), $"Expected combat-alerted Engaging patrol-1 to take standard 0 or 25 damage, got delta={dmgToAlerted}, Hp={p1AfterAlertedShot.Hp}")
 
 [<Fact>]
 let ``Alerted_targets_enforce_22lr_torso_armour_deflection_and_standard_combat_damage`` () =
@@ -330,10 +339,10 @@ let ``Alerted_targets_enforce_22lr_torso_armour_deflection_and_standard_combat_d
         Assert.Equal(0, (witnessStep.Snapshot.Patrol |> Array.find (fun p -> p.Id = "patrol-1")).Hp)
         Assert.Equal(QrfPhaseKind.Dormant, witnessStep.Snapshot.QrfPhase)
 
-    // 2. Armoured Investigating target vs Suppressed22Lr -> 5 chip damage + standard RNG (sawMiss)
-    let dmg22InvArmoured, miss22InvArmoured = measureFirstHitDamage s2Kit ActiveWeaponSlot.Primary true PatrolPosture.Investigating 0.65f
-    Assert.Equal(5, dmg22InvArmoured)
-    Assert.True(miss22InvArmoured)
+    // 2. Combat-alerted (Engaging) armoured target vs Suppressed22Lr -> 5 chip damage + standard RNG (sawMiss)
+    let dmg22EngArmoured, miss22EngArmoured = measureFirstHitDamage s2Kit ActiveWeaponSlot.Primary true PatrolPosture.Engaging 1.0f
+    Assert.Equal(5, dmg22EngArmoured)
+    Assert.True(miss22EngArmoured)
 
     // 3. Combat-alerted (Engaging) unarmoured target vs Suppressed22Lr -> 20 damage + standard RNG (sawMiss)
     let dmg22EngUnarmoured, miss22EngUnarmoured = measureFirstHitDamage s2Kit ActiveWeaponSlot.Primary false PatrolPosture.Engaging 1.0f
@@ -345,10 +354,9 @@ let ``Alerted_targets_enforce_22lr_torso_armour_deflection_and_standard_combat_d
     Assert.Equal(35, dmg9mm)
     Assert.True(miss9mm)
 
-    // 5. Investigating / Engaging targets vs Suppressed556, Unsuppressed556, and Ru545 -> WeaponDamage (25) + standard RNG (sawMiss)
+    // 5. Combat-alerted (Engaging) targets vs Suppressed556, Unsuppressed556, and Ru545 -> WeaponDamage (25) + standard RNG (sawMiss)
     for kit, posture, awareness in
-        [ s556Kit, PatrolPosture.Investigating, 0.65f
-          loud556Kit, PatrolPosture.Investigating, 0.65f
+        [ s556Kit, PatrolPosture.Engaging, 1.0f
           loud556Kit, PatrolPosture.Engaging, 1.0f
           ru545Kit, PatrolPosture.Engaging, 1.0f ] do
         let dmgRifle, missRifle = measureFirstHitDamage kit ActiveWeaponSlot.Primary true posture awareness
@@ -443,10 +451,10 @@ let ``Acoustic_radii_allow_subsonic_cluster_chains_and_suppressed_556_isolated_c
     let suppKillIsolated = Interop.Step suppKill1.State 0.2f [| PlayerCommandDto.Attack("soldier-3", "patrol-3") |] suppSensors
     Assert.Equal(0, (suppKillIsolated.Snapshot.Patrol |> Array.find (fun p -> p.Id = "patrol-3")).Hp)
 
-    // Meanwhile clustered patrol-2 is Investigating (0.65 >= 0.25), so immediate follow-up shot by soldier-1 does NOT deal 100 ambush damage
+    // Meanwhile clustered patrol-2 is Investigating (0.65 < 1.0) and unseen, so immediate follow-up shot by soldier-1 still drops patrol-2 in 1 hit
     let suppBlockedFollowUp = Interop.Step suppKillIsolated.State 0.8f [| PlayerCommandDto.Attack("soldier-1", "patrol-2") |] suppSensors
-    let p2AfterBlocked = suppBlockedFollowUp.Snapshot.Patrol |> Array.find (fun p -> p.Id = "patrol-2")
-    Assert.True(p2AfterBlocked.Hp >= 75, $"Expected Investigating patrol-2 to block 100-dmg ambush strike, got Hp={p2AfterBlocked.Hp}")
+    let p2AfterFollowUp = suppBlockedFollowUp.Snapshot.Patrol |> Array.find (fun p -> p.Id = "patrol-2")
+    Assert.Equal(0, p2AfterFollowUp.Hp)
 
     // Now verify that if we wait out patrol-2's walk + 12s investigation sweep without shooting, 1-shot ambush lethality returns!
     let mutable waitState = suppKill1.State
@@ -538,7 +546,7 @@ let ``Loud_gunfire_engages_los_and_nearby_mates_while_distant_unseen_patrols_inv
     Assert.True(File.Exists(corpseAlertPath), "SimulationCorpseAlert.fs must exist")
     Assert.True(File.ReadAllLines(patrolAlertPath).Length < 400, "SimulationPatrolAlert.fs must stay < 400 lines")
     Assert.True(File.ReadAllLines(corpseAlertPath).Length < 400, "SimulationCorpseAlert.fs must stay < 400 lines")
-    for name in [ "Acoustics.fs"; "Domain.fs"; "Ai.fs"; "SimulationPresets.fs"; "SimulationSoldiers.fs"; "SimulationPatrolAlert.fs"; "SimulationPatrolFallback.fs"; "SimulationCorpseAlert.fs"; "Simulation.fs" ] do
+    for name in [ "Acoustics.fs"; "Domain.fs"; "Ai.fs"; "SimulationPresets.fs"; "SimulationAmbush.fs"; "SimulationSoldiers.fs"; "SimulationPatrolAlert.fs"; "SimulationPatrolFallback.fs"; "SimulationCorpseAlert.fs"; "Simulation.fs" ] do
         let p = Path.Combine(coreDir, name)
         let lines = File.ReadAllLines(p).Length
         Assert.True(lines < 600, $"{name} has {lines} lines (expected < 600)")
