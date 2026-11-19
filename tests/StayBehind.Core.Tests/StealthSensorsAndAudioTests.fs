@@ -125,12 +125,21 @@ let ``SpatialSensorService_expands_22lr_envelope_to_75m_and_filters_undiscovered
         let undiscNear : LootNodeSnapshotDto =
             { Id = "corpse-near"
               Kind = LootNodeKind.Corpse
-              Position = Vec3.create 0.0f 0.0f 12.0f
+              Position = Vec3.create 0.0f 0.0f 6.0f
               Label = "Corpse (near)"
               Contents = Array.empty
               SearchDurationSeconds = 2.0f
               IsCorpseDiscovered = false
-              CheckInRemainingSeconds = 35.0f }
+              CheckInRemainingSeconds = 0.0f }
+        let undiscMid : LootNodeSnapshotDto =
+            { Id = "corpse-mid-10m"
+              Kind = LootNodeKind.Corpse
+              Position = Vec3.create 0.0f 0.0f 10.0f
+              Label = "Corpse (mid)"
+              Contents = Array.empty
+              SearchDurationSeconds = 2.0f
+              IsCorpseDiscovered = false
+              CheckInRemainingSeconds = 0.0f }
         let undiscFar : LootNodeSnapshotDto =
             { Id = "corpse-far"
               Kind = LootNodeKind.Corpse
@@ -139,7 +148,7 @@ let ``SpatialSensorService_expands_22lr_envelope_to_75m_and_filters_undiscovered
               Contents = Array.empty
               SearchDurationSeconds = 2.0f
               IsCorpseDiscovered = false
-              CheckInRemainingSeconds = 35.0f }
+              CheckInRemainingSeconds = 0.0f }
         let discNear : LootNodeSnapshotDto =
             { Id = "corpse-disc"
               Kind = LootNodeKind.Corpse
@@ -181,7 +190,7 @@ let ``SpatialSensorService_expands_22lr_envelope_to_75m_and_filters_undiscovered
                 Vec3.zero,
                 PatrolFallbackState.NotTriggered,
                 false,
-                [| undiscNear; undiscFar; discNear; containerNear |],
+                [| undiscNear; undiscMid; undiscFar; discNear; containerNear |],
                 Array.empty)
 
         let rawPairs = selectCorpsePairsMethod.Invoke(null, [| box corpseSnap |]) :?> Array

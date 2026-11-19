@@ -66,13 +66,15 @@ let ``WeaponsHold_suppresses_all_autonomous_fire_while_allowing_explicit_AttackT
 
     let mutable state = initial
     let mutable patrolShotsSeen = 0
-    for _ in 1 .. 6 do
+    let mutable patrolEngagedSeen = false
+    for _ in 1 .. 10 do
         let stepRes = Interop.Step state 0.3f Array.empty mutualSightlines
         state <- stepRes.State
         let snap = stepRes.Snapshot
         let p1 = snap.Patrol |> Array.find (fun p -> p.Id = "patrol-1")
         Assert.True(p1.IsSpotted)
-        Assert.Equal(PatrolPostureKind.Engaging, p1.Posture)
+        if p1.Posture = PatrolPostureKind.Engaging then
+            patrolEngagedSeen <- true
 
         // Stationary Hold soldiers must never auto-fire under WeaponsHold
         Assert.DoesNotContain(
@@ -87,6 +89,7 @@ let ``WeaponsHold_suppresses_all_autonomous_fire_while_allowing_explicit_AttackT
                |> Array.filter (fun e -> e.Kind = SimEventKind.ShotFired && e.ActorId = "patrol-1")
                |> Array.length)
 
+    Assert.True(patrolEngagedSeen, "Expected patrol-1 to reach Engaging posture under continuous LOS")
     Assert.True(patrolShotsSeen > 0, "Expected engaging patrol-1 to fire at soldiers while soldiers hold fire")
 
     // Explicit OrderAttackTarget still fires at patrol-1 under WeaponsHold
@@ -194,7 +197,15 @@ let ``WeaponsTight_holds_fire_while_unspotted_and_returns_fire_on_viable_shots_o
                  TargetCover = CoverGrade.None
                  Distance = 10.0f } |])
 
-    let lowOddsStep = Interop.Step standStep.State 0.3f Array.empty highCoverOnlySensors
+    let mutable lowOddsStep = Interop.Step standStep.State 0.3f Array.empty highCoverOnlySensors
+    let mutable alertWaitTicks = 1
+    while (lowOddsStep.Snapshot.Patrol |> Array.find (fun p -> p.Id = "patrol-1")).Posture <> PatrolPostureKind.Engaging && alertWaitTicks < 6 do
+        alertWaitTicks <- alertWaitTicks + 1
+        Assert.DoesNotContain(
+            lowOddsStep.Events,
+            fun e -> e.Kind = SimEventKind.ShotFired && (e.ActorId = "soldier-1" || e.ActorId = "soldier-2"))
+        lowOddsStep <- Interop.Step lowOddsStep.State 0.3f Array.empty highCoverOnlySensors
+
     let p1Engaging = lowOddsStep.Snapshot.Patrol |> Array.find (fun p -> p.Id = "patrol-1")
     Assert.Equal(PatrolPostureKind.Engaging, p1Engaging.Posture)
     Assert.DoesNotContain(

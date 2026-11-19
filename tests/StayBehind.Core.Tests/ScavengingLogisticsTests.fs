@@ -390,7 +390,13 @@ let ``Timed_OrderInteract_transfers_compatible_loot_after_duration_and_cancels_o
         { resetNearShed with
             Patrol =
                 baseRaid.Patrol
-                |> Map.map (fun _ p -> { p with Position = Vec3.add shedNode.Position (Vec3.create 2.0f 0.0f 0.0f); Posture = Engaging; WeaponCooldown = 0.0f }) }
+                |> Map.map (fun _ p ->
+                    { p with
+                        Position = Vec3.add shedNode.Position (Vec3.create 2.0f 0.0f 0.0f)
+                        Facing = Vec3.create -1.0f 0.0f 0.0f
+                        Awareness = 1.0f
+                        Posture = Engaging
+                        WeaponCooldown = 0.0f }) }
     let searchingHostile = Interop.Step hostileRaid 0.5f [| PlayerCommandDto.Interact("soldier-1", "loot-shed") |] (fullLosSensorsFor hostileRaid)
     let cancelByAttack = Interop.Step searchingHostile.State 0.5f [| PlayerCommandDto.Attack("soldier-1", "patrol-1") |] (fullLosSensorsFor searchingHostile.State)
     Assert.True(cancelByAttack.State.Soldiers.[ActorId "soldier-1"].ActiveInteraction.IsNone)
@@ -402,7 +408,14 @@ let ``Timed_OrderInteract_transfers_compatible_loot_after_duration_and_cancels_o
     for attempt in 1 .. 25 do
         if not tookDamage then
             let curSensors = fullLosSensorsFor dmgStep.State
-            let readyPatrol = dmgStep.State.Patrol |> Map.map (fun _ p -> { p with Posture = Engaging; WeaponCooldown = 0.0f })
+            let readyPatrol =
+                dmgStep.State.Patrol
+                |> Map.map (fun _ p ->
+                    { p with
+                        Facing = Vec3.create -1.0f 0.0f 0.0f
+                        Awareness = 1.0f
+                        Posture = Engaging
+                        WeaponCooldown = 0.0f })
             let readyState = { dmgStep.State with Rng = DeterministicRng.create (uint32 attempt); Patrol = readyPatrol }
             let nextStep = Interop.Step readyState 0.25f Array.empty curSensors
             if nextStep.Events |> Array.exists (fun e -> e.Kind = SimEventKind.ActorDamaged && e.ActorId = "soldier-1" && e.Damage > 0) then

@@ -367,6 +367,7 @@ let ``Slice1_squad_fire_deals_more_damage_and_faster_cadence_than_patrol_against
 
     let mutable soldierDamageSeen = false
     let mutable patrolDamageSeen = false
+    let mutable firstSoldierShotChecked = false
     let mutable ticks = 0
     while (not soldierDamageSeen || not patrolDamageSeen) && ticks < 60 do
         ticks <- ticks + 1
@@ -382,9 +383,11 @@ let ``Slice1_squad_fire_deals_more_damage_and_faster_cadence_than_patrol_against
                     patrolDamageSeen <- true
 
         let s1 = res.Snapshot.Soldiers |> Array.find (fun s -> s.Id = "soldier-1")
-        if ticks = 1 then
+        if not firstSoldierShotChecked && (res.Events |> Array.exists (fun e -> e.Kind = SimEventKind.ShotFired && e.ActorId = "soldier-1")) then
+            firstSoldierShotChecked <- true
             Assert.Equal(0.55f, s1.WeaponCooldown, 4)
 
+    Assert.True(firstSoldierShotChecked)
     Assert.True(soldierDamageSeen)
     Assert.True(patrolDamageSeen)
 

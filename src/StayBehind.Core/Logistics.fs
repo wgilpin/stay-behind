@@ -449,7 +449,7 @@ module Logistics =
           Contents = contents
           SearchDurationSeconds = DefaultCorpseSearchSeconds
           IsCorpseDiscovered = not isSilentKill
-          CheckInRemainingSeconds = if isSilentKill then Some DefaultCorpseCheckInSeconds else None }
+          CheckInRemainingSeconds = None }
 
     let createCorpseLootNodeForMember (isQrfMember: bool) (patrolId: ActorId) (position: Vec3) : LootNode =
         createCorpseLootNodeForKill false isQrfMember patrolId position

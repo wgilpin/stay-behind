@@ -52,7 +52,7 @@ public partial class SpatialSensorService
     }
 
     /// <summary>
-    /// Selects living non-escaped patrol and undiscovered corpse pairs within EffectiveSightRange.
+    /// Selects living non-escaped patrol and undiscovered corpse pairs within 0.25x ground-concealment range.
     /// </summary>
     public static CorpseSightlinePair[] SelectUndiscoveredCorpseSightlinePairs(SimulationSnapshotDto snapshot)
     {
@@ -62,6 +62,12 @@ public partial class SpatialSensorService
             || snapshot.Patrol.Length == 0
             || snapshot.LootNodes.Length == 0
             || snapshot.EffectiveSightRange <= 0.0f)
+        {
+            return System.Array.Empty<CorpseSightlinePair>();
+        }
+
+        float corpseDetectionRange = Ai.effectiveCorpseDetectionRange(snapshot.EffectiveSightRange);
+        if (corpseDetectionRange <= 0.0f)
         {
             return System.Array.Empty<CorpseSightlinePair>();
         }
@@ -83,7 +89,7 @@ public partial class SpatialSensorService
                     continue;
                 }
 
-                if (ShouldSampleSightlinePair(patrol.Position, node.Position, snapshot.EffectiveSightRange))
+                if (ShouldSampleSightlinePair(patrol.Position, node.Position, corpseDetectionRange))
                 {
                     pairs.Add(new CorpseSightlinePair(patrol, node));
                 }
