@@ -171,3 +171,19 @@ From `epic-01-parish-persistence-stashes` review (`pass with follow-ups`). Extra
 **Lands in:** unplanned
 
 From `epic-01-garrison-attrition-core` review (`pass with follow-ups`). `src/StayBehind.Core/OperationRaidFold.fs` sits at `492` lines (below the `600`-line hard cap, above the `400`-line soft target in `docs/sdlc/architecture.md`); extract raid-boot/setup helpers into a companion module.
+
+## ISS-21 — Update concept.md and architecture.md to reflect Phase 05 night clock, dawn LOS, and lighting split
+
+**Raised:** 2026-11-19
+**Status:** open
+**Lands in:** unplanned
+
+From `epic-01-night-clock-dawn-and-moonlight` review (`pass with follow-ups`). `docs/sdlc/concept.md` (line 24) still lists day/night cycles under `Out of scope`, and `docs/sdlc/architecture.md` (lines 53–66 & 78–86) omits `NightClock.fs`, `WeatherAtmosphereController.Lighting.cs`, and `ParishSectorState.NightMinutes`.
+
+## ISS-22 — Trim WeatherAtmosphereController.cs below the 400-line soft cap
+
+**Raised:** 2026-11-19
+**Status:** open
+**Lands in:** unplanned
+
+From `epic-01-night-clock-dawn-and-moonlight` review (`pass with follow-ups`). `src/StayBehind/Scripts/Presentation/WeatherAtmosphereController.cs` sits at `401` lines (1 line above the `400`-line soft target in `AGENTS.md`, well under the `600`-line hard cap).

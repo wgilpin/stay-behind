@@ -41,8 +41,8 @@ Updated: 2026-11-19
   - [x] epic-02-parish-hideout-hud — merged 2026-11-19
   - [x] epic-03-parish-finale-e2e — merged 2026-11-19
 
-- [ ] 05-night-clock-and-dawn — in progress
-  - [x] epic-01-night-clock-dawn-and-moonlight — reviewed 2026-11-19
+- [x] 05-night-clock-and-dawn — done
+  - [x] epic-01-night-clock-dawn-and-moonlight — merged 2026-11-19
 
 ## Notes for a fresh session
 
