@@ -227,3 +227,15 @@ let ``Project_godot_boots_in_fullscreen_and_camera_rig_recognizes_DisplayServer_
         Assert.True(windowModeMethod.Invoke(null, [| windowFullscreen |]) :?> bool)
         Assert.True(windowModeMethod.Invoke(null, [| windowExclusive |]) :?> bool)
         Assert.False(windowModeMethod.Invoke(null, [| windowWindowed |]) :?> bool))
+
+[<Fact>]
+let ``ISS_23_project_godot_disables_keep_screen_on_under_single_display_section`` () =
+    withStayBehindAssembly (fun repoRoot _ ->
+        let projectGodotPath = Path.Combine(repoRoot, "src", "StayBehind", "project.godot")
+        let projectGodotText = File.ReadAllText(projectGodotPath)
+        let displayHeaders = Regex.Matches(projectGodotText, """(?m)^\[display\]\r?$""")
+        Assert.Equal(1, displayHeaders.Count)
+
+        let displaySectionMatch = Regex.Match(projectGodotText, """(?m)^\[display\]\r?\n([\s\S]*?)(?=\r?\n\[|\z)""")
+        Assert.True(displaySectionMatch.Success, "Expected [display] section in src/StayBehind/project.godot")
+        Assert.Matches("""(?m)^window/energy_saving/keep_screen_on\s*=\s*false\s*$""", displaySectionMatch.Groups.[1].Value))

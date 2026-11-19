@@ -187,3 +187,11 @@ From `epic-01-night-clock-dawn-and-moonlight` review (`pass with follow-ups`). `
 **Lands in:** unplanned
 
 From `epic-01-night-clock-dawn-and-moonlight` review (`pass with follow-ups`). `src/StayBehind/Scripts/Presentation/WeatherAtmosphereController.cs` sits at `401` lines (1 line above the `400`-line soft target in `AGENTS.md`, well under the `600`-line hard cap).
+
+## ISS-23 — Running Godot prevents macOS screen sleep because keep_screen_on is unset in project.godot
+
+**Raised:** 2026-11-19
+**Status:** fixed 2026-11-19
+**Lands in:** fixed on main
+
+`src/StayBehind/project.godot` (`[display]`) lacked `window/energy_saving/keep_screen_on=false`, so Godot left `display/window/energy_saving/keep_screen_on` enabled and prevented screen sleep. Added `window/energy_saving/keep_screen_on=false` inside the existing `[display]` section and verified via `ISS_23_project_godot_disables_keep_screen_on_under_single_display_section` in `tests/StayBehind.Core.Tests/CameraRigMathTests.fs`.
