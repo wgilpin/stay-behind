@@ -260,6 +260,41 @@ public partial class IsometricCameraRig : Node3D
         }
     }
 
+    public static Vec3 ComputeFocusTarget(SoldierSpawnDto[] squadSpawns, Vec3 fallbackPosition, MapBounds bounds)
+    {
+        float targetX = fallbackPosition.X;
+        float targetZ = fallbackPosition.Z;
+        if (squadSpawns != null && squadSpawns.Length > 0)
+        {
+            float sumX = 0.0f;
+            float sumZ = 0.0f;
+            for (int i = 0; i < squadSpawns.Length; i++)
+            {
+                sumX += squadSpawns[i].Position.X;
+                sumZ += squadSpawns[i].Position.Z;
+            }
+
+            targetX = sumX / squadSpawns.Length;
+            targetZ = sumZ / squadSpawns.Length;
+        }
+
+        float loX = MathF.Min(bounds.MinX, bounds.MaxX);
+        float hiX = MathF.Max(bounds.MinX, bounds.MaxX);
+        float loZ = MathF.Min(bounds.MinZ, bounds.MaxZ);
+        float hiZ = MathF.Max(bounds.MinZ, bounds.MaxZ);
+        return new Vec3(
+            Math.Clamp(targetX, loX, hiX),
+            0.0f,
+            Math.Clamp(targetZ, loZ, hiZ));
+    }
+
+    public void FocusOnSquadSpawns(SoldierSpawnDto[] squadSpawns, Vec3 fallbackPosition)
+    {
+        var target = ComputeFocusTarget(squadSpawns, fallbackPosition, GetMapBounds());
+        _targetPosition = ToVector3(target);
+        Position = _targetPosition;
+    }
+
     public MapBounds GetMapBounds()
     {
         return new MapBounds(

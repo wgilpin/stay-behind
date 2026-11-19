@@ -105,7 +105,12 @@ public partial class ParishSceneAssembler : Node
         if (navigationRegion.IsInsideTree())
             navigationRegion.BakeNavigationMesh(false);
 
-        GetNodeOrNull<IsometricCameraRig>(CameraRigPath)?.ConfigureMapBounds(definition.Bounds);
+        var cameraRig = GetNodeOrNull<IsometricCameraRig>(CameraRigPath);
+        if (cameraRig != null)
+        {
+            cameraRig.ConfigureMapBounds(definition.Bounds);
+            cameraRig.FocusOnSquadSpawns(definition.SquadSpawns, definition.BaseEntranceZone.Center);
+        }
         GetNodeOrNull<FogOfWarRenderer>(FogOfWarRendererPath)?.ConfigureMapBounds(definition.Bounds);
         return definition;
     }

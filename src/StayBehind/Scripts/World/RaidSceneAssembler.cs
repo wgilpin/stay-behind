@@ -166,7 +166,11 @@ public partial class RaidSceneAssembler : Node
         }
 
         var cameraRig = GetNodeOrNull<IsometricCameraRig>(CameraRigPath);
-        cameraRig?.ConfigureMapBounds(definition.Bounds);
+        if (cameraRig != null)
+        {
+            cameraRig.ConfigureMapBounds(definition.Bounds);
+            cameraRig.FocusOnSquadSpawns(definition.SquadSpawns, definition.BaseEntranceZone.Center);
+        }
 
         var fogRenderer = GetNodeOrNull<FogOfWarRenderer>(FogOfWarRendererPath);
         fogRenderer?.ConfigureMapBounds(definition.Bounds);

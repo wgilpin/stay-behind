@@ -147,3 +147,11 @@ From `epic-01-parish-blueprint-core` review (`pass with follow-ups`). `src/StayB
 **Lands in:** unplanned
 
 From `epic-02-parish-session-planner` review (`pass with follow-ups`). `src/StayBehind/Scripts/CoreBridge/OperationSession.cs:2,31` imports `Microsoft.FSharp.Core` and inspects `_operationState.Parish` via `OptionModule.IsSome` instead of calling `Interop.TryGetParishBlueprint(_operationState, out _)` or `CurrentSnapshot.IsParishOperation` (ADR 0001).
+
+## ISS-18 — When a raid starts, the camera view does not include the squad at spawn
+
+**Raised:** 2026-11-19
+**Status:** fixed 2026-11-19
+**Lands in:** fixed on main
+
+`IsometricCameraRig.cs` started at its scene-authored position (`(0, 0, 14)` in `RaidHost.tscn`) without centering on `definition.SquadSpawns`. Added `ComputeFocusTarget` / `FocusOnSquadSpawns` in `src/StayBehind/Scripts/Camera/IsometricCameraRig.cs`, wired it in `ParishSceneAssembler.cs` and `RaidSceneAssembler.cs`, and verified it with `ISS_18_raid_start_focuses_camera_rig_on_squad_spawns_within_map_bounds` in `tests/StayBehind.Core.Tests/DynamicMapBoundsTests.fs`.

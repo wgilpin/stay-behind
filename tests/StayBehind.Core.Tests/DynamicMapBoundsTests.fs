@@ -205,3 +205,41 @@ let ``IsometricCameraRig_ConfigureMapBounds_expands_stitched_pan_clamps_and_pres
         let legacyDefault = Interop.CameraMath.DefaultConfig().Bounds
         let legacyInset = insetBoundsMethod.Invoke(null, [| box (MapBounds.create -30.0f 30.0f -30.0f 30.0f); box 2.0f |]) :?> MapBounds
         Assert.Equal(legacyDefault, legacyInset))
+
+[<Fact>]
+let ``ISS_18_raid_start_focuses_camera_rig_on_squad_spawns_within_map_bounds`` () =
+    let repoRoot = findRepoRoot ()
+    let parishAssemblerText =
+        File.ReadAllText(Path.Combine(repoRoot, "src", "StayBehind", "Scripts", "World", "ParishSceneAssembler.cs"))
+    let raidAssemblerText =
+        File.ReadAllText(Path.Combine(repoRoot, "src", "StayBehind", "Scripts", "World", "RaidSceneAssembler.cs"))
+
+    Assert.Contains("FocusOnSquadSpawns(", parishAssemblerText)
+    Assert.Contains("FocusOnSquadSpawns(", raidAssemblerText)
+
+    withStayBehindAssembly (fun _ asm ->
+        let rigType = asm.GetType("StayBehind.Camera.IsometricCameraRig", throwOnError = true)
+        let focusMethod = rigType.GetMethod("FocusOnSquadSpawns", BindingFlags.Public ||| BindingFlags.Instance)
+        let computeMethod = rigType.GetMethod("ComputeFocusTarget", BindingFlags.Public ||| BindingFlags.Static)
+
+        Assert.NotNull(focusMethod)
+        Assert.NotNull(computeMethod)
+
+        let parishInset = MapBounds.create -88.0f 88.0f -118.0f 118.0f
+        let spawns: SoldierSpawnDto[] =
+            [| { Id = "s1"; Position = Vec3.create -64.0f 0.0f 82.0f }
+               { Id = "s2"; Position = Vec3.create -60.0f 0.0f 84.0f }
+               { Id = "s3"; Position = Vec3.create -64.0f 0.0f 88.0f }
+               { Id = "s4"; Position = Vec3.create -60.0f 0.0f 86.0f } |]
+
+        let centroid =
+            computeMethod.Invoke(null, [| box spawns; box (Vec3.create 0.0f 0.0f 0.0f); box parishInset |]) :?> Vec3
+        Assert.Equal(-62.0f, centroid.X, 4)
+        Assert.Equal(0.0f, centroid.Y, 4)
+        Assert.Equal(85.0f, centroid.Z, 4)
+
+        let fallback =
+            computeMethod.Invoke(null, [| box (Array.empty<SoldierSpawnDto>); box (Vec3.create -120.0f 1.5f 150.0f); box parishInset |]) :?> Vec3
+        Assert.Equal(-88.0f, fallback.X, 4)
+        Assert.Equal(0.0f, fallback.Y, 4)
+        Assert.Equal(118.0f, fallback.Z, 4))
