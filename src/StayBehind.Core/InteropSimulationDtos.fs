@@ -156,7 +156,9 @@ type PatrolMemberSnapshotDto =
       IsQrfMember: bool
       Suppression: float32
       IsPinned: bool
-      IsArmoured: bool }
+      IsArmoured: bool
+      IsSeekingRadioCover: bool
+      IsRadioCalling: bool }
 
 type QrfPhaseKind =
     | Dormant = 0

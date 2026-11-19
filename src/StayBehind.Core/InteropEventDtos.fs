@@ -32,6 +32,7 @@ type SimEventKind =
     | Pe8Armed = 26
     | ThermiteStarted = 27
     | FixtureDestroyed = 28
+    | RadioCallStarted = 29
 
 type TacticalFixtureStateKind =
     | Locked = 0

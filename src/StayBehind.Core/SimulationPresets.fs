@@ -337,7 +337,8 @@ module internal SimulationPresets =
                   Suppression = 0.0f
                   IsArmoured = false
                   PostAnchor = spawn.SpawnPosition
-                  InvestigateTarget = None })
+                  InvestigateTarget = None
+                  AlarmPhase = NoAlarm })
             |> Map.ofList
 
         { ElapsedSeconds = 0.0f

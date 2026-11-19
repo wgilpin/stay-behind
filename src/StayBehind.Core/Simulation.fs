@@ -7,7 +7,7 @@ module Simulation =
     open SimulationSoldiers
     open SimulationPatrolAlert
     open SimulationPatrolFallback
-    open SimulationCorpseAlert
+    open SimulationRadioAlarm
     open SimulationPatrol
 
     let DefaultBaseMoveSpeed = SimulationPresets.DefaultBaseMoveSpeed
@@ -351,8 +351,17 @@ module Simulation =
             let patrolPreparedForFallback, activeFallbackState, fallbackElapsedBeforeStep, _ =
                 prepareRunnersAndFallback stateAfterCommands state.IsPatrolRouted patrolAfterSoldierFire
 
+            let patrolPreparedForAlarm =
+                prepareAlarmPhases
+                    stateAfterCommands.EnableQrfTimer
+                    (QrfWave.effectiveState stateAfterCommands)
+                    effectiveSightRange
+                    input.Sensors
+                    lootNodesAfterGrenades
+                    patrolPreparedForFallback
+
             let steppedPatrolRaw =
-                patrolPreparedForFallback
+                patrolPreparedForAlarm
                 |> Map.map (fun _ memberState ->
                     stepPatrolMember
                         stateAfterCommands
@@ -487,22 +496,19 @@ module Simulation =
                 else
                     state.Outcome, finalSoldiers, bergenCacheAfterCommands, cachedLootAfterCommands, state.AbandonedFieldCache, state.BaseExposure, revEventsAfterPatrolFire
 
-            let patrolAfterDiscovery, lootNodesAfterDiscovery, nextRadioConfirmRaw, radioConfirmedNow, revEventsAfterDiscovery =
+            let patrolAfterDiscovery, lootNodesAfterDiscovery, radioConfirmedNow, revEventsAfterDiscovery =
                 if outcome = InProgress then
-                    stepCorpseDiscoveryAndCheckIns
-                        isParishRaid
+                    stepAlarmPhases
+                        stateAfterCommands
                         input.DeltaSeconds
-                        effectiveSightRange
                         stateAfterCommands.EnableQrfTimer
                         (QrfWave.effectiveState stateAfterCommands)
-                        state.LootNodes
-                        input.Sensors.Sightlines
+                        input.Sensors
                         finalPatrol
                         lootNodesAfterGrenades
-                        state.SiteRadioConfirmRemainingSeconds
                         revAllEvents
                 else
-                    finalPatrol, lootNodesAfterGrenades, None, false, revAllEvents
+                    finalPatrol, lootNodesAfterGrenades, false, revAllEvents
 
             let qrfStep =
                 QrfWave.stepQrf
@@ -520,11 +526,8 @@ module Simulation =
                     revEventsAfterPatrolFire
                     revEventsAfterDiscovery
 
-            let finalSiteRadioConfirm =
-                if qrfStep.QrfWaveState <> Dormant then
-                    None
-                else
-                    nextRadioConfirmRaw
+            let finalPatrolAfterQrf =
+                clearActiveRadioCallsIfQrfActive qrfStep.QrfWaveState qrfStep.Patrol
 
             let finalDrone =
                 steppedDrone
@@ -546,15 +549,15 @@ module Simulation =
                 Weather = weatherAfterCommands
                 Roe = roeAfterCommands
                 Soldiers = qrfStep.Soldiers
-                Patrol = qrfStep.Patrol
+                Patrol = finalPatrolAfterQrf
                 IsPatrolRouted = qrfStep.IsPatrolRouted
                 QrfRemainingSeconds = qrfStep.QrfRemainingSeconds
                 QrfWaveState = qrfStep.QrfWaveState
                 QrfWaveCount = qrfStep.QrfWaveCount
                 RemainingGarrisonReserve = qrfStep.RemainingGarrisonReserve
-                SiteRadioConfirmRemainingSeconds = finalSiteRadioConfirm
+                SiteRadioConfirmRemainingSeconds = None
                 AmbushAlertElapsedSeconds =
-                    stepAmbushAlertElapsed input.DeltaSeconds state.AmbushAlertElapsedSeconds wasAlertedBeforeShots qrfStep.Patrol
+                    stepAmbushAlertElapsed input.DeltaSeconds state.AmbushAlertElapsedSeconds wasAlertedBeforeShots finalPatrolAfterQrf
                 EscapedRunnerIds = escapedRunnerIdsAfterStep
                 PatrolFallbackState = nextFallbackState
                 FallbackElapsedSeconds = nextFallbackElapsed

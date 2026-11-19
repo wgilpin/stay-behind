@@ -120,7 +120,12 @@ let ``Comms_Fuel_and_GarrisonHQ_sabotage_apply_35s_delay_4_man_slow_waves_and_si
             Soldiers = baseRaid.Soldiers |> Map.map (fun _ s -> { s with Hp = 500 })
             Patrol =
                 baseRaid.Patrol
-                |> Map.map (fun _ m -> { m with Awareness = 1.0f; Posture = Engaging; KnownThreatPosition = Some(Vec3.create 0.0f 0.0f -30.0f) }) }
+                |> Map.map (fun _ m ->
+                    { m with
+                        Awareness = 1.0f
+                        Posture = Engaging
+                        KnownThreatPosition = Some(Vec3.create 0.0f 0.0f -30.0f)
+                        AlarmPhase = TransmittingRadio(m.Position, 0.2f) }) }
 
     let mkFixture (id: string) (kind: TacticalFixtureKind) (fstate: TacticalFixtureState) =
         NodeId id,

@@ -42,6 +42,7 @@
     <Compile Include="SimulationPatrolAlert.fs" />
     <Compile Include="SimulationPatrolFallback.fs" />
     <Compile Include="SimulationCorpseAlert.fs" />
+    <Compile Include="SimulationRadioAlarm.fs" />
     <Compile Include="SimulationPatrolModes.fs" />
     <Compile Include="SimulationPatrol.fs" />
     <Compile Include="Simulation.fs" />

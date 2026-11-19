@@ -424,7 +424,8 @@ let ``OperationSession_carries_over_expended_and_scavenged_grenades_and_RaidHost
                             Suppression = 0.0f
                             IsArmoured = false
                             PostAnchor = qrfPos
-                            InvestigateTarget = None }
+                            InvestigateTarget = None
+                            AlarmPhase = NoAlarm }
                           ActorId "patrol-qrf-w1-2",
                           { Id = ActorId "patrol-qrf-w1-2"
                             Position = Vec3.add qrfPos (Vec3.create 3.0f 0.0f 0.0f)
@@ -450,7 +451,8 @@ let ``OperationSession_carries_over_expended_and_scavenged_grenades_and_RaidHost
                             Suppression = 0.0f
                             IsArmoured = false
                             PostAnchor = Vec3.add qrfPos (Vec3.create 3.0f 0.0f 0.0f)
-                            InvestigateTarget = None } ] }
+                            InvestigateTarget = None
+                            AlarmPhase = NoAlarm } ] }
         let throwAtQrf = Interop.Step withQrf 0.8f [| PlayerCommandDto.ThrowGrenade("soldier-1", qrfPos) |] sensors
         let detonateQrf = Interop.Step throwAtQrf.State 0.85f Array.empty sensors
         let qrf1After = detonateQrf.Snapshot.Patrol |> Array.find (fun p -> p.Id = "patrol-qrf-w1-1")

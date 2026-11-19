@@ -191,7 +191,8 @@ module QrfWave =
                                   Suppression = 0.0f
                                   IsArmoured = true
                                   PostAnchor = pos
-                                  InvestigateTarget = None }
+                                  InvestigateTarget = None
+                                  AlarmPhase = NoAlarm }
                             Map.add id memberState acc)
                         patrol
                 nextPatrol, rng, spawnCount, Some entryPos
@@ -341,13 +342,7 @@ module QrfWave =
                         | ClaymoreDetonated _
                         | FixtureDestroyed(_, _, true) -> true
                         | _ -> false)
-                let patrolConfirmedThisStep =
-                    patrol
-                    |> Map.exists (fun _ m ->
-                        m.Hp > 0
-                        && m.Posture <> EscapedOffMap
-                        && (m.Awareness >= 1.0f || m.Posture = Engaging))
-                if shotFiredThisStep || patrolConfirmedThisStep || radioConfirmedThisStep then
+                if shotFiredThisStep || radioConfirmedThisStep then
                     let isParish = ParishIds.isParishSiteId state.SiteId
                     let baseDuration =
                         if isParish then

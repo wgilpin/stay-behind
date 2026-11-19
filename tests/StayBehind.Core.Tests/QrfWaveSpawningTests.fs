@@ -77,16 +77,24 @@ let ``Core_files_stay_under_750_lines_and_QrfWave_module_exposes_Dormant_Countdo
             Patrol =
                 raid.Patrol
                 |> Map.change (ActorId "patrol-1") (Option.map (fun m -> { m with Awareness = 1.0f; Posture = Engaging })) }
-    let countdownStep = Interop.Step alerted 0.25f Array.empty (SensorSnapshotDto(Array.empty))
-    Assert.Contains(countdownStep.Events, fun e -> e.Kind = SimEventKind.QrfTriggered)
-    match countdownStep.State.QrfWaveState with
+    let mutable curCountdown = alerted
+    let countdownEvents = ResizeArray<SimEventDto>()
+    for _ in 1 .. 20 do
+        if curCountdown.QrfWaveState = Dormant then
+            let s = Interop.Step curCountdown 0.25f Array.empty (SensorSnapshotDto(Array.empty))
+            countdownEvents.AddRange(s.Events)
+            curCountdown <- s.State
+    Assert.Contains(countdownEvents, fun e -> e.Kind = SimEventKind.RadioCallStarted)
+    Assert.Contains(countdownEvents, fun e -> e.Kind = SimEventKind.QrfTriggered)
+    let countdownSnap = Interop.ToSnapshot curCountdown
+    match curCountdown.QrfWaveState with
     | Countdown rem -> Assert.InRange(rem, 119.5f, 120.5f)
     | other -> Assert.Fail($"Expected Countdown, got {other}")
-    Assert.Equal(QrfPhaseKind.Countdown, countdownStep.Snapshot.QrfPhase)
-    Assert.False(countdownStep.Snapshot.IsQrfWaveActive)
+    Assert.Equal(QrfPhaseKind.Countdown, countdownSnap.QrfPhase)
+    Assert.False(countdownSnap.IsQrfWaveActive)
 
     let nearZero =
-        { countdownStep.State with
+        { curCountdown with
             QrfWaveState = Countdown 0.2f
             QrfRemainingSeconds = Some 0.2f }
     let wave1Step = Interop.Step nearZero 0.3f Array.empty (SensorSnapshotDto(Array.empty))

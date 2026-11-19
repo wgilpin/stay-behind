@@ -176,9 +176,10 @@ module SabotageFixtures =
         && m.Posture <> Engaging
         && m.Posture <> Investigating
         && m.Awareness < 1.0f
+        && m.AlarmPhase = NoAlarm
 
-    /// Post-step: a patrol member with a cone sightline to a burning or wrecked fixture investigates it,
-    /// and the delayed site radio call (the corpse-discovery radio window) starts when the QRF is dormant.
+    /// Post-step: a patrol member with a cone sightline to a burning or wrecked fixture alerts mates
+    /// and enters SeekingRadioCover when QRF is still Dormant.
     let spotBurning (sightlines: Map<ActorId * ActorId, SightlineSample>) (state: SimulationState) : SimulationState =
         if state.Outcome <> InProgress || Map.isEmpty sightlines then
             state
@@ -218,18 +219,28 @@ module SabotageFixtures =
                         MoveTarget = Some pos
                         InvestigateTarget = Some(pos, Acoustics.DefaultInvestigateDurationSeconds)
                         Facing = SimulationPresets.directionXZ m.Position pos m.Facing }
+                let canStartRadio =
+                    state.EnableQrfTimer && state.QrfWaveState = Dormant && state.QrfRemainingSeconds.IsNone
+                let seekRadioCover (m: PatrolMemberState) =
+                    { m with
+                        Posture = Engaging
+                        Awareness = max m.Awareness 1.0f
+                        Cover = None
+                        Stance = SoldierStance.Kneeling
+                        DwellRemainingSeconds = 0.0f
+                        MoveTarget = None
+                        InvestigateTarget = None
+                        KnownThreatPosition = Some pos
+                        Facing = SimulationPresets.directionXZ m.Position pos m.Facing
+                        AlarmPhase = SeekingRadioCover(pos, None, 0.4f) }
                 let patrol =
                     state.Patrol
                     |> Map.map (fun pid m ->
                         if not (canRespond m) then m
-                        elif pid = observerId then investigate m
+                        elif pid = observerId then
+                            if canStartRadio then seekRadioCover m else investigate m
                         elif not m.IsQrfMember
                              && Vec3.distance (Vec3.flattenXZ m.Position) (Vec3.flattenXZ observer.Position) <= Ai.MateAlertRadius then
                             investigate m
                         else m)
-                let radio =
-                    if state.EnableQrfTimer && state.QrfWaveState = Dormant && state.QrfRemainingSeconds.IsNone then
-                        state.SiteRadioConfirmRemainingSeconds |> Option.orElse (Some Acoustics.SiteRadioConfirmSeconds)
-                    else
-                        state.SiteRadioConfirmRemainingSeconds
-                { state with Patrol = patrol; SiteRadioConfirmRemainingSeconds = radio }
+                { state with Patrol = patrol; SiteRadioConfirmRemainingSeconds = None }

@@ -348,15 +348,22 @@ let ``Parish_raid_bridge_hydrates_25s_muster_and_presents_8_man_Garrison_QRF_wav
                             KnownThreatPosition = Some mapDef.GarrisonQrfAnchor })) }
 
         let emptySensors = SensorSnapshotDto(Array.empty, Array.empty)
-        let triggerStep = Interop.Step alerted 0.25f Array.empty emptySensors
-        Assert.Contains(triggerStep.Events, fun e -> e.Kind = SimEventKind.QrfTriggered)
-        match triggerStep.State.QrfWaveState with
+        let mutable curTrigger = alerted
+        let triggerEvents = ResizeArray<SimEventDto>()
+        for _ in 1 .. 20 do
+            if curTrigger.QrfWaveState = Dormant then
+                let s = Interop.Step curTrigger 0.25f Array.empty emptySensors
+                triggerEvents.AddRange(s.Events)
+                curTrigger <- s.State
+        Assert.Contains(triggerEvents, fun e -> e.Kind = SimEventKind.RadioCallStarted)
+        Assert.Contains(triggerEvents, fun e -> e.Kind = SimEventKind.QrfTriggered)
+        match curTrigger.QrfWaveState with
         | Countdown rem -> Assert.InRange(rem, 24.5f, 25.0f)
         | other -> Assert.Fail($"Expected 25s Countdown on hydrated parish raid, got {other}")
 
         // Advance muster countdown -> Wave 1 spawns 8 armoured troopers at GarrisonQrfAnchor
         let waveReady =
-            { triggerStep.State with
+            { curTrigger with
                 QrfWaveState = Countdown 0.1f
                 QrfRemainingSeconds = Some 0.1f }
         let waveStep = Interop.Step waveReady 0.2f Array.empty emptySensors

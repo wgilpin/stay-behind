@@ -133,7 +133,8 @@ module SortieResolution =
         | ClaymoreDetonated _
         | Pe8Armed _
         | ThermiteStarted _
-        | FixtureDestroyed _ -> true
+        | FixtureDestroyed _
+        | RadioCallStarted _ -> true
 
     let finalizeStepActivity (state: SimulationState) (events: SimEvent list) : SimulationState =
         let nextHasActivity = state.HasSortieActivity || List.exists isMaterialSortieEvent events
