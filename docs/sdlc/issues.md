@@ -129,3 +129,12 @@ From the DC-10 playtest. Patrols surround the mast, so there is no way to plant 
 **Lands in:** epic-08-sortie-scrub-and-extraction-tiers
 
 Extracting immediately at `BaseEntranceZone` (`Simulation.fs`, `OperationRaidFold.fs`, `TacticalHud.Panels.cs`, `CombatAudioPresenter.cs`) triggers `MISSION COMPLETE — EXTRACTED` with `sting_mission_victory.wav` and advances `op.Day` with zero overnight hunger/cold cost. Require `"Confirm scrub sortie"` on untouched woodland exits without advancing `op.Day`, and split extraction presentation across `SORTIE SCRUBBED — RETURNED TO HIDEOUT`, `WITHDRAWN TO HIDEOUT`, and `MISSION COMPLETE — EXTRACTED`.
+
+
+## ISS-16 — Split OperationRaidFold.fs by extracting parish raid-fold persistence into ParishFold.fs
+
+**Raised:** 2026-11-19
+**Status:** open
+**Lands in:** unplanned
+
+From `epic-01-parish-blueprint-core` review (`pass with follow-ups`). `src/StayBehind.Core/OperationRaidFold.fs` grew from `491` to `515` lines without being split (`architecture.md` line 12 calls for splitting touched over-cap files on first touch); extract parish raid-fold persistence into `ParishFold.fs` before adding Phase 02 parish persistence logic.
