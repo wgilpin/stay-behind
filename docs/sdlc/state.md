@@ -23,7 +23,7 @@ Updated: 2026-11-19
 
 - [ ] 01-seeded-parish-canvas — in progress
   - [x] epic-01-parish-blueprint-core — merged 2026-11-19
-  - [ ] epic-02-parish-session-planner — pending
+  - [x] epic-02-parish-session-planner — reviewed 2026-11-19
   - [ ] epic-03-parish-canvas-assembly — pending
 
 - [ ] 02-fog-and-recce — pending

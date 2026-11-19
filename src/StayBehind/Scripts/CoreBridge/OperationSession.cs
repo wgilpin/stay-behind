@@ -1,4 +1,5 @@
 using Godot;
+using Microsoft.FSharp.Core;
 using StayBehind.Core;
 using System.Collections.Generic;
 
@@ -8,7 +9,7 @@ namespace StayBehind.CoreBridge;
 /// Pure C# campaign state coordinator wrapped by the Godot <see cref="OperationSession"/> autoload
 /// so campaign day transitions and raid queueing can be exercised deterministically in tests.
 /// </summary>
-public sealed class OperationSessionCoordinator
+public sealed partial class OperationSessionCoordinator
 {
     public const string HideoutScenePath = "res://Scenes/Ui/HideoutScreen.tscn";
     public const string FarmsteadScenePath = "res://Scenes/Maps/FarmsteadSlice1.tscn";
@@ -17,6 +18,7 @@ public sealed class OperationSessionCoordinator
 
     private OperationState _operationState;
     private SimulationState _pendingRaidState;
+    private bool _isParishCampaign;
 
     public OperationSessionCoordinator()
         : this(null)
@@ -26,6 +28,17 @@ public sealed class OperationSessionCoordinator
     public OperationSessionCoordinator(OperationState initialOperation)
     {
         _operationState = initialOperation ?? Interop.CreateNewOperation();
+        _isParishCampaign = OptionModule.IsSome(_operationState.Parish);
+    }
+
+    public static OperationSessionCoordinator CreateParish()
+    {
+        return new OperationSessionCoordinator(Interop.CreateNewParishOperation());
+    }
+
+    public static OperationSessionCoordinator CreateParishWithSeed(uint seed)
+    {
+        return new OperationSessionCoordinator(Interop.CreateNewParishOperationWithSeed(seed));
     }
 
     public OperationState CurrentOperation => _operationState;
@@ -33,6 +46,8 @@ public sealed class OperationSessionCoordinator
     public OperationSnapshotDto CurrentSnapshot => Interop.ToOperationSnapshot(_operationState);
 
     public bool HasPendingRaid => _pendingRaidState != null;
+
+    public bool IsParishOperation => CurrentSnapshot.IsParishOperation;
 
     public bool IsOperationActive => CurrentSnapshot.Outcome == OperationOutcomeKind.Active;
 
@@ -52,233 +67,60 @@ public sealed class OperationSessionCoordinator
 
     public string TargetRecipePath => CurrentSnapshot.TargetRecipePath;
 
-    public OperationSnapshotDto RestDayColdAndDark()
+    public bool TryGetParishBlueprint(out ParishBlueprintDto blueprint)
     {
-        _operationState = Interop.StepHideoutColdRest(_operationState);
-        return CurrentSnapshot;
+        return Interop.TryGetParishBlueprint(_operationState, out blueprint);
     }
 
-    public OperationSnapshotDto StepHideoutDay(HideoutDayPlan plan)
-    {
-        _operationState = Interop.StepHideoutDay(plan, _operationState);
-        return CurrentSnapshot;
-    }
-
-    public OperationSnapshotDto StepHideoutDay(bool cookHotMeal, bool dryKit, bool chargeDrone)
-    {
-        return StepHideoutDay(Interop.CreateHideoutDayPlan(cookHotMeal, dryKit, chargeDrone));
-    }
+    public OperationSnapshotDto RestDayColdAndDark() => SetOperationState(Interop.StepHideoutColdRest(_operationState));
+    public OperationSnapshotDto StepHideoutDay(HideoutDayPlan plan) => SetOperationState(Interop.StepHideoutDay(plan, _operationState));
+    public OperationSnapshotDto StepHideoutDay(bool cookHotMeal, bool dryKit, bool chargeDrone) =>
+        StepHideoutDay(Interop.CreateHideoutDayPlan(cookHotMeal, dryKit, chargeDrone));
 
     public OperationSnapshotDto StepHideoutDay(
         bool cookHotMeal,
         bool dryKit,
         bool chargeDrone,
         IReadOnlyList<string> treatSoldierIds,
-        RadioMode radioMode)
+        RadioMode radioMode) =>
+        StepHideoutDay(Interop.CreateHideoutDayPlanWithMedicalAndRadio(cookHotMeal, dryKit, chargeDrone, treatSoldierIds, radioMode));
+
+    public HideoutDayPlanPreviewDto PreviewHideoutDayPlan(HideoutDayPlan plan) => Interop.PreviewHideoutDayPlan(plan, _operationState);
+    public OperationSnapshotDto RelocateHideout() => SetOperationState(Interop.RelocateHideout(_operationState));
+
+    public OperationSnapshotDto StartNewOperation() =>
+        SetOperationState(_isParishCampaign ? Interop.CreateNewParishOperation() : Interop.CreateNewOperation(), clearPending: true);
+
+    public OperationSnapshotDto StartNewParishOperation()
     {
-        return StepHideoutDay(
-            Interop.CreateHideoutDayPlanWithMedicalAndRadio(
-                cookHotMeal,
-                dryKit,
-                chargeDrone,
-                treatSoldierIds,
-                radioMode));
+        _isParishCampaign = true;
+        return SetOperationState(Interop.CreateNewParishOperation(), clearPending: true);
     }
 
-    public HideoutDayPlanPreviewDto PreviewHideoutDayPlan(HideoutDayPlan plan)
+    public OperationSnapshotDto StartNewParishOperationWithSeed(uint seed)
     {
-        return Interop.PreviewHideoutDayPlan(plan, _operationState);
+        _isParishCampaign = true;
+        return SetOperationState(Interop.CreateNewParishOperationWithSeed(seed), clearPending: true);
     }
 
-    public OperationSnapshotDto RelocateHideout()
+    public OperationSnapshotDto StartNewLegacyOperation()
     {
-        _operationState = Interop.RelocateHideout(_operationState);
-        return CurrentSnapshot;
+        _isParishCampaign = false;
+        return SetOperationState(Interop.CreateNewOperation(), clearPending: true);
     }
 
-    public OperationSnapshotDto StartNewOperation()
-    {
-        _operationState = Interop.CreateNewOperation();
-        _pendingRaidState = null;
-        return CurrentSnapshot;
-    }
+    public OperationSnapshotDto SelectTargetSite(RaidSiteKind site) => SetOperationState(Interop.SelectTargetSite(_operationState, site));
+    public OperationSnapshotDto SelectTargetSiteById(string siteId) => SetOperationState(Interop.SelectTargetSiteById(_operationState, siteId));
+    public OperationSnapshotDto CycleTargetSite() => SetOperationState(Interop.CycleTargetSite(_operationState));
 
-    public OperationSnapshotDto ToggleSoldierCalibre(string actorId)
+    private OperationSnapshotDto SetOperationState(OperationState next, bool clearPending = false)
     {
-        if (!string.IsNullOrWhiteSpace(actorId))
+        _operationState = next;
+        if (clearPending)
         {
-            _operationState = Interop.ToggleSoldierCalibre(actorId, _operationState);
+            _pendingRaidState = null;
         }
 
-        return CurrentSnapshot;
-    }
-
-    public OperationSnapshotDto ToggleSoldierCalibre(int slotIndex)
-    {
-        var roster = CurrentSnapshot.Roster;
-        if (slotIndex >= 0 && slotIndex < roster.Length)
-        {
-            _operationState = Interop.ToggleSoldierCalibre(roster[slotIndex].Id, _operationState);
-        }
-
-        return CurrentSnapshot;
-    }
-
-    public OperationSnapshotDto AssignSoldierPrimaryWeapon(string actorId, PrimaryWeaponKind weapon)
-    {
-        if (!string.IsNullOrWhiteSpace(actorId))
-        {
-            _operationState = Interop.AssignSoldierPrimaryWeapon(actorId, weapon, _operationState);
-        }
-
-        return CurrentSnapshot;
-    }
-
-    public OperationSnapshotDto CycleSoldierPrimaryWeapon(string actorId)
-    {
-        if (!string.IsNullOrWhiteSpace(actorId))
-        {
-            _operationState = Interop.CycleSoldierPrimaryWeapon(actorId, _operationState);
-        }
-
-        return CurrentSnapshot;
-    }
-
-    public OperationSnapshotDto CycleSlotPrimaryWeapon(int slotIndex)
-    {
-        var roster = CurrentSnapshot.Roster;
-        return slotIndex >= 0 && slotIndex < roster.Length
-            ? CycleSoldierPrimaryWeapon(roster[slotIndex].Id)
-            : CurrentSnapshot;
-    }
-
-    public OperationSnapshotDto AssignSoldierSidearm(string actorId, bool equip)
-    {
-        if (!string.IsNullOrWhiteSpace(actorId))
-        {
-            _operationState = Interop.AssignSoldierSidearm(actorId, equip, _operationState);
-        }
-
-        return CurrentSnapshot;
-    }
-
-    public OperationSnapshotDto ToggleSoldierSidearm(string actorId)
-    {
-        if (!string.IsNullOrWhiteSpace(actorId))
-        {
-            _operationState = Interop.ToggleSoldierSidearm(actorId, _operationState);
-        }
-
-        return CurrentSnapshot;
-    }
-
-    public OperationSnapshotDto ToggleSlotSidearm(int slotIndex)
-    {
-        var roster = CurrentSnapshot.Roster;
-        return slotIndex >= 0 && slotIndex < roster.Length
-            ? ToggleSoldierSidearm(roster[slotIndex].Id)
-            : CurrentSnapshot;
-    }
-
-    public OperationSnapshotDto AssignSoldierDagger(string actorId, bool equip)
-    {
-        if (!string.IsNullOrWhiteSpace(actorId))
-        {
-            _operationState = Interop.AssignSoldierDagger(actorId, equip, _operationState);
-        }
-
-        return CurrentSnapshot;
-    }
-
-    public OperationSnapshotDto ToggleSoldierDagger(string actorId)
-    {
-        if (!string.IsNullOrWhiteSpace(actorId))
-        {
-            _operationState = Interop.ToggleSoldierDagger(actorId, _operationState);
-        }
-
-        return CurrentSnapshot;
-    }
-
-    public OperationSnapshotDto ToggleSlotDagger(int slotIndex)
-    {
-        var roster = CurrentSnapshot.Roster;
-        return slotIndex >= 0 && slotIndex < roster.Length
-            ? ToggleSoldierDagger(roster[slotIndex].Id)
-            : CurrentSnapshot;
-    }
-
-    public OperationSnapshotDto AssignSoldierEntryTool(string actorId, EntryToolKind tool)
-    {
-        if (!string.IsNullOrWhiteSpace(actorId))
-        {
-            _operationState = Interop.AssignSoldierEntryTool(actorId, tool, _operationState);
-        }
-
-        return CurrentSnapshot;
-    }
-
-    public OperationSnapshotDto CycleSoldierEntryTool(string actorId)
-    {
-        if (!string.IsNullOrWhiteSpace(actorId))
-        {
-            _operationState = Interop.CycleSoldierEntryTool(actorId, _operationState);
-        }
-
-        return CurrentSnapshot;
-    }
-
-    public OperationSnapshotDto CycleSlotEntryTool(int slotIndex)
-    {
-        var roster = CurrentSnapshot.Roster;
-        return slotIndex >= 0 && slotIndex < roster.Length
-            ? CycleSoldierEntryTool(roster[slotIndex].Id)
-            : CurrentSnapshot;
-    }
-
-    public OperationSnapshotDto AdjustSoldierOrdnance(string actorId, LoadoutOrdnanceKind kind, int delta)
-    {
-        if (!string.IsNullOrWhiteSpace(actorId))
-        {
-            _operationState = Interop.AdjustSoldierOrdnance(actorId, kind, delta, _operationState);
-        }
-
-        return CurrentSnapshot;
-    }
-
-    public OperationSnapshotDto CycleSoldierOrdnance(string actorId)
-    {
-        if (!string.IsNullOrWhiteSpace(actorId))
-        {
-            _operationState = Interop.CycleSoldierOrdnance(actorId, _operationState);
-        }
-
-        return CurrentSnapshot;
-    }
-
-    public OperationSnapshotDto CycleSlotOrdnance(int slotIndex)
-    {
-        var roster = CurrentSnapshot.Roster;
-        return slotIndex >= 0 && slotIndex < roster.Length
-            ? CycleSoldierOrdnance(roster[slotIndex].Id)
-            : CurrentSnapshot;
-    }
-
-    public OperationSnapshotDto SelectTargetSite(RaidSiteKind site)
-    {
-        _operationState = Interop.SelectTargetSite(_operationState, site);
-        return CurrentSnapshot;
-    }
-
-    public OperationSnapshotDto SelectTargetSiteById(string siteId)
-    {
-        _operationState = Interop.SelectTargetSiteById(_operationState, siteId);
-        return CurrentSnapshot;
-    }
-
-    public OperationSnapshotDto CycleTargetSite()
-    {
-        _operationState = Interop.CycleTargetSite(_operationState);
         return CurrentSnapshot;
     }
 
@@ -312,7 +154,8 @@ public sealed class OperationSessionCoordinator
             return FarmsteadScenePath;
         }
 
-        if (!string.IsNullOrEmpty(snapshot.TargetRecipePath)
+        if (snapshot.IsParishOperation
+            || !string.IsNullOrEmpty(snapshot.TargetRecipePath)
             || string.Equals(snapshot.TargetSiteId, SiteManifestModule.WoodlandApproachId, System.StringComparison.OrdinalIgnoreCase))
         {
             return RaidHostScenePath;
@@ -362,6 +205,17 @@ public sealed class OperationSessionCoordinator
         return Interop.BeginRaidWithMap(_operationState, mapDefinition);
     }
 
+    public SimulationState ConsumeOrBeginParishRaid(RaidMapDefinitionDto mapDefinition)
+    {
+        if (_pendingRaidState == null || !IsParishOperation)
+        {
+            return null;
+        }
+
+        _pendingRaidState = null;
+        return Interop.BeginRaidWithMap(_operationState, mapDefinition);
+    }
+
     public OperationSnapshotDto ResolveRaid(SimulationState finishedRaid)
     {
         if (finishedRaid != null)
@@ -389,33 +243,24 @@ public partial class OperationSession : Node
 
     public static OperationSession Instance { get; private set; }
 
-    private readonly OperationSessionCoordinator _coordinator = new();
+    private readonly OperationSessionCoordinator _coordinator = OperationSessionCoordinator.CreateParish();
 
     public OperationSessionCoordinator Coordinator => _coordinator;
-
     public OperationState CurrentOperation => _coordinator.CurrentOperation;
-
     public OperationSnapshotDto CurrentSnapshot => _coordinator.CurrentSnapshot;
-
     public bool HasPendingRaid => _coordinator.HasPendingRaid;
-
+    public bool IsParishOperation => _coordinator.IsParishOperation;
     public bool IsOperationActive => _coordinator.IsOperationActive;
-
     public int ParishAlert => _coordinator.ParishAlert;
-
     public int HideoutCompromise => _coordinator.HideoutCompromise;
-
     public int ExpectedPatrolCount => _coordinator.ExpectedPatrolCount;
-
     public int ExpectedQrfSeconds => _coordinator.ExpectedQrfSeconds;
-
     public float DroneCharge => _coordinator.DroneCharge;
-
     public bool WasForcedBugOut => _coordinator.WasForcedBugOut;
-
     public string TargetSiteId => _coordinator.TargetSiteId;
-
     public string TargetRecipePath => _coordinator.TargetRecipePath;
+
+    public bool TryGetParishBlueprint(out ParishBlueprintDto blueprint) => _coordinator.TryGetParishBlueprint(out blueprint);
 
     public override void _EnterTree()
     {
@@ -430,226 +275,36 @@ public partial class OperationSession : Node
         }
     }
 
-    public OperationSnapshotDto RestDayColdAndDark()
-    {
-        var snapshot = _coordinator.RestDayColdAndDark();
-        NotifyChanged();
-        return snapshot;
-    }
-
-    public OperationSnapshotDto StepHideoutDay(HideoutDayPlan plan)
-    {
-        var snapshot = _coordinator.StepHideoutDay(plan);
-        NotifyChanged();
-        return snapshot;
-    }
-
-    public OperationSnapshotDto StepHideoutDay(bool cookHotMeal, bool dryKit, bool chargeDrone)
-    {
-        var snapshot = _coordinator.StepHideoutDay(cookHotMeal, dryKit, chargeDrone);
-        NotifyChanged();
-        return snapshot;
-    }
+    public OperationSnapshotDto RestDayColdAndDark() => NotifySnapshot(_coordinator.RestDayColdAndDark());
+    public OperationSnapshotDto StepHideoutDay(HideoutDayPlan plan) => NotifySnapshot(_coordinator.StepHideoutDay(plan));
+    public OperationSnapshotDto StepHideoutDay(bool cookHotMeal, bool dryKit, bool chargeDrone) => NotifySnapshot(_coordinator.StepHideoutDay(cookHotMeal, dryKit, chargeDrone));
 
     public OperationSnapshotDto StepHideoutDay(
         bool cookHotMeal,
         bool dryKit,
         bool chargeDrone,
         IReadOnlyList<string> treatSoldierIds,
-        RadioMode radioMode)
-    {
-        var snapshot = _coordinator.StepHideoutDay(cookHotMeal, dryKit, chargeDrone, treatSoldierIds, radioMode);
-        NotifyChanged();
-        return snapshot;
-    }
+        RadioMode radioMode) =>
+        NotifySnapshot(_coordinator.StepHideoutDay(cookHotMeal, dryKit, chargeDrone, treatSoldierIds, radioMode));
 
-    public HideoutDayPlanPreviewDto PreviewHideoutDayPlan(HideoutDayPlan plan)
-    {
-        return _coordinator.PreviewHideoutDayPlan(plan);
-    }
+    public HideoutDayPlanPreviewDto PreviewHideoutDayPlan(HideoutDayPlan plan) => _coordinator.PreviewHideoutDayPlan(plan);
+    public OperationSnapshotDto RelocateHideout() => NotifySnapshot(_coordinator.RelocateHideout());
+    public OperationSnapshotDto StartNewOperation() => NotifySnapshot(_coordinator.StartNewOperation());
+    public OperationSnapshotDto StartNewParishOperation() => NotifySnapshot(_coordinator.StartNewParishOperation());
+    public OperationSnapshotDto StartNewParishOperationWithSeed(uint seed) => NotifySnapshot(_coordinator.StartNewParishOperationWithSeed(seed));
+    public OperationSnapshotDto SelectTargetSite(RaidSiteKind site) => NotifySnapshot(_coordinator.SelectTargetSite(site));
+    public OperationSnapshotDto SelectTargetSiteById(string siteId) => NotifySnapshot(_coordinator.SelectTargetSiteById(siteId));
+    public OperationSnapshotDto CycleTargetSite() => NotifySnapshot(_coordinator.CycleTargetSite());
 
-    public OperationSnapshotDto RelocateHideout()
-    {
-        var snapshot = _coordinator.RelocateHideout();
-        NotifyChanged();
-        return snapshot;
-    }
-
-    public OperationSnapshotDto StartNewOperation()
-    {
-        var snapshot = _coordinator.StartNewOperation();
-        NotifyChanged();
-        return snapshot;
-    }
-
-    public OperationSnapshotDto ToggleSoldierCalibre(string actorId)
-    {
-        var snapshot = _coordinator.ToggleSoldierCalibre(actorId);
-        NotifyChanged();
-        return snapshot;
-    }
-
-    public OperationSnapshotDto ToggleSoldierCalibre(int slotIndex)
-    {
-        var snapshot = _coordinator.ToggleSoldierCalibre(slotIndex);
-        NotifyChanged();
-        return snapshot;
-    }
-
-    public OperationSnapshotDto AssignSoldierPrimaryWeapon(string actorId, PrimaryWeaponKind weapon)
-    {
-        var snapshot = _coordinator.AssignSoldierPrimaryWeapon(actorId, weapon);
-        NotifyChanged();
-        return snapshot;
-    }
-
-    public OperationSnapshotDto CycleSoldierPrimaryWeapon(string actorId)
-    {
-        var snapshot = _coordinator.CycleSoldierPrimaryWeapon(actorId);
-        NotifyChanged();
-        return snapshot;
-    }
-
-    public OperationSnapshotDto CycleSlotPrimaryWeapon(int slotIndex)
-    {
-        var snapshot = _coordinator.CycleSlotPrimaryWeapon(slotIndex);
-        NotifyChanged();
-        return snapshot;
-    }
-
-    public OperationSnapshotDto AssignSoldierSidearm(string actorId, bool equip)
-    {
-        var snapshot = _coordinator.AssignSoldierSidearm(actorId, equip);
-        NotifyChanged();
-        return snapshot;
-    }
-
-    public OperationSnapshotDto ToggleSoldierSidearm(string actorId)
-    {
-        var snapshot = _coordinator.ToggleSoldierSidearm(actorId);
-        NotifyChanged();
-        return snapshot;
-    }
-
-    public OperationSnapshotDto ToggleSlotSidearm(int slotIndex)
-    {
-        var snapshot = _coordinator.ToggleSlotSidearm(slotIndex);
-        NotifyChanged();
-        return snapshot;
-    }
-
-    public OperationSnapshotDto AssignSoldierDagger(string actorId, bool equip)
-    {
-        var snapshot = _coordinator.AssignSoldierDagger(actorId, equip);
-        NotifyChanged();
-        return snapshot;
-    }
-
-    public OperationSnapshotDto ToggleSoldierDagger(string actorId)
-    {
-        var snapshot = _coordinator.ToggleSoldierDagger(actorId);
-        NotifyChanged();
-        return snapshot;
-    }
-
-    public OperationSnapshotDto ToggleSlotDagger(int slotIndex)
-    {
-        var snapshot = _coordinator.ToggleSlotDagger(slotIndex);
-        NotifyChanged();
-        return snapshot;
-    }
-
-    public OperationSnapshotDto AssignSoldierEntryTool(string actorId, EntryToolKind tool)
-    {
-        var snapshot = _coordinator.AssignSoldierEntryTool(actorId, tool);
-        NotifyChanged();
-        return snapshot;
-    }
-
-    public OperationSnapshotDto CycleSoldierEntryTool(string actorId)
-    {
-        var snapshot = _coordinator.CycleSoldierEntryTool(actorId);
-        NotifyChanged();
-        return snapshot;
-    }
-
-    public OperationSnapshotDto CycleSlotEntryTool(int slotIndex)
-    {
-        var snapshot = _coordinator.CycleSlotEntryTool(slotIndex);
-        NotifyChanged();
-        return snapshot;
-    }
-
-    public OperationSnapshotDto AdjustSoldierOrdnance(string actorId, LoadoutOrdnanceKind kind, int delta)
-    {
-        var snapshot = _coordinator.AdjustSoldierOrdnance(actorId, kind, delta);
-        NotifyChanged();
-        return snapshot;
-    }
-
-    public OperationSnapshotDto CycleSoldierOrdnance(string actorId)
-    {
-        var snapshot = _coordinator.CycleSoldierOrdnance(actorId);
-        NotifyChanged();
-        return snapshot;
-    }
-
-    public OperationSnapshotDto CycleSlotOrdnance(int slotIndex)
-    {
-        var snapshot = _coordinator.CycleSlotOrdnance(slotIndex);
-        NotifyChanged();
-        return snapshot;
-    }
-
-    public OperationSnapshotDto SelectTargetSite(RaidSiteKind site)
-    {
-        var snapshot = _coordinator.SelectTargetSite(site);
-        NotifyChanged();
-        return snapshot;
-    }
-
-    public OperationSnapshotDto SelectTargetSiteById(string siteId)
-    {
-        var snapshot = _coordinator.SelectTargetSiteById(siteId);
-        NotifyChanged();
-        return snapshot;
-    }
-
-    public OperationSnapshotDto CycleTargetSite()
-    {
-        var snapshot = _coordinator.CycleTargetSite();
-        NotifyChanged();
-        return snapshot;
-    }
-
-    public static string ResolveRaidScenePath(RaidSiteKind site)
-    {
-        return OperationSessionCoordinator.ResolveRaidScenePath(site);
-    }
-
-    public static string ResolveRaidScenePathForSiteId(string siteId)
-    {
-        return OperationSessionCoordinator.ResolveRaidScenePathForSiteId(siteId);
-    }
-
-    public static string ResolveRaidScenePathForSnapshot(OperationSnapshotDto snapshot)
-    {
-        return OperationSessionCoordinator.ResolveRaidScenePathForSnapshot(snapshot);
-    }
-
-    public string ResolveTargetRaidScenePath()
-    {
-        return _coordinator.ResolveTargetRaidScenePath();
-    }
-
-    public SimulationState QueueRaid()
-    {
-        return _coordinator.QueueRaid();
-    }
+    public static string ResolveRaidScenePath(RaidSiteKind site) => OperationSessionCoordinator.ResolveRaidScenePath(site);
+    public static string ResolveRaidScenePathForSiteId(string siteId) => OperationSessionCoordinator.ResolveRaidScenePathForSiteId(siteId);
+    public static string ResolveRaidScenePathForSnapshot(OperationSnapshotDto snapshot) => OperationSessionCoordinator.ResolveRaidScenePathForSnapshot(snapshot);
+    public string ResolveTargetRaidScenePath() => _coordinator.ResolveTargetRaidScenePath();
+    public SimulationState QueueRaid() => _coordinator.QueueRaid();
 
     public bool QueueCampaignRaidForSite(string siteId)
     {
-        _coordinator.StartNewOperation();
+        _coordinator.StartNewLegacyOperation();
         if (!string.IsNullOrWhiteSpace(siteId))
         {
             _coordinator.SelectTargetSiteById(siteId);
@@ -676,15 +331,9 @@ public partial class OperationSession : Node
         return true;
     }
 
-    public SimulationState ConsumePendingRaid()
-    {
-        return _coordinator.ConsumePendingRaid();
-    }
-
-    public SimulationState ConsumeOrBeginRaidForMap(RaidMapDefinitionDto mapDefinition)
-    {
-        return _coordinator.ConsumeOrBeginRaidForMap(mapDefinition);
-    }
+    public SimulationState ConsumePendingRaid() => _coordinator.ConsumePendingRaid();
+    public SimulationState ConsumeOrBeginRaidForMap(RaidMapDefinitionDto mapDefinition) => _coordinator.ConsumeOrBeginRaidForMap(mapDefinition);
+    public SimulationState ConsumeOrBeginParishRaid(RaidMapDefinitionDto mapDefinition) => _coordinator.ConsumeOrBeginParishRaid(mapDefinition);
 
     public OperationSnapshotDto ResolveRaid(SimulationState finishedRaid)
     {
@@ -699,6 +348,12 @@ public partial class OperationSession : Node
         {
             GetTree()?.ChangeSceneToFile(scenePath);
         }
+    }
+
+    private OperationSnapshotDto NotifySnapshot(OperationSnapshotDto snapshot)
+    {
+        NotifyChanged();
+        return snapshot;
     }
 
     private void NotifyChanged()

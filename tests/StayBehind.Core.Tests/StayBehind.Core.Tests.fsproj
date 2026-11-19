@@ -103,6 +103,7 @@
     <Compile Include="HideoutHatchTests.fs" />
     <Compile Include="SortieScrubAndExtractionTiersTests.fs" />
     <Compile Include="ParishBlueprintCoreTests.fs" />
+    <Compile Include="ParishSessionAndPlannerTests.fs" />
   </ItemGroup>
 
   <ItemGroup>

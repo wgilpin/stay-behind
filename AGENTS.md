@@ -22,3 +22,4 @@
 - **Presenter source scans:** tests forbid the text `BoxMesh` in every `ActorPresenter*.cs` file, even in comments, and read `ActorPresenter.cs` by exact path, so run the full suite after moving code out of it.
 - **Aimed Claymore kit key:** `PlayerCommandDto` is built literally in many tests, so extra payload rides `TargetId` (`claymore:*@x,z`); only `ClaymoreAim.toKitCommand` reads it and `Loadout.isPositionedKitKey` rejects the suffix.
 - **Ordnance target kinds:** a new `OrdnanceTargetKind` needs arms in `ResolveOrdnanceKitKey`, `ResolveOrdnanceCarriedCount`, `ResolveOrdnanceThrowRangeMeters` and `ShouldCancelOrdnanceTargetingOnInput`, plus the Frag-pressed guard in `TacticalHud.UpdateSelectedKitBar`.
+- **SimulationHost source scans:** `SquadRoeTests` and `OpenExtractionTests` scan `SimulationHost.cs` directly for `"CurrentRoe"` and `"CanExtract"`; keep both properties in `SimulationHost.cs` rather than `SimulationHost.Queries.cs`.
