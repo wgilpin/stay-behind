@@ -131,8 +131,46 @@ type RaidMapDefinitionDto
         lootAnchors: LootAnchorDto[],
         hasCommsRelay: bool,
         commsRelayAnchor: Vec3,
+        tacticalFixtures: TacticalFixtureAnchorDto[],
+        hasGarrisonQrfAnchor: bool,
+        garrisonQrfAnchor: Vec3
+    ) =
+    new(
+        siteId: string,
+        bounds: MapBounds,
+        baseEntranceZone: BaseEntranceZone,
+        squadSpawns: SoldierSpawnDto[],
+        bivouacPatrolSpawns: PatrolAiSpawnDto[],
+        sweepPatrolSpawns: PatrolAiSpawnDto[],
+        reinforcementSpawns: PatrolAiSpawnDto[],
+        hasCampfire: bool,
+        campfirePosition: Vec3,
+        qrfEntryAnchors: Vec3[],
+        retreatExits: Vec3[],
+        lootAnchors: LootAnchorDto[],
+        hasCommsRelay: bool,
+        commsRelayAnchor: Vec3,
         tacticalFixtures: TacticalFixtureAnchorDto[]
     ) =
+        RaidMapDefinitionDto(
+            siteId,
+            bounds,
+            baseEntranceZone,
+            squadSpawns,
+            bivouacPatrolSpawns,
+            sweepPatrolSpawns,
+            reinforcementSpawns,
+            hasCampfire,
+            campfirePosition,
+            qrfEntryAnchors,
+            retreatExits,
+            lootAnchors,
+            hasCommsRelay,
+            commsRelayAnchor,
+            tacticalFixtures,
+            false,
+            Vec3.zero)
+
     new(
         siteId: string,
         bounds: MapBounds,
@@ -164,7 +202,9 @@ type RaidMapDefinitionDto
             lootAnchors,
             hasCommsRelay,
             commsRelayAnchor,
-            Array.empty)
+            Array.empty,
+            false,
+            Vec3.zero)
 
     member _.SiteId = if isNull siteId then "" else siteId
     member _.Bounds = bounds
@@ -181,6 +221,8 @@ type RaidMapDefinitionDto
     member _.HasCommsRelay = hasCommsRelay
     member _.CommsRelayAnchor = commsRelayAnchor
     member _.TacticalFixtures = if isNull (box tacticalFixtures) then Array.empty else tacticalFixtures
+    member _.HasGarrisonQrfAnchor = hasGarrisonQrfAnchor
+    member _.GarrisonQrfAnchor = garrisonQrfAnchor
 
     static member Empty : RaidMapDefinitionDto =
         RaidMapDefinitionDto(
@@ -198,4 +240,6 @@ type RaidMapDefinitionDto
             Array.empty,
             false,
             Vec3.zero,
-            Array.empty)
+            Array.empty,
+            false,
+            Vec3.zero)

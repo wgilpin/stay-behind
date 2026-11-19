@@ -33,7 +33,7 @@ Updated: 2026-11-19
 
 - [ ] 03-garrison-and-qrf — in progress
   - [x] epic-01-local-alerts-qrf — merged 2026-11-19
-  - [ ] epic-02-garrison-planner-bridge — pending
+  - [x] epic-02-garrison-planner-bridge — reviewed 2026-11-19
   - [ ] epic-03-russian-garrison-scene — pending
 
 - [ ] 04-attrition-and-ob — pending
