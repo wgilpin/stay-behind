@@ -155,3 +155,11 @@ From `epic-02-parish-session-planner` review (`pass with follow-ups`). `src/Stay
 **Lands in:** fixed on main
 
 `IsometricCameraRig.cs` started at its scene-authored position (`(0, 0, 14)` in `RaidHost.tscn`) without centering on `definition.SquadSpawns`. Added `ComputeFocusTarget` / `FocusOnSquadSpawns` in `src/StayBehind/Scripts/Camera/IsometricCameraRig.cs`, wired it in `ParishSceneAssembler.cs` and `RaidSceneAssembler.cs`, and verified it with `ISS_18_raid_start_focuses_camera_rig_on_squad_spawns_within_map_bounds` in `tests/StayBehind.Core.Tests/DynamicMapBoundsTests.fs`.
+
+## ISS-19 — Split scavenge-cottage placement and container seeding out of ParishGenerator.fs
+
+**Raised:** 2026-11-19
+**Status:** open
+**Lands in:** unplanned
+
+From `epic-01-parish-persistence-stashes` review (`pass with follow-ups`). `src/StayBehind.Core/ParishGenerator.fs` grew from `336` to `459` lines (above the `400`-line soft target in `architecture.md`, while still under the `600`-line hard cap); split cottage placement and container seeding into a companion module on next touch.
