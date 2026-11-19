@@ -138,3 +138,12 @@ Extracting immediately at `BaseEntranceZone` (`Simulation.fs`, `OperationRaidFol
 **Lands in:** unplanned
 
 From `epic-01-parish-blueprint-core` review (`pass with follow-ups`). `src/StayBehind.Core/OperationRaidFold.fs` grew from `491` to `515` lines without being split (`architecture.md` line 12 calls for splitting touched over-cap files on first touch); extract parish raid-fold persistence into `ParishFold.fs` before adding Phase 02 parish persistence logic.
+
+
+## ISS-17 — Remove direct Microsoft.FSharp.Core OptionModule usage in OperationSession.cs
+
+**Raised:** 2026-11-19
+**Status:** open
+**Lands in:** unplanned
+
+From `epic-02-parish-session-planner` review (`pass with follow-ups`). `src/StayBehind/Scripts/CoreBridge/OperationSession.cs:2,31` imports `Microsoft.FSharp.Core` and inspects `_operationState.Parish` via `OptionModule.IsSome` instead of calling `Interop.TryGetParishBlueprint(_operationState, out _)` or `CurrentSnapshot.IsParishOperation` (ADR 0001).

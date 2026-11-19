@@ -21,10 +21,10 @@ Updated: 2026-11-19
 
 ## Phases
 
-- [ ] 01-seeded-parish-canvas — in progress
+- [x] 01-seeded-parish-canvas — done
   - [x] epic-01-parish-blueprint-core — merged 2026-11-19
   - [x] epic-02-parish-session-planner — merged 2026-11-19
-  - [x] epic-03-parish-canvas-assembly — reviewed 2026-11-19
+  - [x] epic-03-parish-canvas-assembly — merged 2026-11-19
 
 - [ ] 02-fog-and-recce — pending
 
