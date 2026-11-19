@@ -365,6 +365,8 @@ type SimulationState =
       StartingDroneBattery: float32
       HasSortieActivity: bool
       IsSortieScrubbed: bool
+      DiscoveredOccupationIds: Set<string>
+      AbandonedFieldCache: (Vec3 * SupplyBundle list) option
       Outcome: MissionOutcome }
 
 type SortieExtractionTier =

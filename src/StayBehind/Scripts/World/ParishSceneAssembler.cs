@@ -93,7 +93,11 @@ public partial class ParishSceneAssembler : Node
         if (blueprint.Pois != null)
         {
             for (int i = 0; i < blueprint.Pois.Length; i++)
-                PlaceChunk(navigationRegion, blueprint.Pois[i], chunkCatalog, descriptors, required: true);
+            {
+                PlacedPoiDto poi = blueprint.Pois[i];
+                bool required = !string.Equals(poi.ChunkId, ParishIds.ScavengeCottagePoiChunkId, StringComparison.Ordinal);
+                PlaceChunk(navigationRegion, poi, chunkCatalog, descriptors, required: required);
+            }
         }
         PlaceChunk(navigationRegion, blueprint.RussianGarrison, chunkCatalog, descriptors, required: false);
 

@@ -51,105 +51,16 @@ type SimulationSnapshotDto
         isUntouchedSortie: bool,
         canScrubSortie: bool,
         isSortieScrubbed: bool,
-        extractionTier: SortieExtractionTier
+        extractionTier: SortieExtractionTier,
+        discoveredOccupationIds: string[]
     ) =
-    new(
-        elapsedSeconds: float32,
-        soldiers: SoldierSnapshotDto[],
-        patrol: PatrolMemberSnapshotDto[],
-        isPatrolRouted: bool,
-        outcome: MissionOutcomeKind,
-        patrolRetreatExit: Vec3,
-        hasBergenCache: bool,
-        bergenCachePosition: Vec3,
-        firstAidKits: int,
-        extractedSoldierIds: string[],
-        lostSoldierIds: string[],
-        drone: DroneSnapshotDto,
-        weather: WeatherCondition,
-        effectiveSightRange: float32,
-        roe: SquadRoe,
-        patrolGoal: PatrolGoalKind,
-        hasCampfire: bool,
-        campfirePosition: Vec3,
-        patrolFallbackState: PatrolFallbackState,
-        canExtract: bool,
-        lootNodes: LootNodeSnapshotDto[],
-        cachedBergenLoot: SupplyBundleDto[],
-        trackAmmo: bool,
-        enablePatrolRunners: bool,
-        escapedRunnerIds: string[],
-        isQrfEnabled: bool,
-        hasQrfTimer: bool,
-        qrfRemainingSeconds: float32,
-        hasCommsRelay: bool,
-        isRelayRigged: bool,
-        canRigRelay: bool,
-        mapBounds: MapBounds,
-        hasBaseEntrance: bool,
-        baseEntranceZone: BaseEntranceZone,
-        canRetreatMapEdge: bool,
-        hasBaseExposure: bool,
-        baseExposure: BaseExposureSummary,
-        qrfPhase: QrfPhaseKind,
-        qrfWaveCount: int,
-        isQrfWaveActive: bool,
-        activeGrenades: ActiveGrenadeDto[],
-        hasSiteRadioConfirmTimer: bool,
-        siteRadioConfirmRemainingSeconds: float32,
-        tacticalFixtures: TacticalFixtureSnapshotDto[],
-        smokeClouds: ActiveSmokeCloudDto[],
-        emplacedClaymores: EmplacedClaymoreDto[]
-    ) =
+    new(elapsedSeconds: float32, soldiers: SoldierSnapshotDto[], patrol: PatrolMemberSnapshotDto[], isPatrolRouted: bool, outcome: MissionOutcomeKind, patrolRetreatExit: Vec3, hasBergenCache: bool, bergenCachePosition: Vec3, firstAidKits: int, extractedSoldierIds: string[], lostSoldierIds: string[], drone: DroneSnapshotDto, weather: WeatherCondition, effectiveSightRange: float32, roe: SquadRoe, patrolGoal: PatrolGoalKind, hasCampfire: bool, campfirePosition: Vec3, patrolFallbackState: PatrolFallbackState, canExtract: bool, lootNodes: LootNodeSnapshotDto[], cachedBergenLoot: SupplyBundleDto[], trackAmmo: bool, enablePatrolRunners: bool, escapedRunnerIds: string[], isQrfEnabled: bool, hasQrfTimer: bool, qrfRemainingSeconds: float32, hasCommsRelay: bool, isRelayRigged: bool, canRigRelay: bool, mapBounds: MapBounds, hasBaseEntrance: bool, baseEntranceZone: BaseEntranceZone, canRetreatMapEdge: bool, hasBaseExposure: bool, baseExposure: BaseExposureSummary, qrfPhase: QrfPhaseKind, qrfWaveCount: int, isQrfWaveActive: bool, activeGrenades: ActiveGrenadeDto[], hasSiteRadioConfirmTimer: bool, siteRadioConfirmRemainingSeconds: float32, tacticalFixtures: TacticalFixtureSnapshotDto[], smokeClouds: ActiveSmokeCloudDto[], emplacedClaymores: EmplacedClaymoreDto[], isUntouchedSortie: bool, canScrubSortie: bool, isSortieScrubbed: bool, extractionTier: SortieExtractionTier) =
+        SimulationSnapshotDto(
+            elapsedSeconds, soldiers, patrol, isPatrolRouted, outcome, patrolRetreatExit, hasBergenCache, bergenCachePosition, firstAidKits, extractedSoldierIds, lostSoldierIds, drone, weather, effectiveSightRange, roe, patrolGoal, hasCampfire, campfirePosition, patrolFallbackState, canExtract, lootNodes, cachedBergenLoot, trackAmmo, enablePatrolRunners, escapedRunnerIds, isQrfEnabled, hasQrfTimer, qrfRemainingSeconds, hasCommsRelay, isRelayRigged, canRigRelay, mapBounds, hasBaseEntrance, baseEntranceZone, canRetreatMapEdge, hasBaseExposure, baseExposure, qrfPhase, qrfWaveCount, isQrfWaveActive, activeGrenades, hasSiteRadioConfirmTimer, siteRadioConfirmRemainingSeconds, tacticalFixtures, smokeClouds, emplacedClaymores, isUntouchedSortie, canScrubSortie, isSortieScrubbed, extractionTier, Array.empty)
+    new(elapsedSeconds: float32, soldiers: SoldierSnapshotDto[], patrol: PatrolMemberSnapshotDto[], isPatrolRouted: bool, outcome: MissionOutcomeKind, patrolRetreatExit: Vec3, hasBergenCache: bool, bergenCachePosition: Vec3, firstAidKits: int, extractedSoldierIds: string[], lostSoldierIds: string[], drone: DroneSnapshotDto, weather: WeatherCondition, effectiveSightRange: float32, roe: SquadRoe, patrolGoal: PatrolGoalKind, hasCampfire: bool, campfirePosition: Vec3, patrolFallbackState: PatrolFallbackState, canExtract: bool, lootNodes: LootNodeSnapshotDto[], cachedBergenLoot: SupplyBundleDto[], trackAmmo: bool, enablePatrolRunners: bool, escapedRunnerIds: string[], isQrfEnabled: bool, hasQrfTimer: bool, qrfRemainingSeconds: float32, hasCommsRelay: bool, isRelayRigged: bool, canRigRelay: bool, mapBounds: MapBounds, hasBaseEntrance: bool, baseEntranceZone: BaseEntranceZone, canRetreatMapEdge: bool, hasBaseExposure: bool, baseExposure: BaseExposureSummary, qrfPhase: QrfPhaseKind, qrfWaveCount: int, isQrfWaveActive: bool, activeGrenades: ActiveGrenadeDto[], hasSiteRadioConfirmTimer: bool, siteRadioConfirmRemainingSeconds: float32, tacticalFixtures: TacticalFixtureSnapshotDto[], smokeClouds: ActiveSmokeCloudDto[], emplacedClaymores: EmplacedClaymoreDto[]) =
         SimulationSnapshotDto(
             elapsedSeconds, soldiers, patrol, isPatrolRouted, outcome, patrolRetreatExit, hasBergenCache, bergenCachePosition, firstAidKits, extractedSoldierIds, lostSoldierIds, drone, weather, effectiveSightRange, roe, patrolGoal, hasCampfire, campfirePosition, patrolFallbackState, canExtract, lootNodes, cachedBergenLoot, trackAmmo, enablePatrolRunners, escapedRunnerIds, isQrfEnabled, hasQrfTimer, qrfRemainingSeconds, hasCommsRelay, isRelayRigged, canRigRelay, mapBounds, hasBaseEntrance, baseEntranceZone, canRetreatMapEdge, hasBaseExposure, baseExposure, qrfPhase, qrfWaveCount, isQrfWaveActive, activeGrenades, hasSiteRadioConfirmTimer, siteRadioConfirmRemainingSeconds, tacticalFixtures, smokeClouds, emplacedClaymores, false, false, false, SortieExtractionTier.MissionComplete)
-    new(
-        elapsedSeconds: float32,
-        soldiers: SoldierSnapshotDto[],
-        patrol: PatrolMemberSnapshotDto[],
-        isPatrolRouted: bool,
-        outcome: MissionOutcomeKind,
-        patrolRetreatExit: Vec3,
-        hasBergenCache: bool,
-        bergenCachePosition: Vec3,
-        firstAidKits: int,
-        extractedSoldierIds: string[],
-        lostSoldierIds: string[],
-        drone: DroneSnapshotDto,
-        weather: WeatherCondition,
-        effectiveSightRange: float32,
-        roe: SquadRoe,
-        patrolGoal: PatrolGoalKind,
-        hasCampfire: bool,
-        campfirePosition: Vec3,
-        patrolFallbackState: PatrolFallbackState,
-        canExtract: bool,
-        lootNodes: LootNodeSnapshotDto[],
-        cachedBergenLoot: SupplyBundleDto[],
-        trackAmmo: bool,
-        enablePatrolRunners: bool,
-        escapedRunnerIds: string[],
-        isQrfEnabled: bool,
-        hasQrfTimer: bool,
-        qrfRemainingSeconds: float32,
-        hasCommsRelay: bool,
-        isRelayRigged: bool,
-        canRigRelay: bool,
-        mapBounds: MapBounds,
-        hasBaseEntrance: bool,
-        baseEntranceZone: BaseEntranceZone,
-        canRetreatMapEdge: bool,
-        hasBaseExposure: bool,
-        baseExposure: BaseExposureSummary,
-        qrfPhase: QrfPhaseKind,
-        qrfWaveCount: int,
-        isQrfWaveActive: bool,
-        activeGrenades: ActiveGrenadeDto[],
-        hasSiteRadioConfirmTimer: bool,
-        siteRadioConfirmRemainingSeconds: float32,
-        tacticalFixtures: TacticalFixtureSnapshotDto[],
-        smokeClouds: ActiveSmokeCloudDto[]
-    ) =
+    new(elapsedSeconds: float32, soldiers: SoldierSnapshotDto[], patrol: PatrolMemberSnapshotDto[], isPatrolRouted: bool, outcome: MissionOutcomeKind, patrolRetreatExit: Vec3, hasBergenCache: bool, bergenCachePosition: Vec3, firstAidKits: int, extractedSoldierIds: string[], lostSoldierIds: string[], drone: DroneSnapshotDto, weather: WeatherCondition, effectiveSightRange: float32, roe: SquadRoe, patrolGoal: PatrolGoalKind, hasCampfire: bool, campfirePosition: Vec3, patrolFallbackState: PatrolFallbackState, canExtract: bool, lootNodes: LootNodeSnapshotDto[], cachedBergenLoot: SupplyBundleDto[], trackAmmo: bool, enablePatrolRunners: bool, escapedRunnerIds: string[], isQrfEnabled: bool, hasQrfTimer: bool, qrfRemainingSeconds: float32, hasCommsRelay: bool, isRelayRigged: bool, canRigRelay: bool, mapBounds: MapBounds, hasBaseEntrance: bool, baseEntranceZone: BaseEntranceZone, canRetreatMapEdge: bool, hasBaseExposure: bool, baseExposure: BaseExposureSummary, qrfPhase: QrfPhaseKind, qrfWaveCount: int, isQrfWaveActive: bool, activeGrenades: ActiveGrenadeDto[], hasSiteRadioConfirmTimer: bool, siteRadioConfirmRemainingSeconds: float32, tacticalFixtures: TacticalFixtureSnapshotDto[], smokeClouds: ActiveSmokeCloudDto[]) =
         SimulationSnapshotDto(
             elapsedSeconds, soldiers, patrol, isPatrolRouted, outcome, patrolRetreatExit, hasBergenCache, bergenCachePosition, firstAidKits, extractedSoldierIds, lostSoldierIds, drone, weather, effectiveSightRange, roe, patrolGoal, hasCampfire, campfirePosition, patrolFallbackState, canExtract, lootNodes, cachedBergenLoot, trackAmmo, enablePatrolRunners, escapedRunnerIds, isQrfEnabled, hasQrfTimer, qrfRemainingSeconds, hasCommsRelay, isRelayRigged, canRigRelay, mapBounds, hasBaseEntrance, baseEntranceZone, canRetreatMapEdge, hasBaseExposure, baseExposure, qrfPhase, qrfWaveCount, isQrfWaveActive, activeGrenades, hasSiteRadioConfirmTimer, siteRadioConfirmRemainingSeconds, tacticalFixtures, smokeClouds, Array.empty)
     new(
@@ -572,6 +483,13 @@ type SimulationSnapshotDto
     member _.CanScrubSortie = canScrubSortie
     member _.IsSortieScrubbed = isSortieScrubbed
     member _.ExtractionTier = extractionTier
+    member _.DiscoveredOccupationIds = if isNull (box discoveredOccupationIds) then Array.empty else discoveredOccupationIds
+    member _.OpenBreachIds =
+        if isNull (box tacticalFixtures) then Array.empty
+        else tacticalFixtures |> Array.choose (fun f -> if f.IsOpen then Some f.Id else None)
+    member _.DestroyedFixtureIds =
+        if isNull (box tacticalFixtures) then Array.empty
+        else tacticalFixtures |> Array.choose (fun f -> if f.IsDestroyed then Some f.Id else None)
     member _.TotalSquadGrenades =
         if isNull (box soldiers) then
             0

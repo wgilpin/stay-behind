@@ -450,6 +450,8 @@ module internal SimulationPresets =
           StartingDroneBattery = initialDrone |> Option.map (fun d -> d.Battery) |> Option.defaultValue 0.0f
           HasSortieActivity = false
           IsSortieScrubbed = false
+          DiscoveredOccupationIds = Set.empty
+          AbandonedFieldCache = None
           Outcome = InProgress }
 
     let tunePatrolForGoal

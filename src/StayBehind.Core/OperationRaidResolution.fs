@@ -26,6 +26,19 @@ module OperationRaidResolution =
             else
                 0)
 
+    let tryExtractUnrecoveredFieldCache (raid: SimulationState) : (Vec3 * SupplyBundle list) option =
+        match raid.AbandonedFieldCache with
+        | Some(pos, loot) when not (List.isEmpty loot) -> Some(pos, loot)
+        | _ ->
+            match raid.BaseEntrance, raid.BergenCache with
+            | Some zone, CachedAt cachePos when
+                zone.IsWoodland
+                && zone.Radius > 0.0f
+                && Vec3.distance (Vec3.flattenXZ cachePos) (Vec3.flattenXZ zone.Center) > zone.Radius
+                && not (List.isEmpty raid.CachedBergenLoot) ->
+                Some(cachePos, raid.CachedBergenLoot)
+            | _ -> None
+
     let unrecoveredFieldCacheLoot (raid: SimulationState) : SupplyBundle list =
         match raid.BaseEntrance, raid.BergenCache with
         | Some zone, CachedAt cachePos when

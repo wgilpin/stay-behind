@@ -43,3 +43,71 @@
 - Preserve legacy non-parish (`op.Parish.IsNone`) Fighting-Order forfeiture in `OperationRaidResolution.fs` so `RaidHostBaseRoundtripTests` continues passing unchanged!
 - Keep `FieldStashes` world positions directly on each `LootNode.Position` (since field stashes have no chunk `LootAnchor` in `RaidMapDefinition.LootAnchors`), merging `boundContainers` + `parish.FieldStashes` during `beginRaidWithMap`.
 - Never write `open Godot` or `GodotSharp` in `src/StayBehind.Core/*.fs`, even in comments.
+
+---
+
+## Build note — 2026-11-19
+
+**Result:** green
+
+### Tasks done
+
+- Extracted `src/StayBehind.Core/ParishFold.fs` (`153` lines) from `src/StayBehind.Core/OperationRaidFold.fs` (`449` lines) to resolve `ISS-16` and updated `docs/sdlc/issues.md` to `fixed 2026-11-19`.
+- Implemented persistent `ParishSectorState.FixtureStates` (`Open`, `DestroyedSilent`, `DestroyedBlast`, off-map `DelayArmed -> DestroyedBlast` + `Sabotage.PostBlastAlertBonus`, and `BurningThermite -> DestroyedSilent`) plus Day `N+1` fixture re-hydration and `TacticalFixtureSnapshotDto.IsDestroyed`.
+- Implemented Fighting-Order `FieldStashes` persistence (`field-stash-d<day>-<n>`) in `ParishFold.fs`, `OperationRaidResolution.fs` (`tryExtractUnrecoveredFieldCache`), and `Simulation.fs` (`AbandonedFieldCache` capture on `BaseEntranceZone` extraction), preserving legacy non-parish forfeiture.
+- Extended `ParishTypes.fs` (`ParishIds.ScavengeCottagePoiChunkId`) and `ParishGenerator.fs` to place `2–3` non-overlapping `20m × 20m` `scavenge_cottage_poi` lots beside parish roads with seeded containers (`scavenge_cottage_0N:loot-pantry` / `loot-study`), and added optional-chunk guards for unregistered `ScavengeCottagePoiChunkId` in `ParishLayoutPlanner.cs` and `ParishSceneAssembler.cs` until Epic 03.
+- Added `DiscoveredOccupationIds` on `SimulationState`, `Interop.RecordDiscoveredOccupationIds`, `ParishStateDto` + `Interop.TryGetParishState`, and `OpenBreachIds` / `DestroyedFixtureIds` / `DiscoveredOccupationIds` projections on `SimulationSnapshotDto` and `OperationSnapshotDto` while preserving all existing constructor overloads.
+
+### Tests added
+
+- `tests/StayBehind.Core.Tests/ParishPersistenceAndStashesTests.fs`:
+  - `ParishFold_persists_open_breaches_and_destroyed_or_offmap_PE8_fixtures_across_days_under_line_cap`
+  - `FightingOrder_extraction_converts_cached_bergens_into_persistent_FieldStashes_and_rearms_empty_bergens`
+  - `ParishGenerator_places_two_to_three_non_overlapping_20x20_scavenge_cottages_with_seeded_containers`
+  - `DiscoveredOccupationIds_and_parish_persistence_DTOs_roundtrip_across_days_preserving_overloads`
+
+### Suite result
+
+`/usr/local/share/dotnet/dotnet build StayBehind.sln && /usr/local/share/dotnet/dotnet test tests/StayBehind.Core.Tests --no-build`
+`Passed!  - Failed:     0, Passed:   338, Skipped:     0, Total:   338, Duration: 4 s - StayBehind.Core.Tests.dll (net10.0)`
+
+### Deviations from the plan
+
+- Added `AbandonedFieldCache` on `SimulationState` (`Simulation.fs`) so live `Interop.Step` extractions at `BaseEntranceZone` preserve unrecovered `CachedAt` loot for `ParishFold` while still clearing `SimulationState.BergenCache = Uncached` for `WoodlandBaseExtractionTests`.
+- Added 2-line unregistered-chunk skip guards for `ScavengeCottagePoiChunkId` in `ParishLayoutPlanner.cs` and `ParishSceneAssembler.cs` (matching `RussianGarrisonPoiChunkId`) so `ParishSessionAndPlannerTests` and `ParishCanvasAssemblyTests` stay green until Epic 03 registers `ScavengeCottageChunk.tscn`.
+- Added `IsDestroyed` as a computed member on `TacticalFixtureSnapshotDto` (instead of a stored record field) so existing literal record constructions in `BreachSensorsAndHudTests.fs` remain unbroken.
+
+### Follow-ups
+
+- Epic 03 will register `ScavengeCottageChunk.tscn` in `ParishSceneAssembler.BuildParishChunkSceneCatalog()` and consume `OpenBreachIds` / `DestroyedFixtureIds` / `DiscoveredOccupationIds`.
+
+### Tooling / Invariant candidates
+
+- `SimulationState.AbandonedFieldCache` bridges live `BaseEntranceZone` Fighting-Order extraction (which clears `BergenCache` to `Uncached`) and post-raid `ParishFold` stash creation without breaking standalone Slice 2A/2B `Uncached` assertions.
+
+---
+
+## Review — 2026-11-19
+
+**Verdict:** pass with follow-ups
+
+### Acceptance criteria
+
+| AC | Met | Proved by |
+|---|---|---|
+| AC-1 | yes | `ParishPersistenceAndStashesTests.ParishFold_persists_open_breaches_and_destroyed_or_offmap_PE8_fixtures_across_days_under_line_cap` |
+| AC-2 | yes | `ParishPersistenceAndStashesTests.FightingOrder_extraction_converts_cached_bergens_into_persistent_FieldStashes_and_rearms_empty_bergens` |
+| AC-3 | yes | `ParishPersistenceAndStashesTests.ParishGenerator_places_two_to_three_non_overlapping_20x20_scavenge_cottages_with_seeded_containers` |
+| AC-4 | yes | `ParishPersistenceAndStashesTests.DiscoveredOccupationIds_and_parish_persistence_DTOs_roundtrip_across_days_preserving_overloads` |
+
+### Drift
+
+- `docs/sdlc/architecture.md` (lines 12 & 52, `<400L` new parish modules soft cap): `src/StayBehind.Core/ParishGenerator.fs` grew from `336` to `459` lines (above the `400`-line soft target, still below the `600`-line hard cap). Logged as a follow-up to split cottage/container seeding out of `ParishGenerator.fs` on next touch.
+
+### Findings
+
+None blocking. All four acceptance criteria are proved by passing tests (`338/338`), `OperationRaidFold.fs` (`449L`) and `ParishFold.fs` (`153L`) are below `500` lines (`ISS-16`), and no Godot dependencies or constructor overload regressions were introduced.
+
+### Follow-ups
+
+- Split scavenge-cottage placement and container seeding out of `src/StayBehind.Core/ParishGenerator.fs` (`459L`) to bring it back under the `400`-line soft cap.

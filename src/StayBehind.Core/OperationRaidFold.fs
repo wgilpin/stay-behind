@@ -24,47 +24,33 @@ module OperationRaidFold =
             0, 60, 10, PatrolGoalKind.Bivouac, true, baseQrfSeconds
 
     let private raidProfileForAlert (site: RaidSiteId) (parishAlert: int) : AlertRaidProfile =
+        let buildStandardSiteProfile bivouacSpawns sweepSpawns r7 r8 campfire =
+            let rCount, hp, dmg, goal, useCampfire, qrf = alertTierValues parishAlert 120.0f
+            let baseSpawns = if goal = PatrolGoalKind.VillageSweep then sweepSpawns else bivouacSpawns
+            let extras =
+                match rCount with
+                | 2 -> [ r7; r8 ]
+                | 1 -> [ r7 ]
+                | _ -> []
+            let spawns = baseSpawns @ extras
+            { PatrolSpawns = spawns
+              ExpectedPatrolCount = spawns.Length
+              PatrolHp = hp
+              PatrolDamage = dmg
+              PatrolGoal = goal
+              CampfirePosition = if useCampfire then Some campfire else None
+              QrfDurationSeconds = qrf }
         match site with
         | Farmstead ->
-            let rCount, hp, dmg, goal, useCampfire, qrf = alertTierValues parishAlert 120.0f
-            let baseSpawns =
-                if goal = PatrolGoalKind.VillageSweep then
-                    Simulation.FarmsteadVillageSweepPatrolSpawns
-                else
-                    Simulation.FarmsteadBivouacPatrolSpawns
-            let extras =
-                match rCount with
-                | 2 -> [ Simulation.FarmsteadReinforcementPatrol7; Simulation.FarmsteadReinforcementPatrol8 ]
-                | 1 -> [ Simulation.FarmsteadReinforcementPatrol7 ]
-                | _ -> []
-            let spawns = baseSpawns @ extras
-            { PatrolSpawns = spawns
-              ExpectedPatrolCount = spawns.Length
-              PatrolHp = hp
-              PatrolDamage = dmg
-              PatrolGoal = goal
-              CampfirePosition = if useCampfire then Some Simulation.DefaultCampfirePosition else None
-              QrfDurationSeconds = qrf }
+            buildStandardSiteProfile
+                Simulation.FarmsteadBivouacPatrolSpawns Simulation.FarmsteadVillageSweepPatrolSpawns
+                Simulation.FarmsteadReinforcementPatrol7 Simulation.FarmsteadReinforcementPatrol8
+                Simulation.DefaultCampfirePosition
         | RoadsideRelay ->
-            let rCount, hp, dmg, goal, useCampfire, qrf = alertTierValues parishAlert 120.0f
-            let baseSpawns =
-                if goal = PatrolGoalKind.VillageSweep then
-                    Simulation.RoadsideRelayVillageSweepPatrolSpawns
-                else
-                    Simulation.RoadsideRelayBivouacPatrolSpawns
-            let extras =
-                match rCount with
-                | 2 -> [ Simulation.RoadsideRelayReinforcementPatrol7; Simulation.RoadsideRelayReinforcementPatrol8 ]
-                | 1 -> [ Simulation.RoadsideRelayReinforcementPatrol7 ]
-                | _ -> []
-            let spawns = baseSpawns @ extras
-            { PatrolSpawns = spawns
-              ExpectedPatrolCount = spawns.Length
-              PatrolHp = hp
-              PatrolDamage = dmg
-              PatrolGoal = goal
-              CampfirePosition = if useCampfire then Some Simulation.RoadsideRelayCampfirePosition else None
-              QrfDurationSeconds = qrf }
+            buildStandardSiteProfile
+                Simulation.RoadsideRelayBivouacPatrolSpawns Simulation.RoadsideRelayVillageSweepPatrolSpawns
+                Simulation.RoadsideRelayReinforcementPatrol7 Simulation.RoadsideRelayReinforcementPatrol8
+                Simulation.RoadsideRelayCampfirePosition
         | CustomSite siteId ->
             let manifest = SiteManifest.getOrDefault siteId
             let rCount, hp, dmg, goal, _, qrf = alertTierValues parishAlert manifest.BaseQrfSeconds
@@ -362,76 +348,49 @@ module OperationRaidFold =
             if String.IsNullOrWhiteSpace mapDef.SiteId then op.TargetSiteId else mapDef.SiteId
         let effectiveSite = SiteManifest.fromSiteId effectiveSiteId
         let profile = raidProfileForMapAndAlert mapDef op.ParishAlert
-        let siteContainers =
+        let lootNodes, tacticalFixtures, discoveredIds =
             match op.Parish with
-            | Some parish -> parish.PersistentContainers
-            | None -> containersForSite op effectiveSite
-        let boundContainers =
-            siteContainers
-            |> Map.toSeq
-            |> Seq.choose (fun (nodeId, node) ->
-                match Map.tryFind nodeId mapDef.LootAnchors with
-                | Some anchorPos -> Some(nodeId, { node with Position = anchorPos })
-                | None -> None)
-            |> Map.ofSeq
-        let lootNodes =
-            match mapDef.CommsRelayAnchor with
-            | Some relayPos ->
-                let relayNode = { Logistics.createCommsRelayNode () with Position = relayPos }
-                Map.add Logistics.CommsRelayNodeId relayNode boundContainers
-            | None -> boundContainers
-        let retreatExit =
-            mapDef.RetreatExits
-            |> List.tryHead
-            |> Option.defaultValue Simulation.DefaultPatrolRetreatExit
+            | Some parish ->
+                ParishFold.hydrateLootNodes parish mapDef,
+                ParishFold.hydrateTacticalFixtures parish mapDef.TacticalFixtures,
+                parish.DiscoveredOccupationIds
+            | None ->
+                let boundContainers =
+                    containersForSite op effectiveSite
+                    |> Map.toSeq
+                    |> Seq.choose (fun (nodeId, node) ->
+                        match Map.tryFind nodeId mapDef.LootAnchors with
+                        | Some anchorPos -> Some(nodeId, { node with Position = anchorPos })
+                        | None -> None)
+                    |> Map.ofSeq
+                let withRelay =
+                    match mapDef.CommsRelayAnchor with
+                    | Some relayPos ->
+                        let relayNode = { Logistics.createCommsRelayNode () with Position = relayPos }
+                        Map.add Logistics.CommsRelayNodeId relayNode boundContainers
+                    | None -> boundContainers
+                withRelay, mapDef.TacticalFixtures, Set.empty
+        let retreatExit = mapDef.RetreatExits |> List.tryHead |> Option.defaultValue Simulation.DefaultPatrolRetreatExit
         let bounds = MapBounds.create mapDef.Bounds.MinX mapDef.Bounds.MaxX mapDef.Bounds.MinZ mapDef.Bounds.MaxZ
-        buildHydratedRaidState
-            op
-            effectiveSite
-            effectiveSiteId
-            mapDef.SquadSpawns
-            profile
-            retreatExit
-            (Some bounds)
-            (Some mapDef.BaseEntrance)
-            mapDef.QrfEntryAnchors
-            mapDef.RetreatExits
-            lootNodes
-            mapDef.TacticalFixtures
+        let hydrated =
+            buildHydratedRaidState
+                op effectiveSite effectiveSiteId mapDef.SquadSpawns profile retreatExit
+                (Some bounds) (Some mapDef.BaseEntrance) mapDef.QrfEntryAnchors mapDef.RetreatExits
+                lootNodes tacticalFixtures
+        { hydrated with DiscoveredOccupationIds = discoveredIds }
 
     let private persistSiteContainers (op: OperationState) (raid: SimulationState) : Map<RaidSiteId, SiteIntelState> =
         let effectiveSite =
-            if not (String.IsNullOrWhiteSpace raid.SiteId) then
-                SiteManifest.fromSiteId raid.SiteId
-            else
-                raid.RaidSite
-        let updatedContainers =
-            raid.LootNodes
-            |> Map.filter (fun _ node -> node.Kind = LootNodeKind.Container)
+            if not (String.IsNullOrWhiteSpace raid.SiteId) then SiteManifest.fromSiteId raid.SiteId else raid.RaidSite
+        let updatedContainers = raid.LootNodes |> Map.filter (fun _ node -> node.Kind = LootNodeKind.Container)
         Map.add effectiveSite { Site = effectiveSite; Containers = updatedContainers } op.Sites
-
-    let private persistParishState (op: OperationState) (raid: SimulationState) : ParishSectorState option =
-        op.Parish
-        |> Option.map (fun parish ->
-            let mergedContainers =
-                raid.LootNodes
-                |> Map.fold
-                    (fun acc nodeId node ->
-                        if node.Kind = LootNodeKind.Container then
-                            Map.add nodeId node acc
-                        else
-                            acc)
-                    parish.PersistentContainers
-            { parish with
-                PersistentContainers = mergedContainers
-                IsRelaySabotaged = parish.IsRelaySabotaged || OperationRaidResolution.isRelayRigged raid })
 
     let resolveRaid (op: OperationState) (raid: SimulationState) : OperationState =
         if op.Outcome <> OperationOutcome.OperationActive then
             op
         else
             let nextSites = persistSiteContainers op raid
-            let nextParish = persistParishState op raid
+            let nextParish = op.Parish |> Option.map (ParishFold.foldParishAfterRaid op raid)
             match raid.Outcome with
             | InProgress -> op
             | Defeat ->
@@ -441,36 +400,22 @@ module OperationRaidFold =
                 let nextRoster =
                     op.Roster
                     |> Map.map (fun id persistent ->
-                        if persistent.IsDead then
+                        if persistent.IsDead || Map.containsKey id raid.Soldiers then
                             OperationRaidResolution.markSoldierDead persistent
                         else
-                            match Map.tryFind id raid.Soldiers with
-                            | Some _ -> OperationRaidResolution.markSoldierDead persistent
-                            | None -> persistent)
+                            persistent)
                 let foldedSupplies, foldedGrenades = OperationRaidResolution.foldSuppliesAfterRaid op raid [] lostIds false
                 let foldedArmoury = OperationRaidResolution.foldArmouryAfterRaid op raid [] false
                 { op with
-                    Day = nextDay
-                    HideoutCompromise = nextCompromise
-                    ParishAlert = nextAlert
-                    DroneCharge = 0.0f
-                    WasForcedBugOut = false
-                    Sites = nextSites
-                    Parish = nextParish
-                    Supplies = foldedSupplies
-                    Armoury = foldedArmoury
-                    Grenades = foldedGrenades
+                    Day = nextDay; HideoutCompromise = nextCompromise; ParishAlert = nextAlert
+                    DroneCharge = 0.0f; WasForcedBugOut = false; Sites = nextSites; Parish = nextParish
+                    Supplies = foldedSupplies; Armoury = foldedArmoury; Grenades = foldedGrenades
                     Weather = OperationHideout.forecastWeather op.Seed nextDay
-                    HasRadioWeatherIntel = false
-                    HasRadioPatrolIntel = false
-                    Roster = nextRoster
-                    Outcome = OperationOutcome.OperationDefeat }
+                    HasRadioWeatherIntel = false; HasRadioPatrolIntel = false
+                    Roster = nextRoster; Outcome = OperationOutcome.OperationDefeat }
             | Victory(extracted, lost) ->
                 if raid.IsSortieScrubbed && SortieResolution.isUntouchedSortie raid && List.isEmpty lost then
-                    let exposureDelta =
-                        raid.BaseExposure
-                        |> Option.map (fun e -> max 0 e.CompromiseDelta)
-                        |> Option.defaultValue 0
+                    let exposureDelta = raid.BaseExposure |> Option.map (fun e -> max 0 e.CompromiseDelta) |> Option.defaultValue 0
                     if exposureDelta > 0 then
                         { op with HideoutCompromise = Math.Clamp(op.HideoutCompromise + exposureDelta, 0, 100) }
                         |> OperationHideout.resolveForcedBugOutIfNeeded
@@ -484,32 +429,21 @@ module OperationRaidFold =
                         | None -> Math.Clamp(op.DroneCharge, 0.0f, 1.0f)
                     let folded = OperationRaidResolution.resolveRosterWithSurvivors op raid extracted lost true
                     let offMapAlert =
-                        if folded.Outcome = OperationOutcome.OperationVictory then
+                        if op.Parish.IsSome && not (List.isEmpty extracted) then
+                            ParishFold.postBlastAlertBonus raid
+                        elif folded.Outcome = OperationOutcome.OperationVictory then
                             OperationRaidResolution.postBlastAlertBonus raid
                         else
                             0
                     { folded with
                         HideoutCompromise = nextCompromise
                         ParishAlert = Math.Clamp(nextAlert + offMapAlert, 0, 100)
-                        DroneCharge = nextDroneCharge
-                        Sites = nextSites
-                        Parish = nextParish }
+                        DroneCharge = nextDroneCharge; Sites = nextSites; Parish = nextParish }
                     |> OperationHideout.resolveForcedBugOutIfNeeded
-            | RetreatedMapEdge(retreated, lost) ->
+            | RetreatedMapEdge(survivors, lost)
+            | ScatteredByQrf(survivors, lost) ->
                 let nextAlert, nextCompromise = OperationRaidResolution.computeAlertAndCompromise op raid
-                { OperationRaidResolution.resolveRosterWithSurvivors op raid retreated lost false with
-                    HideoutCompromise = nextCompromise
-                    ParishAlert = nextAlert
-                    DroneCharge = 0.0f
-                    Sites = nextSites
-                    Parish = nextParish }
-                |> OperationHideout.resolveForcedBugOutIfNeeded
-            | ScatteredByQrf(scattered, lost) ->
-                let nextAlert, nextCompromise = OperationRaidResolution.computeAlertAndCompromise op raid
-                { OperationRaidResolution.resolveRosterWithSurvivors op raid scattered lost false with
-                    HideoutCompromise = nextCompromise
-                    ParishAlert = nextAlert
-                    DroneCharge = 0.0f
-                    Sites = nextSites
-                    Parish = nextParish }
+                { OperationRaidResolution.resolveRosterWithSurvivors op raid survivors lost false with
+                    HideoutCompromise = nextCompromise; ParishAlert = nextAlert
+                    DroneCharge = 0.0f; Sites = nextSites; Parish = nextParish }
                 |> OperationHideout.resolveForcedBugOutIfNeeded

@@ -417,9 +417,9 @@ module Simulation =
                 not (Map.isEmpty finalSoldiers)
                 && (finalSoldiers |> Map.forall (fun _ s -> s.Hp <= 0))
 
-            let outcome, finalSoldiersAfterOutcome, finalBergenCache, finalCachedLoot, baseExposureAfterOutcome, revAllEvents =
+            let outcome, finalSoldiersAfterOutcome, finalBergenCache, finalCachedLoot, abandonedCacheAfterOutcome, baseExposureAfterOutcome, revAllEvents =
                 if state.Outcome = InProgress && allSoldiersDowned then
-                    Defeat, finalSoldiers, bergenCacheAfterCommands, cachedLootAfterCommands, state.BaseExposure, SquadDefeated :: revEventsAfterPatrolFire
+                    Defeat, finalSoldiers, bergenCacheAfterCommands, cachedLootAfterCommands, state.AbandonedFieldCache, state.BaseExposure, SquadDefeated :: revEventsAfterPatrolFire
                 elif state.Outcome = InProgress && (stateAfterCommands.AllowOpenExtraction || isPatrolRouted) then
                     let livingSoldiers =
                         finalSoldiers
@@ -437,70 +437,46 @@ module Simulation =
 
                     if stateAfterCommands.AllowOpenExtraction && not hasWoodlandBase && hasRetreatingSoldier && allLivingInRetreatZone then
                         let retreated = livingSoldiers |> List.map fst
-                        let clearedSoldiers =
-                            finalSoldiers
-                            |> Map.map (fun _ s ->
-                                { s with
-                                    CarryingBergen = false
-                                    CarriedBergenLoot = [] })
-                        RetreatedMapEdge(retreated, lostSoldiers),
-                        clearedSoldiers,
-                        Uncached,
-                        [],
-                        state.BaseExposure,
+                        let cleared = finalSoldiers |> Map.map (fun _ s -> { s with CarryingBergen = false; CarriedBergenLoot = [] })
+                        RetreatedMapEdge(retreated, lostSoldiers), cleared, Uncached, [], state.AbandonedFieldCache, state.BaseExposure,
                         SquadRetreatedMapEdge(retreated, lostSoldiers) :: revEventsAfterPatrolFire
                     else
                         match stateAfterCommands.BaseEntrance with
                         | Some zone when zone.IsWoodland && zone.Radius > 0.0f ->
-                            let hasExtractingSoldier =
-                                livingSoldiers |> List.exists (fun (_, s) -> s.ActiveOrder = Extract)
-                            let allLivingInZone =
+                            let hasExtracting = livingSoldiers |> List.exists (fun (_, s) -> s.ActiveOrder = Extract)
+                            let allInZone =
                                 not (List.isEmpty livingSoldiers)
-                                && (livingSoldiers
-                                    |> List.forall (fun (_, s) ->
-                                        Vec3.distance (Vec3.flattenXZ s.Position) (Vec3.flattenXZ zone.Center) <= zone.Radius))
-                            if hasExtractingSoldier && allLivingInZone then
+                                && (livingSoldiers |> List.forall (fun (_, s) -> Vec3.distance (Vec3.flattenXZ s.Position) (Vec3.flattenXZ zone.Center) <= zone.Radius))
+                            if hasExtracting && allInZone then
                                 let extracted = livingSoldiers |> List.map fst
-                                let nextCacheState, nextCachedLoot =
+                                let nextCache, nextLoot, nextAbandoned =
                                     match bergenCacheAfterCommands with
-                                    | CachedAt cachePos when
-                                        Vec3.distance (Vec3.flattenXZ cachePos) (Vec3.flattenXZ zone.Center) > zone.Radius ->
-                                        Uncached, []
-                                    | _ ->
-                                        bergenCacheAfterCommands, cachedLootAfterCommands
-                                let exposureSummary =
-                                    computeBaseExposureSummary zone extracted finalPatrol input.Sensors.Sightlines
-                                Victory(extracted, lostSoldiers),
-                                finalSoldiers,
-                                nextCacheState,
-                                nextCachedLoot,
-                                Some exposureSummary,
+                                    | CachedAt cachePos when Vec3.distance (Vec3.flattenXZ cachePos) (Vec3.flattenXZ zone.Center) > zone.Radius ->
+                                        let abandoned = if List.isEmpty cachedLootAfterCommands then None else Some(cachePos, cachedLootAfterCommands)
+                                        Uncached, [], abandoned
+                                    | _ -> bergenCacheAfterCommands, cachedLootAfterCommands, state.AbandonedFieldCache
+                                let exposure = computeBaseExposureSummary zone extracted finalPatrol input.Sensors.Sightlines
+                                Victory(extracted, lostSoldiers), finalSoldiers, nextCache, nextLoot, nextAbandoned, Some exposure,
                                 SquadExtracted(extracted, lostSoldiers) :: revEventsAfterPatrolFire
                             else
-                                state.Outcome, finalSoldiers, bergenCacheAfterCommands, cachedLootAfterCommands, state.BaseExposure, revEventsAfterPatrolFire
+                                state.Outcome, finalSoldiers, bergenCacheAfterCommands, cachedLootAfterCommands, state.AbandonedFieldCache, state.BaseExposure, revEventsAfterPatrolFire
                         | _ ->
                             match bergenCacheAfterCommands with
                             | CachedAt cachePos ->
-                                let hasExtractingSoldier =
-                                    livingSoldiers |> List.exists (fun (_, s) -> s.ActiveOrder = Extract)
-                                let allLivingInRadius =
+                                let hasExtracting = livingSoldiers |> List.exists (fun (_, s) -> s.ActiveOrder = Extract)
+                                let allInRadius =
                                     not (List.isEmpty livingSoldiers)
-                                    && (livingSoldiers
-                                        |> List.forall (fun (_, s) -> Vec3.distance s.Position cachePos <= DefaultExtractionRadius))
-                                if hasExtractingSoldier && allLivingInRadius then
+                                    && (livingSoldiers |> List.forall (fun (_, s) -> Vec3.distance s.Position cachePos <= DefaultExtractionRadius))
+                                if hasExtracting && allInRadius then
                                     let extracted = livingSoldiers |> List.map fst
-                                    Victory(extracted, lostSoldiers),
-                                    finalSoldiers,
-                                    bergenCacheAfterCommands,
-                                    cachedLootAfterCommands,
-                                    state.BaseExposure,
+                                    Victory(extracted, lostSoldiers), finalSoldiers, bergenCacheAfterCommands, cachedLootAfterCommands, state.AbandonedFieldCache, state.BaseExposure,
                                     SquadExtracted(extracted, lostSoldiers) :: revEventsAfterPatrolFire
                                 else
-                                    state.Outcome, finalSoldiers, bergenCacheAfterCommands, cachedLootAfterCommands, state.BaseExposure, revEventsAfterPatrolFire
+                                    state.Outcome, finalSoldiers, bergenCacheAfterCommands, cachedLootAfterCommands, state.AbandonedFieldCache, state.BaseExposure, revEventsAfterPatrolFire
                             | Uncached ->
-                                state.Outcome, finalSoldiers, bergenCacheAfterCommands, cachedLootAfterCommands, state.BaseExposure, revEventsAfterPatrolFire
+                                state.Outcome, finalSoldiers, bergenCacheAfterCommands, cachedLootAfterCommands, state.AbandonedFieldCache, state.BaseExposure, revEventsAfterPatrolFire
                 else
-                    state.Outcome, finalSoldiers, bergenCacheAfterCommands, cachedLootAfterCommands, state.BaseExposure, revEventsAfterPatrolFire
+                    state.Outcome, finalSoldiers, bergenCacheAfterCommands, cachedLootAfterCommands, state.AbandonedFieldCache, state.BaseExposure, revEventsAfterPatrolFire
 
             let patrolAfterDiscovery, lootNodesAfterDiscovery, nextRadioConfirmRaw, radioConfirmedNow, revEventsAfterDiscovery =
                 if outcome = InProgress then
@@ -583,6 +559,7 @@ module Simulation =
                 ActiveSmokeClouds = cloudsAfterStep
                 NextSmokeCloudId = nextSmokeCloudIdAfterCommands
                 BaseExposure = baseExposureAfterOutcome
+                AbandonedFieldCache = abandonedCacheAfterOutcome
                 Outcome = qrfStep.Outcome },
             List.rev qrfStep.ReversedEvents @ List.rev revSmokeEvents
 

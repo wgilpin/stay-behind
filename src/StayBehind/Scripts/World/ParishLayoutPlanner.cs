@@ -69,7 +69,14 @@ public static class ParishLayoutPlanner
         {
             for (int i = 0; i < blueprint.Pois.Length; i++)
             {
-                placedChunks.Add(ResolveRequiredChunk(blueprint.Pois[i], catalog, usedInstanceIds));
+                PlacedPoiDto poi = blueprint.Pois[i];
+                if (string.Equals(poi.ChunkId, ParishIds.ScavengeCottagePoiChunkId, StringComparison.Ordinal)
+                    && (string.IsNullOrWhiteSpace(poi.ChunkId) || !catalog.ContainsKey(poi.ChunkId)))
+                {
+                    continue;
+                }
+
+                placedChunks.Add(ResolveRequiredChunk(poi, catalog, usedInstanceIds));
             }
         }
 

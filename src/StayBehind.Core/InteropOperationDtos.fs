@@ -76,8 +76,19 @@ type OperationSnapshotDto
         targetRecipePath: string,
         grenades: int,
         armoury: ArmouryStock,
-        isParishOperation: bool
+        isParishOperation: bool,
+        openBreachIds: string[],
+        destroyedFixtureIds: string[],
+        discoveredOccupationIds: string[]
     ) =
+    new(day: int, maxDays: int, firstAidKits: int, weather: WeatherCondition, targetSiteName: string, outcome: OperationOutcomeKind, roster: PersistentSoldierSnapshotDto[], supplies: SupplyStock, availableRifles545: int, parishAlert: int, hideoutCompromise: int, expectedPatrolCount: int, expectedQrfSeconds: int, droneCharge: float32, hasRadioWeatherIntel: bool, hasRadioPatrolIntel: bool, expectedPatrolGoal: PatrolGoalKind, expectedPatrolHp: int, relocationCarryCap: int, currentBulkSupplyUnits: int, wasForcedBugOut: bool, targetSite: RaidSiteKind, targetSiteContainers: LootNodeSnapshotDto[], targetSiteId: string, targetRecipePath: string, grenades: int, armoury: ArmouryStock, isParishOperation: bool) =
+        OperationSnapshotDto(
+            day, maxDays, firstAidKits, weather, targetSiteName, outcome, roster, supplies,
+            availableRifles545, parishAlert, hideoutCompromise, expectedPatrolCount, expectedQrfSeconds,
+            droneCharge, hasRadioWeatherIntel, hasRadioPatrolIntel, expectedPatrolGoal, expectedPatrolHp,
+            relocationCarryCap, currentBulkSupplyUnits, wasForcedBugOut, targetSite, targetSiteContainers,
+            targetSiteId, targetRecipePath, grenades, armoury, isParishOperation, Array.empty, Array.empty, Array.empty)
+
     new(day: int, maxDays: int, firstAidKits: int, weather: WeatherCondition, targetSiteName: string, outcome: OperationOutcomeKind, roster: PersistentSoldierSnapshotDto[], supplies: SupplyStock, availableRifles545: int, parishAlert: int, hideoutCompromise: int, expectedPatrolCount: int, expectedQrfSeconds: int, droneCharge: float32, hasRadioWeatherIntel: bool, hasRadioPatrolIntel: bool, expectedPatrolGoal: PatrolGoalKind, expectedPatrolHp: int, relocationCarryCap: int, currentBulkSupplyUnits: int, wasForcedBugOut: bool, targetSite: RaidSiteKind, targetSiteContainers: LootNodeSnapshotDto[], targetSiteId: string, targetRecipePath: string, grenades: int, armoury: ArmouryStock) =
         OperationSnapshotDto(
             day, maxDays, firstAidKits, weather, targetSiteName, outcome, roster, supplies,
@@ -86,35 +97,7 @@ type OperationSnapshotDto
             relocationCarryCap, currentBulkSupplyUnits, wasForcedBugOut, targetSite, targetSiteContainers,
             targetSiteId, targetRecipePath, grenades, armoury, false)
 
-    new
-        (
-            day: int,
-            maxDays: int,
-            firstAidKits: int,
-            weather: WeatherCondition,
-            targetSiteName: string,
-            outcome: OperationOutcomeKind,
-            roster: PersistentSoldierSnapshotDto[],
-            supplies: SupplyStock,
-            availableRifles545: int,
-            parishAlert: int,
-            hideoutCompromise: int,
-            expectedPatrolCount: int,
-            expectedQrfSeconds: int,
-            droneCharge: float32,
-            hasRadioWeatherIntel: bool,
-            hasRadioPatrolIntel: bool,
-            expectedPatrolGoal: PatrolGoalKind,
-            expectedPatrolHp: int,
-            relocationCarryCap: int,
-            currentBulkSupplyUnits: int,
-            wasForcedBugOut: bool,
-            targetSite: RaidSiteKind,
-            targetSiteContainers: LootNodeSnapshotDto[],
-            targetSiteId: string,
-            targetRecipePath: string,
-            grenades: int
-        ) =
+    new(day: int, maxDays: int, firstAidKits: int, weather: WeatherCondition, targetSiteName: string, outcome: OperationOutcomeKind, roster: PersistentSoldierSnapshotDto[], supplies: SupplyStock, availableRifles545: int, parishAlert: int, hideoutCompromise: int, expectedPatrolCount: int, expectedQrfSeconds: int, droneCharge: float32, hasRadioWeatherIntel: bool, hasRadioPatrolIntel: bool, expectedPatrolGoal: PatrolGoalKind, expectedPatrolHp: int, relocationCarryCap: int, currentBulkSupplyUnits: int, wasForcedBugOut: bool, targetSite: RaidSiteKind, targetSiteContainers: LootNodeSnapshotDto[], targetSiteId: string, targetRecipePath: string, grenades: int) =
         OperationSnapshotDto(
             day, maxDays, firstAidKits, weather, targetSiteName, outcome, roster, supplies,
             availableRifles545, parishAlert, hideoutCompromise, expectedPatrolCount, expectedQrfSeconds,
@@ -122,34 +105,7 @@ type OperationSnapshotDto
             relocationCarryCap, currentBulkSupplyUnits, wasForcedBugOut, targetSite, targetSiteContainers,
             targetSiteId, targetRecipePath, grenades, Loadout.emptyArmouryStock)
 
-    new
-        (
-            day: int,
-            maxDays: int,
-            firstAidKits: int,
-            weather: WeatherCondition,
-            targetSiteName: string,
-            outcome: OperationOutcomeKind,
-            roster: PersistentSoldierSnapshotDto[],
-            supplies: SupplyStock,
-            availableRifles545: int,
-            parishAlert: int,
-            hideoutCompromise: int,
-            expectedPatrolCount: int,
-            expectedQrfSeconds: int,
-            droneCharge: float32,
-            hasRadioWeatherIntel: bool,
-            hasRadioPatrolIntel: bool,
-            expectedPatrolGoal: PatrolGoalKind,
-            expectedPatrolHp: int,
-            relocationCarryCap: int,
-            currentBulkSupplyUnits: int,
-            wasForcedBugOut: bool,
-            targetSite: RaidSiteKind,
-            targetSiteContainers: LootNodeSnapshotDto[],
-            targetSiteId: string,
-            targetRecipePath: string
-        ) =
+    new(day: int, maxDays: int, firstAidKits: int, weather: WeatherCondition, targetSiteName: string, outcome: OperationOutcomeKind, roster: PersistentSoldierSnapshotDto[], supplies: SupplyStock, availableRifles545: int, parishAlert: int, hideoutCompromise: int, expectedPatrolCount: int, expectedQrfSeconds: int, droneCharge: float32, hasRadioWeatherIntel: bool, hasRadioPatrolIntel: bool, expectedPatrolGoal: PatrolGoalKind, expectedPatrolHp: int, relocationCarryCap: int, currentBulkSupplyUnits: int, wasForcedBugOut: bool, targetSite: RaidSiteKind, targetSiteContainers: LootNodeSnapshotDto[], targetSiteId: string, targetRecipePath: string) =
         OperationSnapshotDto(
             day, maxDays, firstAidKits, weather, targetSiteName, outcome, roster, supplies,
             availableRifles545, parishAlert, hideoutCompromise, expectedPatrolCount, expectedQrfSeconds,
@@ -584,3 +540,6 @@ type OperationSnapshotDto
     member _.Grenades = max 0 grenades
     member _.Armoury = armoury
     member _.IsParishOperation = isParishOperation
+    member _.OpenBreachIds = if isNull (box openBreachIds) then Array.empty else openBreachIds
+    member _.DestroyedFixtureIds = if isNull (box destroyedFixtureIds) then Array.empty else destroyedFixtureIds
+    member _.DiscoveredOccupationIds = if isNull (box discoveredOccupationIds) then Array.empty else discoveredOccupationIds

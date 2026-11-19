@@ -131,6 +131,24 @@ module Interop =
     let TryGetParishBlueprint (op: OperationState, [<Out>] blueprint: byref<ParishBlueprintDto>) : bool =
         InteropOperation.TryGetParishBlueprint(op, &blueprint)
 
+    let TryGetParishState (op: OperationState, [<Out>] parishState: byref<ParishStateDto>) : bool =
+        InteropOperation.TryGetParishState(op, &parishState)
+
+    let RecordDiscoveredOccupationIds (state: SimulationState) (ids: IEnumerable<string>) : SimulationState =
+        if isNull ids then
+            state
+        else
+            let nextSet =
+                ids
+                |> Seq.fold
+                    (fun acc id ->
+                        if String.IsNullOrWhiteSpace id then acc else Set.add (id.Trim()) acc)
+                    state.DiscoveredOccupationIds
+            if nextSet.Count = state.DiscoveredOccupationIds.Count then
+                state
+            else
+                { state with DiscoveredOccupationIds = nextSet }
+
     let BeginRaid (op: OperationState) : SimulationState =
         InteropOperation.BeginRaid op
 

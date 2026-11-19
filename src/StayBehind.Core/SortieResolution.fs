@@ -14,13 +14,20 @@ module SortieResolution =
         | Some z -> z.IsWoodland && z.Radius > 0.0f
         | None -> false
 
+    let private isLocalFixtureId (expected: string) (nodeId: NodeId) : bool =
+        let raw = NodeId.value nodeId
+        raw = expected
+        || match ParishIds.trySplitNamespacedNodeId nodeId with
+           | Some(_, localId) -> localId = expected
+           | None -> false
+
     let isPrimarySabotageComplete (state: SimulationState) : bool =
         state.IsRelayRigged
         || (state.TacticalFixtures
             |> Map.exists (fun id f ->
-                match NodeId.value id, f.State with
-                | id, (DelayArmed _ | DestroyedBlast) when id = Sabotage.RelayMastPe8FixtureId -> true
-                | id, (BurningThermite _ | DestroyedSilent) when id = Sabotage.RelayRackThermiteFixtureId -> true
+                match f.State with
+                | DelayArmed _ | DestroyedBlast when isLocalFixtureId Sabotage.RelayMastPe8FixtureId id -> true
+                | BurningThermite _ | DestroyedSilent when isLocalFixtureId Sabotage.RelayRackThermiteFixtureId id -> true
                 | _ -> false))
 
     let isUntouchedSortie (state: SimulationState) : bool =

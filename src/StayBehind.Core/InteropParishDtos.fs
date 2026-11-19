@@ -36,7 +36,44 @@ type ParishBlueprintDto =
       Pois: PlacedPoiDto[]
       RoadsideShells: RoadsideShellDto[] }
 
+[<Struct>]
+type ParishStateDto =
+    { GarrisonReserve: int
+      IsRelaySabotaged: bool
+      IsFuelSabotaged: bool
+      IsGarrisonHqSabotaged: bool
+      IsObDestroyed: bool
+      OpenBreachIds: string[]
+      DestroyedFixtureIds: string[]
+      DiscoveredOccupationIds: string[] }
+
 module internal InteropParishMapping =
+    let openBreachIds (parish: ParishSectorState) : string[] =
+        parish.FixtureStates
+        |> Map.toSeq
+        |> Seq.choose (fun (id, st) ->
+            if st = TacticalFixtureState.Open then Some(NodeId.value id) else None)
+        |> Seq.toArray
+
+    let destroyedFixtureIds (parish: ParishSectorState) : string[] =
+        parish.FixtureStates
+        |> Map.toSeq
+        |> Seq.choose (fun (id, st) ->
+            match st with
+            | TacticalFixtureState.DestroyedSilent
+            | TacticalFixtureState.DestroyedBlast -> Some(NodeId.value id)
+            | _ -> None)
+        |> Seq.toArray
+
+    let toParishStateDto (parish: ParishSectorState) : ParishStateDto =
+        { GarrisonReserve = parish.GarrisonReserve
+          IsRelaySabotaged = parish.IsRelaySabotaged
+          IsFuelSabotaged = parish.IsFuelSabotaged
+          IsGarrisonHqSabotaged = parish.IsGarrisonHqSabotaged
+          IsObDestroyed = parish.IsObDestroyed
+          OpenBreachIds = openBreachIds parish
+          DestroyedFixtureIds = destroyedFixtureIds parish
+          DiscoveredOccupationIds = parish.DiscoveredOccupationIds |> Set.toArray }
     let toPlacedPoiDto (poi: PlacedPoiSpec) : PlacedPoiDto =
         { InstanceId = poi.InstanceId
           ChunkId = poi.ChunkId
