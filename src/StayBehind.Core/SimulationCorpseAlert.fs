@@ -33,12 +33,12 @@ module internal SimulationCorpseAlert =
             || memberState.Awareness >= Acoustics.DefaultInvestigateAwareness)
 
     let stepCorpseDiscoveryAndCheckIns
-        (isParishRaid: bool)
+        (_isParishRaid: bool)
         (dt: float32)
         (effectiveSightRange: float32)
         (enableQrfTimer: bool)
         (currentQrfState: QrfWaveState)
-        (preExistingLootNodes: Map<NodeId, LootNode>)
+        (_preExistingLootNodes: Map<NodeId, LootNode>)
         (sightlines: Map<ActorId * ActorId, SightlineSample>)
         (patrol: Map<ActorId, PatrolMemberState>)
         (lootNodes: Map<NodeId, LootNode>)
@@ -50,6 +50,7 @@ module internal SimulationCorpseAlert =
             && m.Posture <> EscapedOffMap
             && m.Posture <> RunningOffMap
             && m.Posture <> Routing
+        let corpseSightRange = AiVision.effectiveCorpseDetectionRange effectiveSightRange
 
         let patrolAfterDiscovery, lootAfterDiscovery, indirectAfterDiscovery, revEventsAfterDiscovery =
             lootNodes
@@ -68,12 +69,12 @@ module internal SimulationCorpseAlert =
                                     match Map.tryFind (pid, ActorId(NodeId.value nodeId)) sightlines with
                                     | Some sample when sample.HasLineOfSight && sample.Distance >= 0.0f ->
                                         let band, _ =
-                                            Ai.classifyVisionCone
+                                            AiVision.classifyVisionCone
                                                 m.Position
                                                 m.Facing
                                                 node.Position
                                                 sample.Distance
-                                                effectiveSightRange
+                                                corpseSightRange
                                         if band <> VisionConeBand.Blind then Some(pid, m) else None
                                     | _ -> None)
                             |> Seq.tryHead
@@ -101,53 +102,8 @@ module internal SimulationCorpseAlert =
                             accPatrol, accLoot, accIndirect, accEvents)
                 (patrol, lootNodes, false, revEvents)
 
-        let patrolAfterCheckIns, lootAfterCheckIns, indirectAfterCheckIns, revEventsAfterCheckIns =
-            lootAfterDiscovery
-            |> Map.fold
-                (fun (accPatrol, accLoot, accIndirect, accEvents) nodeId node ->
-                    if node.Kind <> LootNodeKind.Corpse || node.IsCorpseDiscovered then
-                        accPatrol, accLoot, accIndirect, accEvents
-                    else
-                        match node.CheckInRemainingSeconds with
-                        | Some rem when Map.containsKey nodeId preExistingLootNodes ->
-                            let nextRem = rem - dt
-                            if nextRem <= 0.0f then
-                                let nodeStr = NodeId.value nodeId
-                                let patrolIdOpt =
-                                    if nodeStr.StartsWith("corpse-", System.StringComparison.Ordinal) then
-                                        Some(ActorId(nodeStr.Substring("corpse-".Length)))
-                                    else
-                                        None
-                                let postAnchor =
-                                    patrolIdOpt
-                                    |> Option.bind (fun pid -> Map.tryFind pid accPatrol)
-                                    |> Option.map (fun m -> m.PostAnchor)
-                                    |> Option.defaultValue node.Position
-                                let eventPrefixOpt =
-                                    patrolIdOpt
-                                    |> Option.bind (fun pid -> ParishIds.tryInstancePrefix (ActorId.value pid))
-                                    |> Option.orElseWith (fun () -> ParishIds.tryInstancePrefix nodeStr)
-                                let expiredNode = { node with CheckInRemainingSeconds = None }
-                                let nextLoot = Map.add nodeId expiredNode accLoot
-                                let nextPatrol =
-                                    accPatrol
-                                    |> Map.map (fun pid m ->
-                                        if not m.IsQrfMember
-                                           && canRespondToIndirectAlert m
-                                           && ParishIds.isWithinLocalAlertScope isParishRaid postAnchor eventPrefixOpt pid m.Position then
-                                            setPatrolInvestigating postAnchor m
-                                        else
-                                            m)
-                                nextPatrol, nextLoot, true, CheckInMissed(nodeId, postAnchor) :: accEvents
-                            else
-                                let tickedNode = { node with CheckInRemainingSeconds = Some nextRem }
-                                accPatrol, Map.add nodeId tickedNode accLoot, accIndirect, accEvents
-                        | _ ->
-                            accPatrol, accLoot, accIndirect, accEvents)
-                (patrolAfterDiscovery, lootAfterDiscovery, indirectAfterDiscovery, revEventsAfterDiscovery)
-
         let hasLivingWitness =
-            patrolAfterCheckIns |> Map.exists (fun _ -> isLivingAlertedWitness)
+            patrolAfterDiscovery |> Map.exists (fun _ -> isLivingAlertedWitness)
 
         let nextRadioConfirm, radioConfirmedNow =
             if not enableQrfTimer || currentQrfState <> Dormant then
@@ -155,7 +111,7 @@ module internal SimulationCorpseAlert =
             else
                 match currentRadioConfirm with
                 | None ->
-                    if indirectAfterCheckIns && hasLivingWitness then
+                    if indirectAfterDiscovery && hasLivingWitness then
                         Some Acoustics.SiteRadioConfirmSeconds, false
                     else
                         None, false
@@ -169,4 +125,4 @@ module internal SimulationCorpseAlert =
                         else
                             Some nextRem, false
 
-        patrolAfterCheckIns, lootAfterCheckIns, nextRadioConfirm, radioConfirmedNow, revEventsAfterCheckIns
+        patrolAfterDiscovery, lootAfterDiscovery, nextRadioConfirm, radioConfirmedNow, revEventsAfterDiscovery

@@ -147,7 +147,10 @@ let private downPatrolTarget (targetId: string) (shooterId: string) (state0: Sim
         ticks <- ticks + 1
         let snap = Interop.ToSnapshot state
         let sightlines = buildFullSightlines snap
-        let step = Interop.Step state 0.6f [| PlayerCommandDto.Attack(shooterId, targetId) |] (SensorSnapshotDto(Array.empty, sightlines))
+        let cmds =
+            [| PlayerCommandDto.Attack(shooterId, targetId)
+               if shooterId <> "soldier-2" then PlayerCommandDto.Attack("soldier-2", targetId) |]
+        let step = Interop.Step state 0.6f cmds (SensorSnapshotDto(Array.empty, sightlines))
         state <- step.State
     state
 

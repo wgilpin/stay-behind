@@ -23,7 +23,7 @@ Updated: 2026-11-19
 
 - [ ] 01-posts-and-cones — in progress
   - [x] epic-01-static-bivouac-posts — merged 2026-11-19
-  - [ ] epic-02-cones-and-concealment — pending
+  - [x] epic-02-cones-and-concealment — reviewed 2026-11-19
 
 - [ ] 02-radio-and-qrf — pending
 

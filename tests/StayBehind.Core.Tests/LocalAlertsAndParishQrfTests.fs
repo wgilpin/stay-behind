@@ -217,19 +217,29 @@ let ``Parish_gunshots_blasts_missed_checkins_and_fallbacks_stay_local_within_85m
     Assert.Equal(Investigating, afterPe8.State.Patrol.[ActorId "farmstead_poi:patrol-2"].Posture)
     assertDistantCalm "Pe8Blast" afterPe8.State
 
-    // 3. CheckInMissed at Farmstead
+    // 3. Local corpse discovery at Farmstead (without CheckInMissed timers)
     let corpseId = NodeId "corpse-farmstead_poi:patrol-1"
-    let corpseNode =
-        { Logistics.createCorpseLootNodeForKill true false (ActorId "farmstead_poi:patrol-1") farmPos with
-            CheckInRemainingSeconds = Some 0.1f }
-    let withPendingCheckIn =
+    let corpsePos = Vec3.create -42.0f 0.0f 6.0f
+    let corpseNode = Logistics.createCorpseLootNodeForKill true false (ActorId "farmstead_poi:patrol-1") corpsePos
+    Assert.Equal(None, corpseNode.CheckInRemainingSeconds)
+    let withLocalCorpse =
         { baseRaid with
-            Patrol = Map.change (ActorId "farmstead_poi:patrol-1") (Option.map (fun m -> { m with Hp = 0 })) baseRaid.Patrol
+            Patrol =
+                baseRaid.Patrol
+                |> Map.change (ActorId "farmstead_poi:patrol-1") (Option.map (fun m -> { m with Hp = 0 }))
+                |> Map.change (ActorId "farmstead_poi:patrol-2") (Option.map (fun m -> { m with Facing = Vec3.create -1.0f 0.0f 0.0f }))
             LootNodes = Map.add corpseId corpseNode baseRaid.LootNodes }
-    let afterCheckIn = Interop.Step withPendingCheckIn 0.25f Array.empty emptySensors
-    Assert.Contains(afterCheckIn.Events, fun e -> e.Kind = SimEventKind.CheckInMissed)
-    Assert.Equal(Investigating, afterCheckIn.State.Patrol.[ActorId "farmstead_poi:patrol-2"].Posture)
-    assertDistantCalm "CheckInMissed" afterCheckIn.State
+    let corpseSight =
+        [| { ObserverId = "farmstead_poi:patrol-2"
+             TargetId = NodeId.value corpseId
+             HasLineOfSight = true
+             TargetCover = CoverGrade.None
+             Distance = 6.0f } |]
+    let afterCorpseDiscover = Interop.Step withLocalCorpse 0.25f Array.empty (SensorSnapshotDto(Array.empty, corpseSight))
+    Assert.DoesNotContain(afterCorpseDiscover.Events, fun e -> e.Kind = SimEventKind.CheckInMissed)
+    Assert.Contains(afterCorpseDiscover.Events, fun e -> e.Kind = SimEventKind.CorpseDiscovered && e.TargetId = NodeId.value corpseId)
+    Assert.Equal(Investigating, afterCorpseDiscover.State.Patrol.[ActorId "farmstead_poi:patrol-2"].Posture)
+    assertDistantCalm "LocalCorpseDiscovery" afterCorpseDiscover.State
 
     // 4. 2-casualty fallback at Farmstead (including post-fallback regroup)
     let fallbackSetup =

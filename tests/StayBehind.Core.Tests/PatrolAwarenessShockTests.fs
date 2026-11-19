@@ -44,40 +44,66 @@ let private createBivouacTestScenario
     Interop.CreateSlice1Scenario cfg
 
 [<Fact>]
-let ``Directional_vision_cones_detect_in_front_reduce_peripheral_range_and_blind_rear_approaches`` () =
+let ``Directional_vision_cones_detect_in_narrow_forward_arc_reduced_peripheral_and_1_5m_rear_proximity`` () =
     // Patrol at origin facing North (0, 0, -1) via waypoint (0, 0, -10)
     let patrolSpawn =
         [| { Id = "patrol-4"
              Position = Vec3.create 0.0f 0.0f 0.0f
              Waypoints = [| Vec3.create 0.0f 0.0f -10.0f; Vec3.create 0.0f 0.0f 0.0f |] } |]
+    let facingNorth = Vec3.create 0.0f 0.0f -1.0f
+    let origin = Vec3.create 0.0f 0.0f 0.0f
 
-    // 1. Rear blind arc (cosAngle = -1.0 < -0.25) at > 2.5m (5.0m behind): stays Awareness = 0.0, Patrolling
-    let rearFarState0 =
-        createBivouacTestScenario
-            [| { Id = "soldier-1"; Position = Vec3.create 0.0f 0.0f 5.0f } |]
-            patrolSpawn
-            SquadRoe.WeaponsHold
-            101u
-    let rearFarSensors =
-        SensorSnapshotDto(
-            Array.empty,
-            [| { ObserverId = "patrol-4"
-                 TargetId = "soldier-1"
-                 HasLineOfSight = true
-                 TargetCover = CoverGrade.None
-                 Distance = 5.0f } |])
-    let mutable rearFarState = rearFarState0
-    for _ in 1 .. 10 do
-        let res = Interop.Step rearFarState 0.25f Array.empty rearFarSensors
-        rearFarState <- res.State
-        let p4 = res.Snapshot.Patrol |> Array.find (fun p -> p.Id = "patrol-4")
-        Assert.Equal(0.0f, p4.Awareness, 4)
-        Assert.Equal(PatrolPostureKind.Patrolling, p4.Posture)
+    // Pure cone classification checks across Forward (0-45 deg, cos >= 0.70), Peripheral (46-75 deg, 0.25 <= cos < 0.70 at 0.55x),
+    // RearClose (<= 1.5m), and Blind (>= 76 deg at > 1.5m, including 90 deg abeam at 12m and directly behind at 2.0m).
+    let band45, _ = Ai.classifyVisionCone origin facingNorth (Vec3.create 10.0f 0.0f -10.0f) 14.14f 28.0f
+    let band46, _ = Ai.classifyVisionCone origin facingNorth (Vec3.create 7.193f 0.0f -6.947f) 10.0f 28.0f
+    let band60In, _ = Ai.classifyVisionCone origin facingNorth (Vec3.create 10.392f 0.0f -6.0f) 12.0f 28.0f
+    let band60Out, _ = Ai.classifyVisionCone origin facingNorth (Vec3.create 15.588f 0.0f -9.0f) 18.0f 28.0f
+    let band75In, _ = Ai.classifyVisionCone origin facingNorth (Vec3.create 9.659f 0.0f -2.588f) 10.0f 28.0f
+    let band76Blind, _ = Ai.classifyVisionCone origin facingNorth (Vec3.create 9.703f 0.0f -2.419f) 10.0f 28.0f
+    let band90Abeam, _ = Ai.classifyVisionCone origin facingNorth (Vec3.create 12.0f 0.0f 0.0f) 12.0f 28.0f
+    let bandRear2m, _ = Ai.classifyVisionCone origin facingNorth (Vec3.create 0.0f 0.0f 2.0f) 2.0f 28.0f
+    let bandRearClose, _ = Ai.classifyVisionCone origin facingNorth (Vec3.create 0.0f 0.0f 1.5f) 1.5f 28.0f
 
-    // 2. Rear blind arc at <= 2.5m close-proximity (2.0m behind): detected!
+    Assert.Equal(VisionConeBand.Forward, band45)
+    Assert.Equal(VisionConeBand.Peripheral, band46)
+    Assert.Equal(VisionConeBand.Peripheral, band60In)
+    Assert.Equal(VisionConeBand.Blind, band60Out)
+    Assert.Equal(VisionConeBand.Peripheral, band75In)
+    Assert.Equal(VisionConeBand.Blind, band76Blind)
+    Assert.Equal(VisionConeBand.Blind, band90Abeam)
+    Assert.Equal(VisionConeBand.Blind, bandRear2m)
+    Assert.Equal(VisionConeBand.RearClose, bandRearClose)
+    Assert.Equal(0.0f, Ai.awarenessGainRatePerSecond VisionConeBand.Blind 12.0f SoldierStance.Standing, 4)
+
+    // 1. Rear blind arc at > 1.5m (2.0m directly behind) AND 90 deg abeam at 12.0m: stays Awareness = 0.0, Patrolling
+    for label, pos, dist in [ "rear-2m", Vec3.create 0.0f 0.0f 2.0f, 2.0f; "abeam-90deg-12m", Vec3.create 12.0f 0.0f 0.0f, 12.0f ] do
+        let blindState0 =
+            createBivouacTestScenario
+                [| { Id = "soldier-1"; Position = pos } |]
+                patrolSpawn
+                SquadRoe.WeaponsHold
+                101u
+        let blindSensors =
+            SensorSnapshotDto(
+                Array.empty,
+                [| { ObserverId = "patrol-4"
+                     TargetId = "soldier-1"
+                     HasLineOfSight = true
+                     TargetCover = CoverGrade.None
+                     Distance = dist } |])
+        let mutable blindState = blindState0
+        for _ in 1 .. 10 do
+            let res = Interop.Step blindState 0.25f Array.empty blindSensors
+            blindState <- res.State
+            let p4 = res.Snapshot.Patrol |> Array.find (fun p -> p.Id = "patrol-4")
+            Assert.True(abs p4.Awareness < 1e-4f, $"{label}: expected Awareness = 0.0, got {p4.Awareness}")
+            Assert.Equal(PatrolPostureKind.Patrolling, p4.Posture)
+
+    // 2. Rear close-proximity at <= 1.5m (1.4m behind): detected!
     let rearCloseState0 =
         createBivouacTestScenario
-            [| { Id = "soldier-1"; Position = Vec3.create 0.0f 0.0f 2.0f } |]
+            [| { Id = "soldier-1"; Position = Vec3.create 0.0f 0.0f 1.4f } |]
             patrolSpawn
             SquadRoe.WeaponsHold
             102u
@@ -88,17 +114,17 @@ let ``Directional_vision_cones_detect_in_front_reduce_peripheral_range_and_blind
                  TargetId = "soldier-1"
                  HasLineOfSight = true
                  TargetCover = CoverGrade.None
-                 Distance = 2.0f } |])
+                 Distance = 1.4f } |])
     let rearCloseStep = Interop.Step rearCloseState0 0.5f Array.empty rearCloseSensors
     let p4Close = rearCloseStep.Snapshot.Patrol |> Array.find (fun p -> p.Id = "patrol-4")
-    Assert.True(p4Close.Awareness > 0.0f, $"Expected close-proximity <= 2.5m detection, got Awareness={p4Close.Awareness}")
+    Assert.True(p4Close.Awareness > 0.0f, $"Expected close-proximity <= 1.5m detection, got Awareness={p4Close.Awareness}")
 
-    // 3. Peripheral cone (-0.25 <= cosAngle < 0.35, here cosAngle = 0.0 directly East):
+    // 3. Peripheral cone (0.25 <= cosAngle < 0.70, here 60 deg off-axis: cos = 0.50, sin = 0.866):
     // MaxSightRange = 28m -> 0.55x = 15.4m.
     // At 18.0m (> 15.4m): unseen (Awareness = 0.0)
     let periphOutState0 =
         createBivouacTestScenario
-            [| { Id = "soldier-1"; Position = Vec3.create 18.0f 0.0f 0.0f } |]
+            [| { Id = "soldier-1"; Position = Vec3.create 15.588f 0.0f -9.0f } |]
             patrolSpawn
             SquadRoe.WeaponsHold
             103u
@@ -114,10 +140,10 @@ let ``Directional_vision_cones_detect_in_front_reduce_peripheral_range_and_blind
     let p4PeriphOut = periphOutStep.Snapshot.Patrol |> Array.find (fun p -> p.Id = "patrol-4")
     Assert.Equal(0.0f, p4PeriphOut.Awareness, 4)
 
-    // At 12.0m in peripheral cone vs 12.0m in primary forward cone: peripheral builds awareness slower
+    // At 12.0m in peripheral cone (60 deg) vs 12.0m in primary forward cone: peripheral builds awareness slower
     let periphInState0 =
         createBivouacTestScenario
-            [| { Id = "soldier-1"; Position = Vec3.create 12.0f 0.0f 0.0f } |]
+            [| { Id = "soldier-1"; Position = Vec3.create 10.392f 0.0f -6.0f } |]
             patrolSpawn
             SquadRoe.WeaponsHold
             104u
@@ -153,6 +179,101 @@ let ``Directional_vision_cones_detect_in_front_reduce_peripheral_range_and_blind
     Assert.True(
         p4Forward.Awareness > p4PeriphIn.Awareness,
         $"Expected forward awareness ({p4Forward.Awareness}) > peripheral awareness ({p4PeriphIn.Awareness}) at equal 12m range")
+
+[<Fact>]
+let ``Slower_awareness_buildup_gives_prone_multi_second_concealment_and_dawn_scales_range_only`` () =
+    let patrolSpawn =
+        [| { Id = "patrol-1"
+             Position = Vec3.create 0.0f 0.0f 0.0f
+             Waypoints = [| Vec3.create 0.0f 0.0f -10.0f; Vec3.create 0.0f 0.0f 0.0f |] } |]
+
+    // 1. Standing close-range contact (3.0m Forward) takes >= 0.35s (no 0.03s instant snap)
+    let closeStand0 =
+        createBivouacTestScenario
+            [| { Id = "soldier-1"; Position = Vec3.create 0.0f 0.0f -3.0f } |]
+            patrolSpawn
+            SquadRoe.WeaponsHold
+            111u
+    let closeSensors =
+        SensorSnapshotDto(
+            Array.empty,
+            [| { ObserverId = "patrol-1"
+                 TargetId = "soldier-1"
+                 HasLineOfSight = true
+                 TargetCover = CoverGrade.None
+                 Distance = 3.0f } |])
+    let after025s = Interop.Step closeStand0 0.25f Array.empty closeSensors
+    let p1After025 = after025s.Snapshot.Patrol |> Array.find (fun p -> p.Id = "patrol-1")
+    Assert.True(p1After025.Awareness > 0.0f && p1After025.Awareness < 1.0f, $"Expected standing 3m at 0.25s < 1.0, got {p1After025.Awareness}")
+
+    // 2. Prone soldier at 5.0m Forward (<= 7.0m prone range) takes >= 3.5s continuous LOS to reach Awareness = 1.0
+    let prone0 =
+        createBivouacTestScenario
+            [| { Id = "soldier-1"; Position = Vec3.create 0.0f 0.0f -5.0f } |]
+            patrolSpawn
+            SquadRoe.WeaponsHold
+            112u
+    let proneState0 =
+        { prone0 with
+            Soldiers =
+                prone0.Soldiers
+                |> Map.change (ActorId "soldier-1") (Option.map (fun s -> { s with Stance = SoldierStance.Prone })) }
+    let proneSensors =
+        SensorSnapshotDto(
+            Array.empty,
+            [| { ObserverId = "patrol-1"
+                 TargetId = "soldier-1"
+                 HasLineOfSight = true
+                 TargetCover = CoverGrade.None
+                 Distance = 5.0f } |])
+    let mutable proneState = proneState0
+    let mutable elapsed = 0.0f
+    let mutable alertedAt : float32 option = None
+    for _ in 1 .. 60 do
+        if alertedAt.IsNone then
+            let stepRes = Interop.Step proneState 0.25f Array.empty proneSensors
+            elapsed <- elapsed + 0.25f
+            proneState <- stepRes.State
+            let p1 = stepRes.Snapshot.Patrol |> Array.find (fun p -> p.Id = "patrol-1")
+            if p1.Awareness >= 1.0f then
+                alertedAt <- Some elapsed
+    match alertedAt with
+    | Some t -> Assert.True(t >= 3.5f, $"Expected prone 5m detection time >= 3.5s, got {t}s")
+    | None -> Assert.Fail("Expected prone 5m continuous forward LOS to eventually alert within 15s")
+
+    // 3. Dawn light scales detection range via effectiveSightRangeWithLight while leaving cone thresholds and gain rates identical at equal distance
+    let nightSight = Weather.effectiveSightRangeWithLight WeatherCondition.Clear (NightClock.dawnLightLevel 0.0f) 28.0f
+    let dawnSight = Weather.effectiveSightRangeWithLight WeatherCondition.Clear (NightClock.dawnLightLevel 510.0f) 28.0f
+    Assert.True(dawnSight > nightSight)
+    let origin = Vec3.create 0.0f 0.0f 0.0f
+    let facingNorth = Vec3.create 0.0f 0.0f -1.0f
+    let target12m = Vec3.create 0.0f 0.0f -12.0f
+    let bandNight, _ = Ai.classifyVisionCone origin facingNorth target12m 12.0f nightSight
+    let bandDawn, _ = Ai.classifyVisionCone origin facingNorth target12m 12.0f dawnSight
+    Assert.Equal(bandNight, bandDawn)
+    let rateNight = Ai.awarenessGainRatePerSecond bandNight 12.0f SoldierStance.Standing
+    let rateDawn = Ai.awarenessGainRatePerSecond bandDawn 12.0f SoldierStance.Standing
+    Assert.Equal(rateNight, rateDawn, 6)
+
+[<Fact>]
+let ``Phase01_core_and_sensor_files_respect_line_caps_and_zero_Godot_dependency`` () =
+    let repoRoot = findRepoRoot ()
+    let coreDir = Path.Combine(repoRoot, "src", "StayBehind.Core")
+    let aiVisionPath = Path.Combine(coreDir, "AiVision.fs")
+    let aiPath = Path.Combine(coreDir, "Ai.fs")
+    let sightlinesPath = Path.Combine(repoRoot, "src", "StayBehind", "Scripts", "Sensors", "SpatialSensorService.Sightlines.cs")
+
+    Assert.True(File.Exists(aiVisionPath), $"Expected AiVision.fs at {aiVisionPath}")
+    Assert.True(File.ReadAllLines(aiVisionPath).Length < 400, "Expected AiVision.fs < 400 lines")
+    Assert.True(File.ReadAllLines(aiPath).Length < 400, "Expected Ai.fs < 400 lines")
+    Assert.True(File.ReadAllLines(sightlinesPath).Length < 600, "Expected SpatialSensorService.Sightlines.cs < 600 lines")
+
+    for fsFile in Directory.GetFiles(coreDir, "*.fs", SearchOption.AllDirectories) do
+        let text = File.ReadAllText(fsFile)
+        Assert.DoesNotContain("Godot", text, StringComparison.OrdinalIgnoreCase)
+
+    let fsprojText = File.ReadAllText(Path.Combine(coreDir, "StayBehind.Core.fsproj"))
+    Assert.DoesNotContain("Godot", fsprojText, StringComparison.OrdinalIgnoreCase)
 
 [<Fact>]
 let ``Gradual_awareness_accumulates_under_exposure_decays_when_hidden_and_alerts_at_threshold`` () =
@@ -485,16 +606,18 @@ let ``SpatialSensorService_and_ActorPresenter_sync_patrol_facing_and_awareness_s
                 Position = Vec3.create 0.0f 0.0f 0.0f
                 Facing = Vec3.create 0.0f 0.0f -1.0f }
         let sFront = { bivouacSnap.Soldiers.[0] with Position = Vec3.create 0.0f 0.0f -12.0f }
-        let sPeriphIn = { bivouacSnap.Soldiers.[0] with Position = Vec3.create 12.0f 0.0f 0.0f }
-        let sPeriphOut = { bivouacSnap.Soldiers.[0] with Position = Vec3.create 18.0f 0.0f 0.0f }
-        let sRearFar = { bivouacSnap.Soldiers.[0] with Position = Vec3.create 0.0f 0.0f 5.0f }
-        let sRearClose = { bivouacSnap.Soldiers.[0] with Position = Vec3.create 0.0f 0.0f 2.0f }
+        let sPeriphIn = { bivouacSnap.Soldiers.[0] with Position = Vec3.create 10.392f 0.0f -6.0f }
+        let sPeriphOut = { bivouacSnap.Soldiers.[0] with Position = Vec3.create 15.588f 0.0f -9.0f }
+        let sAbeam = { bivouacSnap.Soldiers.[0] with Position = Vec3.create 12.0f 0.0f 0.0f }
+        let sRearTwoMeters = { bivouacSnap.Soldiers.[0] with Position = Vec3.create 0.0f 0.0f 2.0f }
+        let sRearClose = { bivouacSnap.Soldiers.[0] with Position = Vec3.create 0.0f 0.0f 1.4f }
 
         Assert.True(detectMethod.Invoke(null, [| box bivouacSnap; box dummyPatrol; box sFront; box 12.0f; box 28.0f |]) :?> bool)
         Assert.True(detectMethod.Invoke(null, [| box bivouacSnap; box dummyPatrol; box sPeriphIn; box 12.0f; box 28.0f |]) :?> bool)
         Assert.False(detectMethod.Invoke(null, [| box bivouacSnap; box dummyPatrol; box sPeriphOut; box 18.0f; box 28.0f |]) :?> bool)
-        Assert.False(detectMethod.Invoke(null, [| box bivouacSnap; box dummyPatrol; box sRearFar; box 5.0f; box 28.0f |]) :?> bool)
-        Assert.True(detectMethod.Invoke(null, [| box bivouacSnap; box dummyPatrol; box sRearClose; box 2.0f; box 28.0f |]) :?> bool)
+        Assert.False(detectMethod.Invoke(null, [| box bivouacSnap; box dummyPatrol; box sAbeam; box 12.0f; box 28.0f |]) :?> bool)
+        Assert.False(detectMethod.Invoke(null, [| box bivouacSnap; box dummyPatrol; box sRearTwoMeters; box 2.0f; box 28.0f |]) :?> bool)
+        Assert.True(detectMethod.Invoke(null, [| box bivouacSnap; box dummyPatrol; box sRearClose; box 1.4f; box 28.0f |]) :?> bool)
 
         let formatSuffix = presenterType.GetMethod("FormatPatrolStatusSuffix", BindingFlags.Public ||| BindingFlags.Static)
         Assert.NotNull(formatSuffix)

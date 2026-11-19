@@ -216,6 +216,7 @@ let ``Interact_gates_wire_and_door_breaches_on_BoltCutters_and_PryBar_and_comple
                         |> Map.change (ActorId "patrol-2") (Option.map (fun p ->
                             { p with
                                 Position = Vec3.create -12.0f 0.0f -10.5f
+                                Facing = Vec3.create -1.0f 0.0f 0.0f
                                 Posture = PatrolPosture.Engaging
                                 Awareness = 1.0f
                                 WeaponCooldown = 0.0f })) }
