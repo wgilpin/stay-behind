@@ -163,3 +163,11 @@ From `epic-02-parish-session-planner` review (`pass with follow-ups`). `src/Stay
 **Lands in:** epic-01-local-alerts-qrf
 
 From `epic-01-parish-persistence-stashes` review (`pass with follow-ups`). Extracted cottage placement, roadside BUA shells, namespacing, and cottage/garrison container seeding into `src/StayBehind.Core/ParishCottages.fs` (`< 220` lines), leaving `src/StayBehind.Core/ParishGenerator.fs` under `260` lines (alongside `QrfWave.fs` → `QrfPursuer.fs` + `QrfWave.fs`).
+
+## ISS-20 — Split OperationRaidFold.fs below the 400-line soft cap
+
+**Raised:** 2026-11-19
+**Status:** open
+**Lands in:** unplanned
+
+From `epic-01-garrison-attrition-core` review (`pass with follow-ups`). `src/StayBehind.Core/OperationRaidFold.fs` sits at `492` lines (below the `600`-line hard cap, above the `400`-line soft target in `docs/sdlc/architecture.md`); extract raid-boot/setup helpers into a companion module.

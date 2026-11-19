@@ -36,10 +36,10 @@ Updated: 2026-11-19
   - [x] epic-02-garrison-planner-bridge — merged 2026-11-19
   - [x] epic-03-russian-garrison-scene — merged 2026-11-19
 
-- [ ] 04-attrition-and-ob — in progress
+- [x] 04-attrition-and-ob — done
   - [x] epic-01-garrison-attrition-core — merged 2026-11-19
   - [x] epic-02-parish-hideout-hud — merged 2026-11-19
-  - [x] epic-03-parish-finale-e2e — reviewed 2026-11-19
+  - [x] epic-03-parish-finale-e2e — merged 2026-11-19
 
 ## Notes for a fresh session
 
