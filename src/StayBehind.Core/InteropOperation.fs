@@ -2,12 +2,28 @@ namespace StayBehind.Core
 
 open System
 open System.Collections.Generic
+open System.Runtime.InteropServices
 
 module internal InteropOperation =
     open InteropSnapshotMapping
 
     let CreateNewOperation () : OperationState =
         Operation.createNew ()
+
+    let CreateNewParishOperation () : OperationState =
+        Operation.createNewParish ()
+
+    let CreateNewParishOperationWithSeed (seed: uint32) : OperationState =
+        Operation.createNewParishWithSeed seed
+
+    let TryGetParishBlueprint (op: OperationState, [<Out>] blueprint: byref<ParishBlueprintDto>) : bool =
+        match op.Parish with
+        | Some parish ->
+            blueprint <- InteropParishMapping.toParishBlueprintDto parish.Blueprint
+            true
+        | None ->
+            blueprint <- Unchecked.defaultof<ParishBlueprintDto>
+            false
 
     let BeginRaid (op: OperationState) : SimulationState =
         Operation.beginRaid op
@@ -260,17 +276,24 @@ module internal InteropOperation =
             |> List.toArray
 
         let targetSiteContainers =
-            match Map.tryFind op.TargetSite op.Sites with
-            | Some siteIntel ->
-                siteIntel.Containers
+            match op.Parish with
+            | Some parish ->
+                parish.PersistentContainers
                 |> Map.toSeq
                 |> Seq.map (snd >> toLootNodeSnapshotDto)
                 |> Seq.toArray
             | None ->
-                SiteManifest.seedContainersForSite op.Seed op.TargetSite
-                |> Map.toSeq
-                |> Seq.map (snd >> toLootNodeSnapshotDto)
-                |> Seq.toArray
+                match Map.tryFind op.TargetSite op.Sites with
+                | Some siteIntel ->
+                    siteIntel.Containers
+                    |> Map.toSeq
+                    |> Seq.map (snd >> toLootNodeSnapshotDto)
+                    |> Seq.toArray
+                | None ->
+                    SiteManifest.seedContainersForSite op.Seed op.TargetSite
+                    |> Map.toSeq
+                    |> Seq.map (snd >> toLootNodeSnapshotDto)
+                    |> Seq.toArray
 
         OperationSnapshotDto(
             op.Day,
@@ -299,4 +322,5 @@ module internal InteropOperation =
             targetSiteId,
             targetRecipePath,
             op.Grenades,
-            op.Armoury)
+            op.Armoury,
+            op.Parish.IsSome)

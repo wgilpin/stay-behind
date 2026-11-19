@@ -102,6 +102,7 @@
     <Compile Include="AmbushLethalityAndAlertTests.fs" />
     <Compile Include="HideoutHatchTests.fs" />
     <Compile Include="SortieScrubAndExtractionTiersTests.fs" />
+    <Compile Include="ParishBlueprintCoreTests.fs" />
   </ItemGroup>
 
   <ItemGroup>
