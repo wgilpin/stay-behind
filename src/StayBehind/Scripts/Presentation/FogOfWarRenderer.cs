@@ -28,14 +28,15 @@ public partial class FogOfWarRenderer : Node
     [Export]
     public ShaderMaterial FogMaterial { get; set; }
 
-    private FogGridLayout _gridLayout = FogGridLayout.CreateDefault();
-    private float[] _visibilityGrid;
-    private float[] _exploredGrid;
-    private float[] _terrainHeights;
-    private float[] _obstacleMinY;
-    private float[] _obstacleMaxY;
-    private float[] _coverMaxY;
-    private byte[] _pixelBuffer;
+    private readonly FogGridBufferState _gridState = new();
+    private FogGridLayout _gridLayout => _gridState.Layout;
+    private float[] _visibilityGrid => _gridState.VisibilityGrid;
+    private float[] _exploredGrid => _gridState.ExploredGrid;
+    private float[] _terrainHeights => _gridState.TerrainHeights;
+    private float[] _obstacleMinY => _gridState.ObstacleMinY;
+    private float[] _obstacleMaxY => _gridState.ObstacleMaxY;
+    private float[] _coverMaxY => _gridState.CoverMaxY;
+    private byte[] _pixelBuffer => _gridState.PixelBuffer;
 
     private Image _fogImage;
     private ImageTexture _fogTexture;
@@ -54,42 +55,16 @@ public partial class FogOfWarRenderer : Node
     private float _lastDroneReconRadius;
     private readonly List<ObserverSignature> _lastObservers = new();
 
-    private readonly struct ObserverSignature
-    {
-        public readonly string Id;
-        public readonly float X;
-        public readonly float Z;
-        public readonly SoldierStance Stance;
+    public int CellsX => _gridState.CellsX;
+    public int CellsZ => _gridState.CellsZ;
+    public MapBounds CurrentMapBounds => _gridState.CurrentMapBounds;
 
-        public ObserverSignature(string id, float x, float z, SoldierStance stance)
-        {
-            Id = id;
-            X = x;
-            Z = z;
-            Stance = stance;
-        }
-    }
-
-    public int CellsX => _gridLayout.CellsX;
-
-    public int CellsZ => _gridLayout.CellsZ;
-
-    public MapBounds CurrentMapBounds => _gridLayout.Bounds;
-
-    public FogOfWarRenderer()
-    {
-        AllocateGridBuffers(_gridLayout.TotalCells);
-    }
-
-    public static FogGridLayout ComputeGridLayout(MapBounds bounds)
-    {
-        return FogGridLayout.FromMapBounds(bounds, DefaultCellSizeMeters);
-    }
+    public static FogGridLayout ComputeGridLayout(MapBounds bounds) =>
+        FogGridLayout.FromMapBounds(bounds, DefaultCellSizeMeters);
 
     public void ConfigureMapBounds(MapBounds bounds)
     {
-        _gridLayout = ComputeGridLayout(bounds);
-        AllocateGridBuffers(_gridLayout.TotalCells);
+        _gridState.ConfigureMapBounds(bounds);
         _terrainHeightsReady = false;
         _staticOcclusionBaked = false;
         _hasLastSample = false;
@@ -110,11 +85,9 @@ public partial class FogOfWarRenderer : Node
         }
     }
 
-    public int WorldXToGrid(float worldX) => _gridLayout.WorldXToGrid(worldX);
-
-    public int WorldZToGrid(float worldZ) => _gridLayout.WorldZToGrid(worldZ);
-
-    public int WorldToGridIndex(float worldX, float worldZ) => _gridLayout.WorldToGridIndex(worldX, worldZ);
+    public int WorldXToGrid(float worldX) => _gridState.WorldXToGrid(worldX);
+    public int WorldZToGrid(float worldZ) => _gridState.WorldZToGrid(worldZ);
+    public int WorldToGridIndex(float worldX, float worldZ) => _gridState.WorldToGridIndex(worldX, worldZ);
 
     public override void _Ready()
     {
@@ -130,17 +103,16 @@ public partial class FogOfWarRenderer : Node
     public float GetVisibilityAt(float worldX, float worldZ)
     {
         FlushPendingVisibility();
-        return _visibilityGrid[WorldToGridIndex(worldX, worldZ)];
+        return _gridState.GetVisibilityAt(worldX, worldZ);
     }
 
     public float GetExploredAt(float worldX, float worldZ)
     {
         FlushPendingVisibility();
-        return _exploredGrid[WorldToGridIndex(worldX, worldZ)];
+        return _gridState.GetExploredAt(worldX, worldZ);
     }
 
     public bool IsVisibleAt(float worldX, float worldZ) => GetVisibilityAt(worldX, worldZ) > 0.5f;
-
     public bool IsExploredAt(float worldX, float worldZ) => GetExploredAt(worldX, worldZ) > 0.5f;
 
     public void Apply(SimulationSnapshotDto snapshot, IReadOnlyDictionary<string, Node3D> patrolNodes)
@@ -158,39 +130,14 @@ public partial class FogOfWarRenderer : Node
         _visibilityDirty = true;
     }
 
-    private void AllocateGridBuffers(int totalCells)
-    {
-        _visibilityGrid = new float[totalCells];
-        _exploredGrid = new float[totalCells];
-        _terrainHeights = new float[totalCells];
-        _obstacleMinY = new float[totalCells];
-        _obstacleMaxY = new float[totalCells];
-        _coverMaxY = new float[totalCells];
-        _pixelBuffer = new byte[totalCells * 4];
-
-        Array.Fill(_obstacleMinY, EmptyMinY);
-        Array.Fill(_obstacleMaxY, EmptyMaxY);
-        Array.Fill(_coverMaxY, EmptyMaxY);
-        for (int i = 0; i < totalCells; i++)
-        {
-            _pixelBuffer[i * 4 + 3] = 255;
-        }
-    }
-
     private void FlushPendingVisibility()
     {
-        if (!_visibilityDirty && _staticOcclusionBaked)
+        if ((!_visibilityDirty && _staticOcclusionBaked) || _pendingSnapshot == null)
         {
             return;
         }
 
-        if (_pendingSnapshot == null)
-        {
-            return;
-        }
-
-        bool newlyBaked = EnsureStaticOcclusionBaked();
-        if (newlyBaked)
+        if (EnsureStaticOcclusionBaked())
         {
             _hasLastSample = false;
         }
@@ -256,6 +203,9 @@ public partial class FogOfWarRenderer : Node
         }
     }
 
+    private static void AssignMaterialOverlay(MeshInstance3D meshInstance, ShaderMaterial fogMaterial) =>
+        meshInstance.MaterialOverlay = fogMaterial;
+
     private void BindFogOverlays()
     {
         if (_overlaysBound || FogMaterial == null)
@@ -277,40 +227,6 @@ public partial class FogOfWarRenderer : Node
         _overlaysBound = true;
     }
 
-    private static void ApplyOverlayRecursive(Node node, ShaderMaterial fogMaterial)
-    {
-        if (node is MeshInstance3D meshInstance)
-        {
-            meshInstance.MaterialOverlay = fogMaterial;
-        }
-        else if (node is GridMap gridMap && gridMap.MeshLibrary != null)
-        {
-            foreach (int itemId in gridMap.MeshLibrary.GetItemList())
-            {
-                var itemMesh = gridMap.MeshLibrary.GetItemMesh(itemId);
-                if (itemMesh == null)
-                {
-                    continue;
-                }
-
-                int surfaceCount = itemMesh.GetSurfaceCount();
-                for (int surf = 0; surf < surfaceCount; surf++)
-                {
-                    var surfMat = itemMesh.SurfaceGetMaterial(surf);
-                    if (surfMat != null && surfMat.NextPass == null)
-                    {
-                        surfMat.NextPass = fogMaterial;
-                    }
-                }
-            }
-        }
-
-        foreach (var child in node.GetChildren())
-        {
-            ApplyOverlayRecursive(child, fogMaterial);
-        }
-    }
-
     private PhysicsDirectSpaceState3D GetSpaceState()
     {
         var world3d = _navigationRegion?.GetWorld3D() ?? GetViewport()?.FindWorld3D();
@@ -330,13 +246,14 @@ public partial class FogOfWarRenderer : Node
         var heightMaps = new List<(CollisionShape3D Node, HeightMapShape3D Shape)>();
         int expectedObstacleOrCoverCells = 0;
 
+        FogGridLayout layout = _gridLayout;
         CollectStaticCollidersRecursive(
             _navigationRegion,
             heightMaps,
             terrainOverrideMask,
             obstacleCoverMask,
             ref expectedObstacleOrCoverCells,
-            in _gridLayout);
+            in layout);
 
         if (!_terrainHeightsReady && heightMaps.Count > 0)
         {
@@ -370,7 +287,6 @@ public partial class FogOfWarRenderer : Node
 
         if (expectedObstacleOrCoverCells > 0 && resolvedHits == 0)
         {
-            // Physics server has not flushed static bodies yet; retry on the next frame.
             return false;
         }
 
@@ -409,15 +325,9 @@ public partial class FogOfWarRenderer : Node
         float droneRadiusSq = droneRadius * droneRadius;
 
         int soldierCount = snapshot.Soldiers.Length;
-        Span<Vector3> soldierEyes = soldierCount <= 16
-            ? stackalloc Vector3[soldierCount]
-            : new Vector3[soldierCount];
-        Span<bool> soldierCheckCover = soldierCount <= 16
-            ? stackalloc bool[soldierCount]
-            : new bool[soldierCount];
-        Span<bool> soldierAlive = soldierCount <= 16
-            ? stackalloc bool[soldierCount]
-            : new bool[soldierCount];
+        Span<Vector3> soldierEyes = soldierCount <= 16 ? stackalloc Vector3[soldierCount] : new Vector3[soldierCount];
+        Span<bool> soldierCheckCover = soldierCount <= 16 ? stackalloc bool[soldierCount] : new bool[soldierCount];
+        Span<bool> soldierAlive = soldierCount <= 16 ? stackalloc bool[soldierCount] : new bool[soldierCount];
 
         int minGx = cellsX;
         int maxGx = -1;
@@ -441,13 +351,9 @@ public partial class FogOfWarRenderer : Node
                 continue;
             }
 
-            float groundY = _terrainHeightsReady
-                ? _terrainHeights[WorldToGridIndex(s.Position.X, s.Position.Z)]
-                : 0.0f;
-            bool checkCover = s.Stance != SoldierStance.Standing;
-            float eyeH = SpatialSensorService.GetSightlineEyeHeight(s.Stance);
-            soldierEyes[i] = new Vector3(s.Position.X, groundY + eyeH, s.Position.Z);
-            soldierCheckCover[i] = checkCover;
+            float groundY = _terrainHeightsReady ? _terrainHeights[WorldToGridIndex(s.Position.X, s.Position.Z)] : 0.0f;
+            soldierCheckCover[i] = s.Stance != SoldierStance.Standing;
+            soldierEyes[i] = new Vector3(s.Position.X, groundY + SpatialSensorService.GetSightlineEyeHeight(s.Stance), s.Position.Z);
 
             minGx = Math.Min(minGx, WorldXToGrid(s.Position.X - sightRange));
             maxGx = Math.Max(maxGx, WorldXToGrid(s.Position.X + sightRange));
@@ -463,68 +369,24 @@ public partial class FogOfWarRenderer : Node
             {
                 float worldZ = minZ + (gz + 0.5f) * cellDepth;
                 int rowOffset = gz * cellsX;
-
                 for (int gx = minGx; gx <= maxGx; gx++)
                 {
                     int idx = rowOffset + gx;
                     float worldX = minX + (gx + 0.5f) * cellWidth;
-                    float cellY = _terrainHeightsReady
-                        ? _terrainHeights[idx] + TargetEyeOffset
-                        : TargetEyeOffset;
-                    var targetPos = new Vector3(worldX, cellY, worldZ);
-
-                    float bestVis = 0.0f;
-
-                    if (droneAirborne)
-                    {
-                        float dx = worldX - droneAirPos.X;
-                        float dz = worldZ - droneAirPos.Z;
-                        float distSq = dx * dx + dz * dz;
-                        if (distSq <= droneRadiusSq)
-                        {
-                            float dist = MathF.Sqrt(distSq);
-                            if (HasGridLos(droneAirPos, targetPos, idx, checkCover: false))
-                            {
-                                bestVis = ComputeRadialFalloff(dist, droneRadius);
-                            }
-                        }
-                    }
-
-                    if (bestVis < 0.999f)
-                    {
-                        for (int i = 0; i < soldierCount; i++)
-                        {
-                            if (!soldierAlive[i])
-                            {
-                                continue;
-                            }
-
-                            var eye = soldierEyes[i];
-                            float dx = worldX - eye.X;
-                            float dz = worldZ - eye.Z;
-                            float distSq = dx * dx + dz * dz;
-                            if (distSq > sightRangeSq)
-                            {
-                                continue;
-                            }
-
-                            float dist = MathF.Sqrt(distSq);
-                            float candidate = ComputeRadialFalloff(dist, sightRange);
-                            if (candidate <= bestVis)
-                            {
-                                continue;
-                            }
-
-                            if (HasGridLos(eye, targetPos, idx, soldierCheckCover[i]))
-                            {
-                                bestVis = candidate;
-                                if (bestVis >= 0.999f)
-                                {
-                                    break;
-                                }
-                            }
-                        }
-                    }
+                    float bestVis = EvaluateCellVisibility(
+                        worldX,
+                        worldZ,
+                        idx,
+                        droneAirborne,
+                        droneAirPos,
+                        droneRadius,
+                        droneRadiusSq,
+                        soldierCount,
+                        soldierEyes,
+                        soldierCheckCover,
+                        soldierAlive,
+                        sightRange,
+                        sightRangeSq);
 
                     _visibilityGrid[idx] = bestVis;
                     if (bestVis > _exploredGrid[idx])
@@ -535,16 +397,7 @@ public partial class FogOfWarRenderer : Node
             }
         }
 
-        for (int idx = 0; idx < totalCells; idx++)
-        {
-            int byteOffset = idx * 4;
-            _pixelBuffer[byteOffset + 0] = (byte)(_visibilityGrid[idx] * 255.0f + 0.5f);
-            _pixelBuffer[byteOffset + 1] = (byte)(_exploredGrid[idx] * 255.0f + 0.5f);
-        }
-
-        _fogImage.SetData(cellsX, cellsZ, false, Image.Format.Rgba8, _pixelBuffer);
-        _fogTexture.Update(_fogImage);
-        RecordSignature(snapshot, droneAirborne);
+        CommitFogTexturePixels(snapshot, droneAirborne);
     }
 
     private bool HasGridLos(Vector3 from, Vector3 to, int targetIdx, bool checkCover)
@@ -571,9 +424,7 @@ public partial class FogOfWarRenderer : Node
         for (int s = 1; s < steps; s++)
         {
             float t = s * invSteps;
-            float px = from.X + dx * t;
-            float pz = from.Z + dz * t;
-            int cIdx = WorldToGridIndex(px, pz);
+            int cIdx = WorldToGridIndex(from.X + dx * t, from.Z + dz * t);
             if (cIdx == startIdx)
             {
                 continue;
@@ -601,12 +452,7 @@ public partial class FogOfWarRenderer : Node
 
     private bool NeedsVisibilityRecompute(SimulationSnapshotDto snapshot)
     {
-        if (!_hasLastSample)
-        {
-            return true;
-        }
-
-        if (!Mathf.IsEqualApprox(_lastEffectiveSightRange, snapshot.EffectiveSightRange))
+        if (!_hasLastSample || !Mathf.IsEqualApprox(_lastEffectiveSightRange, snapshot.EffectiveSightRange))
         {
             return true;
         }
@@ -617,19 +463,9 @@ public partial class FogOfWarRenderer : Node
             snapshot.Drone.Battery > 0.0f &&
             snapshot.Drone.ReconRadius > 0.0f;
 
-        if (droneAirborne != _lastDroneAirborne)
+        if (DidDroneVisibilityChange(snapshot, droneAirborne))
         {
             return true;
-        }
-
-        if (droneAirborne)
-        {
-            var dp = new Vector3(snapshot.Drone.Position.X, 0.0f, snapshot.Drone.Position.Z);
-            if (dp.DistanceSquaredTo(_lastDronePos) > ObserverMoveEpsilonSq ||
-                !Mathf.IsEqualApprox(_lastDroneReconRadius, snapshot.Drone.ReconRadius))
-            {
-                return true;
-            }
         }
 
         int aliveCount = 0;
@@ -688,8 +524,7 @@ public partial class FogOfWarRenderer : Node
             }
 
             bool isEscaped = member.Posture == PatrolPostureKind.EscapedOffMap;
-            bool visible = !isEscaped && member.IsSpotted;
-            node.Visible = visible;
+            node.Visible = !isEscaped && member.IsSpotted;
             if (node.GetNodeOrNull<CollisionShape3D>("SelectionBody/CollisionShape3D") is CollisionShape3D shape)
             {
                 shape.Disabled = isEscaped || !member.IsSpotted || member.Hp <= 0;

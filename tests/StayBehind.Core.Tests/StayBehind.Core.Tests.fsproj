@@ -106,6 +106,7 @@
     <Compile Include="ParishSessionAndPlannerTests.fs" />
     <Compile Include="ParishCanvasAssemblyTests.fs" />
     <Compile Include="ParishPersistenceAndStashesTests.fs" />
+    <Compile Include="PrewarFogAndRecceTests.fs" />
   </ItemGroup>
 
   <ItemGroup>

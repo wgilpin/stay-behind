@@ -1,5 +1,4 @@
 using Godot;
-using Microsoft.FSharp.Core;
 using StayBehind.Core;
 using System.Collections.Generic;
 
@@ -28,7 +27,7 @@ public sealed partial class OperationSessionCoordinator
     public OperationSessionCoordinator(OperationState initialOperation)
     {
         _operationState = initialOperation ?? Interop.CreateNewOperation();
-        _isParishCampaign = OptionModule.IsSome(_operationState.Parish);
+        _isParishCampaign = Interop.TryGetParishBlueprint(_operationState, out _);
     }
 
     public static OperationSessionCoordinator CreateParish()

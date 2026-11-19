@@ -143,10 +143,10 @@ From `epic-01-parish-blueprint-core` review (`pass with follow-ups`). `src/StayB
 ## ISS-17 — Remove direct Microsoft.FSharp.Core OptionModule usage in OperationSession.cs
 
 **Raised:** 2026-11-19
-**Status:** open
-**Lands in:** unplanned
+**Status:** fixed 2026-11-19
+**Lands in:** epic-02-prewar-fog-recce
 
-From `epic-02-parish-session-planner` review (`pass with follow-ups`). `src/StayBehind/Scripts/CoreBridge/OperationSession.cs:2,31` imports `Microsoft.FSharp.Core` and inspects `_operationState.Parish` via `OptionModule.IsSome` instead of calling `Interop.TryGetParishBlueprint(_operationState, out _)` or `CurrentSnapshot.IsParishOperation` (ADR 0001).
+From `epic-02-parish-session-planner` review (`pass with follow-ups`). `src/StayBehind/Scripts/CoreBridge/OperationSession.cs` previously imported `Microsoft.FSharp.Core` and inspected `_operationState.Parish` via `OptionModule.IsSome`; replaced with `Interop.TryGetParishBlueprint(_operationState, out _)` (ADR 0001).
 
 ## ISS-18 — When a raid starts, the camera view does not include the squad at spawn
 

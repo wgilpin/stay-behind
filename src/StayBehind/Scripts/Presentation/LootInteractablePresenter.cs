@@ -17,7 +17,11 @@ public partial class LootInteractablePresenter : Node3D
     [Export]
     public NodePath SimulationHostPath { get; set; } = new("../SimulationHost");
 
+    [Export]
+    public NodePath FogOfWarRendererPath { get; set; } = new("../FogOfWarRenderer");
+
     private SimulationHost _simulationHost;
+    private FogOfWarRenderer _fogOfWarRenderer;
     private readonly Dictionary<string, Node3D> _lootNodes = new();
     private readonly Dictionary<string, Node3D> _fixtureNodes = new();
     private StandardMaterial3D _relayLockedMaterial;
@@ -32,6 +36,26 @@ public partial class LootInteractablePresenter : Node3D
                fixture.State == TacticalFixtureStateKind.Locked &&
                (fixture.Kind == TacticalFixtureKind.WireFenceBreach ||
                 fixture.Kind == TacticalFixtureKind.LockedDoorBreach);
+    }
+
+    public static bool ShouldDisplayTacticalFixtureInParish(
+        TacticalFixtureSnapshotDto fixture,
+        bool isParishMode,
+        bool isLiveVisible,
+        IReadOnlyCollection<string> discoveredOccupationIds)
+    {
+        if (!ShouldDisplayTacticalFixture(fixture))
+        {
+            return false;
+        }
+
+        if (!isParishMode)
+        {
+            return true;
+        }
+
+        bool isDiscovered = IsIdDiscovered(fixture.Id, discoveredOccupationIds);
+        return OccupationVisibilityController.ShouldRevealParishOccupationItem(true, isLiveVisible, isDiscovered);
     }
 
     public static string FormatTacticalFixtureLabelText(TacticalFixtureSnapshotDto fixture)
@@ -53,6 +77,54 @@ public partial class LootInteractablePresenter : Node3D
                || (nodeDto.Kind == LootNodeKind.Corpse
                    && !nodeDto.IsCorpseDiscovered
                    && nodeDto.CheckInRemainingSeconds > 0.0f);
+    }
+
+    public static bool ShouldDisplayLootNodeInParish(
+        LootNodeSnapshotDto nodeDto,
+        bool isParishMode,
+        bool isLiveVisible,
+        IReadOnlyCollection<string> discoveredOccupationIds)
+    {
+        if (!ShouldDisplayLootNode(nodeDto))
+        {
+            return false;
+        }
+
+        if (!isParishMode)
+        {
+            return true;
+        }
+
+        if (nodeDto.Kind == LootNodeKind.Corpse)
+        {
+            return isLiveVisible;
+        }
+
+        bool isDiscovered = IsIdDiscovered(nodeDto.Id, discoveredOccupationIds);
+        return OccupationVisibilityController.ShouldRevealParishOccupationItem(true, isLiveVisible, isDiscovered);
+    }
+
+    private static bool IsIdDiscovered(string nodeId, IReadOnlyCollection<string> discoveredOccupationIds)
+    {
+        if (string.IsNullOrWhiteSpace(nodeId) || discoveredOccupationIds == null || discoveredOccupationIds.Count == 0)
+        {
+            return false;
+        }
+
+        if (discoveredOccupationIds is HashSet<string> set)
+        {
+            return set.Contains(nodeId);
+        }
+
+        foreach (string id in discoveredOccupationIds)
+        {
+            if (string.Equals(id, nodeId, System.StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public static bool ShouldBuildMarkerMesh(LootNodeKind kind)
@@ -93,6 +165,8 @@ public partial class LootInteractablePresenter : Node3D
     {
         _simulationHost = GetNodeOrNull<SimulationHost>(SimulationHostPath)
                           ?? GetNodeOrNull<SimulationHost>("../SimulationHost");
+        _fogOfWarRenderer = GetNodeOrNull<FogOfWarRenderer>(FogOfWarRendererPath)
+                            ?? GetNodeOrNull<FogOfWarRenderer>("../FogOfWarRenderer");
         if (_simulationHost != null)
         {
             _simulationHost.SnapshotChanged += OnSnapshotChanged;
@@ -127,13 +201,20 @@ public partial class LootInteractablePresenter : Node3D
         }
 
         EnsureMaterials();
+        _fogOfWarRenderer ??= GetNodeOrNull<FogOfWarRenderer>(FogOfWarRendererPath)
+                              ?? GetNodeOrNull<FogOfWarRenderer>("../FogOfWarRenderer");
+        bool isParishMode = _simulationHost != null && _simulationHost.IsParishRaid;
+        HashSet<string> discoveredIds = isParishMode
+            ? OccupationVisibilityController.BuildDiscoveredSet(snapshot.DiscoveredOccupationIds)
+            : null;
 
         var activeIds = new HashSet<string>();
         var nodes = snapshot.LootNodes ?? System.Array.Empty<LootNodeSnapshotDto>();
         for (int i = 0; i < nodes.Length; i++)
         {
             var nodeDto = nodes[i];
-            if (!ShouldDisplayLootNode(nodeDto))
+            bool isLiveVisible = !isParishMode || _fogOfWarRenderer == null || _fogOfWarRenderer.IsVisibleAt(nodeDto.Position.X, nodeDto.Position.Z);
+            if (!ShouldDisplayLootNodeInParish(nodeDto, isParishMode, isLiveVisible, discoveredIds))
             {
                 continue;
             }
@@ -193,22 +274,25 @@ public partial class LootInteractablePresenter : Node3D
             string id = staleIds[i];
             if (_lootNodes.TryGetValue(id, out var node))
             {
+                DisableInteractBodyImmediate(node);
+                node.Visible = false;
                 node.QueueFree();
                 _lootNodes.Remove(id);
             }
         }
 
-        PresentTacticalFixtures(snapshot);
+        PresentTacticalFixtures(snapshot, isParishMode, discoveredIds);
     }
 
-    private void PresentTacticalFixtures(SimulationSnapshotDto snapshot)
+    private void PresentTacticalFixtures(SimulationSnapshotDto snapshot, bool isParishMode, HashSet<string> discoveredIds)
     {
         var activeFixtureIds = new HashSet<string>();
         var fixtures = snapshot.TacticalFixtures ?? System.Array.Empty<TacticalFixtureSnapshotDto>();
         for (int i = 0; i < fixtures.Length; i++)
         {
             var fixture = fixtures[i];
-            if (!ShouldDisplayTacticalFixture(fixture))
+            bool isLiveVisible = !isParishMode || _fogOfWarRenderer == null || _fogOfWarRenderer.IsVisibleAt(fixture.Position.X, fixture.Position.Z);
+            if (!ShouldDisplayTacticalFixtureInParish(fixture, isParishMode, isLiveVisible, discoveredIds))
             {
                 continue;
             }

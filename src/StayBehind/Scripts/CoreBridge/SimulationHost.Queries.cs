@@ -311,6 +311,36 @@ public partial class SimulationHost
         return 0;
     }
 
+    public static SimulationState TryRecordDiscoveredOccupationIds(
+        SimulationState state,
+        System.Collections.Generic.IReadOnlyCollection<string> occupationIds)
+    {
+        if (state == null || occupationIds == null || occupationIds.Count == 0)
+        {
+            return state;
+        }
+
+        return Interop.RecordDiscoveredOccupationIds(state, occupationIds);
+    }
+
+    public bool RecordDiscoveredOccupationIds(System.Collections.Generic.IReadOnlyCollection<string> occupationIds)
+    {
+        if (_state == null || occupationIds == null || occupationIds.Count == 0)
+        {
+            return false;
+        }
+
+        SimulationState updated = TryRecordDiscoveredOccupationIds(_state, occupationIds);
+        if (ReferenceEquals(updated, _state))
+        {
+            return false;
+        }
+
+        _state = updated;
+        EmitSignal(SignalName.SnapshotChanged);
+        return true;
+    }
+
     public void EnqueueExtractAllForTest()
     {
         EnqueueCommand(PlayerCommandDto.ExtractSquad());

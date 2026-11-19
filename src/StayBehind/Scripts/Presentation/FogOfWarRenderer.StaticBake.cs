@@ -138,43 +138,6 @@ public partial class FogOfWarRenderer
         _visibilityDirty = true;
     }
 
-    private static float ComputeRadialFalloff(float dist, float maxRange)
-    {
-        float inner = MathF.Max(0.0f, maxRange - EdgeFeatherMeters);
-        if (dist <= inner)
-        {
-            return 1.0f;
-        }
-
-        if (dist >= maxRange)
-        {
-            return 0.0f;
-        }
-
-        float t = (dist - inner) / MathF.Max(0.001f, maxRange - inner);
-        return 1.0f - (t * t * (3.0f - 2.0f * t));
-    }
-
-    private void RecordSignature(SimulationSnapshotDto snapshot, bool droneAirborne)
-    {
-        _hasLastSample = true;
-        _lastEffectiveSightRange = snapshot.EffectiveSightRange;
-        _lastDroneAirborne = droneAirborne;
-        _lastDronePos = droneAirborne
-            ? new Vector3(snapshot.Drone.Position.X, 0.0f, snapshot.Drone.Position.Z)
-            : Vector3.Zero;
-        _lastDroneReconRadius = droneAirborne ? snapshot.Drone.ReconRadius : 0.0f;
-
-        _lastObservers.Clear();
-        for (int i = 0; i < snapshot.Soldiers.Length; i++)
-        {
-            var s = snapshot.Soldiers[i];
-            if (s.Hp > 0)
-            {
-                _lastObservers.Add(new ObserverSignature(s.Id, s.Position.X, s.Position.Z, s.Stance));
-            }
-        }
-    }
     private void BakeTerrainHeightsFromPhysics(
         PhysicsDirectSpaceState3D spaceState,
         PhysicsRayQueryParameters3D rayQuery,
@@ -323,18 +286,11 @@ public partial class FogOfWarRenderer
         }
     }
 
-    private void SampleHeightMapGrid(
-        CollisionShape3D shapeNode,
-        HeightMapShape3D heightMap)
+    private void SampleHeightMapGrid(CollisionShape3D shapeNode, HeightMapShape3D heightMap)
     {
         Transform3D toWorld = shapeNode.GlobalTransform;
-        SampleHeightMapCore(
-            _terrainHeights,
-            in _gridLayout,
-            heightMap.MapWidth,
-            heightMap.MapDepth,
-            heightMap.MapData,
-            in toWorld);
+        FogGridLayout layout = _gridLayout;
+        SampleHeightMapCore(_terrainHeights, in layout, heightMap.MapWidth, heightMap.MapDepth, heightMap.MapData, in toWorld);
     }
 
     private static void SampleHeightMapCore(
