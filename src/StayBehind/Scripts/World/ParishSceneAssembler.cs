@@ -26,6 +26,9 @@ public partial class ParishSceneAssembler : Node
 
     private readonly List<Node> _assembledNodes = new();
     private ParishGeometryPlan _assembledPlan;
+    private ShaderMaterial _groundShaderMaterial;
+    private readonly List<RuralRoadRibbonBuilder.GroundRoadSegmentUniform> _chunkRoadSegments = new();
+    private uint _activeSeed;
 
     public ParishBlueprintDto? AssembledBlueprint { get; private set; }
     public RaidMapDefinitionDto? AssembledMapDefinition { get; private set; }
@@ -96,10 +99,11 @@ public partial class ParishSceneAssembler : Node
         ParishGeometryPlan plan = ParishGeometryBuilder.BuildGeometryPlan(blueprint);
         _assembledPlan = plan;
 
+        _activeSeed = blueprint.Seed;
+        _chunkRoadSegments.Clear();
         BuildUnifiedGround(navigationRegion, plan.GroundSpec);
-        BuildRoadRibbons(navigationRegion, plan.RoadSegments);
         BuildHouseShells(navigationRegion, plan.HouseBodies, plan.HouseRoofs);
-        BuildHedges(navigationRegion, plan.Hedges);
+        BuildHedges(navigationRegion, plan.Hedges, blueprint.Seed);
 
         IReadOnlyDictionary<string, string> chunkCatalog = BuildParishChunkSceneCatalog();
         var descriptors = new Dictionary<string, ChunkDescriptor>(StringComparer.Ordinal);
@@ -110,6 +114,16 @@ public partial class ParishSceneAssembler : Node
                 PlaceChunk(navigationRegion, blueprint.Pois[i], chunkCatalog, descriptors, required: true);
         }
         PlaceChunk(navigationRegion, blueprint.RussianGarrison, chunkCatalog, descriptors, required: true);
+
+        RuralRoadRibbonBuilder.ApplyRoadUniformsToGroundMaterial(
+            _groundShaderMaterial, blueprint.Roads, blueprint.Bounds, _chunkRoadSegments);
+
+        List<RuralRoadRibbonBuilder.GroundRoadSegmentUniform> packedRoads =
+            RuralRoadRibbonBuilder.PackGroundRoadSegments(blueprint.Roads, blueprint.Bounds, _chunkRoadSegments);
+        Node3D groundClutter = GroundClutterScatterBuilder.BuildParishGroundClutter(
+            navigationRegion, blueprint.Bounds, packedRoads, plan.HouseBodies, blueprint.Seed);
+        navigationRegion.AddChild(groundClutter);
+        _assembledNodes.Add(groundClutter);
 
         RaidMapDefinitionDto definition = ParishLayoutPlanner.Plan(blueprint, descriptors.Values);
         AssembledBlueprint = blueprint;
@@ -218,7 +232,10 @@ public partial class ParishSceneAssembler : Node
         chunkInstance.RotationDegrees = new Vector3(0.0f, placement.RotationDegrees, 0.0f);
 
         SuppressChildGroundNodesRecursive(chunkInstance);
+        RuralRoadRibbonBuilder.HideAndExtractChunkRoadVisuals(chunkInstance, chunkInstance.Transform, _chunkRoadSegments);
         NamespaceChunkMetadataRecursive(chunkInstance, instanceId);
+        EnvironmentVisualAssets.ReplacePlaceholderTreesInHierarchy(chunkInstance, _activeSeed);
+        CoverAndWallUpgrader.UpgradeWallsAndCoverInHierarchy(chunkInstance, _activeSeed);
 
         navigationRegion.AddChild(chunkInstance);
         _assembledNodes.Add(chunkInstance);
@@ -231,28 +248,12 @@ public partial class ParishSceneAssembler : Node
     {
         var groundBody = new StaticBody3D { Name = "GroundBody", CollisionLayer = TerrainCollisionLayer, CollisionMask = 0u, Position = ToVector3(spec.Center) };
         groundBody.SetMeta("no_building_occlusion", true);
-        groundBody.AddChild(new MeshInstance3D { Name = "TerrainMesh", Mesh = new PlaneMesh { Size = new Vector2(spec.WidthMeters, spec.DepthMeters), Material = LoadOptionalMaterial("res://Assets/Environment/mat_uk_pasture_grass.tres") } });
+        Material groundMat = EnvironmentVisualAssets.CreateWoodlandFloorMaterial();
+        _groundShaderMaterial = groundMat as ShaderMaterial;
+        groundBody.AddChild(new MeshInstance3D { Name = "TerrainMesh", Mesh = new PlaneMesh { Size = new Vector2(spec.WidthMeters, spec.DepthMeters), Material = groundMat } });
         groundBody.AddChild(new CollisionShape3D { Name = "CollisionShape3D", Position = new Vector3(0.0f, -0.5f, 0.0f), Shape = new BoxShape3D { Size = new Vector3(spec.WidthMeters, 1.0f, spec.DepthMeters) } });
         navigationRegion.AddChild(groundBody);
         _assembledNodes.Add(groundBody);
-    }
-
-    private void BuildRoadRibbons(NavigationRegion3D navigationRegion, IReadOnlyList<ParishPrimitiveSpec> roadSegments)
-    {
-        var roadsRoot = new Node3D { Name = "ParishRoads" };
-        roadsRoot.SetMeta("no_building_occlusion", true);
-        Material tarmacMat = LoadOptionalMaterial("res://Assets/Environment/mat_uk_tarmac_road.tres");
-        Material mudMat = LoadOptionalMaterial("res://Assets/Environment/mat_uk_mud_track.tres");
-
-        for (int i = 0; i < roadSegments.Count; i++)
-        {
-            ParishPrimitiveSpec seg = roadSegments[i];
-            Material mat = seg.Id.Contains("spur", StringComparison.OrdinalIgnoreCase) ? (mudMat ?? tarmacMat) : tarmacMat;
-            roadsRoot.AddChild(new MeshInstance3D { Name = seg.Id, Position = ToVector3(seg.Center), RotationDegrees = new Vector3(0.0f, seg.RotationYDegrees, 0.0f), Mesh = new PlaneMesh { Size = new Vector2(seg.WidthMeters, seg.DepthMeters), Material = mat } });
-        }
-
-        navigationRegion.AddChild(roadsRoot);
-        _assembledNodes.Add(roadsRoot);
     }
 
     private void BuildHouseShells(NavigationRegion3D navigationRegion, IReadOnlyList<ParishPrimitiveSpec> bodies, IReadOnlyList<ParishPrimitiveSpec> roofs)
@@ -277,16 +278,14 @@ public partial class ParishSceneAssembler : Node
         _assembledNodes.Add(shellsRoot);
     }
 
-    private void BuildHedges(NavigationRegion3D navigationRegion, IReadOnlyList<ParishPrimitiveSpec> hedges)
+    private void BuildHedges(NavigationRegion3D navigationRegion, IReadOnlyList<ParishPrimitiveSpec> hedges, uint seed)
     {
         var hedgesRoot = new Node3D { Name = "ParishHedges" };
         hedgesRoot.SetMeta("no_building_occlusion", true);
-        Material hedgeMat = LoadOptionalMaterial("res://Assets/Environment/mat_uk_hawthorn_hedge.tres");
 
         for (int i = 0; i < hedges.Count; i++)
         {
-            StaticBody3D body = CreateExtrudedStaticBody(hedges[i], CoverCollisionLayer, "HedgeMesh", "HedgeCollider", hedgeMat);
-            body.SetMeta("no_building_occlusion", true);
+            StaticBody3D body = CoverAndWallUpgrader.CreateParishHedgeStaticBody(hedges[i], CoverCollisionLayer, seed);
             hedgesRoot.AddChild(body);
         }
 

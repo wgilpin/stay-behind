@@ -259,7 +259,8 @@ let ``WeatherAtmosphereController_resolves_full_moon_night_at_zero_light_and_bri
             let twilightAmbientEnergy = readMember<float32> "AmbientLightEnergy" twilightPreset
             let morningAmbientEnergy = readMember<float32> "AmbientLightEnergy" morningPreset
 
-            Assert.True(nightLightEnergy < 0.65f, $"Expected nocturnal LightEnergy < 0.65 for {weather}, got {nightLightEnergy}")
+            Assert.True(nightAmbientEnergy <= 0.36f, $"Expected nocturnal AmbientLightEnergy <= 0.36 for {weather}, got {nightAmbientEnergy}")
+            Assert.True(nightLightEnergy >= nightAmbientEnergy * 1.5f, $"Expected clear moonlight-to-ambient contrast (>= 1.5x) for {weather}, got {nightLightEnergy} vs {nightAmbientEnergy}")
             Assert.True(nightLightEnergy < twilightLightEnergy && twilightLightEnergy < morningLightEnergy,
                 $"Expected monotonic LightEnergy rise for {weather}: {nightLightEnergy} -> {twilightLightEnergy} -> {morningLightEnergy}")
             Assert.True(nightAmbientEnergy < twilightAmbientEnergy && twilightAmbientEnergy < morningAmbientEnergy,

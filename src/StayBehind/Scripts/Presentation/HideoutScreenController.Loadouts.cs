@@ -13,6 +13,45 @@ public partial class HideoutScreenController
     private readonly Button[] _entryToolButtons = new Button[4];
     private readonly Button[] _ordnanceButtons = new Button[4];
 
+    public OperationSnapshotDto AssignRosterPrimaryWeapon(int slotIndex, PrimaryWeaponKind weapon)
+    {
+        var session = ResolveOperationSession();
+        if (session == null || !TryGetSoldierAtSlot(slotIndex, out var soldier))
+        {
+            return null;
+        }
+
+        var snapshot = session.AssignSoldierPrimaryWeapon(soldier.Id, weapon);
+        ApplySnapshot(snapshot);
+        return snapshot;
+    }
+
+    public OperationSnapshotDto AssignRosterSidearm(int slotIndex, bool equip)
+    {
+        var session = ResolveOperationSession();
+        if (session == null || !TryGetSoldierAtSlot(slotIndex, out var soldier))
+        {
+            return null;
+        }
+
+        var snapshot = session.AssignSoldierSidearm(soldier.Id, equip);
+        ApplySnapshot(snapshot);
+        return snapshot;
+    }
+
+    public OperationSnapshotDto AssignRosterDagger(int slotIndex, bool equip)
+    {
+        var session = ResolveOperationSession();
+        if (session == null || !TryGetSoldierAtSlot(slotIndex, out var soldier))
+        {
+            return null;
+        }
+
+        var snapshot = session.AssignSoldierDagger(soldier.Id, equip);
+        ApplySnapshot(snapshot);
+        return snapshot;
+    }
+
     public OperationSnapshotDto CycleRosterPrimaryWeapon(int slotIndex)
     {
         var session = ResolveOperationSession();
@@ -104,12 +143,12 @@ public partial class HideoutScreenController
 
     public static string FormatSidearmButtonText(bool hasSuppressed9mm)
     {
-        return hasSuppressed9mm ? "9MM [ON]" : "9MM";
+        return hasSuppressed9mm ? "SUPP 9MM" : "NO 9MM";
     }
 
     public static string FormatDaggerButtonText(bool hasFsDagger)
     {
-        return hasFsDagger ? "DAGGER [ON]" : "DAGGER";
+        return hasFsDagger ? "F-S DAGGER" : "NO DAGGER";
     }
 
     public static string FormatEntryToolButtonText(EntryToolKind tool)
@@ -150,31 +189,17 @@ public partial class HideoutScreenController
 
     public static bool CanCycleSoldierPrimaryWeapon(OperationSnapshotDto snapshot, PersistentSoldierSnapshotDto soldier)
     {
-        if (!IsLivingActiveSoldier(snapshot, soldier))
-        {
-            return false;
-        }
-
-        if (soldier.Loadout.PrimaryWeapon != PrimaryWeaponKind.Unsuppressed556)
-        {
-            return true;
-        }
-
-        return snapshot.Armoury.Suppressed556Rifles > 0
-            || snapshot.Armoury.Varmint22LrRifles > 0
-            || snapshot.AvailableRifles545 > 0;
+        return IsLivingActiveSoldier(snapshot, soldier);
     }
 
     public static bool CanToggleSoldierSidearm(OperationSnapshotDto snapshot, PersistentSoldierSnapshotDto soldier)
     {
-        return IsLivingActiveSoldier(snapshot, soldier)
-            && (soldier.Loadout.HasSuppressed9mm || snapshot.Armoury.Suppressed9mmPistols > 0);
+        return IsLivingActiveSoldier(snapshot, soldier);
     }
 
     public static bool CanToggleSoldierDagger(OperationSnapshotDto snapshot, PersistentSoldierSnapshotDto soldier)
     {
-        return IsLivingActiveSoldier(snapshot, soldier)
-            && (soldier.Loadout.HasFsDagger || snapshot.Armoury.FsDaggers > 0);
+        return IsLivingActiveSoldier(snapshot, soldier);
     }
 
     public static bool CanCycleSoldierEntryTool(OperationSnapshotDto snapshot, PersistentSoldierSnapshotDto soldier)
@@ -223,31 +248,21 @@ public partial class HideoutScreenController
             _primaryWeaponButtons[i] = rosterList?.GetNodeOrNull<Button>($"RosterSlot{i}/PrimaryWeaponButton{i}");
             if (_primaryWeaponButtons[i] != null)
             {
-                _primaryWeaponButtons[i].Pressed += () => CycleRosterPrimaryWeapon(slotIndex);
+                _primaryWeaponButtons[i].Pressed += () => OpenPrimaryWeaponMenu(slotIndex);
             }
 
             _sidearmButtons[i] = rosterList?.GetNodeOrNull<Button>($"RosterSlot{i}/SidearmButton{i}");
             if (_sidearmButtons[i] != null)
             {
-                _sidearmButtons[i].Toggled += _ =>
-                {
-                    if (!_suppressToggleEvents)
-                    {
-                        ToggleRosterSidearm(slotIndex);
-                    }
-                };
+                _sidearmButtons[i].ToggleMode = false;
+                _sidearmButtons[i].Pressed += () => OpenSidearmMenu(slotIndex);
             }
 
             _daggerButtons[i] = rosterList?.GetNodeOrNull<Button>($"RosterSlot{i}/DaggerButton{i}");
             if (_daggerButtons[i] != null)
             {
-                _daggerButtons[i].Toggled += _ =>
-                {
-                    if (!_suppressToggleEvents)
-                    {
-                        ToggleRosterDagger(slotIndex);
-                    }
-                };
+                _daggerButtons[i].ToggleMode = false;
+                _daggerButtons[i].Pressed += () => OpenDaggerMenu(slotIndex);
             }
 
             _entryToolButtons[i] = rosterList?.GetNodeOrNull<Button>($"RosterSlot{i}/EntryToolButton{i}");
@@ -269,10 +284,36 @@ public partial class HideoutScreenController
         for (int i = 0; i < 4; i++)
         {
             ApplyCycleButtonState(_primaryWeaponButtons[i], i, vm.PrimaryWeaponButtonTexts, vm.PrimaryWeaponButtonEnabled);
-            ApplyToggleButtonState(_sidearmButtons[i], i, vm.SidearmButtonTexts, vm.SidearmButtonChecked, vm.SidearmButtonEnabled);
-            ApplyToggleButtonState(_daggerButtons[i], i, vm.DaggerButtonTexts, vm.DaggerButtonChecked, vm.DaggerButtonEnabled);
+            ApplyCycleButtonState(_sidearmButtons[i], i, vm.SidearmButtonTexts, vm.SidearmButtonEnabled);
+            ApplyCycleButtonState(_daggerButtons[i], i, vm.DaggerButtonTexts, vm.DaggerButtonEnabled);
             ApplyCycleButtonState(_entryToolButtons[i], i, vm.EntryToolButtonTexts, vm.EntryToolButtonEnabled);
             ApplyCycleButtonState(_ordnanceButtons[i], i, vm.OrdnanceButtonTexts, vm.OrdnanceButtonEnabled);
+
+            bool primaryEnabled = i < vm.PrimaryWeaponButtonEnabled.Length && vm.PrimaryWeaponButtonEnabled[i];
+            ApplyButtonContrastStyle(_primaryWeaponButtons[i], true, primaryEnabled);
+
+            bool sidearmEquipped = i < vm.SidearmButtonChecked.Length && vm.SidearmButtonChecked[i];
+            bool sidearmEnabled = i < vm.SidearmButtonEnabled.Length && vm.SidearmButtonEnabled[i];
+            ApplyButtonContrastStyle(_sidearmButtons[i], sidearmEquipped, sidearmEnabled);
+
+            bool daggerEquipped = i < vm.DaggerButtonChecked.Length && vm.DaggerButtonChecked[i];
+            bool daggerEnabled = i < vm.DaggerButtonEnabled.Length && vm.DaggerButtonEnabled[i];
+            ApplyButtonContrastStyle(_daggerButtons[i], daggerEquipped, daggerEnabled);
+
+            bool toolEquipped = i < vm.EntryToolButtonTexts.Length && vm.EntryToolButtonTexts[i] != "NO TOOL";
+            bool toolEnabled = i < vm.EntryToolButtonEnabled.Length && vm.EntryToolButtonEnabled[i];
+            ApplyButtonContrastStyle(_entryToolButtons[i], toolEquipped, toolEnabled);
+
+            bool ordEquipped = i < vm.OrdnanceButtonTexts.Length && vm.OrdnanceButtonTexts[i] != "NO ORD";
+            bool ordEnabled = i < vm.OrdnanceButtonEnabled.Length && vm.OrdnanceButtonEnabled[i];
+            ApplyButtonContrastStyle(_ordnanceButtons[i], ordEquipped, ordEnabled);
+
+            bool calEnabled = i < vm.CalibreButtonEnabled.Length && vm.CalibreButtonEnabled[i];
+            ApplyButtonContrastStyle(_calibreButtons[i], true, calEnabled);
+
+            bool treatChecked = i < vm.TreatButtonChecked.Length && vm.TreatButtonChecked[i];
+            bool treatEnabled = i < vm.TreatButtonEnabled.Length && vm.TreatButtonEnabled[i];
+            ApplyButtonContrastStyle(_treatButtons[i], treatChecked, treatEnabled);
         }
     }
 

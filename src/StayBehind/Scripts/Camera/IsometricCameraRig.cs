@@ -97,6 +97,19 @@ public partial class IsometricCameraRig : Node3D
 
     public override void _Process(double delta)
     {
+        long t0 = StayBehind.CoreBridge.PerfProbeController.BeginMethodSample();
+        try
+        {
+            ProcessCameraRig(delta);
+        }
+        finally
+        {
+            StayBehind.CoreBridge.PerfProbeController.EndMethodSample("IsometricCameraRig._Process", t0);
+        }
+    }
+
+    private void ProcessCameraRig(double delta)
+    {
         if (_camera == null)
         {
             return;

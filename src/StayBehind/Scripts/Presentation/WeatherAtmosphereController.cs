@@ -77,9 +77,9 @@ public partial class WeatherAtmosphereController : Node3D
     {
         return weather switch
         {
-            WeatherCondition.Rain => 0.14f,
-            WeatherCondition.Fog => 0.34f,
-            WeatherCondition.Snow => 0.10f,
+            WeatherCondition.Rain => 0.06f,
+            WeatherCondition.Fog => 0.14f,
+            WeatherCondition.Snow => 0.04f,
             WeatherCondition.Clear => 0.0f,
             _ => 0.0f,
         };
@@ -129,6 +129,7 @@ public partial class WeatherAtmosphereController : Node3D
         _snowParticles = GetNodeOrNull<GpuParticles3D>(SnowParticlesPath);
 
         DuplicateRuntimeEnvironment();
+        ConfigureMoonlightAndEnvironment();
         BindRuntimeWeatherMaterials();
 
         if (_simulationHost != null)
@@ -158,8 +159,16 @@ public partial class WeatherAtmosphereController : Node3D
 
     public override void _Process(double delta)
     {
-        SyncCameraPositionXZ();
-        SyncPlayerClearingUniforms();
+        long t0 = StayBehind.CoreBridge.PerfProbeController.BeginMethodSample();
+        try
+        {
+            SyncCameraPositionXZ();
+            SyncPlayerClearingUniforms();
+        }
+        finally
+        {
+            StayBehind.CoreBridge.PerfProbeController.EndMethodSample("WeatherAtmosphereController._Process", t0);
+        }
     }
 
     public void ApplyWeather(WeatherCondition weather)

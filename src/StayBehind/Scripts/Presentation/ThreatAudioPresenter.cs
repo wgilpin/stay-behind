@@ -215,9 +215,17 @@ public partial class ThreatAudioPresenter : Node3D
 
     public override void _Process(double delta)
     {
-        if (_areStreamsPaused)
+        long t0 = StayBehind.CoreBridge.PerfProbeController.BeginMethodSample();
+        try
         {
-            ApplyPauseStateToPools(true);
+            if (_areStreamsPaused)
+            {
+                ApplyPauseStateToPools(true);
+            }
+        }
+        finally
+        {
+            StayBehind.CoreBridge.PerfProbeController.EndMethodSample("ThreatAudioPresenter._Process", t0);
         }
     }
 

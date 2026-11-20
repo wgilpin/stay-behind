@@ -77,6 +77,19 @@ public partial class BuildingOcclusionController : Node
 
     public override void _Process(double delta)
     {
+        long t0 = StayBehind.CoreBridge.PerfProbeController.BeginMethodSample();
+        try
+        {
+            ProcessBuildingOcclusion();
+        }
+        finally
+        {
+            StayBehind.CoreBridge.PerfProbeController.EndMethodSample("BuildingOcclusionController._Process", t0);
+        }
+    }
+
+    private void ProcessBuildingOcclusion()
+    {
         if (_buildings.Count == 0)
         {
             _navigationRegion ??= GetNodeOrNull<NavigationRegion3D>(NavigationRegionPath);

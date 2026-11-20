@@ -104,6 +104,61 @@ module ParishGarrison =
         else
             state.RemainingGarrisonReserve
 
+    let filterEligibleSpawnsForSortie
+        (parish: ParishSectorState)
+        (spawns: PatrolSpawnConfig list)
+        : PatrolSpawnConfig list =
+        let killedCountByPoi =
+            parish.KilledPatrolIdsTonight
+            |> Set.fold
+                (fun acc id ->
+                    match ParishIds.tryInstancePrefix (ActorId.value id) with
+                    | Some prefix ->
+                        let prev = Map.tryFind prefix acc |> Option.defaultValue 0
+                        Map.add prefix (prev + 1) acc
+                    | None -> acc)
+                Map.empty
+
+        let directMatchCountByPoi =
+            spawns
+            |> List.fold
+                (fun acc spawn ->
+                    if Set.contains spawn.Id parish.KilledPatrolIdsTonight then
+                        match ParishIds.tryInstancePrefix (ActorId.value spawn.Id) with
+                        | Some prefix ->
+                            let prev = Map.tryFind prefix acc |> Option.defaultValue 0
+                            Map.add prefix (prev + 1) acc
+                        | None -> acc
+                    else
+                        acc)
+                Map.empty
+
+        let mutable extraSkipsRemaining =
+            killedCountByPoi
+            |> Map.map (fun prefix totalKilled ->
+                let direct = Map.tryFind prefix directMatchCountByPoi |> Option.defaultValue 0
+                max 0 (totalKilled - direct))
+
+        spawns
+        |> List.filter (fun spawn ->
+            let prefixOpt = ParishIds.tryInstancePrefix (ActorId.value spawn.Id)
+            let isClearedPoi =
+                match prefixOpt with
+                | Some prefix -> Set.contains prefix parish.ClearedPoiIdsTonight
+                | None -> false
+            if isClearedPoi || Set.contains spawn.Id parish.KilledPatrolIdsTonight then
+                false
+            else
+                match prefixOpt with
+                | Some prefix ->
+                    let rem = Map.tryFind prefix extraSkipsRemaining |> Option.defaultValue 0
+                    if rem > 0 then
+                        extraSkipsRemaining <- Map.add prefix (rem - 1) extraSkipsRemaining
+                        false
+                    else
+                        true
+                | None -> true)
+
     let deploySentriesForSortie
         (parishOpt: ParishSectorState option)
         (spawns: PatrolSpawnConfig list)
@@ -111,10 +166,106 @@ module ParishGarrison =
         match parishOpt with
         | Some parish ->
             let available = max 0 parish.GarrisonReserve
-            let deployed = spawns |> List.truncate available
+            let eligible = filterEligibleSpawnsForSortie parish spawns
+            let deployed = eligible |> List.truncate available
             deployed, max 0 (available - deployed.Length)
         | None ->
             spawns, Int32.MaxValue
+
+    let private resolveAlertedPoiPrefixesForSortie (raid: SimulationState) : Set<string> option =
+        let alarmSounded =
+            raid.QrfWaveState <> Dormant
+            || raid.QrfRemainingSeconds.IsSome
+            || raid.QrfWaveCount > 0
+        if not alarmSounded then
+            None
+        else
+            let prefixedPatrol =
+                raid.Patrol
+                |> Map.toList
+                |> List.choose (fun (id, m) ->
+                    if m.IsQrfMember then
+                        None
+                    else
+                        ParishIds.tryInstancePrefix (ActorId.value id)
+                        |> Option.map (fun prefix -> prefix, m))
+            let deadPrefixes =
+                prefixedPatrol
+                |> List.choose (fun (prefix, m) -> if m.Hp <= 0 then Some prefix else None)
+                |> Set.ofList
+            match raid.QrfDispatchOrigin with
+            | Some origin ->
+                let nearestPrefix =
+                    prefixedPatrol
+                    |> List.sortBy (fun (_, m) -> Vec3.distance (Vec3.flattenXZ m.Position) (Vec3.flattenXZ origin))
+                    |> List.tryHead
+                    |> Option.map fst
+                match nearestPrefix with
+                | Some prefix -> Some(Set.singleton prefix)
+                | None -> Some deadPrefixes
+            | None ->
+                Some deadPrefixes
+
+    let foldTonightPatrolAttrition
+        (parish: ParishSectorState)
+        (raid: SimulationState)
+        (isUntouchedScrub: bool)
+        : Set<ActorId> * Set<string> =
+        if raid.Outcome = InProgress || isUntouchedScrub then
+            parish.KilledPatrolIdsTonight, parish.ClearedPoiIdsTonight
+        else
+            let alertedPoisOpt = resolveAlertedPoiPrefixesForSortie raid
+            let isAlertedPrefix prefixOpt =
+                match alertedPoisOpt, prefixOpt with
+                | Some alertedPois, Some prefix -> Set.contains prefix alertedPois
+                | _ -> false
+
+            let baseKilled =
+                match alertedPoisOpt with
+                | Some alertedPois ->
+                    parish.KilledPatrolIdsTonight
+                    |> Set.filter (fun id ->
+                        match ParishIds.tryInstancePrefix (ActorId.value id) with
+                        | Some prefix -> not (Set.contains prefix alertedPois)
+                        | None -> true)
+                | None -> parish.KilledPatrolIdsTonight
+
+            let baseCleared =
+                match alertedPoisOpt with
+                | Some alertedPois -> Set.difference parish.ClearedPoiIdsTonight alertedPois
+                | None -> parish.ClearedPoiIdsTonight
+
+            let killedTonight =
+                raid.Patrol
+                |> Map.fold
+                    (fun acc id m ->
+                        let prefixOpt = ParishIds.tryInstancePrefix (ActorId.value id)
+                        if not m.IsQrfMember && m.Hp <= 0 && not (isAlertedPrefix prefixOpt) then
+                            Set.add id acc
+                        else
+                            acc)
+                    baseKilled
+            let poiCounts =
+                raid.Patrol
+                |> Map.fold
+                    (fun acc id m ->
+                        if m.IsQrfMember then
+                            acc
+                        else
+                            match ParishIds.tryInstancePrefix (ActorId.value id) with
+                            | Some prefix when not (isAlertedPrefix (Some prefix)) ->
+                                let living, dead = Map.tryFind prefix acc |> Option.defaultValue (0, 0)
+                                let nextCounts = if m.Hp > 0 then living + 1, dead else living, dead + 1
+                                Map.add prefix nextCounts acc
+                            | _ -> acc)
+                    Map.empty
+            let clearedPois =
+                poiCounts
+                |> Map.fold
+                    (fun acc prefix (living, dead) ->
+                        if living = 0 && dead > 0 then Set.add prefix acc else acc)
+                    baseCleared
+            killedTonight, clearedPois
 
     let syncSabotageAndHqCollapse (state: SimulationState) : SimulationState =
         let nextRelay = isRelaySabotaged state

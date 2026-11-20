@@ -88,6 +88,19 @@ public partial class TacticalHud
 
     public override void _Process(double delta)
     {
+        long t0 = StayBehind.CoreBridge.PerfProbeController.BeginMethodSample();
+        try
+        {
+            ProcessHudBanner(delta);
+        }
+        finally
+        {
+            StayBehind.CoreBridge.PerfProbeController.EndMethodSample("TacticalHud._Process", t0);
+        }
+    }
+
+    private void ProcessHudBanner(double delta)
+    {
         if (_qrfCountdownBanner == null || !_qrfCountdownBanner.Visible)
         {
             return;

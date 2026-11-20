@@ -64,7 +64,9 @@ module Operation =
                       FixtureStates = Map.empty
                       DiscoveredOccupationIds = Set.empty
                       IsObDestroyed = false
-                      NightMinutes = 0.0f } }
+                      NightMinutes = 0.0f
+                      KilledPatrolIdsTonight = Set.empty
+                      ClearedPoiIdsTonight = Set.empty } }
 
     let createNewParish () : OperationState =
         createNewParishWithSeed DeterministicRng.DefaultSeed

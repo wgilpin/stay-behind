@@ -31,7 +31,15 @@ public partial class RoofCutawayController : Area3D
 
     public override void _PhysicsProcess(double delta)
     {
-        RefreshRoofVisibility();
+        long t0 = StayBehind.CoreBridge.PerfProbeController.BeginMethodSample();
+        try
+        {
+            RefreshRoofVisibility();
+        }
+        finally
+        {
+            StayBehind.CoreBridge.PerfProbeController.EndMethodSample("RoofCutawayController._PhysicsProcess", t0);
+        }
     }
 
     private void OnAreaEntered(Area3D area)

@@ -195,3 +195,27 @@ From `epic-01-night-clock-dawn-and-moonlight` review (`pass with follow-ups`). `
 **Lands in:** fixed on main
 
 `src/StayBehind/project.godot` (`[display]`) lacked `window/energy_saving/keep_screen_on=false`, so Godot left `display/window/energy_saving/keep_screen_on` enabled and prevented screen sleep. Added `window/energy_saving/keep_screen_on=false` inside the existing `[display]` section and verified via `ISS_23_project_godot_disables_keep_screen_on_under_single_display_section` in `tests/StayBehind.Core.Tests/CameraRigMathTests.fs`.
+
+## ISS-24 — Killed and cleared POI sentries respawn when re-deploying on the same night
+
+**Raised:** 2026-11-19
+**Status:** fixed 2026-11-19
+**Lands in:** fixed on main
+
+`ParishGarrison.deploySentriesForSortie` (`src/StayBehind.Core/ParishGarrison.fs`) truncated the full `PatrolSpawns` list against `parish.GarrisonReserve` on every sortie, so killed sentries respawned across same-night sorties. Added `KilledPatrolIdsTonight` and `ClearedPoiIdsTonight` on `ParishSectorState` (`ParishTypes.fs`, `ParishFold.fs`, `OperationHideout.fs`), filtered in `deploySentriesForSortie` and reset overnight; verified by `Cleared_and_killed_POI_sentries_do_not_respawn_same_night_and_reset_overnight` in `tests/StayBehind.Core.Tests/GarrisonAttritionAndObCoreTests.fs`.
+
+## ISS-25 — Alerted POI sentries should respawn same night when QRF alarm was sounded
+
+**Raised:** 2026-11-19
+**Status:** fixed 2026-11-19
+**Lands in:** fixed on main
+
+`ParishGarrison.foldTonightPatrolAttrition` (`src/StayBehind.Core/ParishGarrison.fs`) now scopes same-night kill/clear persistence to unalerted POIs (`QrfWaveState = Dormant && QrfWaveCount = 0`), while an alerted sortie (`QrfWaveState <> Dormant || QrfWaveCount > 0`) clears the alerted POI (via `QrfDispatchOrigin`, or dead POI prefixes) so it respawns up to `GarrisonReserve`; verified by `ISS_25_Alerted_POI_respawns_same_night_when_QRF_alarm_sounded_while_silent_POI_stays_clear` in `tests/StayBehind.Core.Tests/GarrisonAttritionAndObCoreTests.fs`.
+
+## ISS-26 — Pressing X to go prone gives no feedback when blocked by Bergens or drone piloting
+
+**Raised:** 2026-11-20
+**Status:** open
+**Lands in:** unplanned
+
+`CommandController.ResolveGroupToggleProneCommands` (`src/StayBehind/Scripts/Input/CommandController.Stance.cs`) silently filters out soldiers with `CarryingBergen` or `OrderKind.PilotDrone`, leaving `HandleToggleProne` with no HUD or audio feedback in `TacticalHud.cs`. Show a brief HUD notice naming why prone is blocked (e.g. drop Bergens with `B` to go prone).

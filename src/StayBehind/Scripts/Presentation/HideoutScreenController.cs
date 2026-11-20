@@ -400,6 +400,7 @@ public partial class HideoutScreenController : Control
 
     private void ApplySnapshot(OperationSnapshotDto snapshot)
     {
+        _latestOperationSnapshot = snapshot;
         if (snapshot != null)
         {
             _lastObservedDay = snapshot.Day;

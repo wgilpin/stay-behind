@@ -6,4 +6,5 @@ obj/
 
 .fake
 src/StayBehind/Assets/Audio/temp/
+src/StayBehind/Assets/models/*/*.bin
 .zsh_history

@@ -97,7 +97,15 @@ public partial class FogOfWarRenderer : Node
 
     public override void _Process(double delta)
     {
-        FlushPendingVisibility();
+        long t0 = StayBehind.CoreBridge.PerfProbeController.BeginMethodSample();
+        try
+        {
+            FlushPendingVisibility();
+        }
+        finally
+        {
+            StayBehind.CoreBridge.PerfProbeController.EndMethodSample("FogOfWarRenderer._Process", t0);
+        }
     }
 
     public float GetVisibilityAt(float worldX, float worldZ)

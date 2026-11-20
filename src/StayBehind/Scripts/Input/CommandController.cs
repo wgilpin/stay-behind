@@ -65,6 +65,19 @@ public partial class CommandController : Node
 
     public override void _Process(double delta)
     {
+        long t0 = StayBehind.CoreBridge.PerfProbeController.BeginMethodSample();
+        try
+        {
+            ProcessCommandController();
+        }
+        finally
+        {
+            StayBehind.CoreBridge.PerfProbeController.EndMethodSample("CommandController._Process", t0);
+        }
+    }
+
+    private void ProcessCommandController()
+    {
         SyncLivingSelectionInProcess();
 
         if (_isDroneControlMode && _simulationHost != null)

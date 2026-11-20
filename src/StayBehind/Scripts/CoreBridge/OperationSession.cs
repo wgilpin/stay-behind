@@ -271,6 +271,21 @@ public partial class OperationSession : Node
         Instance = this;
     }
 
+    public override void _Ready()
+    {
+        if (StayBehind.World.OfflineModelOptimizer.IsRequested())
+        {
+            AddChild(new StayBehind.World.OfflineModelOptimizer { Name = "OfflineModelOptimizer" });
+            return;
+        }
+
+        if (PerfProbeController.IsRequested())
+        {
+            var probe = new PerfProbeController { Name = "PerfProbeController" };
+            AddChild(probe);
+        }
+    }
+
     public override void _ExitTree()
     {
         if (Instance == this)

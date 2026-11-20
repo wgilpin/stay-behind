@@ -387,9 +387,93 @@ theme_override_constants/separation = 3
 [node name="RosterHeaderLabel" type="Label" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_colors/font_color = Color(0.78, 0.86, 0.76, 1)
+theme_override_colors/font_color = Color(0.84, 0.92, 0.80, 1)
 theme_override_font_sizes/font_size = 14
 text = "SQUAD ROSTER"
+
+[node name="RosterColumnsHeader" type="HBoxContainer" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="ColOperator" type="Label" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterColumnsHeader"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.76, 0.86, 0.78, 1)
+theme_override_font_sizes/font_size = 11
+text = "OPERATOR"
+
+[node name="ColReadiness" type="Label" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterColumnsHeader"]
+custom_minimum_size = Vector2(126, 0)
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.76, 0.86, 0.78, 1)
+theme_override_font_sizes/font_size = 11
+text = "READINESS"
+
+[node name="ColCalibre" type="Label" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterColumnsHeader"]
+custom_minimum_size = Vector2(72, 0)
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.76, 0.86, 0.78, 1)
+theme_override_font_sizes/font_size = 11
+text = "CAL"
+horizontal_alignment = 1
+
+[node name="ColPrimary" type="Label" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterColumnsHeader"]
+custom_minimum_size = Vector2(96, 0)
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.76, 0.86, 0.78, 1)
+theme_override_font_sizes/font_size = 11
+text = "1: PRIMARY"
+horizontal_alignment = 1
+
+[node name="ColSidearm" type="Label" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterColumnsHeader"]
+custom_minimum_size = Vector2(88, 0)
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.76, 0.86, 0.78, 1)
+theme_override_font_sizes/font_size = 11
+text = "2: SIDEARM"
+horizontal_alignment = 1
+
+[node name="ColMelee" type="Label" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterColumnsHeader"]
+custom_minimum_size = Vector2(96, 0)
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.76, 0.86, 0.78, 1)
+theme_override_font_sizes/font_size = 11
+text = "3: MELEE"
+horizontal_alignment = 1
+
+[node name="ColTool" type="Label" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterColumnsHeader"]
+custom_minimum_size = Vector2(76, 0)
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.76, 0.86, 0.78, 1)
+theme_override_font_sizes/font_size = 11
+text = "TOOL"
+horizontal_alignment = 1
+
+[node name="ColOrdnance" type="Label" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterColumnsHeader"]
+custom_minimum_size = Vector2(114, 0)
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.76, 0.86, 0.78, 1)
+theme_override_font_sizes/font_size = 11
+text = "ORDNANCE"
+horizontal_alignment = 1
+
+[node name="ColMed" type="Label" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterColumnsHeader"]
+custom_minimum_size = Vector2(68, 0)
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.76, 0.86, 0.78, 1)
+theme_override_font_sizes/font_size = 11
+text = "MED"
+horizontal_alignment = 1
 
 [node name="RosterSlot0" type="HBoxContainer" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList"]
 layout_mode = 2
@@ -405,9 +489,10 @@ theme_override_font_sizes/font_size = 15
 text = "soldier-1 | HP 100/100"
 
 [node name="ReadinessLabel0" type="Label" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot0"]
+custom_minimum_size = Vector2(126, 0)
 layout_mode = 2
 mouse_filter = 2
-theme_override_colors/font_color = Color(0.76, 0.86, 0.78, 1)
+theme_override_colors/font_color = Color(0.82, 0.90, 0.84, 1)
 theme_override_font_sizes/font_size = 13
 text = "STAM 100 | ACC 100%"
 
@@ -420,7 +505,7 @@ theme_override_font_sizes/font_size = 13
 text = "5.56MM"
 
 [node name="PrimaryWeaponButton0" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot0"]
-custom_minimum_size = Vector2(86, 24)
+custom_minimum_size = Vector2(96, 24)
 layout_mode = 2
 focus_mode = 0
 mouse_filter = 0
@@ -429,24 +514,22 @@ theme_override_font_sizes/font_size = 12
 text = "SUPP 5.56"
 
 [node name="SidearmButton0" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot0"]
-custom_minimum_size = Vector2(74, 24)
+custom_minimum_size = Vector2(88, 24)
 layout_mode = 2
 focus_mode = 0
 mouse_filter = 0
 disabled = true
-toggle_mode = true
 theme_override_font_sizes/font_size = 12
-text = "9MM"
+text = "NO 9MM"
 
 [node name="DaggerButton0" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot0"]
-custom_minimum_size = Vector2(82, 24)
+custom_minimum_size = Vector2(96, 24)
 layout_mode = 2
 focus_mode = 0
 mouse_filter = 0
 disabled = true
-toggle_mode = true
 theme_override_font_sizes/font_size = 12
-text = "DAGGER"
+text = "NO DAGGER"
 
 [node name="EntryToolButton0" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot0"]
 custom_minimum_size = Vector2(76, 24)
@@ -489,9 +572,10 @@ theme_override_font_sizes/font_size = 15
 text = "soldier-2 | HP 100/100"
 
 [node name="ReadinessLabel1" type="Label" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot1"]
+custom_minimum_size = Vector2(126, 0)
 layout_mode = 2
 mouse_filter = 2
-theme_override_colors/font_color = Color(0.76, 0.86, 0.78, 1)
+theme_override_colors/font_color = Color(0.82, 0.90, 0.84, 1)
 theme_override_font_sizes/font_size = 13
 text = "STAM 100 | ACC 100%"
 
@@ -504,7 +588,7 @@ theme_override_font_sizes/font_size = 13
 text = "5.56MM"
 
 [node name="PrimaryWeaponButton1" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot1"]
-custom_minimum_size = Vector2(86, 24)
+custom_minimum_size = Vector2(96, 24)
 layout_mode = 2
 focus_mode = 0
 mouse_filter = 0
@@ -513,24 +597,22 @@ theme_override_font_sizes/font_size = 12
 text = ".22 LR"
 
 [node name="SidearmButton1" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot1"]
-custom_minimum_size = Vector2(74, 24)
+custom_minimum_size = Vector2(88, 24)
 layout_mode = 2
 focus_mode = 0
 mouse_filter = 0
 disabled = true
-toggle_mode = true
 theme_override_font_sizes/font_size = 12
-text = "9MM [ON]"
+text = "SUPP 9MM"
 
 [node name="DaggerButton1" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot1"]
-custom_minimum_size = Vector2(82, 24)
+custom_minimum_size = Vector2(96, 24)
 layout_mode = 2
 focus_mode = 0
 mouse_filter = 0
 disabled = true
-toggle_mode = true
 theme_override_font_sizes/font_size = 12
-text = "DAGGER [ON]"
+text = "F-S DAGGER"
 
 [node name="EntryToolButton1" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot1"]
 custom_minimum_size = Vector2(76, 24)
@@ -573,9 +655,10 @@ theme_override_font_sizes/font_size = 15
 text = "soldier-3 | HP 100/100"
 
 [node name="ReadinessLabel2" type="Label" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot2"]
+custom_minimum_size = Vector2(126, 0)
 layout_mode = 2
 mouse_filter = 2
-theme_override_colors/font_color = Color(0.76, 0.86, 0.78, 1)
+theme_override_colors/font_color = Color(0.82, 0.90, 0.84, 1)
 theme_override_font_sizes/font_size = 13
 text = "STAM 100 | ACC 100%"
 
@@ -588,7 +671,7 @@ theme_override_font_sizes/font_size = 13
 text = "5.56MM"
 
 [node name="PrimaryWeaponButton2" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot2"]
-custom_minimum_size = Vector2(86, 24)
+custom_minimum_size = Vector2(96, 24)
 layout_mode = 2
 focus_mode = 0
 mouse_filter = 0
@@ -597,24 +680,22 @@ theme_override_font_sizes/font_size = 12
 text = "SUPP 5.56"
 
 [node name="SidearmButton2" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot2"]
-custom_minimum_size = Vector2(74, 24)
+custom_minimum_size = Vector2(88, 24)
 layout_mode = 2
 focus_mode = 0
 mouse_filter = 0
 disabled = true
-toggle_mode = true
 theme_override_font_sizes/font_size = 12
-text = "9MM"
+text = "NO 9MM"
 
 [node name="DaggerButton2" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot2"]
-custom_minimum_size = Vector2(82, 24)
+custom_minimum_size = Vector2(96, 24)
 layout_mode = 2
 focus_mode = 0
 mouse_filter = 0
 disabled = true
-toggle_mode = true
 theme_override_font_sizes/font_size = 12
-text = "DAGGER"
+text = "NO DAGGER"
 
 [node name="EntryToolButton2" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot2"]
 custom_minimum_size = Vector2(76, 24)
@@ -657,9 +738,10 @@ theme_override_font_sizes/font_size = 15
 text = "soldier-4 | HP 100/100"
 
 [node name="ReadinessLabel3" type="Label" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot3"]
+custom_minimum_size = Vector2(126, 0)
 layout_mode = 2
 mouse_filter = 2
-theme_override_colors/font_color = Color(0.76, 0.86, 0.78, 1)
+theme_override_colors/font_color = Color(0.82, 0.90, 0.84, 1)
 theme_override_font_sizes/font_size = 13
 text = "STAM 100 | ACC 100%"
 
@@ -672,7 +754,7 @@ theme_override_font_sizes/font_size = 13
 text = "5.56MM"
 
 [node name="PrimaryWeaponButton3" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot3"]
-custom_minimum_size = Vector2(86, 24)
+custom_minimum_size = Vector2(96, 24)
 layout_mode = 2
 focus_mode = 0
 mouse_filter = 0
@@ -681,24 +763,22 @@ theme_override_font_sizes/font_size = 12
 text = "M4 5.56"
 
 [node name="SidearmButton3" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot3"]
-custom_minimum_size = Vector2(74, 24)
+custom_minimum_size = Vector2(88, 24)
 layout_mode = 2
 focus_mode = 0
 mouse_filter = 0
 disabled = true
-toggle_mode = true
 theme_override_font_sizes/font_size = 12
-text = "9MM"
+text = "NO 9MM"
 
 [node name="DaggerButton3" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot3"]
-custom_minimum_size = Vector2(82, 24)
+custom_minimum_size = Vector2(96, 24)
 layout_mode = 2
 focus_mode = 0
 mouse_filter = 0
 disabled = true
-toggle_mode = true
 theme_override_font_sizes/font_size = 12
-text = "DAGGER"
+text = "NO DAGGER"
 
 [node name="EntryToolButton3" type="Button" parent="CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot3"]
 custom_minimum_size = Vector2(76, 24)

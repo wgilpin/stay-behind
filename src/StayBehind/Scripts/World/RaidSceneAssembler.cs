@@ -147,6 +147,10 @@ public partial class RaidSceneAssembler : Node
             chunkInstance.Position = new Vector3(placement.Origin.X, placement.Origin.Y, placement.Origin.Z);
             chunkInstance.RotationDegrees = new Vector3(0.0f, placement.RotationDegrees, 0.0f);
 
+            uint chunkSeed = EnvironmentVisualAssets.ComputeDeterministicHash(recipe.SiteId ?? chunkInstance.Name.ToString(), 1u);
+            EnvironmentVisualAssets.ReplacePlaceholderTreesInHierarchy(chunkInstance, chunkSeed);
+            CoverAndWallUpgrader.UpgradeWallsAndCoverInHierarchy(chunkInstance, chunkSeed);
+
             navigationRegion.AddChild(chunkInstance);
             _assembledChunks.Add(chunkInstance);
 

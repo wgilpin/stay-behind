@@ -1,38 +1,58 @@
-[gd_resource type="StandardMaterial3D" format=3]
+[gd_resource type="ShaderMaterial" load_steps=12 format=3]
 
-[sub_resource type="Gradient" id="Gradient_tarmac"]
-colors = PackedColorArray(0.16, 0.17, 0.18, 1, 0.25, 0.26, 0.27, 1)
+[ext_resource type="Shader" path="res://Shaders/rural_road_lane.gdshader" id="1_shader"]
+[ext_resource type="Texture2D" path="res://Assets/textures/worn_asphalt_diff_2k.png" id="2_asph_diff"]
+[ext_resource type="Texture2D" path="res://Assets/textures/worn_asphalt_nor_gl_2k.png" id="3_asph_nor"]
+[ext_resource type="Texture2D" path="res://Assets/textures/worn_asphalt_rough_2k.png" id="4_asph_rough"]
+[ext_resource type="Texture2D" path="res://Assets/textures/forest_floor_diff_2k.png" id="5_mud_diff"]
+[ext_resource type="Texture2D" path="res://Assets/textures/forest_floor_nor_gl_2k.png" id="6_mud_nor"]
+[ext_resource type="Texture2D" path="res://Assets/textures/forest_floor_rough_2k.png" id="7_mud_rough"]
 
-[sub_resource type="FastNoiseLite" id="FastNoiseLite_tarmac_alb"]
-seed = 911
-frequency = 0.18
-fractal_octaves = 4
+[sub_resource type="FastNoiseLite" id="FastNoiseLite_verge_macro"]
+seed = 4099
+noise_type = 3
+frequency = 0.018
+fractal_octaves = 3
 
-[sub_resource type="NoiseTexture2D" id="NoiseTexture2D_tarmac_alb"]
+[sub_resource type="NoiseTexture2D" id="NoiseTexture2D_verge_macro"]
 width = 256
 height = 256
-noise = SubResource("FastNoiseLite_tarmac_alb")
-color_ramp = SubResource("Gradient_tarmac")
 seamless = true
+noise = SubResource("FastNoiseLite_verge_macro")
 
-[sub_resource type="FastNoiseLite" id="FastNoiseLite_tarmac_nrm"]
-seed = 912
-frequency = 0.24
-fractal_octaves = 4
+[sub_resource type="FastNoiseLite" id="FastNoiseLite_verge_detail"]
+seed = 5113
+noise_type = 3
+frequency = 0.036
+fractal_octaves = 3
 
-[sub_resource type="NoiseTexture2D" id="NoiseTexture2D_tarmac_nrm"]
+[sub_resource type="NoiseTexture2D" id="NoiseTexture2D_verge_detail"]
 width = 256
 height = 256
-noise = SubResource("FastNoiseLite_tarmac_nrm")
 seamless = true
-as_normal_map = true
-bump_strength = 4.0
+noise = SubResource("FastNoiseLite_verge_detail")
 
 [resource]
-albedo_color = Color(0.92, 0.92, 0.93, 1)
-albedo_texture = SubResource("NoiseTexture2D_tarmac_alb")
-roughness = 0.91
-normal_enabled = true
-normal_scale = 0.45
-normal_texture = SubResource("NoiseTexture2D_tarmac_nrm")
-uv1_scale = Vector3(6, 12, 6)
+render_priority = 0
+shader = ExtResource("1_shader")
+shader_parameter/asphalt_albedo = ExtResource("2_asph_diff")
+shader_parameter/asphalt_normal = ExtResource("3_asph_nor")
+shader_parameter/asphalt_roughness = ExtResource("4_asph_rough")
+shader_parameter/mud_albedo = ExtResource("5_mud_diff")
+shader_parameter/mud_normal = ExtResource("6_mud_nor")
+shader_parameter/mud_roughness = ExtResource("7_mud_rough")
+shader_parameter/verge_noise_macro = SubResource("NoiseTexture2D_verge_macro")
+shader_parameter/verge_noise_detail = SubResource("NoiseTexture2D_verge_detail")
+shader_parameter/asphalt_uv_scale = 0.42
+shader_parameter/asphalt_macro_uv_scale = 0.14
+shader_parameter/mud_uv_scale = 0.48
+shader_parameter/tarmac_edge_uv = 0.39
+shader_parameter/verge_noise_macro_scale = 3.0
+shader_parameter/verge_noise_detail_scale = 0.6
+shader_parameter/endpoint_fade_meters = 1.8
+shader_parameter/rut_roughness = 0.45
+shader_parameter/tarmac_base_roughness = 0.78
+shader_parameter/crown_grit_roughness_boost = 0.12
+shader_parameter/mud_roughness_min = 0.38
+shader_parameter/mud_roughness_max = 0.52
+shader_parameter/normal_depth = 1.1

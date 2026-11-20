@@ -65,6 +65,19 @@ public partial class ActorPresenter : Node3D
 
     public override void _Process(double delta)
     {
+        long t0 = StayBehind.CoreBridge.PerfProbeController.BeginMethodSample();
+        try
+        {
+            ProcessActorVisuals(delta);
+        }
+        finally
+        {
+            StayBehind.CoreBridge.PerfProbeController.EndMethodSample("ActorPresenter._Process", t0);
+        }
+    }
+
+    private void ProcessActorVisuals(double delta)
+    {
         float dt = (float)delta;
         if (dt <= 0.0f)
         {

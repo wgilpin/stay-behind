@@ -214,9 +214,13 @@ let ``UK_terrain_and_sunken_lane_bank_glbs_bind_StandardMaterial3D_tres_assets``
 
     for matFile in expectedMaterials do
         let matPath = Path.Combine(envDir, matFile)
-        Assert.True(File.Exists(matPath), $"Missing StandardMaterial3D asset: {matPath}")
+        Assert.True(File.Exists(matPath), $"Missing terrain material asset: {matPath}")
         let matText = File.ReadAllText(matPath)
-        Assert.Contains("""[gd_resource type="StandardMaterial3D" """, matText)
+        if matFile = "mat_uk_pasture_grass.tres" then
+            Assert.Contains("""[gd_resource type="ShaderMaterial" """, matText)
+            Assert.Contains("woodland_ground_blend.gdshader", matText)
+        else
+            Assert.Contains("""[gd_resource type="StandardMaterial3D" """, matText)
 
     // 2. Verify FarmsteadSlice1.tscn instances uk_terrain.glb and sunken_lane_bank.glb
     Assert.Contains("""path="res://Assets/Environment/uk_terrain.glb" """, tscnText)

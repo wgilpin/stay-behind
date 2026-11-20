@@ -243,6 +243,19 @@ public partial class AmbienceAndUiAudioPresenter : Node3D
 
     public override void _Process(double delta)
     {
+        long t0 = StayBehind.CoreBridge.PerfProbeController.BeginMethodSample();
+        try
+        {
+            ProcessAmbienceAudio();
+        }
+        finally
+        {
+            StayBehind.CoreBridge.PerfProbeController.EndMethodSample("AmbienceAndUiAudioPresenter._Process", t0);
+        }
+    }
+
+    private void ProcessAmbienceAudio()
+    {
         if (_simulationHost != null)
         {
             SyncDroneFromSnapshot(_simulationHost.CurrentSnapshot);

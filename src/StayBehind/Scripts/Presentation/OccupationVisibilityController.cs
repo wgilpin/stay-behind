@@ -126,7 +126,18 @@ public partial class OccupationVisibilityController : Node
         if (_simulationHost != null) _simulationHost.SnapshotChanged -= OnSnapshotChanged;
     }
 
-    public override void _Process(double delta) => UpdateOccupationVisibility();
+    public override void _Process(double delta)
+    {
+        long t0 = StayBehind.CoreBridge.PerfProbeController.BeginMethodSample();
+        try
+        {
+            UpdateOccupationVisibility();
+        }
+        finally
+        {
+            StayBehind.CoreBridge.PerfProbeController.EndMethodSample("OccupationVisibilityController._Process", t0);
+        }
+    }
 
     public void RefreshOccupationPropRegistry()
     {

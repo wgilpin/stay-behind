@@ -408,3 +408,132 @@ let ``Parish_100_percent_compromise_destroys_OB_killing_squad_overnight_or_prese
     Assert.True(legacyAfter.WasForcedBugOut)
     Assert.Equal(15, legacyAfter.HideoutCompromise)
     Assert.Equal(OperationOutcome.OperationActive, legacyAfter.Outcome)
+
+[<Fact>]
+let ``Cleared_and_killed_POI_sentries_do_not_respawn_same_night_and_reset_overnight`` () =
+    let mkSpawn id pos = { Id = ActorId id; SpawnPosition = pos; Waypoints = [ pos ] }
+    let bivouacSpawns =
+        [ mkSpawn "farmstead_poi:patrol-1" (Vec3.create -20.0f 0.0f 0.0f)
+          mkSpawn "farmstead_poi:patrol-2" (Vec3.create -18.0f 0.0f 0.0f)
+          mkSpawn "farmstead_poi:patrol-3" (Vec3.create -16.0f 0.0f 0.0f)
+          mkSpawn "roadside_relay_poi:patrol-1" (Vec3.create 20.0f 0.0f 0.0f)
+          mkSpawn "roadside_relay_poi:patrol-2" (Vec3.create 22.0f 0.0f 0.0f)
+          mkSpawn "roadside_relay_poi:patrol-3" (Vec3.create 24.0f 0.0f 0.0f) ]
+    let sweepSpawns =
+        [ mkSpawn "farmstead_poi:sweep-1" (Vec3.create -20.0f 0.0f 0.0f)
+          mkSpawn "farmstead_poi:sweep-2" (Vec3.create -18.0f 0.0f 0.0f)
+          mkSpawn "farmstead_poi:sweep-3" (Vec3.create -16.0f 0.0f 0.0f)
+          mkSpawn "roadside_relay_poi:sweep-1" (Vec3.create 20.0f 0.0f 0.0f)
+          mkSpawn "roadside_relay_poi:sweep-2" (Vec3.create 22.0f 0.0f 0.0f)
+          mkSpawn "roadside_relay_poi:sweep-3" (Vec3.create 24.0f 0.0f 0.0f) ]
+    let mapDef =
+        { buildTenSentryParishMapDef Map.empty with
+            BivouacPatrolSpawns = bivouacSpawns
+            SweepPatrolSpawns = sweepSpawns }
+
+    let op0 = Operation.createNewParishWithSeed 505u
+    let raid1 = Operation.beginRaidWithMap op0 mapDef
+    Assert.Equal(6, raid1.Patrol.Count)
+    Assert.Equal(22, raid1.RemainingGarrisonReserve)
+
+    // Kill all 3 at farmstead_poi + 1 at roadside_relay_poi, then extract back to base
+    let killIds =
+        [ ActorId "farmstead_poi:patrol-1"
+          ActorId "farmstead_poi:patrol-2"
+          ActorId "farmstead_poi:patrol-3"
+          ActorId "roadside_relay_poi:patrol-1" ]
+    let patrolAfterKills =
+        killIds
+        |> List.fold (fun acc id -> Map.change id (Option.map (fun (m: PatrolMemberState) -> { m with Hp = 0 })) acc) raid1.Patrol
+    let raid1Done =
+        { raid1 with
+            HasSortieActivity = true
+            Patrol = patrolAfterKills
+            Outcome = Victory(allLivingSoldierIds raid1, []) }
+    let op1 = Operation.resolveRaid op0 raid1Done
+    Assert.Equal(1, op1.Day)
+    Assert.Equal(24, op1.Parish.Value.GarrisonReserve)
+
+    // Re-deploy on the SAME night: farmstead_poi stays empty (0), roadside_relay_poi has only patrol-2 & patrol-3
+    let raid2 = Operation.beginRaidWithMap op1 mapDef
+    let raid2Ids = raid2.Patrol |> Map.keys |> Seq.map ActorId.value |> Set.ofSeq
+    Assert.Equal(2, raid2.Patrol.Count)
+    Assert.Equal(22, raid2.RemainingGarrisonReserve)
+    Assert.False(raid2Ids |> Set.exists (fun id -> id.StartsWith("farmstead_poi:", StringComparison.Ordinal)))
+    Assert.Equal<Set<string>>(Set.ofList [ "roadside_relay_poi:patrol-2"; "roadside_relay_poi:patrol-3" ], raid2Ids)
+
+    // Even if ParishAlert crosses into VillageSweep (sweep-1..3 IDs) on the same night, cleared POIs stay clear and partial kills stay skipped
+    let op1Sweep = { op1 with ParishAlert = 50 }
+    let raid2Sweep = Operation.beginRaidWithMap op1Sweep mapDef
+    let sweepIds = raid2Sweep.Patrol |> Map.keys |> Seq.map ActorId.value |> Set.ofSeq
+    Assert.Equal(2, raid2Sweep.Patrol.Count)
+    Assert.False(sweepIds |> Set.exists (fun id -> id.StartsWith("farmstead_poi:", StringComparison.Ordinal)))
+
+    // Untouched scrub preserves tonight's cleared/killed state
+    let scrubRaid =
+        { raid2 with
+            HasSortieActivity = false
+            IsSortieScrubbed = true
+            Outcome = Victory(allLivingSoldierIds raid2, []) }
+    let opAfterScrub = Operation.resolveRaid op1 scrubRaid
+    let raid3AfterScrub = Operation.beginRaidWithMap opAfterScrub mapDef
+    Assert.Equal(2, raid3AfterScrub.Patrol.Count)
+
+    // Advancing to the next night (stepHideoutDay) resets tonight's cleared/killed tracking
+    let opNextNight = Operation.stepHideoutDay HideoutDayPlan.Empty op1
+    Assert.Equal(2, opNextNight.Day)
+    Assert.True(Set.isEmpty opNextNight.Parish.Value.KilledPatrolIdsTonight)
+    Assert.True(Set.isEmpty opNextNight.Parish.Value.ClearedPoiIdsTonight)
+    let raidNextNight = Operation.beginRaidWithMap opNextNight mapDef
+    Assert.Equal(6, raidNextNight.Patrol.Count)
+
+[<Fact>]
+let ``ISS_25_Alerted_POI_respawns_same_night_when_QRF_alarm_sounded_while_silent_POI_stays_clear`` () =
+    let mkSpawn id pos = { Id = ActorId id; SpawnPosition = pos; Waypoints = [ pos ] }
+    let bivouacSpawns =
+        [ mkSpawn "farmstead_poi:patrol-1" (Vec3.create -20.0f 0.0f 0.0f)
+          mkSpawn "farmstead_poi:patrol-2" (Vec3.create -18.0f 0.0f 0.0f)
+          mkSpawn "farmstead_poi:patrol-3" (Vec3.create -16.0f 0.0f 0.0f)
+          mkSpawn "roadside_relay_poi:patrol-1" (Vec3.create 20.0f 0.0f 0.0f)
+          mkSpawn "roadside_relay_poi:patrol-2" (Vec3.create 22.0f 0.0f 0.0f)
+          mkSpawn "roadside_relay_poi:patrol-3" (Vec3.create 24.0f 0.0f 0.0f) ]
+    let mapDef =
+        { buildTenSentryParishMapDef Map.empty with
+            BivouacPatrolSpawns = bivouacSpawns
+            SweepPatrolSpawns = bivouacSpawns }
+
+    let op0 = Operation.createNewParishWithSeed 606u
+    // Sortie 1: silently clear farmstead_poi (QrfWaveState = Dormant, QrfWaveCount = 0)
+    let raid1 = Operation.beginRaidWithMap op0 mapDef
+    let raid1SilentDone =
+        { raid1 with
+            HasSortieActivity = true
+            Patrol =
+                [ "farmstead_poi:patrol-1"; "farmstead_poi:patrol-2"; "farmstead_poi:patrol-3" ]
+                |> List.fold (fun acc id -> Map.change (ActorId id) (Option.map (fun (m: PatrolMemberState) -> { m with Hp = 0 })) acc) raid1.Patrol
+            Outcome = Victory(allLivingSoldierIds raid1, []) }
+    let op1 = Operation.resolveRaid op0 raid1SilentDone
+
+    // Sortie 2 (same night): farmstead_poi stays empty (3 roadside_relay_poi sentries deploy);
+    // now kill roadside_relay_poi sentries AFTER the QRF alarm is sounded (Countdown + QrfDispatchOrigin at roadside_relay_poi)
+    let raid2 = Operation.beginRaidWithMap op1 mapDef
+    Assert.Equal(3, raid2.Patrol.Count)
+    let raid2AlertedDone =
+        { raid2 with
+            HasSortieActivity = true
+            QrfWaveState = Countdown 15.0f
+            QrfRemainingSeconds = Some 15.0f
+            QrfDispatchOrigin = Some(Vec3.create 20.0f 0.0f 0.0f)
+            Patrol =
+                [ "roadside_relay_poi:patrol-1"; "roadside_relay_poi:patrol-2"; "roadside_relay_poi:patrol-3" ]
+                |> List.fold (fun acc id -> Map.change (ActorId id) (Option.map (fun (m: PatrolMemberState) -> { m with Hp = 0 })) acc) raid2.Patrol
+            Outcome = Victory(allLivingSoldierIds raid2, []) }
+    let op2 = Operation.resolveRaid op1 raid2AlertedDone
+
+    // Sortie 3 (same night): silently cleared farmstead_poi STILL has 0 sentries,
+    // while QRF-alerted roadside_relay_poi respawns its 3 sentries from GarrisonReserve!
+    let raid3 = Operation.beginRaidWithMap op2 mapDef
+    let raid3Ids = raid3.Patrol |> Map.keys |> Seq.map ActorId.value |> Set.ofSeq
+    Assert.Equal(3, raid3.Patrol.Count)
+    Assert.False(raid3Ids |> Set.exists (fun id -> id.StartsWith("farmstead_poi:", StringComparison.Ordinal)))
+    Assert.True(raid3Ids |> Set.exists (fun id -> id.StartsWith("roadside_relay_poi:", StringComparison.Ordinal)))

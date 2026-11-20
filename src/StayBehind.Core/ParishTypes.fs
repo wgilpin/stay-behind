@@ -50,7 +50,9 @@ type ParishSectorState =
       FixtureStates: Map<NodeId, TacticalFixtureState>
       DiscoveredOccupationIds: Set<string>
       IsObDestroyed: bool
-      NightMinutes: float32 }
+      NightMinutes: float32
+      KilledPatrolIdsTonight: Set<ActorId>
+      ClearedPoiIdsTonight: Set<string> }
 
 type OperationState =
     { Day: int

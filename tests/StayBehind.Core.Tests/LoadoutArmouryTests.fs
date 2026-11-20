@@ -396,9 +396,18 @@ let ``HideoutViewModel_displays_ArmouryStock_and_per_slot_loadout_controls_into_
         let cycleSlotOrdnance = coordType.GetMethod("CycleSlotOrdnance")
         let queueMethod = coordType.GetMethod("QueueRaid", BindingFlags.Public ||| BindingFlags.Instance)
 
+        let buildPrimaryMenu = controllerType.GetMethod("BuildPrimaryDropdownItems", BindingFlags.Public ||| BindingFlags.Static)
+        let buildSidearmMenu = controllerType.GetMethod("BuildSidearmDropdownItems", BindingFlags.Public ||| BindingFlags.Static)
+        let buildDaggerMenu = controllerType.GetMethod("BuildDaggerDropdownItems", BindingFlags.Public ||| BindingFlags.Static)
+        Assert.NotNull(buildPrimaryMenu)
+        Assert.NotNull(buildSidearmMenu)
+        Assert.NotNull(buildDaggerMenu)
+
         // Check HideoutScreenController exposes non-overloaded loadout slot methods
-        for name in [ "CycleRosterPrimaryWeapon"; "ToggleRosterSidearm"; "ToggleRosterDagger"; "CycleRosterEntryTool"; "CycleRosterOrdnance" ] do
+        for name in [ "AssignRosterPrimaryWeapon"; "AssignRosterSidearm"; "AssignRosterDagger"; "CycleRosterPrimaryWeapon"; "ToggleRosterSidearm"; "ToggleRosterDagger"; "CycleRosterEntryTool"; "CycleRosterOrdnance" ] do
             Assert.NotNull(controllerType.GetMethod(name, BindingFlags.Public ||| BindingFlags.Instance))
+
+        Assert.Contains("RosterColumnsHeader", tscnText)
 
         let snap1 = snapProp.GetValue(coord) :?> OperationSnapshotDto
         let vm1 = buildVmMethod.Invoke(null, [| box snap1 |])
@@ -443,12 +452,22 @@ let ``HideoutViewModel_displays_ArmouryStock_and_per_slot_loadout_controls_into_
         Assert.True(toolEnabledAfterDrop.[1])
         ignore (cycleSlotTool.Invoke(coord, [| box 1 |]))
 
-        // 2. soldier-1 equips spare 9mm (pool becomes 0, disabling soldier-3's SidearmButton) and spare F-S dagger
+        // 2. soldier-1 equips spare 9mm (pool becomes 0 -> soldier-3's SidearmButton still opens dropdown with SUPP 9MM disabled) and spare F-S dagger
         let snapAfter9mm = toggleSlotSidearm.Invoke(coord, [| box 0 |]) :?> OperationSnapshotDto
         let vmAfter9mm = buildVmMethod.Invoke(null, [| box snapAfter9mm |])
         let sidearmEnabledAfter9mm = vmType.GetProperty("SidearmButtonEnabled").GetValue(vmAfter9mm) :?> bool[]
-        Assert.True(sidearmEnabledAfter9mm.[0]) // can unequip
-        Assert.False(sidearmEnabledAfter9mm.[2]) // pool exhausted
+        Assert.True(sidearmEnabledAfter9mm.[0]) // living soldier can open dropdown
+        Assert.True(sidearmEnabledAfter9mm.[2]) // living soldier can open dropdown to inspect unavailable 9mm
+        let s3SidearmItems = buildSidearmMenu.Invoke(null, [| box snapAfter9mm; box snapAfter9mm.Roster.[2] |]) :?> Array
+        let itemType = s3SidearmItems.GetValue(0).GetType()
+        let no9mmItem = s3SidearmItems.GetValue(0)
+        let supp9mmItem = s3SidearmItems.GetValue(1)
+        Assert.True(itemType.GetProperty("Enabled").GetValue(no9mmItem) :?> bool)
+        Assert.False(itemType.GetProperty("Enabled").GetValue(supp9mmItem) :?> bool)
+        let s1PrimaryItems = buildPrimaryMenu.Invoke(null, [| box snapAfter9mm; box snapAfter9mm.Roster.[0] |]) :?> Array
+        Assert.Equal(4, s1PrimaryItems.Length)
+        let s3DaggerItems = buildDaggerMenu.Invoke(null, [| box snapAfter9mm; box snapAfter9mm.Roster.[2] |]) :?> Array
+        Assert.True(itemType.GetProperty("Enabled").GetValue(s3DaggerItems.GetValue(1)) :?> bool)
         ignore (toggleSlotDagger.Invoke(coord, [| box 0 |]))
 
         // 3. soldier-2 cycles primary .22 LR -> Unsuppressed556, freeing Varmint22LrRifles; soldier-1 cycles Suppressed556 -> Suppressed22Lr
