@@ -39,3 +39,71 @@ After every non-scrubbed parish raid, a new pure-F# `ParishAlertHardening` modul
 - Keep `ParishAlertHardening.fs` 100% pure F# with zero Godot references (`CONTEXT.md`).
 - Check `GarrisonAttritionAndObCoreTests.fs` to ensure existing clean-extraction (`Victory`) garrison attrition tests stay green while sloppy-abort (`RetreatedMapEdge` / `ScatteredByQrf` / `Defeat` with POI alerts) no longer drains `GarrisonReserve`.
 - `ParishGarrison.fs` is currently `358L`; keep all incident-scoring and lead-burning logic in `ParishAlertHardening.fs` so `ParishGarrison.fs` stays under `400L`.
+
+---
+
+## Build note — 2026-11-23
+
+**Result:** green
+
+### Tasks done
+
+- Added pure-F# `ParishAlertHardening.fs` (`113L`) after `ParishGarrison.fs` in `StayBehind.Core.fsproj` implementing `incidentPoisForRaid`, `foldIncidents` (per-POI dead non-QRF sentries, newly blasted fixtures, and completed radio/QRF alarms via `QrfDispatchOrigin`/nearest alerted POI -> `HardeningLevel` `0 -> 1 -> 2`, `BuddyPairsEnabled = true`, `FloodlightsActive = true`, `LastIncidentNight = Some day`), and `burnCompromisedLeads` (marking unprepared burnable `IntelLead` / `PhysicalAccess` nodes `Burned` at `HardeningLevel >= 2` while guarding `SabotageGraph.isGraphSolvable` and leaving `IsBurnable = false` nodes untouched).
+- Updated `SabotageGraphRuntime.allAndPrerequisitesPrepared` with `hasBurnedAndAncestor` so any downstream burnable `HeadworksVector` with a burned direct or transitive `AND` prerequisite cannot open.
+- Updated `ParishGarrison.fs` (`397L`) to expose `resolveAlertedPoiPrefixesForSortie`, share `newlyBlastedPoiPrefixes`, and guard `foldGarrisonAfterRaid` with `restoredAlertedAbortKills` so sloppy aborts (`RetreatedMapEdge`, `ScatteredByQrf`, `Defeat`) with alerted POI incidents restore dead alerted-POI sentry counts instead of draining `GarrisonReserve`.
+- Wired `ParishAlertHardening.foldIncidents` and `ParishAlertHardening.burnCompromisedLeads` into `ParishFold.foldParishAfterRaid`.
+- Added `tests/StayBehind.Core.Tests/ParishAlertHardeningTests.fs` to `StayBehind.Core.Tests.fsproj`.
+
+### Tests added
+
+- `tests/StayBehind.Core.Tests/ParishAlertHardeningTests.fs`:
+  - `Per_POI_incidents_escalate_SectorHardening_while_clean_and_scrubbed_sorties_leave_hardening_unchanged` (AC-1)
+  - `Lockdown_burns_compromised_leads_preserving_solvability_and_sloppy_aborts_stop_free_reserve_drain` (AC-2, AC-3, AC-4)
+
+### Suite result
+
+```sh
+/usr/local/share/dotnet/dotnet build StayBehind.sln
+/usr/local/share/dotnet/dotnet test tests/StayBehind.Core.Tests --no-build
+```
+
+`Passed!  - Failed:     0, Passed:   402, Skipped:     0, Total:   402, Duration: 16 s - StayBehind.Core.Tests.dll (net10.0)`
+
+### Deviations from the plan
+
+- Also added `hasBurnedAndAncestor` in `src/StayBehind.Core/SabotageGraphRuntime.fs` (`135L`) alongside `ParishAlertHardening.burnCompromisedLeads` so that burning a Tier-0 `IntelLead` (`AND` ancestor) prevents its downstream burnable `HeadworksVector` from opening even if Tier-1 nodes were later marked `Prepared`.
+
+### Follow-ups
+
+None.
+
+### Tooling / Invariant candidates
+
+None.
+
+---
+
+## Review — 2026-11-23
+
+**Verdict:** pass
+
+### Acceptance criteria
+
+| AC | Met | Proved by |
+|---|---|---|
+| AC-1 | yes | `ParishAlertHardeningTests.Per_POI_incidents_escalate_SectorHardening_while_clean_and_scrubbed_sorties_leave_hardening_unchanged` |
+| AC-2 | yes | `ParishAlertHardeningTests.Lockdown_burns_compromised_leads_preserving_solvability_and_sloppy_aborts_stop_free_reserve_drain` |
+| AC-3 | yes | `ParishAlertHardeningTests.Lockdown_burns_compromised_leads_preserving_solvability_and_sloppy_aborts_stop_free_reserve_drain` |
+| AC-4 | yes | `ParishAlertHardeningTests.Lockdown_burns_compromised_leads_preserving_solvability_and_sloppy_aborts_stop_free_reserve_drain` |
+
+### Drift
+
+None.
+
+### Findings
+
+None.
+
+### Follow-ups
+
+None.

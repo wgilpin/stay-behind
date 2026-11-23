@@ -114,30 +114,17 @@ module ParishGarrison =
         (parish: ParishSectorState)
         (spawns: PatrolSpawnConfig list)
         : PatrolSpawnConfig list =
-        let killedCountByPoi =
-            parish.KilledPatrolIdsTonight
-            |> Set.fold
-                (fun acc id ->
-                    match ParishIds.tryInstancePrefix (ActorId.value id) with
-                    | Some prefix ->
-                        let prev = Map.tryFind prefix acc |> Option.defaultValue 0
-                        Map.add prefix (prev + 1) acc
-                    | None -> acc)
-                Map.empty
+        let countByPrefix (ids: seq<ActorId>) =
+            ids
+            |> Seq.choose (fun id -> ParishIds.tryInstancePrefix (ActorId.value id))
+            |> Seq.countBy id
+            |> Map.ofSeq
 
+        let killedCountByPoi = countByPrefix parish.KilledPatrolIdsTonight
         let directMatchCountByPoi =
             spawns
-            |> List.fold
-                (fun acc spawn ->
-                    if Set.contains spawn.Id parish.KilledPatrolIdsTonight then
-                        match ParishIds.tryInstancePrefix (ActorId.value spawn.Id) with
-                        | Some prefix ->
-                            let prev = Map.tryFind prefix acc |> Option.defaultValue 0
-                            Map.add prefix (prev + 1) acc
-                        | None -> acc
-                    else
-                        acc)
-                Map.empty
+            |> Seq.choose (fun s -> if Set.contains s.Id parish.KilledPatrolIdsTonight then Some s.Id else None)
+            |> countByPrefix
 
         let mutable extraSkipsRemaining =
             killedCountByPoi
@@ -178,7 +165,7 @@ module ParishGarrison =
         | None ->
             spawns, Int32.MaxValue
 
-    let private resolveAlertedPoiPrefixesForSortie (raid: SimulationState) : Set<string> option =
+    let resolveAlertedPoiPrefixesForSortie (raid: SimulationState) : Set<string> option =
         let alarmSounded =
             raid.QrfWaveState <> Dormant
             || raid.QrfRemainingSeconds.IsSome
@@ -195,9 +182,13 @@ module ParishGarrison =
                     else
                         ParishIds.tryInstancePrefix (ActorId.value id)
                         |> Option.map (fun prefix -> prefix, m))
-            let deadPrefixes =
+            let alertedPrefixes =
                 prefixedPatrol
-                |> List.choose (fun (prefix, m) -> if m.Hp <= 0 then Some prefix else None)
+                |> List.choose (fun (prefix, m) ->
+                    if m.Hp <= 0 || m.Awareness >= 1.0f || m.Posture = Engaging || m.AlarmPhase <> NoAlarm then
+                        Some prefix
+                    else
+                        None)
                 |> Set.ofList
             match raid.QrfDispatchOrigin with
             | Some origin ->
@@ -208,9 +199,26 @@ module ParishGarrison =
                     |> Option.map fst
                 match nearestPrefix with
                 | Some prefix -> Some(Set.singleton prefix)
-                | None -> Some deadPrefixes
+                | None -> Some alertedPrefixes
             | None ->
-                Some deadPrefixes
+                Some alertedPrefixes
+
+    let newlyBlastedPoiPrefixes
+        (parish: ParishSectorState)
+        (raid: SimulationState)
+        (foldedFixtureStates: Map<NodeId, TacticalFixtureState>)
+        : Set<string> =
+        let isNewlyBlasted id =
+            let inFolded = Map.tryFind id foldedFixtureStates = Some TacticalFixtureState.DestroyedBlast
+            let inRaid =
+                match Map.tryFind id raid.TacticalFixtures with
+                | Some f -> match f.State with TacticalFixtureState.DestroyedBlast | TacticalFixtureState.DelayArmed _ -> true | _ -> false
+                | None -> false
+            (inFolded || inRaid) && Map.tryFind id parish.FixtureStates <> Some TacticalFixtureState.DestroyedBlast
+        Seq.append (Map.keys raid.TacticalFixtures) (Map.keys foldedFixtureStates)
+        |> Seq.distinct
+        |> Seq.choose (fun id -> if isNewlyBlasted id then ParishIds.trySplitNamespacedNodeId id |> Option.map fst else None)
+        |> Set.ofSeq
 
     let foldTonightPatrolAttrition
         (parish: ParishSectorState)
@@ -308,6 +316,35 @@ module ParishGarrison =
                 | BurningThermite _ | DestroyedSilent when matchesFixtureId Sabotage.RelayRackThermiteFixtureId id -> true
                 | _ -> false))
 
+    let private restoredAlertedAbortKills
+        (parish: ParishSectorState)
+        (raid: SimulationState)
+        (foldedFixtureStates: Map<NodeId, TacticalFixtureState>)
+        : int =
+        let isSloppyAbort =
+            match raid.Outcome with
+            | RetreatedMapEdge _ | ScatteredByQrf _ | Defeat -> true
+            | Victory(extracted, _) -> List.isEmpty extracted
+            | InProgress -> false
+        if not isSloppyAbort then 0
+        else
+            let qrfPois = resolveAlertedPoiPrefixesForSortie raid |> Option.defaultValue Set.empty
+            let blastPois = newlyBlastedPoiPrefixes parish raid foldedFixtureStates
+            let patrolAlertPois =
+                raid.Patrol |> Map.toSeq |> Seq.choose (fun (id, m) ->
+                    if not m.IsQrfMember && (m.Awareness >= 1.0f || m.Posture = Engaging || m.AlarmPhase <> NoAlarm) then
+                        ParishIds.tryInstancePrefix (ActorId.value id)
+                    else None) |> Set.ofSeq
+            let alertedPois = Set.unionMany [ qrfPois; blastPois; patrolAlertPois ]
+            if Set.isEmpty alertedPois then 0
+            else
+                raid.Patrol |> Map.toSeq |> Seq.sumBy (fun (id, m) ->
+                    if not m.IsQrfMember && m.Hp <= 0 then
+                        match ParishIds.tryInstancePrefix (ActorId.value id) with
+                        | Some p when Set.contains p alertedPois -> 1
+                        | _ -> 0
+                    else 0)
+
     let foldGarrisonAfterRaid
         (parish: ParishSectorState)
         (raid: SimulationState)
@@ -344,13 +381,15 @@ module ParishGarrison =
                         max 0 (parish.GarrisonReserve - raid.Patrol.Count)
                     else
                         max 0 raid.RemainingGarrisonReserve
-                let baseReturned = max 0 (remainingReserve + livingMapEnemies)
+                let baseReturnedBeforeGuard = max 0 (remainingReserve + livingMapEnemies)
+                let restoredKills = restoredAlertedAbortKills parish raid foldedFixtureStates
+                let baseReturned = min parish.GarrisonReserve (baseReturnedBeforeGuard + restoredKills)
                 let hqPenalty =
                     if not parish.IsGarrisonHqSabotaged && nextHq then
                         if not raid.IsGarrisonHqSabotaged then
                             HqCollapseTroopPenalty
                         else
-                            let alreadyDeducted = max 0 ((parish.GarrisonReserve - deadMapEnemies) - baseReturned)
+                            let alreadyDeducted = max 0 ((parish.GarrisonReserve - deadMapEnemies) - baseReturnedBeforeGuard)
                             max 0 (HqCollapseTroopPenalty - alreadyDeducted)
                     else
                         0

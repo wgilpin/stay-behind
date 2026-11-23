@@ -3,11 +3,31 @@ namespace StayBehind.Core
 open System
 
 module SabotageGraphRuntime =
+    let rec private hasBurnedAndAncestor
+        (graph: SabotageGraphState)
+        (visiting: Set<SabotageNodeId>)
+        (nodeId: SabotageNodeId)
+        : bool =
+        if Set.contains nodeId visiting then
+            false
+        else
+            match Map.tryFind nodeId graph.Nodes with
+            | Some n when n.Status = SabotageNodeStatus.Burned -> true
+            | Some _ ->
+                let nextVisiting = Set.add nodeId visiting
+                graph.Edges
+                |> List.exists (fun e ->
+                    e.ToId = nodeId
+                    && e.GateKind = SabotageGateKind.AndGate
+                    && hasBurnedAndAncestor graph nextVisiting e.FromId)
+            | None -> false
+
     let private allAndPrerequisitesPrepared (graph: SabotageGraphState) (nodeId: SabotageNodeId) : bool =
         let andEdges =
             graph.Edges
             |> List.filter (fun e -> e.ToId = nodeId && e.GateKind = SabotageGateKind.AndGate)
         not (List.isEmpty andEdges)
+        && not (hasBurnedAndAncestor graph Set.empty nodeId)
         && (andEdges
             |> List.forall (fun e ->
                 match Map.tryFind e.FromId graph.Nodes with

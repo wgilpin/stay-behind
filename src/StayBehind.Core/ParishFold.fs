@@ -203,7 +203,9 @@ module ParishFold =
             && match raid.Outcome with
                | Victory(extracted, _) -> not (List.isEmpty extracted)
                | _ -> false
-        let nextGraph =
+        let nextHardening =
+            ParishAlertHardening.foldIncidents op.Day parish raid nextFixtureStates isUntouchedScrub
+        let foldedGraph =
             if isUntouchedScrub || raid.Outcome = InProgress then
                 parish.SabotageGraph
             else
@@ -214,6 +216,11 @@ module ParishFold =
                     && raid.ParishModifiers.IsHeadworksVulnerable
                     && ParishGarrison.hasWreckedHqFixtureState nextFixtureStates
                 SabotageGraph.applyRaidOutcome collectedLeverage sabotagedFixtures headworksDestroyed parish.SabotageGraph
+        let nextGraph =
+            if isUntouchedScrub || raid.Outcome = InProgress then
+                foldedGraph
+            else
+                ParishAlertHardening.burnCompromisedLeads nextHardening foldedGraph
         { parish with
             GarrisonReserve = nextReserve
             IsRelaySabotaged = nextRelay
@@ -226,4 +233,5 @@ module ParishFold =
             NightMinutes = nextNightMinutes
             KilledPatrolIdsTonight = nextKilledIds
             ClearedPoiIdsTonight = nextClearedPois
-            SabotageGraph = nextGraph }
+            SabotageGraph = nextGraph
+            SectorHardening = nextHardening }
