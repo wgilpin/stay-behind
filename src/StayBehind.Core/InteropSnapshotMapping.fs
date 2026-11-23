@@ -160,6 +160,10 @@ module internal InteropSnapshotMapping =
             |> Seq.map (snd >> InteropFixtureMapping.toTacticalFixtureSnapshotDto)
             |> Seq.toArray
 
+        let hasActiveFloodlights = not (List.isEmpty state.ParishModifiers.ActiveFloodlightZones)
+        let maxFloodlightSightMultiplier =
+            if hasActiveFloodlights then AiVision.FloodlightDetectionRangeMultiplier else 1.0f
+
         SimulationSnapshotDto(
             state.ElapsedSeconds,
             soldiers,
@@ -217,4 +221,6 @@ module internal InteropSnapshotMapping =
             state.NightMinutes,
             dawnLightLevel,
             clockText,
-            state.ParishModifiers.IsHeadworksVulnerable)
+            state.ParishModifiers.IsHeadworksVulnerable,
+            hasActiveFloodlights,
+            maxFloodlightSightMultiplier)

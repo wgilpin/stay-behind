@@ -59,7 +59,8 @@ public partial class SpatialSensorService
             baseSight = Mathf.Max(baseSight, opticSight);
         }
 
-        float soldierDetectionRange = ComputeSoldierDetectionRange(snapshot, soldier);
+        float floodlightMult = snapshot.HasActiveFloodlights ? snapshot.MaxFloodlightSightMultiplier : 1.0f;
+        float soldierDetectionRange = ComputeSoldierDetectionRange(snapshot, soldier) * floodlightMult;
         return Mathf.Max(baseSight, soldierDetectionRange);
     }
 
@@ -78,7 +79,7 @@ public partial class SpatialSensorService
             return System.Array.Empty<CorpseSightlinePair>();
         }
 
-        float corpseDetectionRange = Ai.effectiveCorpseDetectionRange(snapshot.EffectiveSightRange);
+        float corpseDetectionRange = Ai.effectiveCorpseDetectionRange(snapshot.EffectiveSightRange) * (snapshot.HasActiveFloodlights ? snapshot.MaxFloodlightSightMultiplier : 1.0f);
         if (corpseDetectionRange <= 0.0f)
         {
             return System.Array.Empty<CorpseSightlinePair>();

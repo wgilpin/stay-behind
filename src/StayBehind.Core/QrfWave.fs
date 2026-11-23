@@ -116,7 +116,7 @@ module QrfWave =
         if effectiveState state = Dormant then
             state
         else
-            match QrfPursuer.tryFindLiveSpotterThreatPos effectiveSightRange weather sightlines soldiers patrol with
+            match QrfPursuer.tryFindLiveSpotterThreatPosInZones state.ParishModifiers.ActiveFloodlightZones effectiveSightRange weather sightlines soldiers patrol with
             | Some spottedPos -> { state with QrfDispatchOrigin = Some spottedPos }
             | None -> state
 

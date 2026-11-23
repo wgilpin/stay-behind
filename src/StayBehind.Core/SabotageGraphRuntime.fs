@@ -50,10 +50,39 @@ module SabotageGraphRuntime =
         not (Set.isEmpty (openVectorIds graph))
 
     let projectRuntimeModifiers
+        (blueprintOpt: ParishBlueprint option)
         (graph: SabotageGraphState)
-        (_sectorHardening: Map<string, SectorHardeningState>)
+        (sectorHardening: Map<string, SectorHardeningState>)
         : ParishRuntimeModifiers =
         let openVectors = openVectorIds graph
+        let feederCut = Set.contains SystemicCouplingKind.FeederPowerCut graph.ActiveCouplings
+        let activeFloodlightPois =
+            if feederCut then
+                Set.empty
+            else
+                sectorHardening
+                |> Map.toSeq
+                |> Seq.choose (fun (poiId, state) -> if state.FloodlightsActive then Some poiId else None)
+                |> Set.ofSeq
+        let activeFloodlightZones =
+            match blueprintOpt with
+            | Some blueprint when not (Set.isEmpty activeFloodlightPois) ->
+                (blueprint.RussianGarrison :: blueprint.Pois)
+                |> List.choose (fun poi ->
+                    if Set.contains poi.InstanceId activeFloodlightPois then Some poi.FootprintAabb
+                    else None)
+            | _ -> []
+        let currentNight = max 1 (graph.NightsElapsed + 1)
+        let hardenedBuddyPois =
+            sectorHardening
+            |> Map.toSeq
+            |> Seq.choose (fun (poiId, state) ->
+                let readyForNight =
+                    match state.LastIncidentNight with
+                    | Some lastNight -> currentNight > lastNight
+                    | None -> true
+                if state.BuddyPairsEnabled && readyForNight then Some poiId else None)
+            |> Set.ofSeq
         let activePickups =
             graph.Nodes
             |> Map.toSeq
@@ -68,8 +97,9 @@ module SabotageGraphRuntime =
             |> Map.ofSeq
         { IsHeadworksVulnerable = not (Set.isEmpty openVectors)
           OpenVectorIds = openVectors
-          ActiveFloodlightPois = Set.empty
-          HardenedBuddyPois = Set.empty
+          ActiveFloodlightPois = activeFloodlightPois
+          ActiveFloodlightZones = activeFloodlightZones
+          HardenedBuddyPois = hardenedBuddyPois
           VhfLureActiveTonight = graph.VhfLureArmedForNextSortie
           ActiveLeveragePickups = activePickups }
 
@@ -132,4 +162,23 @@ module SabotageGraphRuntime =
                 else
                     node)
 
-        { graph with Nodes = finalNodes }
+        let isNodePrepared (idStr: string) =
+            match Map.tryFind (SabotageNodeId idStr) finalNodes with
+            | Some n -> n.Status = SabotageNodeStatus.Prepared
+            | None -> false
+
+        let feederPowerCut = isNodePrepared "sys-feeder-power"
+        let fuelLineDisrupted = isNodePrepared "sys-motor-fuel"
+        let dieselLouvresOpen =
+            isNodePrepared "vec-diesel-exhaust"
+            || (feederPowerCut && fuelLineDisrupted)
+
+        let activeCouplings =
+            [ if feederPowerCut then yield SystemicCouplingKind.FeederPowerCut
+              if fuelLineDisrupted then yield SystemicCouplingKind.FuelLineDisrupted
+              if dieselLouvresOpen then yield SystemicCouplingKind.DieselLouvresOpen ]
+            |> Set.ofList
+
+        { graph with
+            Nodes = finalNodes
+            ActiveCouplings = activeCouplings }

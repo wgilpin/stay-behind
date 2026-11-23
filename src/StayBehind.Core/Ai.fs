@@ -193,8 +193,16 @@ module Ai =
         : CoverAssignmentResult[] =
         assignNonOverlappingNearbyCoverWithReserved minSeparation Array.empty requests
 
+    let FloodlightDetectionRangeMultiplier = AiVision.FloodlightDetectionRangeMultiplier
+
+    let effectiveSoldierDetectionRangeInZones floodlightZones weather effectiveSightRange soldier =
+        AiVision.effectiveSoldierDetectionRangeInZones floodlightZones weather effectiveSightRange soldier
+
     let effectiveSoldierDetectionRange weather effectiveSightRange soldier =
         AiVision.effectiveSoldierDetectionRange weather effectiveSightRange soldier
+
+    let effectiveCorpseDetectionRangeInZones floodlightZones effectiveSightRange corpsePosition =
+        AiVision.effectiveCorpseDetectionRangeInZones floodlightZones effectiveSightRange corpsePosition
 
     let effectiveCorpseDetectionRange effectiveSightRange =
         AiVision.effectiveCorpseDetectionRange effectiveSightRange
@@ -208,11 +216,20 @@ module Ai =
     let awarenessGainRatePerSecond band distance soldierStance =
         AiVision.awarenessGainRatePerSecond band distance soldierStance
 
+    let selectNearestVisibleSoldierTargetInZones floodlightZones patrolId effectiveSightRange weather sightlines soldiers =
+        AiVision.selectNearestVisibleSoldierTargetInZones floodlightZones patrolId effectiveSightRange weather sightlines soldiers
+
     let selectNearestVisibleSoldierTarget patrolId effectiveSightRange weather sightlines soldiers =
         AiVision.selectNearestVisibleSoldierTarget patrolId effectiveSightRange weather sightlines soldiers
 
+    let canPatrolMemberSeeSoldierInZones floodlightZones effectiveSightRange weather sightlines target soldier =
+        AiVision.canPatrolMemberSeeSoldierInZones floodlightZones effectiveSightRange weather sightlines target soldier
+
     let canPatrolMemberSeeSoldier effectiveSightRange weather sightlines target soldier =
         AiVision.canPatrolMemberSeeSoldier effectiveSightRange weather sightlines target soldier
+
+    let selectNearestConeVisibleSoldierTargetInZones floodlightZones memberState effectiveSightRange weather sightlines soldiers =
+        AiVision.selectNearestConeVisibleSoldierTargetInZones floodlightZones memberState effectiveSightRange weather sightlines soldiers
 
     let selectNearestConeVisibleSoldierTarget memberState effectiveSightRange weather sightlines soldiers =
         AiVision.selectNearestConeVisibleSoldierTarget memberState effectiveSightRange weather sightlines soldiers
@@ -270,7 +287,8 @@ module Ai =
             patrol
             (fun _ _ -> true)
 
-    let isSquadCompromisedForGoal
+    let isSquadCompromisedForGoalInZones
+        (floodlightZones: MapBounds list)
         (patrolGoal: PatrolGoalKind)
         (effectiveSightRange: float32)
         (weather: WeatherCondition)
@@ -294,12 +312,23 @@ module Ai =
                 && (memberState.Posture = Engaging
                     || memberState.Posture = FallingBack
                     || Option.isSome (
-                        selectNearestVisibleSoldierTarget
+                        selectNearestVisibleSoldierTargetInZones
+                            floodlightZones
                             patrolId
                             effectiveSightRange
                             weather
                             sightlines
                             soldiers)))
+
+    let isSquadCompromisedForGoal
+        (patrolGoal: PatrolGoalKind)
+        (effectiveSightRange: float32)
+        (weather: WeatherCondition)
+        (sightlines: Map<ActorId * ActorId, SightlineSample>)
+        (soldiers: Map<ActorId, SoldierState>)
+        (patrol: Map<ActorId, PatrolMemberState>)
+        : bool =
+        isSquadCompromisedForGoalInZones [] patrolGoal effectiveSightRange weather sightlines soldiers patrol
 
     let isSquadCompromised
         (effectiveSightRange: float32)

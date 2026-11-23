@@ -14,6 +14,7 @@ module internal SimulationPatrolAlert =
                 || m.Awareness >= 1.0f))
 
     let stepPatrolAwareness
+        (floodlightZones: MapBounds list)
         (dt: float32)
         (effectiveSightRange: float32)
         (weather: WeatherCondition)
@@ -36,7 +37,8 @@ module internal SimulationPatrolAlert =
                 else
                     let cooledShock = max 0.0f (memberState.ShockRemainingSeconds - dt)
                     let cooledFlinch = max 0.0f (memberState.ShockFlinchRemainingSeconds - dt)
-                    match Ai.selectNearestConeVisibleSoldierTarget
+                    match Ai.selectNearestConeVisibleSoldierTargetInZones
+                              floodlightZones
                               memberState
                               effectiveSightRange
                               weather

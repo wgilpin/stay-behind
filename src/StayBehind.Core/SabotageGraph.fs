@@ -302,10 +302,11 @@ module SabotageGraph =
         SabotageGraphRuntime.isHeadworksVulnerable graph
 
     let projectRuntimeModifiers
+        (blueprintOpt: ParishBlueprint option)
         (graph: SabotageGraphState)
         (sectorHardening: Map<string, SectorHardeningState>)
         : ParishRuntimeModifiers =
-        SabotageGraphRuntime.projectRuntimeModifiers graph sectorHardening
+        SabotageGraphRuntime.projectRuntimeModifiers blueprintOpt graph sectorHardening
 
     let applyRaidOutcome
         (collectedLeverageNodeIds: Set<SabotageNodeId>)

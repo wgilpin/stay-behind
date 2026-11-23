@@ -5,6 +5,97 @@ open System
 /// Pure per-POI alert-hardening fold and compromised stealth lead burning.
 module ParishAlertHardening =
     let MaxHardeningLevel = 2
+    let private BuddyOffsetXZ = Vec3.create 1.8f 0.0f 1.2f
+
+    let resolveAlertedPoiPrefixesForSortie (raid: SimulationState) : Set<string> option =
+        let alarmSounded =
+            raid.QrfWaveState <> Dormant
+            || raid.QrfRemainingSeconds.IsSome
+            || raid.QrfWaveCount > 0
+        if not alarmSounded then
+            None
+        else
+            let prefixedPatrol =
+                raid.Patrol
+                |> Map.toList
+                |> List.choose (fun (id, m) ->
+                    if m.IsQrfMember then
+                        None
+                    else
+                        ParishIds.tryInstancePrefix (ActorId.value id)
+                        |> Option.map (fun prefix -> prefix, m))
+            let alertedPrefixes =
+                prefixedPatrol
+                |> List.choose (fun (prefix, m) ->
+                    if m.Hp <= 0 || m.Awareness >= 1.0f || m.Posture = Engaging || m.AlarmPhase <> NoAlarm then
+                        Some prefix
+                    else
+                        None)
+                |> Set.ofList
+            match raid.QrfDispatchOrigin with
+            | Some origin ->
+                let nearestPrefix =
+                    prefixedPatrol
+                    |> List.sortBy (fun (_, m) -> Vec3.distance (Vec3.flattenXZ m.Position) (Vec3.flattenXZ origin))
+                    |> List.tryHead
+                    |> Option.map fst
+                match nearestPrefix with
+                | Some prefix -> Some(Set.singleton prefix)
+                | None -> Some alertedPrefixes
+            | None ->
+                Some alertedPrefixes
+
+    let newlyBlastedPoiPrefixes
+        (parish: ParishSectorState)
+        (raid: SimulationState)
+        (foldedFixtureStates: Map<NodeId, TacticalFixtureState>)
+        : Set<string> =
+        let isNewlyBlasted id =
+            let inFolded = Map.tryFind id foldedFixtureStates = Some TacticalFixtureState.DestroyedBlast
+            let inRaid =
+                match Map.tryFind id raid.TacticalFixtures with
+                | Some f -> match f.State with TacticalFixtureState.DestroyedBlast | TacticalFixtureState.DelayArmed _ -> true | _ -> false
+                | None -> false
+            (inFolded || inRaid) && Map.tryFind id parish.FixtureStates <> Some TacticalFixtureState.DestroyedBlast
+        Seq.append (Map.keys raid.TacticalFixtures) (Map.keys foldedFixtureStates)
+        |> Seq.distinct
+        |> Seq.choose (fun id -> if isNewlyBlasted id then ParishIds.trySplitNamespacedNodeId id |> Option.map fst else None)
+        |> Set.ofSeq
+
+    let expandBuddyPairSpawns
+        (hardenedBuddyPois: Set<string>)
+        (maxTotalSpawns: int)
+        (baseSpawns: PatrolSpawnConfig list)
+        : PatrolSpawnConfig list =
+        let cappedTotal = max 0 maxTotalSpawns
+        let cappedBase = baseSpawns |> List.truncate cappedTotal
+        if Set.isEmpty hardenedBuddyPois || cappedBase.Length >= cappedTotal then
+            cappedBase
+        else
+            let mutable budget = cappedTotal - cappedBase.Length
+            let mutable seenIds = cappedBase |> List.map (fun s -> s.Id) |> Set.ofList
+            let result = ResizeArray<PatrolSpawnConfig>(cappedTotal)
+            for spawn in cappedBase do
+                result.Add(spawn)
+                if budget > 0 then
+                    match ParishIds.tryInstancePrefix (ActorId.value spawn.Id) with
+                    | Some poiId when Set.contains poiId hardenedBuddyPois ->
+                        let buddyId = ActorId $"{ActorId.value spawn.Id}-buddy"
+                        if not (Set.contains buddyId seenIds) then
+                            let shiftPos (p: Vec3) =
+                                MapBounds.clampXZ ParishGenerator.ParishBounds (Vec3.add p BuddyOffsetXZ)
+                            let buddyPos = shiftPos spawn.SpawnPosition
+                            let buddyWaypoints =
+                                if List.isEmpty spawn.Waypoints then [ buddyPos ]
+                                else spawn.Waypoints |> List.map shiftPos
+                            result.Add(
+                                { Id = buddyId
+                                  SpawnPosition = buddyPos
+                                  Waypoints = buddyWaypoints })
+                            seenIds <- Set.add buddyId seenIds
+                            budget <- budget - 1
+                    | _ -> ()
+            Seq.toList result
 
     let incidentPoisForRaid
         (parish: ParishSectorState)
@@ -22,10 +113,10 @@ module ParishAlertHardening =
             |> Set.ofSeq
 
         let blastedFixturePois =
-            ParishGarrison.newlyBlastedPoiPrefixes parish raid foldedFixtureStates
+            newlyBlastedPoiPrefixes parish raid foldedFixtureStates
 
         let alarmPois =
-            match ParishGarrison.resolveAlertedPoiPrefixesForSortie raid with
+            match resolveAlertedPoiPrefixesForSortie raid with
             | Some prefixes when not (Set.isEmpty prefixes) -> prefixes
             | Some _ ->
                 match raid.QrfDispatchOrigin with

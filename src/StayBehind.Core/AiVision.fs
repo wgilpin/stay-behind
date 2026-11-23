@@ -18,8 +18,22 @@ module AiVision =
     let PeripheralRangeMultiplier = 0.55f
     let PeripheralAwarenessGainMultiplier = 0.45f
     let RearCloseProximityRadius = 1.5f
+    let FloodlightDetectionRangeMultiplier = 1.35f
 
-    let effectiveSoldierDetectionRange
+    let isPositionInFloodlightZones (zones: MapBounds list) (pos: Vec3) : bool =
+        zones
+        |> List.exists (fun z ->
+            let loX = MathF.Min(z.MinX, z.MaxX)
+            let hiX = MathF.Max(z.MinX, z.MaxX)
+            let loZ = MathF.Min(z.MinZ, z.MaxZ)
+            let hiZ = MathF.Max(z.MinZ, z.MaxZ)
+            pos.X >= loX && pos.X <= hiX && pos.Z >= loZ && pos.Z <= hiZ)
+
+    let floodlightMultiplierForPosition (zones: MapBounds list) (pos: Vec3) : float32 =
+        if isPositionInFloodlightZones zones pos then FloodlightDetectionRangeMultiplier else 1.0f
+
+    let effectiveSoldierDetectionRangeInZones
+        (floodlightZones: MapBounds list)
         (weather: WeatherCondition)
         (effectiveSightRange: float32)
         (soldier: SoldierState)
@@ -34,7 +48,27 @@ module AiVision =
             | SoldierStance.Kneeling -> KneelingDetectionRangeMultiplier
             | SoldierStance.Prone -> ProneDetectionRangeMultiplier
             | _ -> 1.0f
-        effectiveSightRange * bergenMultiplier * stanceMultiplier * Weather.patrolDetectionMultiplier weather
+        effectiveSightRange
+        * bergenMultiplier
+        * stanceMultiplier
+        * Weather.patrolDetectionMultiplier weather
+        * floodlightMultiplierForPosition floodlightZones soldier.Position
+
+    let effectiveSoldierDetectionRange
+        (weather: WeatherCondition)
+        (effectiveSightRange: float32)
+        (soldier: SoldierState)
+        : float32 =
+        effectiveSoldierDetectionRangeInZones [] weather effectiveSightRange soldier
+
+    let effectiveCorpseDetectionRangeInZones
+        (floodlightZones: MapBounds list)
+        (effectiveSightRange: float32)
+        (corpsePosition: Vec3)
+        : float32 =
+        max 0.0f effectiveSightRange
+        * CorpseDetectionRangeMultiplier
+        * floodlightMultiplierForPosition floodlightZones corpsePosition
 
     let effectiveCorpseDetectionRange (effectiveSightRange: float32) : float32 =
         max 0.0f effectiveSightRange * CorpseDetectionRangeMultiplier
@@ -137,7 +171,8 @@ module AiVision =
                 | _ -> 1.0f
             baseRate * stanceGain * bandGain
 
-    let selectNearestVisibleSoldierTarget
+    let selectNearestVisibleSoldierTargetInZones
+        (floodlightZones: MapBounds list)
         (patrolId: ActorId)
         (effectiveSightRange: float32)
         (weather: WeatherCondition)
@@ -150,20 +185,30 @@ module AiVision =
             if soldierState.Hp <= 0 then
                 None
             else
-                let detectionRange = effectiveSoldierDetectionRange weather effectiveSightRange soldierState
+                let detectionRange = effectiveSoldierDetectionRangeInZones floodlightZones weather effectiveSightRange soldierState
                 tryFindEngageableSightline patrolId soldierId detectionRange sightlines
                 |> Option.map (fun sample -> soldierState, sample))
         |> Seq.sortBy (fun (soldierState, sample) -> sample.Distance, ActorId.value soldierState.Id)
         |> Seq.tryHead
 
-    let canPatrolMemberSeeSoldier
+    let selectNearestVisibleSoldierTarget
+        (patrolId: ActorId)
+        (effectiveSightRange: float32)
+        (weather: WeatherCondition)
+        (sightlines: Map<ActorId * ActorId, SightlineSample>)
+        (soldiers: Map<ActorId, SoldierState>)
+        : (SoldierState * SightlineSample) option =
+        selectNearestVisibleSoldierTargetInZones [] patrolId effectiveSightRange weather sightlines soldiers
+
+    let canPatrolMemberSeeSoldierInZones
+        (floodlightZones: MapBounds list)
         (effectiveSightRange: float32)
         (weather: WeatherCondition)
         (sightlines: Map<ActorId * ActorId, SightlineSample>)
         (target: PatrolMemberState)
         (soldier: SoldierState)
         : bool =
-        let detectionRange = effectiveSoldierDetectionRange weather effectiveSightRange soldier
+        let detectionRange = effectiveSoldierDetectionRangeInZones floodlightZones weather effectiveSightRange soldier
         match tryFindEngageableSightline target.Id soldier.Id detectionRange sightlines with
         | Some sample ->
             let band, _ =
@@ -176,7 +221,17 @@ module AiVision =
             band <> VisionConeBand.Blind
         | None -> false
 
-    let selectNearestConeVisibleSoldierTarget
+    let canPatrolMemberSeeSoldier
+        (effectiveSightRange: float32)
+        (weather: WeatherCondition)
+        (sightlines: Map<ActorId * ActorId, SightlineSample>)
+        (target: PatrolMemberState)
+        (soldier: SoldierState)
+        : bool =
+        canPatrolMemberSeeSoldierInZones [] effectiveSightRange weather sightlines target soldier
+
+    let selectNearestConeVisibleSoldierTargetInZones
+        (floodlightZones: MapBounds list)
         (memberState: PatrolMemberState)
         (effectiveSightRange: float32)
         (weather: WeatherCondition)
@@ -189,7 +244,7 @@ module AiVision =
             if soldierState.Hp <= 0 then
                 None
             else
-                let detectionRange = effectiveSoldierDetectionRange weather effectiveSightRange soldierState
+                let detectionRange = effectiveSoldierDetectionRangeInZones floodlightZones weather effectiveSightRange soldierState
                 match tryFindEngageableSightline memberState.Id soldierId detectionRange sightlines with
                 | Some sample ->
                     let band, _ =
@@ -206,3 +261,12 @@ module AiVision =
                 | None -> None)
         |> Seq.sortBy (fun (soldierState, sample, _) -> sample.Distance, ActorId.value soldierState.Id)
         |> Seq.tryHead
+
+    let selectNearestConeVisibleSoldierTarget
+        (memberState: PatrolMemberState)
+        (effectiveSightRange: float32)
+        (weather: WeatherCondition)
+        (sightlines: Map<ActorId * ActorId, SightlineSample>)
+        (soldiers: Map<ActorId, SoldierState>)
+        : (SoldierState * SightlineSample * VisionConeBand) option =
+        selectNearestConeVisibleSoldierTargetInZones [] memberState effectiveSightRange weather sightlines soldiers

@@ -159,66 +159,16 @@ module ParishGarrison =
         match parishOpt with
         | Some parish ->
             let available = max 0 parish.GarrisonReserve
+            let maxActive = min available ParishIds.ParishMaxLivingActiveEnemies
             let eligible = filterEligibleSpawnsForSortie parish spawns
-            let deployed = eligible |> List.truncate available
+            let baseDeployed = eligible |> List.truncate maxActive
+            let modifiers =
+                SabotageGraph.projectRuntimeModifiers (Some parish.Blueprint) parish.SabotageGraph parish.SectorHardening
+            let deployed =
+                ParishAlertHardening.expandBuddyPairSpawns modifiers.HardenedBuddyPois maxActive baseDeployed
             deployed, max 0 (available - deployed.Length)
         | None ->
             spawns, Int32.MaxValue
-
-    let resolveAlertedPoiPrefixesForSortie (raid: SimulationState) : Set<string> option =
-        let alarmSounded =
-            raid.QrfWaveState <> Dormant
-            || raid.QrfRemainingSeconds.IsSome
-            || raid.QrfWaveCount > 0
-        if not alarmSounded then
-            None
-        else
-            let prefixedPatrol =
-                raid.Patrol
-                |> Map.toList
-                |> List.choose (fun (id, m) ->
-                    if m.IsQrfMember then
-                        None
-                    else
-                        ParishIds.tryInstancePrefix (ActorId.value id)
-                        |> Option.map (fun prefix -> prefix, m))
-            let alertedPrefixes =
-                prefixedPatrol
-                |> List.choose (fun (prefix, m) ->
-                    if m.Hp <= 0 || m.Awareness >= 1.0f || m.Posture = Engaging || m.AlarmPhase <> NoAlarm then
-                        Some prefix
-                    else
-                        None)
-                |> Set.ofList
-            match raid.QrfDispatchOrigin with
-            | Some origin ->
-                let nearestPrefix =
-                    prefixedPatrol
-                    |> List.sortBy (fun (_, m) -> Vec3.distance (Vec3.flattenXZ m.Position) (Vec3.flattenXZ origin))
-                    |> List.tryHead
-                    |> Option.map fst
-                match nearestPrefix with
-                | Some prefix -> Some(Set.singleton prefix)
-                | None -> Some alertedPrefixes
-            | None ->
-                Some alertedPrefixes
-
-    let newlyBlastedPoiPrefixes
-        (parish: ParishSectorState)
-        (raid: SimulationState)
-        (foldedFixtureStates: Map<NodeId, TacticalFixtureState>)
-        : Set<string> =
-        let isNewlyBlasted id =
-            let inFolded = Map.tryFind id foldedFixtureStates = Some TacticalFixtureState.DestroyedBlast
-            let inRaid =
-                match Map.tryFind id raid.TacticalFixtures with
-                | Some f -> match f.State with TacticalFixtureState.DestroyedBlast | TacticalFixtureState.DelayArmed _ -> true | _ -> false
-                | None -> false
-            (inFolded || inRaid) && Map.tryFind id parish.FixtureStates <> Some TacticalFixtureState.DestroyedBlast
-        Seq.append (Map.keys raid.TacticalFixtures) (Map.keys foldedFixtureStates)
-        |> Seq.distinct
-        |> Seq.choose (fun id -> if isNewlyBlasted id then ParishIds.trySplitNamespacedNodeId id |> Option.map fst else None)
-        |> Set.ofSeq
 
     let foldTonightPatrolAttrition
         (parish: ParishSectorState)
@@ -228,7 +178,7 @@ module ParishGarrison =
         if raid.Outcome = InProgress || isUntouchedScrub then
             parish.KilledPatrolIdsTonight, parish.ClearedPoiIdsTonight
         else
-            let alertedPoisOpt = resolveAlertedPoiPrefixesForSortie raid
+            let alertedPoisOpt = ParishAlertHardening.resolveAlertedPoiPrefixesForSortie raid
             let isAlertedPrefix prefixOpt =
                 match alertedPoisOpt, prefixOpt with
                 | Some alertedPois, Some prefix -> Set.contains prefix alertedPois
@@ -328,8 +278,8 @@ module ParishGarrison =
             | InProgress -> false
         if not isSloppyAbort then 0
         else
-            let qrfPois = resolveAlertedPoiPrefixesForSortie raid |> Option.defaultValue Set.empty
-            let blastPois = newlyBlastedPoiPrefixes parish raid foldedFixtureStates
+            let qrfPois = ParishAlertHardening.resolveAlertedPoiPrefixesForSortie raid |> Option.defaultValue Set.empty
+            let blastPois = ParishAlertHardening.newlyBlastedPoiPrefixes parish raid foldedFixtureStates
             let patrolAlertPois =
                 raid.Patrol |> Map.toSeq |> Seq.choose (fun (id, m) ->
                     if not m.IsQrfMember && (m.Awareness >= 1.0f || m.Posture = Engaging || m.AlarmPhase <> NoAlarm) then

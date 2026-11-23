@@ -81,6 +81,7 @@ type ParishRuntimeModifiers =
     { IsHeadworksVulnerable: bool
       OpenVectorIds: Set<SabotageNodeId>
       ActiveFloodlightPois: Set<string>
+      ActiveFloodlightZones: MapBounds list
       HardenedBuddyPois: Set<string>
       VhfLureActiveTonight: bool
       ActiveLeveragePickups: Map<NodeId, SabotageNodeId> }
@@ -90,6 +91,7 @@ module ParishRuntimeModifiers =
         { IsHeadworksVulnerable = false
           OpenVectorIds = Set.empty
           ActiveFloodlightPois = Set.empty
+          ActiveFloodlightZones = []
           HardenedBuddyPois = Set.empty
           VhfLureActiveTonight = false
           ActiveLeveragePickups = Map.empty }

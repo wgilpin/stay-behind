@@ -15,7 +15,8 @@ module internal SimulationPatrol =
             if memberState.Awareness < 1.0f then
                 None
             else
-                Ai.selectNearestConeVisibleSoldierTarget
+                Ai.selectNearestConeVisibleSoldierTargetInZones
+                    state.ParishModifiers.ActiveFloodlightZones
                     memberState
                     effectiveSightRange
                     state.Weather
@@ -23,7 +24,8 @@ module internal SimulationPatrol =
                     soldiers
                 |> Option.map (fun (soldier, sample, _) -> soldier, sample)
         else
-            Ai.selectNearestVisibleSoldierTarget
+            Ai.selectNearestVisibleSoldierTargetInZones
+                state.ParishModifiers.ActiveFloodlightZones
                 memberState.Id
                 effectiveSightRange
                 state.Weather
