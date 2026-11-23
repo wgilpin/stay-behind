@@ -277,4 +277,36 @@ public partial class TacticalHud
             ? $"{RelayObjectivePrefix}READY — PLANT CHARGE"
             : $"{RelayObjectivePrefix}NO CHARGE CARRIED";
     }
+
+    private void UpdateRelayObjectiveStatus(SimulationSnapshotDto snapshot)
+    {
+        if (_relayObjectiveLabel == null)
+        {
+            return;
+        }
+
+        bool isParish = snapshot != null && ParishIds.isParishSiteId(snapshot.SiteId);
+        bool gateBlockedActive = _headworksGateBlockedRemainingSeconds > 0.0f;
+        bool show = snapshot != null && (snapshot.HasCommsRelay || isParish || gateBlockedActive);
+        _relayObjectiveLabel.Visible = show;
+        if (show)
+        {
+            if (gateBlockedActive)
+            {
+                _relayObjectiveLabel.Text = _headworksGateBlockedNoticeText;
+                _relayObjectiveLabel.AddThemeColorOverride("font_color", new Color(0.98f, 0.36f, 0.34f));
+                return;
+            }
+
+            _relayObjectiveLabel.Text = FormatRelayObjectiveText(snapshot);
+            Color color = isParish
+                ? (IsHeadworksDestroyed(snapshot)
+                    ? new Color(0.55f, 0.96f, 0.62f)
+                    : (snapshot.IsHeadworksVulnerable ? new Color(0.98f, 0.78f, 0.34f) : new Color(0.92f, 0.48f, 0.45f)))
+                : (snapshot.IsRelayRigged
+                    ? new Color(0.55f, 0.96f, 0.62f)
+                    : (snapshot.CanRigRelay ? new Color(0.98f, 0.78f, 0.34f) : new Color(0.92f, 0.48f, 0.45f)));
+            _relayObjectiveLabel.AddThemeColorOverride("font_color", color);
+        }
+    }
 }

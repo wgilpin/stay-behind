@@ -224,7 +224,7 @@ From `epic-01-night-clock-dawn-and-moonlight` review (`pass with follow-ups`). `
 ## ISS-27 — Split SabotageGraph.fs below the 400-line soft cap
 
 **Raised:** 2026-11-23
-**Status:** open
+**Status:** fixed
 **Lands in:** unplanned
 
 From `epic-02-headworks-gate-victory` review (`pass with follow-ups`). `src/StayBehind.Core/SabotageGraph.fs` sits at `407` lines (above the `400`-line soft target in `docs/sdlc/architecture.md`, below the `600`-line hard cap); split runtime modifier projection and outcome folding into a companion module before Phase 02 adds systemic couplings and alert-hardening.
