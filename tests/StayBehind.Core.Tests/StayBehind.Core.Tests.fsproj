@@ -124,6 +124,7 @@
     <Compile Include="SabotageGraphInteropAndHudTests.fs" />
     <Compile Include="ParishAlertHardeningTests.fs" />
     <Compile Include="SystemicCouplingsAndHardeningTests.fs" />
+    <Compile Include="ParishWorldMutationsTests.fs" />
   </ItemGroup>
 
   <ItemGroup>

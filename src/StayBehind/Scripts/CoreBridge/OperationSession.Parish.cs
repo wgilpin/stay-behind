@@ -3,8 +3,84 @@ using StayBehind.Core;
 
 namespace StayBehind.CoreBridge;
 
+public sealed partial class OperationSessionCoordinator
+{
+    public string[] ActiveFloodlightPois
+    {
+        get
+        {
+            var graph = Interop.GetSabotageGraphSnapshot(_operationState);
+            return graph.ActiveFloodlightPois ?? System.Array.Empty<string>();
+        }
+    }
+
+    public bool IsDieselLouvresOpen
+    {
+        get
+        {
+            var graph = Interop.GetSabotageGraphSnapshot(_operationState);
+            var couplings = graph.ActiveCouplings;
+            if (couplings == null)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < couplings.Length; i++)
+            {
+                if (couplings[i] == SystemicCouplingKindDto.DieselLouvresOpen)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+}
+
 public partial class OperationSession
 {
+    public string[] ActiveFloodlightPois => _coordinator.ActiveFloodlightPois;
+    public bool IsDieselLouvresOpen => _coordinator.IsDieselLouvresOpen;
+
+    public Godot.Collections.Array<string> GetActiveFloodlightPoisForTest()
+    {
+        var result = new Godot.Collections.Array<string>();
+        var pois = _coordinator.ActiveFloodlightPois;
+        for (int i = 0; i < pois.Length; i++)
+        {
+            result.Add(pois[i]);
+        }
+
+        return result;
+    }
+
+    public bool IsDieselLouvresOpenForTest() => _coordinator.IsDieselLouvresOpen;
+
+    public bool EquipArmouryThermiteForTest(string actorId)
+    {
+        if (string.IsNullOrWhiteSpace(actorId))
+        {
+            return false;
+        }
+
+        var snap = _coordinator.AdjustSoldierOrdnance(actorId, LoadoutOrdnanceKind.Thermite, 1);
+        NotifyChanged();
+        if (snap.Roster == null)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < snap.Roster.Length; i++)
+        {
+            if (snap.Roster[i].Id == actorId)
+            {
+                return snap.Roster[i].Loadout.ThermiteCharges > 0;
+            }
+        }
+
+        return false;
+    }
     public bool StartParishOperationForTest(int seed)
     {
         _coordinator.StartNewParishOperationWithSeed((uint)System.Math.Max(1, seed));
@@ -74,8 +150,11 @@ public partial class OperationSession
     {
         var graph = Interop.GetSabotageGraphSnapshot(CurrentOperation);
         string heavyFuelWorldId = "";
+        string feederPowerWorldId = "";
+        string motorFuelWorldId = "";
         var accessWorldIds = new Godot.Collections.Array<string>();
         var openVectors = new Godot.Collections.Array<string>();
+        var activeFloodlightPois = new Godot.Collections.Array<string>();
 
         if (graph.Nodes != null)
         {
@@ -85,6 +164,14 @@ public partial class OperationSession
                 if (node.Id == "sys-heavy-fuel")
                 {
                     heavyFuelWorldId = node.WorldNodeId ?? "";
+                }
+                else if (node.Id == "sys-feeder-power")
+                {
+                    feederPowerWorldId = node.WorldNodeId ?? "";
+                }
+                else if (node.Id == "sys-motor-fuel")
+                {
+                    motorFuelWorldId = node.WorldNodeId ?? "";
                 }
                 else if (node.Kind == SabotageNodeKindDto.PhysicalAccess && !string.IsNullOrEmpty(node.WorldNodeId))
                 {
@@ -101,6 +188,14 @@ public partial class OperationSession
             }
         }
 
+        if (graph.ActiveFloodlightPois != null)
+        {
+            for (int i = 0; i < graph.ActiveFloodlightPois.Length; i++)
+            {
+                activeFloodlightPois.Add(graph.ActiveFloodlightPois[i]);
+            }
+        }
+
         return new Godot.Collections.Dictionary
         {
             ["is_parish"] = graph.IsParishOperation,
@@ -109,8 +204,12 @@ public partial class OperationSession
             ["is_headworks_vulnerable"] = graph.IsHeadworksVulnerable,
             ["is_headworks_destroyed"] = graph.IsHeadworksDestroyed,
             ["heavy_fuel_world_id"] = heavyFuelWorldId,
+            ["feeder_power_world_id"] = feederPowerWorldId,
+            ["motor_fuel_world_id"] = motorFuelWorldId,
             ["access_world_ids"] = accessWorldIds,
             ["open_vector_ids"] = openVectors,
+            ["active_floodlight_pois"] = activeFloodlightPois,
+            ["is_diesel_louvres_open"] = _coordinator.IsDieselLouvresOpen,
         };
     }
 }
