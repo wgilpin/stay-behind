@@ -1,53 +1,59 @@
-# Architecture — Stay-Behind UK (Slice 2E: Realistic Enemy Awareness & Patrol Behaviour)
+# Architecture — Stay-Behind UK (Slice 3: Causal Sabotage Graph, OB Corkboard & Sector Alert-Hardening)
 
 ## Goals
 
-- Replace omniscient/timer-driven enemy awareness and telepathic alarms inside the pure-F# simulation core ([ADR 0001](file:///Users/will/projects/stay-behind/docs/adr/0001-fsharp-core-sensor-snapshot.md)) with strictly physical per-sentry perception: stationary `Bivouac` post discipline, narrower vision cones with slower spotting, prone-class (`0.25x`) corpse visibility, and zero missed check-in timers.
-- Route all non-loud threat realisations (corpse discovery, close-huddle witness alert, and silent/suppressed visual contact before any unsuppressed shot is fired) through a per-sentry physical alarm chain (*walk over → inspect → realise → move to cover/crouch → radio transmission* with an audible radio call cue) that cancels cleanly if the caller is killed mid-transmission, and direct QRF to the call/incident location unless a living enemy currently spots the squad.
-- Scope deliberate unseen one-shot lethality locally per target/group—including `Investigating` (`Awareness < 1.0`) and `IsArmoured` targets—while snapping mates within `~5.5m` or with active cone LOS to a shot/dropping comrade straight to `Awareness = 1.0` so tight groups require coordinated squad volleys.
+- Replace disconnected nightly POI clearing with a deterministic, pure-F# **AND/OR Causal Sabotage Graph** (`SabotageGraphState`) protecting a Night-1-gated **Bunker Headworks** target under a 7-night Russian operational countdown, with an anti-softlock solvability invariant that guarantees at least one viable attack vector always remains open.
+- Couple nightly raids across time via **four leverage categories** (physical access, operational intel, cross-POI systemic couplings, and persistent dormant prep), **per-POI sector alert-hardening** (paired buddy patrols within the `5.5m` close-huddle witness window, procedural floodlights, and rotated codes / burned leads), and a pre-sortie **VHF QRF lure** toggle in the hideout.
+- Render an editor-free **OB Corkboard** inside `HideoutScreen` from immutable F# graph snapshots using a pure-C# deterministic tiered layout (`CorkboardLayoutModel`) and custom `_Draw()` `Control` (`ObCorkboardControl`) with zero `.tscn` authoring or `BoxMesh` usage.
 
 ## Constraints
 
-- Solo developer on macOS Arm64; keep `net10.0` (SDK `10.0.404` in `global.json`), `/usr/local/share/dotnet/dotnet`, Godot `4.7.2-stable` .NET, Jolt Physics 3D, zero `GodotSharp` in `StayBehind.Core`, and zero new NuGet packages.
-- Enforce the `400`-line soft / `600`-line hard file cap (`AGENTS.md`): `SimulationPresets.fs` (`596L`), `SimulationSoldiers.fs` (`594L`), `Simulation.fs` (`589L`), `CombatAudioPresenter.cs` (`564L`), `Ai.fs` (`521L`), and `SimulationPatrolAlert.fs` (`392L`) are at or near the cap and must have cohesive helpers extracted before adding new logic.
-- Preserve existing test & reflection invariants: `PlayerCommandKind = 16` cases unchanged, zero `BoxMesh` anywhere, exact partial-file counts on `ThreatAudioPresenter*.cs` (`2`) and `AmbienceAndUiAudioPresenter*.cs` (`3`), trailing enum/DTO additions only (`SimEventKind.CheckInMissed` retained as an unused enum case for reflection/source-scan compatibility while adding `SimEventKind.RadioCallStarted`), managed `byte[]` PCM synthesis for procedural audio cues, and `docs/sdlc/issues.md` preserved in `docs/sdlc/`.
+- Solo developer on macOS Arm64; keep `net10.0` (SDK `10.0.404` in `global.json`), `/usr/local/share/dotnet/dotnet`, Godot `4.7.2-stable` .NET, Jolt Physics 3D, zero `GodotSharp` in `StayBehind.Core` ([ADR 0001](file:///Users/will/projects/stay-behind/docs/adr/0001-fsharp-core-sensor-snapshot.md)), and zero new NuGet packages.
+- Respect the `400`-line soft / `600`-line hard file cap (`AGENTS.md`): `Simulation.fs` (`598L`), `InteropOperationDtos.fs` (`568L`), `SimulationPresets.fs` (`566L`), `Domain.fs` (`540L`), `InteropSimulationSnapshotDto.fs` (`518L`), `OperationRaidFold.fs` (`494L`), and `HideoutScreenController*.cs` (`402–479L`) are near or over the soft cap and must not grow; new logic goes into cohesive sibling modules / `partial` classes (`< 400L`).
+- Preserve existing test & reflection invariants: `PlayerCommandKind = 16` cases unchanged, zero `BoxMesh` anywhere, trailing constructor overloads on `OperationSnapshotDto` / `SimulationSnapshotDto`, `Parish = None` legacy operations untouched, `ParishMaxLivingActiveEnemies = 20` headroom for QRF waves, and `docs/sdlc/issues.md` preserved in `docs/sdlc/`.
+- Keep all Slice 3 gameplay on existing procedural surface parish chunks ([ADR 0004](file:///Users/will/projects/stay-behind/docs/adr/0004-seeded-continuous-parish-canvas.md)); real-world GIS ingestion and subterranean quarry layers stay out of scope.
 
 ## Approaches considered
 
-1. **Per-Sentry Physical Alarm State Machine (`PatrolAlarmPhase` DU on `PatrolMemberState`) + `QrfDispatchOrigin` on `SimulationState`:**
-   Keep `PatrolPosture` (`Patrolling`, `Investigating`, `Engaging`, `FallingBack`, `Routing`, `RunningOffMap`, `EscapedOffMap`) intact for presenter/DTO compatibility, and add an internal F# `PatrolAlarmPhase` DU on `PatrolMemberState` (`NoAlarm` | `ApproachingCorpse` | `InspectingCorpse` | `SeekingRadioCover` | `TransmittingRadio`). Remove corpse `CheckInRemainingSeconds` ticking, global `SiteRadioConfirmRemainingSeconds`, and `QrfWave`'s instant `Awareness >= 1.0` QRF trigger (`patrolConfirmedThisStep`). QRF triggers *only* when a living sentry finishes `TransmittingRadio` or when a `LoudUnsuppressed` shot (including patrol return fire) / blast occurs, recording `QrfDispatchOrigin: Vec3 option` so QRF marches to and holds at the call/incident coordinates unless a living enemy currently has cone LOS on a squadmate.
-   - *Trade-off:* Requires updating Slice 2B/2D corpse check-in and instant-alert xUnit tests, *but* eliminates every telepathic alarm path in one unified model, keeps `PatrolPostureKind` C# interop stable, and is 100% deterministic in millisecond pure-F# tests.
-2. **Global Site-Level Multi-Stage Timer (`SimulationState` Counter):**
-   Keep a single map-wide timer on `SimulationState` (extending `SiteRadioConfirmRemainingSeconds` from `6s` to `~15s`) whenever any corpse is seen or any guard alerts, cancelling only if all alerted witnesses across the entire map die.
-   - *Trade-off:* Smaller diff in `Domain.fs`, *but* fails on the `180m × 240m` Parish map when two POIs have unrelated activity, cannot tie the radio call to a specific sentry moving into cover or emit a positional 3D/on-screen radio cue, and still teleports corpse discovery from max range without walking over.
-3. **Godot SceneTree `Timer` / C# Presenter-Driven Inspection & Radio Logic:**
-   Drive sentry inspection delays, cover movement, and radio call cancellation inside C# `ActorPresenter` / `SpatialSensorService` and push a `RadioCompleted` sensor flag into F#.
-   - *Trade-off:* Easy to hook directly to audio nodes, *but* violates [ADR 0001](file:///Users/will/projects/stay-behind/docs/adr/0001-fsharp-core-sensor-snapshot.md) by moving authoritative tactical rules into Godot C# scripts and makes fast headless xUnit verification impossible.
+1. **First-Class `SabotageGraphState` on `ParishSectorState` + Flat `ParishRuntimeModifiers` Projection into `SimulationState` & `ParishSceneAssembler`:**
+   Add pure-F# `SabotageGraphState` (seeded AND/OR DAG, 7-night operational clock, 3 top-level `OR` Headworks vectors, node states `Rumoured | Verified | Prepared | Burned`, armed VHF lure flag) and `Map<string, SectorHardeningState>` onto `ParishSectorState`. At sortie start (`OperationRaidFold.beginRaidWithMap`), project the graph + hardening state into a flat immutable `ParishRuntimeModifiers` record on `SimulationState` (Headworks physical gate open/sealed + active vulnerability vector, per-POI floodlight flags, per-POI buddy-pair spawn flags, armed VHF lure guard thinning/QRF delay, active intel/access pickups, and dormant charges). At raid fold (`ParishFold.foldParishAfterRaid`), fold collected leverage, systemic fixture demolitions, dormant prep, and per-POI alert incidents (corpses, blasts, completed radio calls) back into the graph and hardening map. `ParishSceneAssembler.Mutations.cs` reads those flat flags via `OperationSessionCoordinator` to spawn/toggle procedural floodlights, Headworks shutter/louvre state, and paired sentry anchor offsets without hand-authored `.tscn` variants.
+   - *Trade-off:* Introduces a thin projection seam (`ParishRuntimeModifiers`) between campaign graph and tactical simulation, *but* keeps `Simulation.step` completely decoupled from DAG traversal, preserves all existing standalone raid tests untouched, enforces the "tonight's sabotage reshapes tomorrow's parish" rhythm cleanly, and makes every graph invariant, alert-hardening rule, and corkboard layout 100% unit-testable in `StayBehind.Core.Tests`.
+2. **Embed `SabotageGraphState` Directly Inside `SimulationState` (Live Mid-Raid Graph Mutation):**
+   Carry the full DAG on `SimulationState` so picking up intel or wrecking infrastructure mutates graph nodes live mid-raid and immediately opens/closes Headworks gates on the same night.
+   - *Trade-off:* Removes the campaign-to-raid projection step, *but* bloats `SimulationState` and `Simulation.fs` (already at `598L`), collapses the multi-night causal loop into same-night clearing, and entangles tactical physics ticks with campaign-level DAG rules.
+3. **Hardcoded 3-Vector Boolean Flags on `ParishSectorState` (No General DAG):**
+   Extend the existing `IsRelaySabotaged` / `IsFuelSabotaged` / `IsGarrisonHqSabotaged` booleans with fixed flags for three scripted Headworks routes and only shuffle which POI holds which key.
+   - *Trade-off:* Minimal new types and trivial layout, *but* cannot shuffle `AND`/`OR` prerequisite edges across seeds, reduces the corkboard to a static 3-row checklist, and forces a rewrite when Slice 4 adds underground quarry vectors.
 
 ## Recommended approach
 
-**Approach 1 — Per-Sentry Physical Alarm State Machine in pure F# + `QrfDispatchOrigin` incident routing + procedural radio call cue in `CombatAudioPresenter.CovertCues.cs`.** The deciding factor is keeping every perception, lethality, close-huddle, radio-interception, and QRF-routing rule 100% deterministic and testable in `StayBehind.Core` without breaking C# `PatrolPostureKind` presenter contracts or touching `.tscn` scenes.
+**Approach 1 — First-Class `SabotageGraphState` on `ParishSectorState` + Flat `ParishRuntimeModifiers` Projection.** The deciding factor is preserving the clean separation between multi-night campaign state (`OperationState` / `ParishSectorState`) and per-tick tactical simulation (`SimulationState`) while keeping `Simulation.fs` under the `600L` hard cap and making seeded DAG solvability, alert-hardening, and deterministic corkboard layout fast and pure to test.
 
-- **Keep:** `SensorSnapshot` sightline/cover push boundary ([ADR 0001](file:///Users/will/projects/stay-behind/docs/adr/0001-fsharp-core-sensor-snapshot.md)), `NearbyCover` candidate probing in `SpatialSensorService.Cover.cs` (extending threat-position lookup so sentries in `SeekingRadioCover` also receive nearby cover candidates), `NightClock.sightMultiplierForLight` range-only dawn scaling, and existing acoustic hearing radii (`SubsonicSilent = 4m`, `MeleeSilent = 1.5m`, `SuppressedSupersonic = 32m`, `LoudUnsuppressed = ∞`).
+- **Keep:** `ParishBlueprint` & surface chunk catalog ([ADR 0004](file:///Users/will/projects/stay-behind/docs/adr/0004-seeded-continuous-parish-canvas.md)), `PlayerCommandKind = 16` (intel/access pickups reuse `Interact`; dormant prep & Headworks breaching reuse `UseKitItem` / `UseKitItemAt`), Slice 2E physical perception/corpse-to-radio alarm chain, and `ParishMaxLivingActiveEnemies = 20` wave headroom.
 - **Add:**
   - *Pure F# (`StayBehind.Core`, all `< 400L`):*
-    - `AiVision.fs` (extracted from `Ai.fs`): tightened forward/peripheral vision cone thresholds, slower distance-and-stance awareness gain curve, and shared ground-concealment (`0.25x`) detection multiplier for both `SoldierStance.Prone` and `LootNodeKind.Corpse`.
-    - `SimulationPatrolTuning.fs` (extracted from `SimulationPresets.fs`): keeps all `Bivouac` POI sentries stationary at their `PostAnchor` (`RestStance` / warm idle, zero waypoint pacing) while leaving `VillageSweep` patrols walking sweeping loops.
-    - `SimulationAmbush.fs` (extracted from `SimulationSoldiers.fs` & `SimulationPatrolAlert.fs`): per-target unseen one-shot lethality (`Awareness < 1.0`, shooter unseen by target, deliberate non-sprinting/non-pinned shot -> `100` lethal damage regardless of `Investigating` or `IsArmoured`) + close-huddle witness escalation (any living mate within `~5.5m` of a shot/downed comrade or with active cone LOS to that comrade snaps immediately to `Awareness = 1.0` and enters `SeekingRadioCover`).
-    - `SimulationRadioAlarm.fs` (replaces `CheckInMissed` / global `SiteRadioConfirmRemainingSeconds` logic in `SimulationCorpseAlert.fs`): steps per-sentry `ApproachingCorpse → InspectingCorpse → SeekingRadioCover → TransmittingRadio` (and routes silent/suppressed newly `Awareness = 1.0` sentries into `SeekingRadioCover → TransmittingRadio` when QRF is still `Dormant`), emitting `SimEvent.RadioCallStarted(callerId, pos)` when transmission starts and returning `Some callPos` only if the caller survives to `0.0s`.
-  - *Audio & Interop (`StayBehind.Core` + `StayBehind`):*
-    - Trailing `SimEvent.RadioCallStarted of actorId: ActorId * position: Vec3` mapped to trailing `SimEventKind.RadioCallStarted`, synthesised as `"sfx_radio_call"` (two-tone squelch + voice-band modulation) in `CombatAudioPresenter.CovertCues.cs` and routed in `CombatAudioPresenter.CueResolvers.cs`.
+    - `SabotageGraphTypes.fs`: `SabotageNodeId`, `SabotageNodeKind` (`IntelLead | PhysicalAccess | SystemicCoupling | DormantPrep | HeadworksVector | CrownJewel`), `SabotageNodeStatus` (`Hidden | Rumoured | Verified | Prepared | Burned`), `SabotageGateKind` (`AndGate | OrGate`), `SabotageNode`, `SabotageEdge`, `SectorHardeningState`, `SabotageGraphState` (including `OperationalClockDays = 7`, `VhfLureAvailable`, `VhfLureArmedForNextSortie`), and `ParishRuntimeModifiers`.
+    - `SabotageGraph.fs`: Seeded DAG generator (4 tiers: *Intel Sources → Access & Sub-systems → 3 Headworks `OR` Vectors → Bunker Headworks*), guaranteed **non-burnable fallback vector** (Heavy Ordnance / Direct Breach can harden but never burn), `isGraphSolvable` invariant checker, leverage application, systemic coupling evaluation (e.g., cutting feeder power darkens cottage floodlights and opens Headworks backup diesel exhaust louvres tomorrow), and overnight operational countdown tick (`NightsRemaining <= 0` → `OperationDefeat`).
+    - `ParishAlertHardening.fs`: Per-POI incident tracker folded from `SimulationState` (unrecovered/discovered corpses, loud blasts, completed radio alarms → increments POI hardening level, stops free `GarrisonReserve` drain on sloppy aborts), projects **buddy-pair patrol spawns** (spawning a paired mate within `~3.0m < 5.5m` close-huddle witness radius while respecting Day-1 `<= 12` mounted patrol cap), **active floodlights** (local sight-range multiplier in `AiVision` unless feeder power is cut), and **code rotation / lead burning** (marks compromised `PhysicalAccess` / stealth nodes `Burned` while preserving the non-burnable fallback).
+    - `InteropSabotageGraphDtos.fs`: Flat `[<Struct>]` / immutable DTOs (`SabotageGraphSnapshotDto`, `SabotageNodeDto`, `SabotageEdgeDto`, `SectorHardeningDto`) plus `Interop.GetSabotageGraphSnapshot` and `Interop.SetVhfLureArmed`.
+  - *C# Presentation & World (`StayBehind`, all `< 400L`):*
+    - `CorkboardLayoutModel.cs` (pure C#, Godot-free): Deterministic 4-column tiered card placement + `AND`/`OR` yarn Bezier/polyline geometry + pin status colours (`Rumoured`, `Verified`, `Prepared`, `Burned`) + POI sector highlight mapping, unit-tested via `StayBehindAssemblyContext`.
+    - `ObCorkboardControl.cs` + `HideoutScreenController.Corkboard.cs`: Custom `_Draw()` `Control` inside `HideoutScreen` rendering the corkboard panel, operational countdown banner, card hover/selection tooltip, sector highlight sync, and the one-shot **Arm VHF QRF Lure** toggle button.
+    - `ParishSceneAssembler.Mutations.cs`: Data-driven world mutation pass reading `ParishRuntimeModifiers` via `OperationSessionCoordinator` to spawn/toggle procedural floodlight `SpotLight3D`s (off when feeder power cut), toggle Bunker Headworks armoured shutter/louvre visual + breachability metadata, and register buddy-pair patrol spawn offsets — zero `.tscn` scene variants or `BoxMesh`es.
 - **Change:**
-  - `QrfWave.fs` & `QrfPursuer.fs`: remove `patrolConfirmedThisStep` instant QRF trigger; trigger QRF from `Dormant` only on completed radio call (`Some radioCallPos`) or loud gunshot/blast (`Some acousticOriginPos`), storing `QrfDispatchOrigin: Vec3 option` on `SimulationState`. Update `QrfPursuer` so QRF refreshes `KnownThreatPosition` whenever any living enemy has cone-visible LOS to a squadmate, otherwise marches to `QrfDispatchOrigin` and holds there on arrival—never telepathically falling back to `BaseEntrance.Center` or reading unspotted `Soldiers` coordinates.
+  - `ParishTypes.fs`: Add `SabotageGraph: SabotageGraphState` and `SectorHardening: Map<string, SectorHardeningState>` to `ParishSectorState` (initialized in `Operation.createNewParishWithSeed`).
+  - `SabotageFixtures.fs`: Enforce the **Bunker Headworks hard physical state gate** — ignore `pe8` / `thermite` planting on `headworks-core` while `RuntimeModifiers.IsHeadworksVulnerable = false` (emitting a clear `SimEvent` / UI feedback instead of arming), and allow dormant staged charge persistence across nights unless that specific POI suffers an alert.
+  - `AiVision.fs`: Apply a local floodlight sight-range multiplier when a soldier or corpse stands inside an active (powered) POI floodlight radius.
+  - `ParishGarrison.fs`, `ParishFold.fs`, `OperationRaidFold.fs`, `OperationHideout.fs`: Hydrate `ParishRuntimeModifiers` into `SimulationState`, apply VHF lure guard thinning/QRF delay when armed, fold leverage pickups + POI hardening + dormant prep survival, prevent sloppy-abort free reserve attrition, and tick the 7-night operational countdown on day advance.
+  - `ParishFold` / `OperationRaidFold` victory condition: Parish victory triggers on destroying the **Bunker Headworks** (`CrownJewel` destroyed + living extraction), replacing pure `GarrisonReserve <= 0` attrition as the primary win condition.
 - **Delete / Retire:**
-  - Active corpse check-in countdown creation (`Logistics.createCorpseLootNodeForKill` sets `CheckInRemainingSeconds = None`) and `CheckInMissed` emission in `SimulationCorpseAlert.fs` (retaining the dead `SimEventKind.CheckInMissed` enum value solely for existing C# switch/reflection compatibility).
-  - Map-wide `isAmbushVolleyEligible` lock (`AmbushAlertElapsedSeconds` no longer blocks unseen shots against unalerted/investigating targets).
+  - None (legacy `Parish = None` campaigns and existing standalone raid presets remain intact; `IsRelaySabotaged` / `IsFuelSabotaged` / `IsGarrisonHqSabotaged` stay mirrored from graph systemic nodes so existing DTO consumers continue working).
 
 ## Stack
 
 - Language: F# 9 + C# 14 on .NET 10 (`net10.0`, SDK `10.0.404` pinned via `global.json`)
 - Framework: Godot 4.7.2-stable (.NET edition, macOS Arm64, Jolt Physics 3D)
-- Database: None (in-memory immutable F# `OperationState`, `ParishSectorState`, and `SimulationState`)
+- Database: None (in-memory immutable F# `OperationState`, `ParishSectorState`, `SabotageGraphState`, and `SimulationState`)
 - Tests: xUnit via .NET CLI, build with `/usr/local/share/dotnet/dotnet build StayBehind.sln` and run with `/usr/local/share/dotnet/dotnet test tests/StayBehind.Core.Tests --no-build`
 - Deploy: Local macOS Arm64 desktop run (`/Applications/Godot_mono.app/Contents/MacOS/Godot --path src/StayBehind`)
 
@@ -56,61 +62,69 @@
 ```text
 stay-behind/
 ├── src/
-│   ├── StayBehind.Core/                     # Pure F# (zero GodotSharp refs, <400L new/split modules)
-│   │   ├── Domain.fs                        # + PatrolAlarmPhase DU, PatrolMemberState.AlarmPhase,
-│   │   │                                    #   SimulationState.QrfDispatchOrigin, SimEvent.RadioCallStarted
-│   │   ├── AiVision.fs, Ai.fs               # Narrower cones, slower spotting, 0.25x prone & corpse range
-│   │   ├── SimulationPatrolTuning.fs        # Bivouac static/warm post hold vs. VillageSweep loops
-│   │   ├── SimulationAmbush.fs              # Local unseen 1-shot kill (incl. Investigating/Armoured)
-│   │   │                                    # + ~5.5m / cone-LOS close-huddle instant alert
-│   │   ├── SimulationRadioAlarm.fs          # Walk -> inspect -> cover/crouch -> radio call + cancel on death
-│   │   ├── QrfWave.fs, QrfPursuer.fs        # Acoustic/radio-only QRF trigger + call-origin vs. spotted pursuit
-│   │   └── InteropEventDtos.fs, Interop*.fs # Trailing SimEventKind.RadioCallStarted + IsRadioCalling flag
+│   ├── StayBehind.Core/                         # Pure F# (zero GodotSharp, <400L per new module)
+│   │   ├── SabotageGraphTypes.fs                # DAG types, SectorHardeningState, ParishRuntimeModifiers
+│   │   ├── SabotageGraph.fs                     # Seeded 4-tier AND/OR DAG, solvability invariant, 7-night clock
+│   │   ├── ParishAlertHardening.fs              # Per-POI incident scoring, buddy-pair spawns, floodlights, lead burns
+│   │   ├── ParishTypes.fs                       # + SabotageGraph & SectorHardening on ParishSectorState
+│   │   ├── AiVision.fs                          # + Local powered floodlight sight-range boost
+│   │   ├── SabotageFixtures.fs                  # + Headworks physical state gate & dormant staged charge persistence
+│   │   ├── ParishGarrison.fs, ParishFold.fs     # Hydrate modifiers, VHF lure thinning, fold leverage/hardening
+│   │   ├── OperationHideout.fs                  # Tick 7-night operational clock, consume armed VHF lure
+│   │   └── InteropSabotageGraphDtos.fs, Interop*.fs
 │   └── StayBehind/
 │       └── Scripts/
-│           ├── Sensors/SpatialSensorService.Cover.cs        # Cover candidates for SeekingRadioCover sentries
-│           └── Presentation/CombatAudioPresenter*.cs        # "sfx_radio_call" managed PCM16 cue on RadioCallStarted
+│           ├── Presentation/
+│           │   ├── CorkboardLayoutModel.cs      # Pure C# deterministic 4-column card & yarn layout (xUnit-tested)
+│           │   ├── ObCorkboardControl.cs        # Custom _Draw() Control: cards, AND/OR yarn, brass pins, tooltips
+│           │   └── HideoutScreenController.Corkboard.cs # Mounts corkboard, countdown banner, VHF lure toggle
+│           └── World/
+│               └── ParishSceneAssembler.Mutations.cs    # Procedural floodlights, Headworks louvre/shutter, buddy offsets
 └── tests/
-    └── StayBehind.Core.Tests/               # Pure F# awareness/ambush/radio/QRF tests + audio reflection tests
+    └── StayBehind.Core.Tests/                   # Seeded DAG/solvability, hardening, Headworks gate & corkboard layout tests
 ```
 
-- **Sightline & cover sensor seam (`SpatialSensorService` → `SensorSnapshot` → `AiVision` / `SimulationRadioAlarm`):** `SpatialSensorService.Sightlines.cs` continues pushing raw geometric LOS + distance pairs for soldiers and undiscovered corpses, while `AiVision` applies narrower cones (`Forward` narrowed from `~139°` to `~90°` via `cos >= 0.70`, `Peripheral` narrowed from `~209°` to `~150°` via `cos >= 0.25`, `RearClose` tightened to `1.5m`) and `0.25x` ground concealment for both prone operators and corpses. `SpatialSensorService.Cover.cs` supplies `NearbyCover` candidates whenever a sentry has a `KnownThreatPosition` or is in `SeekingRadioCover` (using the corpse/incident position as the threat vector when no shooter position is known).
-- **Physical discovery → cover → radio → QRF seam (`SimulationRadioAlarm` → `QrfWave` → `QrfPursuer`):**
-  1. Spotting an undiscovered corpse within `0.25x` cone range puts the observer into `ApproachingCorpse(corpseNodeId, corpsePos)` (`Posture = Investigating`, `MoveTarget = Some corpsePos`) without yet marking the corpse globally alarmed.
-  2. Arriving within ` inspectRadius (~2.2m)` transitions to `InspectingCorpse(corpseNodeId, remSec ~1.8s)` (kneeling to check the body).
-  3. Completing inspection marks `IsCorpseDiscovered = true`, sets `Awareness = 1.0`, alerts mates within `MateAlertRadius`, and transitions the discoverer to `SeekingRadioCover(targetCoverOpt, maxSeekRem ~3.0s)` (moving to aligned `NearbyCover`, or crouching in place immediately if none exists). Newly `Awareness = 1.0` sentries from close-huddle kills or silent/suppressed contact also enter `SeekingRadioCover` when QRF is `Dormant` (while still able to fight if an operator is in their weapon sights—firing a loud rifle immediately triggers acoustic QRF anyway).
-  4. Reaching cover (or `maxSeekRem` expiry) transitions to `TransmittingRadio(remSec ~3.5s)` (kneeling/crouched in cover) and emits `RadioCallStarted(actorId, pos)` once so `CombatAudioPresenter` plays `"sfx_radio_call"`.
-  5. If `Hp <= 0` at any point before `TransmittingRadio` hits `0.0s`, `AlarmPhase` resets to `NoAlarm` and no QRF call is sent. When `TransmittingRadio` completes (`<= 0.0s`), `QrfTriggered` fires with `QrfDispatchOrigin = Some callerPos`.
+- **Campaign → Raid Projection Seam (`ParishSectorState` → `ParishRuntimeModifiers` → `SimulationState`):** `OperationRaidFold.beginRaidWithMap` computes `ParishRuntimeModifiers` once at sortie start from `SabotageGraph` + `SectorHardening` + `VhfLureArmedForNextSortie`. Inside `Simulation.step`, `SabotageFixtures`, `AiVision`, and `QrfWave` read only flat fields on `SimulationState.ParishModifiers` — never traversing the DAG per physics tick.
+- **Raid → Campaign Fold Seam (`SimulationState` → `ParishFold` → `SabotageGraph` & `ParishAlertHardening`):** On sortie end, `ParishFold.foldParishAfterRaid` passes collected intel/access `NodeId`s, wrecked systemic fixtures, staged dormant charges, and per-POI incident records (corpses left, blasts, completed radio calls) into `SabotageGraph.applyRaidOutcome` and `ParishAlertHardening.foldIncidents`. Any burned stealth branch automatically re-verifies `SabotageGraph.isGraphSolvable` against the non-burnable fallback vector.
+- **Core → Corkboard UI Seam (`Interop.GetSabotageGraphSnapshot` → `CorkboardLayoutModel` → `ObCorkboardControl`):** `HideoutScreenController.Corkboard.cs` pulls an immutable `SabotageGraphSnapshotDto` whenever `OperationSession.OperationChanged` fires, runs `CorkboardLayoutModel.ComputeLayout(snapshot, canvasSize)` to get deterministic card rects and `AND`/`OR` yarn segments, and triggers `QueueRedraw()` on `ObCorkboardControl`.
 
 ## Data
 
-- **`PatrolAlarmPhase` (internal F# DU in `Domain.fs`):**
-  - `NoAlarm`
-  - `ApproachingCorpse of corpseId: NodeId * corpsePos: Vec3`
-  - `InspectingCorpse of corpseId: NodeId * corpsePos: Vec3 * remainingSeconds: float32`
-  - `SeekingRadioCover of anchorThreatPos: Vec3 * coverTarget: Vec3 option * remainingSeconds: float32`
-  - `TransmittingRadio of callOrigin: Vec3 * remainingSeconds: float32`
-- **`PatrolMemberState` additions (`Domain.fs`):**
-  - `AlarmPhase: PatrolAlarmPhase` (defaults to `NoAlarm`)
-- **`SimulationState` additions (`Domain.fs`):**
-  - `QrfDispatchOrigin: Vec3 option` (set on `QrfTriggered` to the radio caller's position or loud shot/blast position; updated whenever any living enemy has cone-visible LOS to a squadmate; used by `QrfWave.spawnWave` and `QrfPursuer.stepQrfPursuer` instead of falling back to `BaseEntrance.Center`).
-- **DTO additions (`InteropEventDtos.fs` / `InteropSimulationDtos.fs`):**
-  - `SimEventKind.RadioCallStarted = 25` (appended after existing cases so integer values `0..24` never shift).
-  - Optional trailing `HasRadioThreatPos: bool` / `RadioThreatPosition: Vec3` (or reuse `KnownThreatPosition` populated with the corpse/incident vector on `SeekingRadioCover`) so `SpatialSensorService.Cover.cs` collects cover candidates without breaking existing `PatrolMemberSnapshotDto` constructor overloads.
+- **`SabotageGraphState` (`SabotageGraphTypes.fs`):**
+  - `Seed: uint32`
+  - `OperationalClockTotalNights: int` (default `7`)
+  - `NightsElapsed: int` (`>= OperationalClockTotalNights` without Headworks destruction → `OperationDefeat`)
+  - `Nodes: Map<SabotageNodeId, SabotageNode>` — each node carries `Id`, `Title`, `BriefNote`, `Tier` (`0..3`), `Kind`, `Gate` (`AndGate | OrGate`), `Status` (`Hidden | Rumoured | Verified | Prepared | Burned`), `PoiInstanceId: string option`, `WorldNodeId: NodeId option`, `IsBurnable: bool`
+  - `Edges: SabotageEdge list` — directed `(FromId, ToId, GateKind)`
+  - `ActiveCouplings: Set<SystemicCouplingKind>` (e.g., `FeederPowerCut`, `DieselLouvresOpen`, `FuelLineDisrupted`)
+  - `DormantPrepByPoi: Map<string, DormantPrepEntry list>` (quiet breaches, staged remote/timed charges; cleared only if that POI suffers an alert)
+  - `VhfLureAvailable: bool`, `VhfLureArmedForNextSortie: bool`, `VhfLureConsumed: bool`
+- **`SectorHardeningState` (per POI `InstanceId`):**
+  - `HardeningLevel: int` (`0` = Baseline, `1` = Alerted: paired buddy patrols + floodlights, `2` = Locked Down: paired patrols + floodlights + compromised codes rotated/burned)
+  - `FloodlightsActive: bool` (effective runtime = `FloodlightsActive && not (ActiveCouplings.Contains FeederPowerCut)`)
+  - `BuddyPairsEnabled: bool`
+  - `LastIncidentNight: int option`
+- **`ParishRuntimeModifiers` (flat projection on `SimulationState`):**
+  - `IsHeadworksVulnerable: bool` (false on Night 1; true once any `HeadworksVector` node's `AND` prerequisites are `Prepared`)
+  - `OpenVectorIds: Set<SabotageNodeId>`
+  - `ActiveFloodlightPois: Set<string>` (positions resolved from POI bounds/anchors)
+  - `HardenedBuddyPois: Set<string>`
+  - `VhfLureActiveTonight: bool` (thins Headworks garrison patrols and adds QRF delay for that single night)
+  - `ActiveLeveragePickups: Map<NodeId, SabotageNodeId>` (binds POI containers/desks/relays to graph nodes)
 
 ## Key decisions
 
-- **Unified physical/acoustic QRF trigger over instant `Awareness >= 1.0` trigger:** Removing `patrolConfirmedThisStep` from `QrfWave.fs` ensures enemies never summon QRF telepathically; either a loud gunshot/explosion echoes across the parish or a living sentry physically completes `TransmittingRadio`.
-- **`QrfDispatchOrigin` incident holding over `BaseEntrance` fallback:** Fixes the Slice 2B–2D leak where QRF marched toward the player's hidden woodland OB hatch whenever `KnownThreatPosition` cleared or a body was found without a spotted shooter. Standoff clamping around `BaseEntrance` still protects the hatch if the squad is actually spotted retreating to it.
-- **Local unseen lethality (`Awareness < 1.0` + unseen by target) including `Investigating` and `IsArmoured`:** Replaces map-wide `isAmbushVolleyEligible` and `.22 LR` investigation chip-damage traps so stealth shots always reward positioning, while `~5.5m` / cone-LOS close-huddle escalation (`Awareness = 1.0`) prevents solo chain-plinking of grouped guards.
-- **Reuse `KnownThreatPosition` for `SeekingRadioCover` cover queries & put `"sfx_radio_call"` on `CombatAudioPresenter.CovertCues.cs`:** Avoids changing `SpatialSensorService` physics layers and keeps `ThreatAudioPresenter*.cs` (`2` files) and `AmbienceAndUiAudioPresenter*.cs` (`3` files) at their test-enforced partial counts.
-- **Scale & failure handling:** Single local player, `<= 20` active patrol/QRF actors per tick (`O(N)` per-tick state transitions in `< 0.05 ms`). If `SpatialSensorService` reports no `NearbyCover` within `8m` (open field/road) or nav steering stalls before arrival, `SeekingRadioCover`'s `maxSeekRem` (`~3.0s`, or `0.4s` immediate crouch when `coverTarget = None`) guarantees transition to `TransmittingRadio` so alarms never deadlock.
+- **Pre-sortie OB decision for VHF QRF lure over in-field radio action:** Keeps `PlayerCommandKind = 16` untouched, avoids new live-raid QRF diversion AI and HUD clutter, and gives the OB corkboard an active pre-sortie tactical lever.
+- **7-night operational countdown with 3 `OR` Headworks vectors (2–3 `AND` prerequisites each) and one non-burnable fallback vector:** Gives enough slack to absorb one burned stealth branch and pivot without making the clock trivial; the non-burnable loud/heavy-breach fallback guarantees `isGraphSolvable` holds across every seed and mid-campaign burn. (Cheap to rebalance via constants in `SabotageGraph.fs`.)
+- **POI-scoped dormant prep survival over parish-wide random sweeps:** Quiet breaches and staged charges persist safely overnight unless that specific POI suffers an alert (corpse/blast/completed radio), keeping covert multi-night setup predictable and fair. (Cheap to tighten later if playtesting calls for it.)
+- **Stop free `GarrisonReserve` attrition on sloppy aborts:** When a raid triggers an alert in a POI without cleanly securing objectives, `ParishAlertHardening` hardens that sector on following nights instead of letting abort-farming empty the map; Headworks destruction replaces pure reserve zeroing as the parish win condition.
+- **Scale & failure handling:** Single local player, small graph (`~10–14` nodes, `~12–18` edges, `4` tiers) — DAG generation, solvability checks, and layout run in `< 0.1 ms`. If a seeded shuffle ever fails the solvability invariant or a POI anchor is missing, `SabotageGraph.generate` falls back deterministically to a validated template and `ParishSceneAssembler.Mutations` logs a warning and skips missing optional light anchors without crashing headless runs.
 
 ## Risks and spikes
 
-- **No pre-phase spike required:** Nearby cover probing (`SpatialSensorService.Cover.cs`), corpse LOS raycasting (`SpatialSensorService.Sightlines.cs`), and procedural PCM16 cue synthesis (`CombatAudioPresenter.CovertCues.cs`) are already proven in production across Slices 2A–2D.
-- **Legacy test assertions on `CheckInMissed`, `Bivouac` pacing, `.22 LR` `Investigating` chip damage, and instant `Engaging` QRF:** `CorpseDiscoveryTests`, `LocalAlertsAndParishQrfTests`, `AmbushLethalityAndAlertTests`, and `QrfWaveSpawningTests` contain explicit assertions for the superseded mechanics. Each phase's epic plan will enumerate and update those exact tests intentionally while keeping reflection/source-scan invariants (`SimEventKind.CheckInMissed` enum presence, file-line caps, partial counts) green.
-- **F# compile-order couplings in `StayBehind.Core.fsproj`:** Splitting `AiVision.fs`, `SimulationPatrolTuning.fs`, `SimulationAmbush.fs`, and `SimulationRadioAlarm.fs` must strictly respect F# top-down file order (`AiVision.fs` before `Ai.fs`; `SimulationPatrolTuning.fs` right after `SimulationPresets.fs`; `SimulationAmbush.fs` and `SimulationRadioAlarm.fs` before `Simulation.fs`).
+- **No pre-phase spike required:** Seeded F# parish generation ([ADR 0004](file:///Users/will/projects/stay-behind/docs/adr/0004-seeded-continuous-parish-canvas.md)), runtime `ParishSceneAssembler` chunk mutation, `StayBehindAssemblyContext` C# reflection tests, and Godot `Control._Draw()` are all established in this repo.
+- **Day-1 patrol capacity budget (`<= 12` mounted) vs. buddy-pair hardening:** `AGENTS.md` requires keeping mounted Parish patrols `<= 12` on Day 1 so `ParishMaxLivingActiveEnemies` (`20`) leaves room for an `8`-man QRF wave. Buddy-pair hardening must pair existing POI sentries into `<= 3.0m` duos or replace solo posts rather than exceeding the `<= 12` mounted cap.
+- **Existing Parish victory/reserve tests:** Slice 2C/2D tests assert `GarrisonReserve <= 0` victory and `ParishMaxDays = 14`; phase plans must intentionally update or scope parish campaign tests so legacy standalone tests stay green while Slice 3 tests prove the Headworks state gate, 7-night clock, and alert-hardening rules.
 
 ## Open questions
 
