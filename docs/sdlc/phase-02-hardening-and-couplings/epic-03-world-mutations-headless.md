@@ -39,3 +39,67 @@
 - Follow `AGENTS.md` headless Godot rules strictly: run `Godot_mono.app --headless --script` outside the sandbox (`HOME=/tmp/godot_home`), use `ReadToEndAsync()` + `WaitForExit(timeoutMs)` with `Kill(true)` on timeout, annotate all GDScript variables/returns explicitly, attach scenes to `get_root()` before baking, and validate C# helper availability before `quit(1)`.
 - Never write `BoxMesh` anywhere in `ParishSceneAssembler.Mutations.cs` (not even in comments).
 - Avoid eager static `new Godot.*` initializers on any C# class loaded via `StayBehindAssemblyContext`.
+
+---
+
+## Build note — 2026-11-23
+
+**Result:** green
+
+### Tasks done
+
+- Added `OperationSessionCoordinator.ActiveFloodlightPois` / `IsDieselLouvresOpen` and matching `OperationSession` properties + `Variant`-returning headless test helpers (`GetActiveFloodlightPoisForTest`, `IsDieselLouvresOpenForTest`, `EquipArmouryThermiteForTest`, and expanded `GetSabotageGraphStateForTest`) in `src/StayBehind/Scripts/CoreBridge/OperationSession.Parish.cs` (215 lines).
+- Added `src/StayBehind/Scripts/World/ParishSceneAssembler.Mutations.cs` (296 lines) implementing `ApplyParishWorldMutations` to spawn procedural `CylinderMesh` + angled `SpotLight3D` floodlight masts under `NavigationRegion3D/ParishFloodlights` (tracked in `_assembledNodes`, zero `BoxMesh`) for `ActiveFloodlightPois` and attach/toggle `HeadworksExhaustLouvre` (`CylinderMesh` collar/glow + `PrismMesh` slats, `metadata/diesel_louvres_open`, `0°` sealed vs. `35°` open with warm diesel-vent emission) under `russian_garrison_poi/GarrisonProps/GarrisonHqDumpStack`.
+- Hooked `ApplyParishWorldMutations` into `src/StayBehind/Scripts/World/ParishSceneAssembler.cs` (386 lines) via `AssembleBlueprintCore` after `ApplyPersistedFixtureStates` and before `RaidSceneAssembler.EnsureUnifiedNavigationMesh` / `BakeNavigationMesh`.
+- Added `tests/StayBehind.Core.Tests/ParishWorldMutationsTests.fs` and registered it in `tests/StayBehind.Core.Tests/StayBehind.Core.Tests.fsproj`.
+
+### Tests added
+
+- `tests/StayBehind.Core.Tests/ParishWorldMutationsTests.fs`:
+  - `OperationSessionCoordinator_exposes_ActiveFloodlightPois_and_IsDieselLouvresOpen_without_BoxMesh_and_under_400_lines`
+  - `Headless_ParishSceneAssembler_spawns_floodlights_darkens_on_FeederPowerCut_and_opens_Headworks_louvres_without_BoxMesh`
+
+### Suite result
+
+`/usr/local/share/dotnet/dotnet build StayBehind.sln && /usr/local/share/dotnet/dotnet test tests/StayBehind.Core.Tests --no-build`
+`Passed!  - Failed:     0, Passed:   407, Skipped:     0, Total:   407, Duration: 18 s - StayBehind.Core.Tests.dll (net10.0)`
+
+### Deviations from the plan
+
+- Also added a fast reflection/contract test (`OperationSessionCoordinator_exposes_ActiveFloodlightPois_and_IsDieselLouvresOpen_without_BoxMesh_and_under_400_lines`) alongside the required headless Godot test (`Headless_ParishSceneAssembler_spawns_floodlights_darkens_on_FeederPowerCut_and_opens_Headworks_louvres_without_BoxMesh`) and added `EquipArmouryThermiteForTest` + `feeder_power_world_id`/`motor_fuel_world_id` fields in `OperationSession.Parish.cs` so the headless GDScript check can drive real multi-sortie sabotage without hardcoding seed-randomized fixture bindings.
+
+### Follow-ups
+
+- None.
+
+### Tooling / Invariant candidates
+
+- None (existing `ParishSceneAssembler.AssembleFromBlueprint` reflection test uses parameterless `GetMethod`, so keep `AssembleFromBlueprint` / `AssembleFromBlueprintWithPersistence` un-overloaded and route mutation args through an internal/private helper).
+
+---
+
+## Review — 2026-11-23
+
+**Verdict:** pass with follow-ups
+
+### Acceptance criteria
+
+| AC | Met | Proved by |
+|---|---|---|
+| AC-1 | yes | `ParishWorldMutationsTests.Headless_ParishSceneAssembler_spawns_floodlights_darkens_on_FeederPowerCut_and_opens_Headworks_louvres_without_BoxMesh` |
+| AC-2 | yes | `ParishWorldMutationsTests.Headless_ParishSceneAssembler_spawns_floodlights_darkens_on_FeederPowerCut_and_opens_Headworks_louvres_without_BoxMesh` |
+| AC-3 | yes | `ParishWorldMutationsTests.Headless_ParishSceneAssembler_spawns_floodlights_darkens_on_FeederPowerCut_and_opens_Headworks_louvres_without_BoxMesh` |
+| AC-4 | yes | `ParishWorldMutationsTests.OperationSessionCoordinator_exposes_ActiveFloodlightPois_and_IsDieselLouvresOpen_without_BoxMesh_and_under_400_lines` |
+
+### Drift
+
+- `docs/sdlc/architecture.md` (lines 19, 42, 82) describes `ParishSceneAssembler.Mutations` reading `ParishRuntimeModifiers` and registering buddy-pair patrol spawn offsets, whereas `epic-02` / `epic-03` placed buddy-pair expansion in `StayBehind.Core` (`ParishAlertHardening`) and read `ActiveFloodlightPois` / `IsDieselLouvresOpen` from `SabotageGraphSnapshotDto` (`doc out of date`).
+- `docs/sdlc/architecture.md` (line 121) states `ParishSceneAssembler.Mutations` logs a warning when skipping missing optional anchors, whereas `ParishSceneAssembler.Mutations.cs` (lines 70–73, 191–195) skips missing POI placements and `GarrisonHqDumpStack` silently (`code omits warning`).
+
+### Findings
+
+- `src/StayBehind/Scripts/World/ParishSceneAssembler.Mutations.cs`: lines 70–73 and 191–195 silently `continue` / `return` when a POI placement or `GarrisonHqDumpStack` is missing instead of emitting `GD.PushWarning(...)`.
+
+### Follow-ups
+
+1. Add `GD.PushWarning` when `ParishSceneAssembler.Mutations.cs` skips a missing floodlight POI placement or `GarrisonHqDumpStack`, and update `docs/sdlc/architecture.md` (lines 19, 42, 82) to match the `SabotageGraphSnapshotDto` + `ParishAlertHardening` seam.

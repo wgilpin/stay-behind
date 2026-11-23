@@ -29,7 +29,7 @@ Updated: 2026-11-23
 - [ ] 02-hardening-and-couplings — in progress
   - [x] epic-01-hardening-incidents-burns — merged 2026-11-23
   - [x] epic-02-buddy-pairs-floodlights-couplings — merged 2026-11-23
-  - [ ] epic-03-world-mutations-headless — pending
+  - [x] epic-03-world-mutations-headless — reviewed 2026-11-23
 
 - [ ] 03-corkboard-and-lure — pending
 

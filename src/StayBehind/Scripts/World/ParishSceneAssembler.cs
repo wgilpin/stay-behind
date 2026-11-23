@@ -73,14 +73,21 @@ public partial class ParishSceneAssembler : Node
 
     public RaidMapDefinitionDto AssembleForSession(OperationSessionCoordinator coordinator)
     {
-        if (coordinator != null && coordinator.TryGetParishBlueprint(out ParishBlueprintDto sessionBlueprint))
-            return AssembleFromBlueprintWithPersistence(sessionBlueprint, coordinator.OpenBreachIds, coordinator.DestroyedFixtureIds);
+        ParishBlueprintDto blueprint;
+        if (coordinator == null || !coordinator.TryGetParishBlueprint(out blueprint))
+        {
+            uint seed = ExplicitSeed > 0u ? ExplicitSeed : 1u;
+            var tempOp = Interop.CreateNewParishOperationWithSeed(seed);
+            if (!Interop.TryGetParishBlueprint(tempOp, out blueprint))
+                throw new InvalidOperationException($"Failed to generate ParishBlueprintDto for seed {seed}.");
+        }
 
-        uint seed = ExplicitSeed > 0u ? ExplicitSeed : 1u;
-        var tempOp = Interop.CreateNewParishOperationWithSeed(seed);
-        if (!Interop.TryGetParishBlueprint(tempOp, out ParishBlueprintDto generated))
-            throw new InvalidOperationException($"Failed to generate ParishBlueprintDto for seed {seed}.");
-        return AssembleFromBlueprintWithPersistence(generated, coordinator?.OpenBreachIds, coordinator?.DestroyedFixtureIds);
+        return AssembleBlueprintCore(
+            blueprint,
+            coordinator?.OpenBreachIds,
+            coordinator?.DestroyedFixtureIds,
+            coordinator?.ActiveFloodlightPois ?? Array.Empty<string>(),
+            coordinator != null && coordinator.IsDieselLouvresOpen);
     }
 
     public RaidMapDefinitionDto AssembleFromBlueprint(ParishBlueprintDto blueprint) =>
@@ -89,7 +96,15 @@ public partial class ParishSceneAssembler : Node
     public RaidMapDefinitionDto AssembleFromBlueprintWithPersistence(
         ParishBlueprintDto blueprint,
         IReadOnlyCollection<string> openBreachIds,
-        IReadOnlyCollection<string> destroyedFixtureIds)
+        IReadOnlyCollection<string> destroyedFixtureIds) =>
+        AssembleBlueprintCore(blueprint, openBreachIds, destroyedFixtureIds, Array.Empty<string>(), isDieselLouvresOpen: false);
+
+    private RaidMapDefinitionDto AssembleBlueprintCore(
+        ParishBlueprintDto blueprint,
+        IReadOnlyCollection<string> openBreachIds,
+        IReadOnlyCollection<string> destroyedFixtureIds,
+        IReadOnlyCollection<string> activeFloodlightPois,
+        bool isDieselLouvresOpen)
     {
         var navigationRegion = GetNodeOrNull<NavigationRegion3D>(NavigationRegionPath)
             ?? throw new InvalidOperationException($"ParishSceneAssembler could not locate NavigationRegion3D at '{NavigationRegionPath}'.");
@@ -131,6 +146,7 @@ public partial class ParishSceneAssembler : Node
 
         ApplyPersistedFixtureStates(navigationRegion, openBreachIds);
         ApplyPersistedFixtureStates(navigationRegion, destroyedFixtureIds);
+        ApplyParishWorldMutations(navigationRegion, blueprint, activeFloodlightPois, isDieselLouvresOpen);
 
         RaidSceneAssembler.EnsureUnifiedNavigationMesh(navigationRegion);
         if (navigationRegion.IsInsideTree())
