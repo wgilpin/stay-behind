@@ -27,7 +27,7 @@ Updated: 2026-11-23
   - [x] epic-03-graph-interop-hud — merged 2026-11-23
 
 - [ ] 02-hardening-and-couplings — in progress
-  - [x] epic-01-hardening-incidents-burns — reviewed 2026-11-23
+  - [x] epic-01-hardening-incidents-burns — merged 2026-11-23
   - [ ] epic-02-buddy-pairs-floodlights-couplings — pending
   - [ ] epic-03-world-mutations-headless — pending
 
