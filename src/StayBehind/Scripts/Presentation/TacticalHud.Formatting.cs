@@ -300,24 +300,12 @@ public partial class TacticalHud
         return true;
     }
 
-    public static string FormatParishObjectiveText(SimulationSnapshotDto snapshot)
-    {
-        if (IsParishGarrisonEliminated(snapshot))
-        {
-            return ParishGarrisonEliminatedPrompt;
-        }
-
-        if (snapshot != null && ParishIds.isParishSiteId(snapshot.SiteId) && snapshot.Outcome == MissionOutcomeKind.InProgress)
-        {
-            return $"PARISH GARRISON RESERVE: {Math.Max(0, snapshot.RemainingGarrisonReserve)}";
-        }
-
-        return "";
-    }
+    public static string FormatParishObjectiveText(SimulationSnapshotDto snapshot) =>
+        FormatHeadworksObjectiveText(snapshot);
 
     public static string FormatRelayObjectiveText(SimulationSnapshotDto snapshot) =>
-        IsParishGarrisonEliminated(snapshot)
-            ? ParishGarrisonEliminatedPrompt
+        snapshot != null && ParishIds.isParishSiteId(snapshot.SiteId)
+            ? FormatHeadworksObjectiveText(snapshot)
             : ResolveRelayObjectiveText(snapshot);
 
     public static string FormatCalibreLabel(RifleCalibre calibre)
@@ -457,9 +445,9 @@ public partial class TacticalHud
             return "BERGEN: CARRIED";
         }
 
-        if (IsParishGarrisonEliminated(snapshot))
+        if (IsHeadworksDestroyed(snapshot))
         {
-            return ParishGarrisonEliminatedPrompt;
+            return HeadworksDestroyedPrompt;
         }
 
         if (!snapshot.HasBaseEntrance)

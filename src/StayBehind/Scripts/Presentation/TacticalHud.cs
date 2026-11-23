@@ -121,6 +121,7 @@ public partial class TacticalHud : CanvasLayer
             _simulationHost.QrfTriggered += OnQrfTriggered;
             _simulationHost.QrfWaveSpawned += OnQrfWaveSpawned;
             _simulationHost.SquadScatteredByQrf += OnSquadScatteredByQrf;
+            _simulationHost.HeadworksGateBlocked += OnHeadworksGateBlocked;
             _simulationHost.SnapshotChanged += OnSnapshotChanged;
             UpdatePauseBanner(_simulationHost.IsPaused);
             ApplySnapshot(_simulationHost.CurrentSnapshot);
@@ -161,6 +162,7 @@ public partial class TacticalHud : CanvasLayer
             _simulationHost.QrfTriggered -= OnQrfTriggered;
             _simulationHost.QrfWaveSpawned -= OnQrfWaveSpawned;
             _simulationHost.SquadScatteredByQrf -= OnSquadScatteredByQrf;
+            _simulationHost.HeadworksGateBlocked -= OnHeadworksGateBlocked;
             _simulationHost.SnapshotChanged -= OnSnapshotChanged;
         }
     }

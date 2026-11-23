@@ -57,7 +57,8 @@ public partial class HideoutScreenController
         string commsTag = status.IsRelaySabotaged ? "CUT" : "INTACT";
         string fuelTag = status.IsFuelSabotaged ? "BURNED" : "INTACT";
         string hqTag = status.IsGarrisonHqSabotaged ? "DESTROYED" : "INTACT";
-        return $"{clock} | {garrisonPart} | [COMMS: {commsTag} | FUEL: {fuelTag} | HQ: {hqTag}]";
+        int nightsRemaining = Math.Max(0, snapshot.MaxDays - Math.Max(0, snapshot.Day - 1));
+        return $"{clock} | {garrisonPart} | NIGHTS LEFT: {nightsRemaining} | [COMMS: {commsTag} | FUEL: {fuelTag} | HQ: {hqTag}]";
     }
 
     public static bool IsParishSabotageComplete(OperationSnapshotDto snapshot)
@@ -67,19 +68,35 @@ public partial class HideoutScreenController
             return false;
         }
 
-        var status = snapshot.ParishStatus;
-        return status.GarrisonReserve <= 0
-            || (status.IsRelaySabotaged && status.IsFuelSabotaged && status.IsGarrisonHqSabotaged);
+        return snapshot.ParishStatus.IsGarrisonHqSabotaged
+            || snapshot.Outcome == OperationOutcomeKind.Victory;
     }
 
     public static string FormatParishVictoryBannerText(OperationSnapshotDto snapshot)
     {
         if (snapshot != null && snapshot.IsParishOperation)
         {
-            return "SECTOR LIBERATED — GARRISON BROKEN";
+            return "SECTOR SECURED — BUNKER HEADWORKS DESTROYED";
         }
 
         return "OPERATION COMPLETE — RELAY DESTROYED";
+    }
+
+    public static string FormatParishGraphStatusText(SabotageGraphSnapshotDto graph)
+    {
+        if (!graph.IsParishOperation)
+        {
+            return "";
+        }
+
+        if (graph.IsHeadworksDestroyed)
+        {
+            return "HEADWORKS DESTROYED — SECTOR SECURED";
+        }
+
+        return graph.IsHeadworksVulnerable
+            ? $"HEADWORKS VULNERABLE ({graph.OpenVectorIds.Length} VECTOR OPEN) — {graph.NightsRemaining} NIGHTS LEFT"
+            : $"HEADWORKS SEALED — {graph.NightsRemaining} NIGHTS LEFT";
     }
 
     public static string FormatParishDefeatBannerText(OperationSnapshotDto snapshot)

@@ -47,6 +47,8 @@ public partial class SimulationHost
 
     public bool HasCommsRelay => _state != null && CurrentSnapshot.HasCommsRelay;
 
+    public bool IsHeadworksVulnerable => _state != null && CurrentSnapshot.IsHeadworksVulnerable;
+
     public bool IsRelayRigged => _state != null && CurrentSnapshot.IsRelayRigged;
 
     public bool CanRigRelay => _state != null && CurrentSnapshot.CanRigRelay;

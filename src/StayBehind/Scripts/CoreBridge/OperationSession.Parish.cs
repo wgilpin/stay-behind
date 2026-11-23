@@ -69,4 +69,48 @@ public partial class OperationSession
             ["armoury_charges"] = armouryCharges,
         };
     }
+
+    public Godot.Collections.Dictionary GetSabotageGraphStateForTest()
+    {
+        var graph = Interop.GetSabotageGraphSnapshot(CurrentOperation);
+        string heavyFuelWorldId = "";
+        var accessWorldIds = new Godot.Collections.Array<string>();
+        var openVectors = new Godot.Collections.Array<string>();
+
+        if (graph.Nodes != null)
+        {
+            for (int i = 0; i < graph.Nodes.Length; i++)
+            {
+                var node = graph.Nodes[i];
+                if (node.Id == "sys-heavy-fuel")
+                {
+                    heavyFuelWorldId = node.WorldNodeId ?? "";
+                }
+                else if (node.Kind == SabotageNodeKindDto.PhysicalAccess && !string.IsNullOrEmpty(node.WorldNodeId))
+                {
+                    accessWorldIds.Add(node.WorldNodeId);
+                }
+            }
+        }
+
+        if (graph.OpenVectorIds != null)
+        {
+            for (int i = 0; i < graph.OpenVectorIds.Length; i++)
+            {
+                openVectors.Add(graph.OpenVectorIds[i]);
+            }
+        }
+
+        return new Godot.Collections.Dictionary
+        {
+            ["is_parish"] = graph.IsParishOperation,
+            ["nights_elapsed"] = graph.NightsElapsed,
+            ["nights_remaining"] = graph.NightsRemaining,
+            ["is_headworks_vulnerable"] = graph.IsHeadworksVulnerable,
+            ["is_headworks_destroyed"] = graph.IsHeadworksDestroyed,
+            ["heavy_fuel_world_id"] = heavyFuelWorldId,
+            ["access_world_ids"] = accessWorldIds,
+            ["open_vector_ids"] = openVectors,
+        };
+    }
 }

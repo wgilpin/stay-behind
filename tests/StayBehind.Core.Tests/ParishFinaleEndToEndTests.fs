@@ -178,6 +178,11 @@ func _run_checks() -> void:
 		_fail("Expected terminal banners hidden on Day 1")
 		return
 
+	var graph1: Dictionary = session.call("GetSabotageGraphStateForTest") as Dictionary
+	if bool(graph1.get("is_headworks_vulnerable", true)) or int(graph1.get("nights_remaining", -1)) != 7:
+		_fail("Expected Day 1 sealed Headworks and 7 nights remaining, got " + str(graph1))
+		return
+
 	if not bool(session.call("QueueParishRaidForTest")):
 		_fail("QueueParishRaidForTest failed on Day 1")
 		return
@@ -185,7 +190,7 @@ func _run_checks() -> void:
 	await process_frame
 
 	# =========================================================================
-	# AC-2 Step 2: Day 1 RaidHost — Sabotage relay-mast-pe8 + garrison-fuel-depot, extract
+	# AC-2 Step 2: Day 1 RaidHost — Verify Night 1 Headworks gate blocks PE8, then sabotage relay + fuel (+ leverage if needed), extract
 	# =========================================================================
 	var pre_iter1: int = NavigationServer3D.map_get_iteration_id(nav_map)
 	var raid1: Node3D = raid_packed.instantiate() as Node3D
@@ -197,6 +202,7 @@ func _run_checks() -> void:
 		return
 
 	var sim1: Node = raid1.get_node("SimulationHost")
+	var hud1: Node = raid1.get_node("TacticalHud")
 	var asm1: Node = raid1.get_node("ParishSceneAssembler")
 	var sum1: Dictionary = asm1.call("GetAssembledSummaryForTest") as Dictionary
 	var base_spawn: Vector3 = sum1.get("base_spawn", Vector3.ZERO) as Vector3
@@ -205,6 +211,23 @@ func _run_checks() -> void:
 	var garrison_qrf: Vector3 = sum1.get("garrison_qrf_anchor", Vector3.ZERO) as Vector3
 
 	sim1.call("FinishHatchAndStepForTest", 0.05)
+	if bool(sim1.get("IsHeadworksVulnerable")):
+		_fail("Expected Night 1 SimulationHost.IsHeadworksVulnerable == false")
+		return
+	if String(hud1.get("RelayObjectiveText")) != "HEADWORKS SEALED — OPEN A VECTOR":
+		_fail("Expected Day 1 HUD RelayObjectiveText 'HEADWORKS SEALED — OPEN A VECTOR', got '" + String(hud1.get("RelayObjectiveText")) + "'")
+		return
+
+	var hq_pos1: Vector3 = sim1.call("GetTacticalFixturePosition", "russian_garrison_poi:garrison-hq-dump") as Vector3
+	if hq_pos1.is_equal_approx(Vector3.ZERO):
+		_fail("Missing russian_garrison_poi:garrison-hq-dump position on Day 1")
+		return
+	sim1.call("StageOperatorForCombatTest", "soldier-3", hq_pos1 + Vector3(0.0, 0.0, 1.5))
+	sim1.call("EnqueueUseKitItemAtForTest", "soldier-3", "pe8", hq_pos1)
+	sim1.call("FinishHatchAndStepForTest", 0.1)
+	if not bool(hud1.get("IsHeadworksGateBlockedNoticeVisible")) or not String(hud1.get("HeadworksGateBlockedText")).contains("HEADWORKS SEALED"):
+		_fail("Expected TacticalHud HeadworksGateBlocked notice on Night 1 sealed PE8 attempt, visible=" + str(hud1.get("IsHeadworksGateBlockedNoticeVisible")) + " text='" + String(hud1.get("HeadworksGateBlockedText")) + "'")
+		return
 
 	var mast_pos: Vector3 = sim1.call("GetTacticalFixturePosition", "roadside_relay_poi:relay-mast-pe8") as Vector3
 	if mast_pos.is_equal_approx(Vector3.ZERO):
@@ -222,6 +245,17 @@ func _run_checks() -> void:
 	sim1.call("EnqueueUseKitItemAtForTest", "soldier-3", "thermite", fuel_pos)
 	sim1.call("FinishHatchAndStepForTest", 9.0)
 
+	# If this seed bound sys-heavy-fuel to farm-vehicle instead of garrison-fuel-depot, also collect PhysicalAccess containers to open vec-covert-cipher cleanly.
+	if String(graph1.get("heavy_fuel_world_id", "")) != "russian_garrison_poi:garrison-fuel-depot":
+		var access_ids: Array = graph1.get("access_world_ids", []) as Array
+		for aid_var in access_ids:
+			var aid: String = String(aid_var)
+			var lpos: Vector3 = sim1.call("GetLootNodePosition", aid) as Vector3
+			if not lpos.is_equal_approx(Vector3.ZERO):
+				sim1.call("StageOperatorForCombatTest", "soldier-1", lpos + Vector3(0.0, 0.0, 1.0))
+				sim1.call("EnqueueInteractCommand", "soldier-1", aid)
+				sim1.call("FinishHatchAndStepForTest", 4.0)
+
 	_stage_all_soldiers_at(sim1, base_spawn)
 	sim1.call("EnqueueExtractAllForTest")
 	sim1.call("FinishHatchAndStepForTest", 0.5)
@@ -230,6 +264,11 @@ func _run_checks() -> void:
 		return
 	if not bool(sim1.call("CompleteCampaignRaid")):
 		_fail("CompleteCampaignRaid failed on Day 1")
+		return
+
+	var graph_after_day1: Dictionary = session.call("GetSabotageGraphStateForTest") as Dictionary
+	if not bool(graph_after_day1.get("is_headworks_vulnerable", false)):
+		_fail("Expected IsHeadworksVulnerable == true after Day 1 vector opening, got " + str(graph_after_day1))
 		return
 
 	raid1.queue_free()
@@ -289,6 +328,12 @@ func _run_checks() -> void:
 	var sim2: Node = raid2.get_node("SimulationHost")
 	var hud2: Node = raid2.get_node("TacticalHud")
 	sim2.call("FinishHatchAndStepForTest", 0.05)
+	if not bool(sim2.get("IsHeadworksVulnerable")):
+		_fail("Expected Day 2 SimulationHost.IsHeadworksVulnerable == true")
+		return
+	if String(hud2.get("RelayObjectiveText")) != "HEADWORKS VULNERABLE — PLANT CHARGE":
+		_fail("Expected Day 2 HUD RelayObjectiveText 'HEADWORKS VULNERABLE — PLANT CHARGE', got '" + String(hud2.get("RelayObjectiveText")) + "'")
+		return
 
 	var contact_pos: Vector3 = farm_approach.move_toward(farm_origin, 10.0)
 	sim2.call("StageOperatorForCombatTest", "soldier-1", farm_approach)
@@ -334,7 +379,7 @@ func _run_checks() -> void:
 			_fail("Expected Fuel-slowed QRF trooper " + qid + " displacement in [10.0..14.0]m over 4s, got " + str(dist_moved))
 			return
 
-	# AC-3: Rig russian_garrison_poi:garrison-hq-dump with DelayPe8, eliminate remaining enemies -> HUD prompt -> extract
+	# AC-3: Rig vulnerable russian_garrison_poi:garrison-hq-dump with DelayPe8, detonate -> HUD prompt -> extract -> Headworks victory
 	var hq_pos: Vector3 = sim2.call("GetTacticalFixturePosition", "russian_garrison_poi:garrison-hq-dump") as Vector3
 	if hq_pos.is_equal_approx(Vector3.ZERO):
 		_fail("Missing russian_garrison_poi:garrison-hq-dump position")
@@ -342,18 +387,22 @@ func _run_checks() -> void:
 	sim2.call("StageOperatorForCombatTest", "soldier-3", hq_pos + Vector3(0.0, 0.0, 1.5))
 	sim2.call("EnqueueUseKitItemAtForTest", "soldier-3", "pe8", hq_pos)
 	sim2.call("FinishHatchAndStepForTest", 0.5)
+	await process_frame
+	if not String(hud2.get("RelayObjectiveText")).begins_with("HEADWORKS: PE8 ARMED"):
+		_fail("Expected armed Headworks PE8 HUD prompt, got '" + String(hud2.get("RelayObjectiveText")) + "'")
+		return
 
 	sim2.call("EliminateRemainingEnemyForceForTest")
-	sim2.call("FinishHatchAndStepForTest", 0.05)
+	sim2.call("FinishHatchAndStepForTest", 60.5)
 	await process_frame
 
 	var relay_obj_text: String = String(hud2.get("RelayObjectiveText"))
 	var bergen_text: String = String(hud2.get("BergenStatusText"))
-	if relay_obj_text != "GARRISON ELIMINATED — EXTRACT AT HATCH":
-		_fail("Expected TacticalHud RelayObjectiveText 'GARRISON ELIMINATED — EXTRACT AT HATCH', got '" + relay_obj_text + "'")
+	if relay_obj_text != "HEADWORKS DESTROYED — EXTRACT!":
+		_fail("Expected TacticalHud RelayObjectiveText 'HEADWORKS DESTROYED — EXTRACT!', got '" + relay_obj_text + "'")
 		return
-	if bergen_text != "GARRISON ELIMINATED — EXTRACT AT HATCH":
-		_fail("Expected TacticalHud BergenStatusText 'GARRISON ELIMINATED — EXTRACT AT HATCH', got '" + bergen_text + "'")
+	if bergen_text != "HEADWORKS DESTROYED — EXTRACT!":
+		_fail("Expected TacticalHud BergenStatusText 'HEADWORKS DESTROYED — EXTRACT!', got '" + bergen_text + "'")
 		return
 
 	_stage_all_soldiers_at(sim2, base_spawn)
@@ -371,11 +420,12 @@ func _run_checks() -> void:
 	await process_frame
 
 	if bool(session.get("IsOperationActive")):
-		_fail("Expected OperationSession.IsOperationActive == false after 0-troop parish victory")
+		_fail("Expected OperationSession.IsOperationActive == false after Headworks destruction victory")
 		return
 	var vic_state: Dictionary = session.call("GetParishStateForTest") as Dictionary
-	if int(vic_state.get("garrison_reserve", -1)) != 0 or not bool(vic_state.get("is_hq_sabotaged", false)):
-		_fail("Expected garrison_reserve == 0 and is_hq_sabotaged == true, got " + str(vic_state))
+	var vic_graph: Dictionary = session.call("GetSabotageGraphStateForTest") as Dictionary
+	if not bool(vic_state.get("is_hq_sabotaged", false)) or not bool(vic_graph.get("is_headworks_destroyed", false)):
+		_fail("Expected is_hq_sabotaged == true and is_headworks_destroyed == true, got state=" + str(vic_state) + " graph=" + str(vic_graph))
 		return
 
 	var hideout3: Control = hideout_packed.instantiate() as Control
@@ -384,8 +434,8 @@ func _run_checks() -> void:
 
 	var vic_banner3: Control = hideout3.get_node("CenterContainer/HideoutPanel/MarginContainer/MainStack/OperationVictoryBanner") as Control
 	var vic_lbl3: Label = hideout3.get_node("CenterContainer/HideoutPanel/MarginContainer/MainStack/OperationVictoryBanner/MarginContainer/BannerStack/OperationVictoryLabel") as Label
-	if not vic_banner3.visible or vic_lbl3.text != "SECTOR LIBERATED — GARRISON BROKEN":
-		_fail("Expected VictoryBanner visible with 'SECTOR LIBERATED — GARRISON BROKEN', visible=" + str(vic_banner3.visible) + " text='" + vic_lbl3.text + "'")
+	if not vic_banner3.visible or vic_lbl3.text != "SECTOR SECURED — BUNKER HEADWORKS DESTROYED":
+		_fail("Expected VictoryBanner visible with 'SECTOR SECURED — BUNKER HEADWORKS DESTROYED', visible=" + str(vic_banner3.visible) + " text='" + vic_lbl3.text + "'")
 		return
 
 	hideout3.queue_free()

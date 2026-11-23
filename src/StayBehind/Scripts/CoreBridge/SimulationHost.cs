@@ -21,6 +21,7 @@ public partial class SimulationHost : Node
     [Signal] public delegate void SquadScatteredByQrfEventHandler(int scatteredCount, int lostCount);
     [Signal] public delegate void RelayRiggedEventHandler(string actorId, string nodeId);
     [Signal] public delegate void BreachOpenedEventHandler(string actorId, string nodeId);
+    [Signal] public delegate void HeadworksGateBlockedEventHandler(string actorId, string nodeId);
     [Signal] public delegate void SnapshotChangedEventHandler();
 
     public event System.Action<SimulationSnapshotDto, SimEventDto[]> StepEventsDispatched;
@@ -342,6 +343,10 @@ public partial class SimulationHost : Node
 
                 _fogRenderer?.InvalidateStaticObstacles();
                 EmitSignal(SignalName.BreachOpened, ev.ActorId, breachNodeId);
+            }
+            else if (ev.Kind == SimEventKind.HeadworksGateBlocked)
+            {
+                EmitSignal(SignalName.HeadworksGateBlocked, ev.ActorId, ev.TargetId);
             }
         }
     }
