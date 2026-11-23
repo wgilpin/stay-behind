@@ -21,7 +21,10 @@ Updated: 2026-11-23
 
 ## Phases
 
-- [ ] 01-graph-and-gate — pending
+- [ ] 01-graph-and-gate — in progress
+  - [ ] epic-01-seeded-dag-clock — pending
+  - [ ] epic-02-headworks-gate-victory — pending
+  - [ ] epic-03-graph-interop-hud — pending
 
 - [ ] 02-hardening-and-couplings — pending
 
