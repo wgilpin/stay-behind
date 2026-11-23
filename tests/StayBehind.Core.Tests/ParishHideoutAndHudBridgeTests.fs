@@ -301,10 +301,10 @@ let ``Interop_HideoutViewModel_and_TacticalHud_surface_GarrisonReserve_sabotage_
         let victoryOp =
             { intelOp with
                 Outcome = OperationOutcome.OperationVictory
-                Parish = Some { intelOp.Parish.Value with GarrisonReserve = 0 } }
+                Parish = Some { intelOp.Parish.Value with IsGarrisonHqSabotaged = true } }
         let victoryVm = buildDayPlanVm.Invoke(null, [| box (Interop.ToOperationSnapshot victoryOp); box HideoutDayPlan.Empty |])
         Assert.True(getProp "IsVictoryBannerVisible" victoryVm :?> bool)
-        Assert.Equal("SECTOR LIBERATED — GARRISON BROKEN", getProp "VictoryBannerText" victoryVm :?> string)
+        Assert.Equal("SECTOR SECURED — BUNKER HEADWORKS DESTROYED", getProp "VictoryBannerText" victoryVm :?> string)
 
         let overnightObOp = Operation.stepHideoutDay lethalPlan highCompromiseParishOp
         let overnightObVm = buildDayPlanVm.Invoke(null, [| box (Interop.ToOperationSnapshot overnightObOp); box HideoutDayPlan.Empty |])
@@ -326,13 +326,15 @@ let ``Interop_HideoutViewModel_and_TacticalHud_surface_GarrisonReserve_sabotage_
         Assert.False(getProp "IsBugOutBannerVisible" escapedObVm :?> bool)
         Assert.Equal("SECTOR LOST — OB DESTROYED (SQUAD ESCAPED)", getProp "DefeatBannerText" escapedObVm :?> string)
 
-        // 5. TacticalHud formats GARRISON ELIMINATED — EXTRACT AT HATCH once reserve = 0 and zero living enemies on parish_sector
+        // 5. TacticalHud formats Headworks sealed/vulnerable/destroyed states while leaving legacy raids untouched
         let formatParishObj = hudType.GetMethod("FormatParishObjectiveText", BindingFlags.Public ||| BindingFlags.Static)
         let formatExtraction = hudType.GetMethod("FormatSquadExtractionStatusText", BindingFlags.Public ||| BindingFlags.Static)
         let formatRelay = hudType.GetMethod("FormatRelayObjectiveText", BindingFlags.Public ||| BindingFlags.Static)
+        let formatHeadworks = hudType.GetMethod("FormatHeadworksObjectiveText", BindingFlags.Public ||| BindingFlags.Static)
         Assert.NotNull(formatParishObj)
         Assert.NotNull(formatExtraction)
         Assert.NotNull(formatRelay)
+        Assert.NotNull(formatHeadworks)
 
         let zeroOp = { intelOp with Parish = Some { intelOp.Parish.Value with GarrisonReserve = 0 } }
         let zeroRaid = Operation.beginRaidWithMap zeroOp mapDef
@@ -341,16 +343,35 @@ let ``Interop_HideoutViewModel_and_TacticalHud_surface_GarrisonReserve_sabotage_
         Assert.Equal(0, clearedRaidSnap.Patrol.Length)
         Assert.Equal(ParishIds.ParishSectorSiteId, clearedRaidSnap.SiteId)
 
-        let expectedPrompt = "GARRISON ELIMINATED — EXTRACT AT HATCH"
-        Assert.Equal(expectedPrompt, formatParishObj.Invoke(null, [| box clearedRaidSnap |]) :?> string)
-        Assert.Equal(expectedPrompt, formatExtraction.Invoke(null, [| box clearedRaidSnap |]) :?> string)
-        Assert.Equal(expectedPrompt, formatRelay.Invoke(null, [| box clearedRaidSnap |]) :?> string)
+        let sealedPrompt = "HEADWORKS SEALED — OPEN A VECTOR"
+        Assert.Equal(sealedPrompt, formatHeadworks.Invoke(null, [| box clearedRaidSnap |]) :?> string)
+        Assert.Equal(sealedPrompt, formatParishObj.Invoke(null, [| box clearedRaidSnap |]) :?> string)
+        Assert.Equal(sealedPrompt, formatRelay.Invoke(null, [| box clearedRaidSnap |]) :?> string)
 
-        // When living enemy remains or reserve > 0 or non-parish site, do NOT surface the eliminated prompt
-        let activeOp = { intelOp with Parish = Some { intelOp.Parish.Value with GarrisonReserve = 1 } }
-        let activeRaidSnap = Interop.ToSnapshot (Operation.beginRaidWithMap activeOp mapDef)
-        Assert.NotEqual<string>(expectedPrompt, formatParishObj.Invoke(null, [| box activeRaidSnap |]) :?> string)
-        Assert.NotEqual<string>(expectedPrompt, formatExtraction.Invoke(null, [| box activeRaidSnap |]) :?> string)
+        let vulnOp =
+            let heavyCommsId = parishOp0.Parish.Value.SabotageGraph.Nodes.[SabotageNodeId "sys-heavy-comms"].WorldNodeId.Value
+            let heavyFuelId = parishOp0.Parish.Value.SabotageGraph.Nodes.[SabotageNodeId "sys-heavy-fuel"].WorldNodeId.Value
+            let unlockedGraph = SabotageGraph.applyRaidOutcome Set.empty (Set.ofList [ heavyCommsId; heavyFuelId ]) false parishOp0.Parish.Value.SabotageGraph
+            { intelOp with Parish = Some { intelOp.Parish.Value with SabotageGraph = unlockedGraph } }
+        let vulnRaidSnap = Interop.ToSnapshot (Operation.beginRaidWithMap vulnOp mapDef)
+        Assert.True(vulnRaidSnap.IsHeadworksVulnerable)
+        Assert.Equal("HEADWORKS VULNERABLE — PLANT CHARGE", formatHeadworks.Invoke(null, [| box vulnRaidSnap |]) :?> string)
+
+        let hqId = NodeId "russian_garrison_poi:garrison-hq-dump"
+        let destroyedHqMap =
+            buildTenSentryParishMapDef
+                (Map.ofList
+                    [ hqId,
+                      { Id = hqId
+                        Kind = TacticalFixtureKind.ExteriorPe8Target
+                        Position = Vec3.create 4.0f 0.0f -62.0f
+                        Label = "Bunker Headworks"
+                        State = TacticalFixtureState.DestroyedBlast } ])
+        let destroyedRaidSnap = Interop.ToSnapshot (Operation.beginRaidWithMap vulnOp destroyedHqMap)
+        let destroyedPrompt = "HEADWORKS DESTROYED — EXTRACT!"
+        Assert.Equal(destroyedPrompt, formatHeadworks.Invoke(null, [| box destroyedRaidSnap |]) :?> string)
+        Assert.Equal(destroyedPrompt, formatExtraction.Invoke(null, [| box destroyedRaidSnap |]) :?> string)
+        Assert.Equal(destroyedPrompt, formatRelay.Invoke(null, [| box destroyedRaidSnap |]) :?> string)
 
         let legacyClearedSnap =
             SimulationSnapshotDto(
@@ -365,4 +386,5 @@ let ``Interop_HideoutViewModel_and_TacticalHud_surface_GarrisonReserve_sabotage_
                 Array.empty, false, 0.0f, Array.empty, Array.empty, Array.empty,
                 false, false, false, SortieExtractionTier.MissionComplete, Array.empty,
                 0, SiteManifest.FarmsteadId)
-        Assert.NotEqual<string>(expectedPrompt, formatExtraction.Invoke(null, [| box legacyClearedSnap |]) :?> string))
+        Assert.NotEqual<string>(destroyedPrompt, formatExtraction.Invoke(null, [| box legacyClearedSnap |]) :?> string)
+        Assert.Equal("", formatHeadworks.Invoke(null, [| box legacyClearedSnap |]) :?> string))

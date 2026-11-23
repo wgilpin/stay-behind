@@ -91,6 +91,7 @@ public partial class TacticalHud
         long t0 = StayBehind.CoreBridge.PerfProbeController.BeginMethodSample();
         try
         {
+            TickHeadworksGateBlockedNotice((float)delta);
             ProcessHudBanner(delta);
         }
         finally

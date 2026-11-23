@@ -121,6 +121,7 @@
     <Compile Include="ProceduralWallAndHedgerowTests.fs" />
     <Compile Include="SabotageGraphCoreTests.fs" />
     <Compile Include="HeadworksGateAndVictoryTests.fs" />
+    <Compile Include="SabotageGraphInteropAndHudTests.fs" />
   </ItemGroup>
 
   <ItemGroup>

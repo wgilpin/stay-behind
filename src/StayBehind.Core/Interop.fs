@@ -145,6 +145,9 @@ module Interop =
     let TryGetParishState (op: OperationState, [<Out>] parishState: byref<ParishStateDto>) : bool =
         InteropOperation.TryGetParishState(op, &parishState)
 
+    let GetSabotageGraphSnapshot (op: OperationState) : SabotageGraphSnapshotDto =
+        InteropOperation.GetSabotageGraphSnapshot op
+
     let RecordDiscoveredOccupationIds (state: SimulationState) (ids: IEnumerable<string>) : SimulationState =
         if isNull ids then
             state

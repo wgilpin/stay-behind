@@ -34,6 +34,9 @@ module internal InteropOperation =
             parishState <- Unchecked.defaultof<ParishStateDto>
             false
 
+    let GetSabotageGraphSnapshot (op: OperationState) : SabotageGraphSnapshotDto =
+        InteropSabotageGraphMapping.toSabotageGraphSnapshotDto op
+
     let BeginRaid (op: OperationState) : SimulationState =
         Operation.beginRaid op
 

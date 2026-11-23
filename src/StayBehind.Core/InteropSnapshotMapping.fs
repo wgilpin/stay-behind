@@ -216,4 +216,5 @@ module internal InteropSnapshotMapping =
             state.SiteId,
             state.NightMinutes,
             dawnLightLevel,
-            clockText)
+            clockText,
+            state.ParishModifiers.IsHeadworksVulnerable)

@@ -64,6 +64,7 @@
     <Compile Include="InteropSimulationSnapshotDto.fs" />
     <Compile Include="InteropParishDtos.fs" />
     <Compile Include="InteropOperationDtos.fs" />
+    <Compile Include="InteropSabotageGraphDtos.fs" />
     <Compile Include="InteropFixtureMapping.fs" />
     <Compile Include="InteropActorSnapshotMapping.fs" />
     <Compile Include="InteropSnapshotMapping.fs" />

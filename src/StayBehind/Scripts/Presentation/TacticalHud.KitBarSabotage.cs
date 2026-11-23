@@ -119,6 +119,127 @@ public partial class TacticalHud
         return false;
     }
 
+    public const string HeadworksSealedPrompt = "HEADWORKS SEALED — OPEN A VECTOR";
+    public const string HeadworksVulnerablePrompt = "HEADWORKS VULNERABLE — PLANT CHARGE";
+    public const string HeadworksDestroyedPrompt = "HEADWORKS DESTROYED — EXTRACT!";
+    private const float HeadworksGateBlockedDisplaySeconds = 4.0f;
+
+    private float _headworksGateBlockedRemainingSeconds;
+    private string _headworksGateBlockedNoticeText = "";
+
+    public bool IsHeadworksGateBlockedNoticeVisible => _headworksGateBlockedRemainingSeconds > 0.0f;
+    public string HeadworksGateBlockedText => IsHeadworksGateBlockedNoticeVisible ? _headworksGateBlockedNoticeText : "";
+
+    private static bool IsHeadworksFixtureId(string id)
+    {
+        if (string.IsNullOrWhiteSpace(id))
+        {
+            return false;
+        }
+
+        int colonIdx = id.IndexOf(':');
+        string localId = colonIdx >= 0 && colonIdx + 1 < id.Length ? id[(colonIdx + 1)..] : id;
+        return string.Equals(localId, "garrison-hq-dump", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(localId, "headworks-core", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool TryFindHeadworksFixture(SimulationSnapshotDto snapshot, out TacticalFixtureSnapshotDto fixture)
+    {
+        var fixtures = snapshot?.TacticalFixtures;
+        if (fixtures != null)
+        {
+            bool foundAny = false;
+            TacticalFixtureSnapshotDto best = default;
+            for (int i = 0; i < fixtures.Length; i++)
+            {
+                var candidate = fixtures[i];
+                if (!IsHeadworksFixtureId(candidate.Id))
+                {
+                    continue;
+                }
+
+                if (!foundAny
+                    || candidate.IsDestroyed
+                    || (!best.IsDestroyed && (candidate.State == TacticalFixtureStateKind.DelayArmed || candidate.State == TacticalFixtureStateKind.BurningThermite)))
+                {
+                    best = candidate;
+                    foundAny = true;
+                }
+            }
+
+            if (foundAny)
+            {
+                fixture = best;
+                return true;
+            }
+        }
+
+        fixture = default;
+        return false;
+    }
+
+    public static bool IsHeadworksDestroyed(SimulationSnapshotDto snapshot) =>
+        snapshot != null
+        && ParishIds.isParishSiteId(snapshot.SiteId)
+        && TryFindHeadworksFixture(snapshot, out var hq)
+        && hq.IsDestroyed;
+
+    public static string FormatHeadworksObjectiveText(SimulationSnapshotDto snapshot)
+    {
+        if (snapshot == null || !ParishIds.isParishSiteId(snapshot.SiteId))
+        {
+            return "";
+        }
+
+        if (TryFindHeadworksFixture(snapshot, out var hq))
+        {
+            if (hq.State == TacticalFixtureStateKind.DestroyedBlast || hq.State == TacticalFixtureStateKind.DestroyedSilent)
+            {
+                return HeadworksDestroyedPrompt;
+            }
+
+            if (hq.State == TacticalFixtureStateKind.DelayArmed)
+            {
+                return $"HEADWORKS: PE8 ARMED {Mathf.CeilToInt(hq.TimerRemainingSeconds)}s — EXTRACT!";
+            }
+
+            if (hq.State == TacticalFixtureStateKind.BurningThermite)
+            {
+                return "HEADWORKS: THERMITE BURNING — EXTRACT!";
+            }
+        }
+
+        return snapshot.IsHeadworksVulnerable ? HeadworksVulnerablePrompt : HeadworksSealedPrompt;
+    }
+
+    public static string FormatHeadworksGateBlockedText(string fixtureNodeId)
+    {
+        string targetSuffix = string.IsNullOrWhiteSpace(fixtureNodeId) ? "" : $" [{fixtureNodeId}]";
+        return $"HEADWORKS SEALED — OPEN AN ATTACK VECTOR FIRST{targetSuffix}";
+    }
+
+    private void OnHeadworksGateBlocked(string actorId, string nodeId)
+    {
+        _headworksGateBlockedRemainingSeconds = HeadworksGateBlockedDisplaySeconds;
+        _headworksGateBlockedNoticeText = FormatHeadworksGateBlockedText(nodeId);
+        UpdateRelayObjectiveStatus(_simulationHost?.CurrentSnapshot);
+    }
+
+    private void TickHeadworksGateBlockedNotice(float dt)
+    {
+        if (_headworksGateBlockedRemainingSeconds <= 0.0f)
+        {
+            return;
+        }
+
+        _headworksGateBlockedRemainingSeconds = Math.Max(0.0f, _headworksGateBlockedRemainingSeconds - Math.Max(0.0f, dt));
+        if (_headworksGateBlockedRemainingSeconds <= 0.0f)
+        {
+            _headworksGateBlockedNoticeText = "";
+            UpdateRelayObjectiveStatus(_simulationHost?.CurrentSnapshot);
+        }
+    }
+
     /// <summary>Relay objective: ready, PE8 armed (seconds), thermite burning, destroyed, or no charge carried.</summary>
     private static string ResolveRelayObjectiveText(SimulationSnapshotDto snapshot)
     {
