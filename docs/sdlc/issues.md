@@ -228,3 +228,19 @@ From `epic-01-night-clock-dawn-and-moonlight` review (`pass with follow-ups`). `
 **Lands in:** unplanned
 
 From `epic-02-headworks-gate-victory` review (`pass with follow-ups`). `src/StayBehind.Core/SabotageGraph.fs` sits at `407` lines (above the `400`-line soft target in `docs/sdlc/architecture.md`, below the `600`-line hard cap); split runtime modifier projection and outcome folding into a companion module before Phase 02 adds systemic couplings and alert-hardening.
+
+## ISS-28 — Sync Phase 02 buddy-pair QRF headroom and architecture.md schema docs
+
+**Raised:** 2026-11-23
+**Status:** open
+**Lands in:** unplanned
+
+From `epic-02-buddy-pairs-floodlights-couplings` review (`pass with follow-ups`). Expanding buddy-pair sentries up to `ParishMaxLivingActiveEnemies` (`20`) across multiple hardened POIs leaves `0` QRF wave capacity until sentries die, and `docs/sdlc/architecture.md` (lines 12, 38, 107–113, 126) needs syncing for `ActiveFloodlightZones`, `SectorHardeningEntryDto`, `InteropSimulationSnapshotDto.fs`, and the `<= 20` cap.
+
+## ISS-29 — Log warnings on skipped anchors in ParishSceneAssembler.Mutations.cs and sync architecture.md
+
+**Raised:** 2026-11-23
+**Status:** open
+**Lands in:** unplanned
+
+From `epic-03-world-mutations-headless` review (`pass with follow-ups`). `src/StayBehind/Scripts/World/ParishSceneAssembler.Mutations.cs` (lines 70–73, 191–195) skips missing floodlight POI placements or `GarrisonHqDumpStack` silently instead of calling `GD.PushWarning(...)`, and `docs/sdlc/architecture.md` (lines 19, 42, 82) still describes `ParishSceneAssembler.Mutations` reading `ParishRuntimeModifiers` and registering buddy-pair offsets.
