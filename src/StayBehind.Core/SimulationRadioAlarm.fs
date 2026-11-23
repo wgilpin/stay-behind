@@ -62,6 +62,7 @@ module internal SimulationRadioAlarm =
                 | _ -> m)
 
     let prepareAlarmPhases
+        (floodlightZones: MapBounds list)
         (enableQrfTimer: bool)
         (currentQrfState: QrfWaveState)
         (effectiveSightRange: float32)
@@ -101,7 +102,8 @@ module internal SimulationRadioAlarm =
                         let anchorThreat = m.KnownThreatPosition |> Option.defaultValue m.Position
                         Map.add pid (enterSeekingRadioCover sensors anchorThreat m) accPatrol, accClaimed
                     else
-                        match SimulationCorpseAlert.tryFindUndiscoveredCorpseForMember
+                        match SimulationCorpseAlert.tryFindUndiscoveredCorpseForMemberInZones
+                                  floodlightZones
                                   effectiveSightRange
                                   sensors.Sightlines
                                   accClaimed

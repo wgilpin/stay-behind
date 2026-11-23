@@ -18,7 +18,8 @@ module QrfPursuer =
           Rng: DeterministicRng
           ReversedEvents: SimEvent list }
 
-    let tryFindLiveSpotterThreatPos
+    let tryFindLiveSpotterThreatPosInZones
+        (floodlightZones: MapBounds list)
         (effectiveSightRange: float32)
         (weather: WeatherCondition)
         (sightlines: Map<ActorId * ActorId, SightlineSample>)
@@ -31,12 +32,21 @@ module QrfPursuer =
             if m.Hp <= 0 || m.Posture = EscapedOffMap || m.Posture = RunningOffMap || m.Posture = Routing then
                 None
             else
-                match Ai.selectNearestConeVisibleSoldierTarget m effectiveSightRange weather sightlines soldiers with
+                match Ai.selectNearestConeVisibleSoldierTargetInZones floodlightZones m effectiveSightRange weather sightlines soldiers with
                 | Some(soldier, sample, _) -> Some(sample.Distance, ActorId.value soldier.Id, soldier.Position)
                 | None -> None)
         |> Seq.sortBy (fun (dist, sid, _) -> dist, sid)
         |> Seq.tryHead
         |> Option.map (fun (_, _, pos) -> pos)
+
+    let tryFindLiveSpotterThreatPos
+        (effectiveSightRange: float32)
+        (weather: WeatherCondition)
+        (sightlines: Map<ActorId * ActorId, SightlineSample>)
+        (soldiers: Map<ActorId, SoldierState>)
+        (patrol: Map<ActorId, PatrolMemberState>)
+        : Vec3 option =
+        tryFindLiveSpotterThreatPosInZones [] effectiveSightRange weather sightlines soldiers patrol
 
     let scatterSquad
         (soldiers: Map<ActorId, SoldierState>)

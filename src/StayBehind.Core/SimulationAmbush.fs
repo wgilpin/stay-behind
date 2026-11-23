@@ -29,7 +29,7 @@ module SimulationAmbush =
            || not (Acoustics.isTargetUnalerted target) then
             false
         elif Ai.usesTacticalAwareness state.PatrolGoal && usesCovertOrRaidAmbushRules state soldier then
-            not (Ai.canPatrolMemberSeeSoldier effectiveSightRange state.Weather sightlines target soldier)
+            not (Ai.canPatrolMemberSeeSoldierInZones state.ParishModifiers.ActiveFloodlightZones effectiveSightRange state.Weather sightlines target soldier)
         else
             Acoustics.isGuaranteedStealthStrike soldier target
 
@@ -43,6 +43,7 @@ module SimulationAmbush =
         && memberState.Awareness < 1.0f
 
     let private resolveWitnessThreatPosition
+        (floodlightZones: MapBounds list)
         (effectiveSightRange: float32)
         (weather: WeatherCondition)
         (sightlines: Map<ActorId * ActorId, SightlineSample>)
@@ -55,7 +56,7 @@ module SimulationAmbush =
         match Map.tryFind shooterId soldiers with
         | Some shooter when
             shooter.Hp > 0
-            && AiVision.canPatrolMemberSeeSoldier effectiveSightRange weather sightlines witness shooter ->
+            && AiVision.canPatrolMemberSeeSoldierInZones floodlightZones effectiveSightRange weather sightlines witness shooter ->
             shooterPos
         | _ -> targetPos
 
@@ -85,7 +86,8 @@ module SimulationAmbush =
                     effectiveSightRange
             | _ -> false
 
-    let applyCloseHuddleWitnessEscalation
+    let applyCloseHuddleWitnessEscalationInZones
+        (floodlightZones: MapBounds list)
         (isTacticalGoal: bool)
         (effectiveSightRange: float32)
         (weather: WeatherCondition)
@@ -121,6 +123,7 @@ module SimulationAmbush =
                                     Vec3.distance (Vec3.flattenXZ memberState.Position) (Vec3.flattenXZ tpos))
                             let threatPos =
                                 resolveWitnessThreatPosition
+                                    floodlightZones
                                     effectiveSightRange
                                     weather
                                     sightlines
@@ -137,3 +140,14 @@ module SimulationAmbush =
                                 InvestigateTarget = None
                                 KnownThreatPosition = Some threatPos
                                 Facing = SimulationPresets.directionXZ memberState.Position threatPos memberState.Facing })
+
+    let applyCloseHuddleWitnessEscalation
+        (isTacticalGoal: bool)
+        (effectiveSightRange: float32)
+        (weather: WeatherCondition)
+        (sightlines: Map<ActorId * ActorId, SightlineSample>)
+        (soldiers: Map<ActorId, SoldierState>)
+        (soldierShots: (ActorId * ActorId * Vec3 * Vec3 * bool) list)
+        (patrol: Map<ActorId, PatrolMemberState>)
+        : Map<ActorId, PatrolMemberState> =
+        applyCloseHuddleWitnessEscalationInZones [] isTacticalGoal effectiveSightRange weather sightlines soldiers soldierShots patrol

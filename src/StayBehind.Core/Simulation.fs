@@ -226,26 +226,14 @@ module Simulation =
 
             let spottedPatrol =
                 (if Ai.usesTacticalAwareness stateAfterCommands.PatrolGoal then
-                     stepPatrolAwareness
-                         input.DeltaSeconds
-                         effectiveSightRange
-                         weatherAfterCommands
-                         input.Sensors.Sightlines
-                         movedSoldiersAfterDrone
-                         rawSpottedPatrol
+                     stepPatrolAwareness stateAfterCommands.ParishModifiers.ActiveFloodlightZones input.DeltaSeconds effectiveSightRange weatherAfterCommands input.Sensors.Sightlines movedSoldiersAfterDrone rawSpottedPatrol
                  else
                      rawSpottedPatrol)
                 |> Suppression.applyDecayToPatrol input.DeltaSeconds
 
             let isSquadCompromised =
                 if stateAfterCommands.Roe = SquadRoe.WeaponsTight then
-                    Ai.isSquadCompromisedForGoal
-                        stateAfterCommands.PatrolGoal
-                        effectiveSightRange
-                        weatherAfterCommands
-                        input.Sensors.Sightlines
-                        movedSoldiersAfterDrone
-                        spottedPatrol
+                    Ai.isSquadCompromisedForGoalInZones stateAfterCommands.ParishModifiers.ActiveFloodlightZones stateAfterCommands.PatrolGoal effectiveSightRange weatherAfterCommands input.Sensors.Sightlines movedSoldiersAfterDrone spottedPatrol
                 else
                     false
 
@@ -324,14 +312,7 @@ module Simulation =
                     rngAfterSoldierFireRaw
 
             let patrolAfterSoldierFireRaw2 =
-                SimulationAmbush.applyCloseHuddleWitnessEscalation
-                    isTacticalGoal
-                    effectiveSightRange
-                    weatherAfterCommands
-                    input.Sensors.Sightlines
-                    firedSoldiers
-                    newSoldierShots
-                    patrolAfterAcousticEvents
+                SimulationAmbush.applyCloseHuddleWitnessEscalationInZones stateAfterCommands.ParishModifiers.ActiveFloodlightZones isTacticalGoal effectiveSightRange weatherAfterCommands input.Sensors.Sightlines firedSoldiers newSoldierShots patrolAfterAcousticEvents
 
             let activeGrenadesAfterStep, patrolAfterGrenadesRaw, lootNodesAfterGrenades, revEventsAfterGrenades =
                 Grenades.stepActiveGrenades
@@ -360,13 +341,7 @@ module Simulation =
                 prepareRunnersAndFallback stateAfterCommands state.IsPatrolRouted patrolAfterSoldierFire
 
             let patrolPreparedForAlarm =
-                prepareAlarmPhases
-                    stateAfterCommands.EnableQrfTimer
-                    (QrfWave.effectiveState stateAfterCommands)
-                    effectiveSightRange
-                    input.Sensors
-                    lootNodesAfterGrenades
-                    patrolPreparedForFallback
+                prepareAlarmPhases stateAfterCommands.ParishModifiers.ActiveFloodlightZones stateAfterCommands.EnableQrfTimer (QrfWave.effectiveState stateAfterCommands) effectiveSightRange input.Sensors lootNodesAfterGrenades patrolPreparedForFallback
 
             let stateForPatrolStep = QrfWave.withLiveDispatchOrigin stateAfterCommands effectiveSightRange weatherAfterCommands input.Sensors.Sightlines soldiersAfterAttackClear patrolPreparedForAlarm
             let steppedPatrolRaw =
@@ -513,7 +488,7 @@ module Simulation =
                     finalPatrol, lootNodesAfterGrenades, None, revAllEvents
 
             let liveSpotterAfterStep =
-                QrfPursuer.tryFindLiveSpotterThreatPos effectiveSightRange weatherAfterCommands input.Sensors.Sightlines finalSoldiersAfterOutcome patrolAfterDiscovery
+                QrfPursuer.tryFindLiveSpotterThreatPosInZones stateAfterCommands.ParishModifiers.ActiveFloodlightZones effectiveSightRange weatherAfterCommands input.Sensors.Sightlines finalSoldiersAfterOutcome patrolAfterDiscovery
 
             let qrfStep =
                 QrfWave.stepQrf

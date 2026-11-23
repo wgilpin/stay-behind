@@ -491,12 +491,16 @@ let ``Cleared_and_killed_POI_sentries_do_not_respawn_same_night_and_reset_overni
     Assert.Equal(2, raid3AfterScrub.Patrol.Count)
 
     // Advancing to the next night (stepHideoutDay) resets tonight's cleared/killed tracking
+    // (all 6 base sentries return, plus 6 Phase-02 buddy pairs for the 2 hardened POIs = 12)
     let opNextNight = Operation.stepHideoutDay HideoutDayPlan.Empty op1
     Assert.Equal(2, opNextNight.Day)
     Assert.True(Set.isEmpty opNextNight.Parish.Value.KilledPatrolIdsTonight)
     Assert.True(Set.isEmpty opNextNight.Parish.Value.ClearedPoiIdsTonight)
     let raidNextNight = Operation.beginRaidWithMap opNextNight mapDef
-    Assert.Equal(6, raidNextNight.Patrol.Count)
+    let nextNightIds = raidNextNight.Patrol |> Map.keys |> Seq.map ActorId.value |> Set.ofSeq
+    for baseSpawn in bivouacSpawns do
+        Assert.Contains(ActorId.value baseSpawn.Id, nextNightIds)
+    Assert.Equal(12, raidNextNight.Patrol.Count)
 
 [<Fact>]
 let ``ISS_25_Alerted_POI_respawns_same_night_when_QRF_alarm_sounded_while_silent_POI_stays_clear`` () =

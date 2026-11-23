@@ -35,7 +35,8 @@ module internal SimulationCorpseAlert =
         && memberState.Awareness < 1.0f
         && memberState.AlarmPhase = NoAlarm
 
-    let tryFindUndiscoveredCorpseForMember
+    let tryFindUndiscoveredCorpseForMemberInZones
+        (floodlightZones: MapBounds list)
         (effectiveSightRange: float32)
         (sightlines: Map<ActorId * ActorId, SightlineSample>)
         (claimedCorpseIds: Set<NodeId>)
@@ -46,7 +47,6 @@ module internal SimulationCorpseAlert =
         if not (canObserveCorpse observer) then
             None
         else
-            let corpseSightRange = AiVision.effectiveCorpseDetectionRange effectiveSightRange
             lootNodes
             |> Map.toSeq
             |> Seq.choose (fun (nodeId, node) ->
@@ -57,6 +57,8 @@ module internal SimulationCorpseAlert =
                 else
                     match Map.tryFind (observerId, ActorId(NodeId.value nodeId)) sightlines with
                     | Some sample when sample.HasLineOfSight && sample.Distance >= 0.0f ->
+                        let corpseSightRange =
+                            AiVision.effectiveCorpseDetectionRangeInZones floodlightZones effectiveSightRange node.Position
                         let band, _ =
                             AiVision.classifyVisionCone
                                 observer.Position
@@ -72,6 +74,16 @@ module internal SimulationCorpseAlert =
             |> Seq.sortBy (fun (dist, nid, _) -> dist, NodeId.value nid)
             |> Seq.tryHead
             |> Option.map (fun (_, nid, pos) -> nid, pos)
+
+    let tryFindUndiscoveredCorpseForMember
+        (effectiveSightRange: float32)
+        (sightlines: Map<ActorId * ActorId, SightlineSample>)
+        (claimedCorpseIds: Set<NodeId>)
+        (lootNodes: Map<NodeId, LootNode>)
+        (observerId: ActorId)
+        (observer: PatrolMemberState)
+        : (NodeId * Vec3) option =
+        tryFindUndiscoveredCorpseForMemberInZones [] effectiveSightRange sightlines claimedCorpseIds lootNodes observerId observer
 
     let alertMatesAroundCorpse
         (observerId: ActorId)

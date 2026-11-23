@@ -142,7 +142,8 @@ module ParishFold =
 
     let projectModifiers (op: OperationState) : ParishRuntimeModifiers =
         match op.Parish with
-        | Some parish -> SabotageGraph.projectRuntimeModifiers parish.SabotageGraph parish.SectorHardening
+        | Some parish ->
+            SabotageGraph.projectRuntimeModifiers (Some parish.Blueprint) parish.SabotageGraph parish.SectorHardening
         | None -> ParishRuntimeModifiers.empty
 
     let isParishHeadworksVictory (raid: SimulationState) (nextParish: ParishSectorState) : bool =

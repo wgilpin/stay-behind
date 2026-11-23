@@ -30,8 +30,8 @@
     <Compile Include="ParishGenerator.fs" />
     <Compile Include="SabotageGraphRuntime.fs" />
     <Compile Include="SabotageGraph.fs" />
-    <Compile Include="ParishGarrison.fs" />
     <Compile Include="ParishAlertHardening.fs" />
+    <Compile Include="ParishGarrison.fs" />
     <Compile Include="SquadFormation.fs" />
     <Compile Include="AmbushOrdnance.fs" />
     <Compile Include="AmbushClaymores.fs" />

@@ -123,6 +123,7 @@
     <Compile Include="HeadworksGateAndVictoryTests.fs" />
     <Compile Include="SabotageGraphInteropAndHudTests.fs" />
     <Compile Include="ParishAlertHardeningTests.fs" />
+    <Compile Include="SystemicCouplingsAndHardeningTests.fs" />
   </ItemGroup>
 
   <ItemGroup>

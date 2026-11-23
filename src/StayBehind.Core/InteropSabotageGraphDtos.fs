@@ -21,6 +21,20 @@ type SabotageGateKindDto =
     | AndGate = 0
     | OrGate = 1
 
+type SystemicCouplingKindDto =
+    | FeederPowerCut = 0
+    | DieselLouvresOpen = 1
+    | FuelLineDisrupted = 2
+
+[<Struct>]
+type SectorHardeningEntryDto =
+    { PoiInstanceId: string
+      HardeningLevel: int
+      FloodlightsActive: bool
+      BuddyPairsEnabled: bool
+      HasLastIncidentNight: bool
+      LastIncidentNight: int }
+
 [<Struct>]
 type SabotageNodeDto =
     { Id: string
@@ -53,10 +67,44 @@ type SabotageGraphSnapshotDto
         openVectorIds: string[],
         vhfLureAvailable: bool,
         vhfLureArmedForNextSortie: bool,
+        vhfLureConsumed: bool,
+        activeCouplings: SystemicCouplingKindDto[],
+        activeFloodlightPois: string[],
+        sectorHardening: SectorHardeningEntryDto[]
+    ) =
+    new(
+        isParishOperation: bool,
+        seed: uint32,
+        operationalClockTotalNights: int,
+        nightsElapsed: int,
+        isHeadworksVulnerable: bool,
+        isHeadworksDestroyed: bool,
+        nodes: SabotageNodeDto[],
+        edges: SabotageEdgeDto[],
+        openVectorIds: string[],
+        vhfLureAvailable: bool,
+        vhfLureArmedForNextSortie: bool,
         vhfLureConsumed: bool
     ) =
+        SabotageGraphSnapshotDto(
+            isParishOperation,
+            seed,
+            operationalClockTotalNights,
+            nightsElapsed,
+            isHeadworksVulnerable,
+            isHeadworksDestroyed,
+            nodes,
+            edges,
+            openVectorIds,
+            vhfLureAvailable,
+            vhfLureArmedForNextSortie,
+            vhfLureConsumed,
+            Array.empty,
+            Array.empty,
+            Array.empty)
+
     static member Empty =
-        SabotageGraphSnapshotDto(false, 0u, 0, 0, false, false, Array.empty, Array.empty, Array.empty, false, false, false)
+        SabotageGraphSnapshotDto(false, 0u, 0, 0, false, false, Array.empty, Array.empty, Array.empty, false, false, false, Array.empty, Array.empty, Array.empty)
 
     member _.IsParishOperation = isParishOperation
     member _.Seed = seed
@@ -71,8 +119,24 @@ type SabotageGraphSnapshotDto
     member _.VhfLureAvailable = vhfLureAvailable
     member _.VhfLureArmedForNextSortie = vhfLureArmedForNextSortie
     member _.VhfLureConsumed = vhfLureConsumed
+    member _.ActiveCouplings = if isNull (box activeCouplings) then Array.empty else activeCouplings
+    member _.ActiveFloodlightPois = if isNull (box activeFloodlightPois) then Array.empty else activeFloodlightPois
+    member _.SectorHardening = if isNull (box sectorHardening) then Array.empty else sectorHardening
 
 module internal InteropSabotageGraphMapping =
+    let private toCouplingKindDto =
+        function
+        | SystemicCouplingKind.FeederPowerCut -> SystemicCouplingKindDto.FeederPowerCut
+        | SystemicCouplingKind.DieselLouvresOpen -> SystemicCouplingKindDto.DieselLouvresOpen
+        | SystemicCouplingKind.FuelLineDisrupted -> SystemicCouplingKindDto.FuelLineDisrupted
+
+    let private toHardeningEntryDto (poiId: string) (state: SectorHardeningState) : SectorHardeningEntryDto =
+        { PoiInstanceId = poiId
+          HardeningLevel = state.HardeningLevel
+          FloodlightsActive = state.FloodlightsActive
+          BuddyPairsEnabled = state.BuddyPairsEnabled
+          HasLastIncidentNight = state.LastIncidentNight.IsSome
+          LastIncidentNight = state.LastIncidentNight |> Option.defaultValue 0 }
     let private toNodeKindDto =
         function
         | SabotageNodeKind.IntelLead -> SabotageNodeKindDto.IntelLead
@@ -132,6 +196,23 @@ module internal InteropSabotageGraphMapping =
                 |> Set.toArray
                 |> Array.map SabotageNodeId.value
                 |> Array.sort
+            let modifiers =
+                SabotageGraph.projectRuntimeModifiers (Some parish.Blueprint) graph parish.SectorHardening
+            let activeCouplings =
+                graph.ActiveCouplings
+                |> Set.toArray
+                |> Array.map toCouplingKindDto
+                |> Array.sort
+            let activeFloodlightPois =
+                modifiers.ActiveFloodlightPois
+                |> Set.toArray
+                |> Array.sort
+            let sectorHardening =
+                parish.SectorHardening
+                |> Map.toSeq
+                |> Seq.sortBy fst
+                |> Seq.map (fun (poiId, state) -> toHardeningEntryDto poiId state)
+                |> Seq.toArray
             SabotageGraphSnapshotDto(
                 true,
                 graph.Seed,
@@ -144,4 +225,7 @@ module internal InteropSabotageGraphMapping =
                 openVectors,
                 graph.VhfLureAvailable,
                 graph.VhfLureArmedForNextSortie,
-                graph.VhfLureConsumed)
+                graph.VhfLureConsumed,
+                activeCouplings,
+                activeFloodlightPois,
+                sectorHardening)

@@ -44,3 +44,75 @@
 - Keep `SpatialSensorService.Sightlines.cs` (`481L`) changes minimal (`<= 5` lines) and preserve all legacy `SimulationSnapshotDto` and `SabotageGraphSnapshotDto` constructor overloads.
 - Buddy-pair patrol IDs must keep `<poiInstanceId>:` prefix and avoid `patrol-1..3` base names (use `<poi>:<localId>-buddy`) so `SimulationPatrolTuning` campfire-warmer detection and `ParishIds.tryInstancePrefix` work seamlessly.
 - In `ParishGarrison.deploySentriesForSortie`, cap buddy-pair expansion so total mounted enemies never exceed `min available ParishIds.ParishMaxLivingActiveEnemies` (`20`), and leave Day 1 (`HardenedBuddyPois` empty) completely untouched (`<= 12`).
+
+---
+
+## Build note — 2026-11-23
+
+**Result:** green
+
+### Tasks done
+
+- Extended `SabotageGraphTypes.fs` (`ParishRuntimeModifiers.ActiveFloodlightZones`), `SabotageGraphRuntime.fs` (`applyRaidOutcome` deriving `FeederPowerCut`, `FuelLineDisrupted`, `DieselLouvresOpen` in `ActiveCouplings`; `projectRuntimeModifiers` populating `ActiveFloodlightPois`, `ActiveFloodlightZones` from `ParishBlueprint` POIs including `RussianGarrison`, and `HardenedBuddyPois` for subsequent nights `NightsElapsed + 1 > LastIncidentNight`), `SabotageGraph.fs`, and `ParishFold.fs`.
+- Moved `resolveAlertedPoiPrefixesForSortie` and `newlyBlastedPoiPrefixes` into `ParishAlertHardening.fs` (`204L`) ordered before `ParishGarrison.fs` (`347L`) in `StayBehind.Core.fsproj`, added `ParishAlertHardening.expandBuddyPairSpawns` (`<poi>:<localId>-buddy`, `1.8m / 1.2m` XZ offset inside `5.5m` close-huddle witness radius), and wired `ParishGarrison.deploySentriesForSortie` to deploy buddy pairs up to `min available ParishMaxLivingActiveEnemies` (`20`).
+- Added `1.35x` floodlight zone detection multipliers (`FloodlightDetectionRangeMultiplier`) in `AiVision.fs` / `Ai.fs` (`effectiveSoldierDetectionRangeInZones`, `effectiveCorpseDetectionRangeInZones`, `selectNearestConeVisibleSoldierTargetInZones`, `canPatrolMemberSeeSoldierInZones`, `selectNearestVisibleSoldierTargetInZones`, `isSquadCompromisedForGoalInZones`) and threaded `ActiveFloodlightZones` through `Simulation.fs`, `SimulationPatrolAlert.fs`, `SimulationPatrol.fs`, `SimulationCorpseAlert.fs`, `SimulationRadioAlarm.fs`, `SimulationAmbush.fs`, `QrfPursuer.fs`, and `QrfWave.fs`.
+- Extended `SabotageGraphSnapshotDto` (`SystemicCouplingKindDto`, `SectorHardeningEntryDto`, `ActiveCouplings`, `ActiveFloodlightPois`, `SectorHardening`) in `InteropSabotageGraphDtos.fs` and `SimulationSnapshotDto` (`HasActiveFloodlights`, `MaxFloodlightSightMultiplier`) in `InteropSimulationSnapshotDto.fs` / `InteropSnapshotMapping.fs` with all legacy constructor overloads preserved, and updated `SpatialSensorService.Sightlines.cs` (`ComputePairSightlineEnvelope` and `SelectUndiscoveredCorpseSightlinePairs`) in 3 changed lines.
+
+### Tests added
+
+- `tests/StayBehind.Core.Tests/SystemicCouplingsAndHardeningTests.fs`:
+  - `Systemic_sabotage_activates_couplings_and_Interop_GetSabotageGraphSnapshot_exposes_hardening_and_couplings` (AC-3, AC-4)
+  - `Hardened_POIs_deploy_buddy_pairs_within_huddle_radius_while_preserving_Day_1_and_max_enemy_caps` (AC-1)
+  - `Powered_floodlights_boost_AiVision_and_sensor_envelope_until_FeederPowerCut_darkens_them` (AC-2)
+
+### Suite result
+
+```sh
+/usr/local/share/dotnet/dotnet build StayBehind.sln
+/usr/local/share/dotnet/dotnet test tests/StayBehind.Core.Tests --no-build
+```
+
+`Passed!  - Failed:     0, Passed:   405, Skipped:     0, Total:   405, Duration: 18 s - StayBehind.Core.Tests.dll (net10.0)`
+
+### Deviations from the plan
+
+- Ordered `ParishAlertHardening.fs` ahead of `ParishGarrison.fs` in `StayBehind.Core.fsproj` (moving `resolveAlertedPoiPrefixesForSortie` and `newlyBlastedPoiPrefixes` into `ParishAlertHardening.fs`) so `ParishGarrison.deploySentriesForSortie` can call `ParishAlertHardening.expandBuddyPairSpawns` directly without circular dependencies while keeping `ParishGarrison.fs` under `400L` (`347L`).
+- Gated `HardenedBuddyPois` in `SabotageGraphRuntime.projectRuntimeModifiers` on `currentNight > lastNight` (`NightsElapsed + 1 > LastIncidentNight`, or `true` when `LastIncidentNight = None`) so same-night Day-1 re-deployments preserve Day-1 patrol counts and QRF headroom (`ParishFinaleEndToEndTests` and same-night `GarrisonAttritionAndObCoreTests`), and updated `GarrisonAttritionAndObCoreTests.Cleared_and_killed_POI_sentries_do_not_respawn_same_night_and_reset_overnight` Night-2 count (`6 -> 12`) to reflect Phase-02 buddy-pair deployment on hardened POIs after overnight reset.
+- Added `*InZones` variants in `AiVision.fs` / `Ai.fs` alongside existing `effectiveSoldierDetectionRange` / `effectiveCorpseDetectionRange` / `selectNearestConeVisibleSoldierTarget` signatures so legacy callers (`NightClockTests`, `LeopardCrawlTests`, and `SpatialSensorService.Sightlines.cs`) remain backwards-compatible.
+
+### Follow-ups
+
+None.
+
+### Tooling / Invariant candidates
+
+- **Floodlight & buddy-pair hardening timing:** `HardenedBuddyPois` activates on subsequent nights (`NightsElapsed + 1 > LastIncidentNight`), preserving same-night Day-1 patrol counts and Wave-1 QRF spawn capacity.
+- **F# compile order for `ParishGarrison` / `ParishAlertHardening`:** `ParishAlertHardening.fs` compiles before `ParishGarrison.fs` in `StayBehind.Core.fsproj` and owns `resolveAlertedPoiPrefixesForSortie`, `newlyBlastedPoiPrefixes`, and `expandBuddyPairSpawns` so `ParishGarrison.fs` stays under `400L`.
+
+---
+
+## Review — 2026-11-23
+
+**Verdict:** pass with follow-ups
+
+### Acceptance criteria
+
+| AC | Met | Proved by |
+|---|---|---|
+| AC-1 | yes | `SystemicCouplingsAndHardeningTests.Hardened_POIs_deploy_buddy_pairs_within_huddle_radius_while_preserving_Day_1_and_max_enemy_caps` |
+| AC-2 | yes | `SystemicCouplingsAndHardeningTests.Powered_floodlights_boost_AiVision_and_sensor_envelope_until_FeederPowerCut_darkens_them` |
+| AC-3 | yes | `SystemicCouplingsAndHardeningTests.Systemic_sabotage_activates_couplings_and_Interop_GetSabotageGraphSnapshot_exposes_hardening_and_couplings` |
+| AC-4 | yes | `SystemicCouplingsAndHardeningTests.Systemic_sabotage_activates_couplings_and_Interop_GetSabotageGraphSnapshot_exposes_hardening_and_couplings` |
+
+### Drift
+
+- `docs/sdlc/architecture.md` (line 126) says buddy-pair hardening pairs/replaces sentries within the `<= 12` mounted cap, whereas `phase.md` (DC-3), `epic-02` (AC-1), and `ParishGarrison.deploySentriesForSortie` allow expansion up to `ParishMaxLivingActiveEnemies` (`20`) on hardened subsequent nights (`doc out of date`).
+- `docs/sdlc/architecture.md` (line 12, lines 38, 107–113) omits `ActiveFloodlightZones` on `ParishRuntimeModifiers`, names `SectorHardeningDto` instead of `SectorHardeningEntryDto`, and predates `InteropSimulationSnapshotDto.fs` growing from `522L` to `528L` for trailing overload compatibility (`doc out of date`).
+
+### Findings
+
+- `src/StayBehind.Core/ParishGarrison.fs` / `ParishAlertHardening.fs`: deploying buddy pairs up to `ParishMaxLivingActiveEnemies` (`20`) across multiple hardened POIs leaves `0` QRF wave capacity until mounted sentries die (non-blocking; matches `epic-02` AC-1).
+
+### Follow-ups
+
+1. Sync `docs/sdlc/architecture.md` (`ParishRuntimeModifiers.ActiveFloodlightZones`, `SectorHardeningEntryDto`, `InteropSimulationSnapshotDto.fs`, and buddy-pair cap) and decide whether hardened multi-POI deployments should reserve QRF wave headroom below `20`.
