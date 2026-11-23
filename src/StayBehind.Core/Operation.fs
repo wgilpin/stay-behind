@@ -49,6 +49,7 @@ module Operation =
 
     let createNewParishWithSeed (seed: uint32) : OperationState =
         let blueprint = ParishGenerator.generate seed
+        let sabotageGraph = SabotageGraph.generate seed blueprint
         let baseOp = createNewWithSeed seed
         { baseOp with
             MaxDays = ParishMaxDays
@@ -66,7 +67,9 @@ module Operation =
                       IsObDestroyed = false
                       NightMinutes = 0.0f
                       KilledPatrolIdsTonight = Set.empty
-                      ClearedPoiIdsTonight = Set.empty } }
+                      ClearedPoiIdsTonight = Set.empty
+                      SabotageGraph = sabotageGraph
+                      SectorHardening = Map.empty } }
 
     let createNewParish () : OperationState =
         createNewParishWithSeed DeterministicRng.DefaultSeed

@@ -252,10 +252,25 @@ module OperationHideout =
                             RevivedCap = nextCap
                             MedicalRestDays = nextRestDays
                             Readiness = nextReadiness })
+            let nextParish =
+                op.Parish
+                |> Option.map (fun p ->
+                    { p with
+                        NightMinutes = 0.0f
+                        KilledPatrolIdsTonight = Set.empty
+                        ClearedPoiIdsTonight = Set.empty
+                        SabotageGraph = SabotageGraph.tickOperationalClock p.SabotageGraph })
             let allDead =
                 nextRoster |> Map.forall (fun _ s -> s.IsDead || s.Hp <= 0)
+            let clockExpired =
+                match nextParish with
+                | Some p ->
+                    (nextDay > op.MaxDays || SabotageGraph.isClockExpired p.SabotageGraph)
+                    && not (SabotageGraph.isCrownJewelPrepared p.SabotageGraph)
+                | None ->
+                    nextDay > op.MaxDays
             let nextOutcome =
-                if allDead || nextDay > op.MaxDays then
+                if allDead || clockExpired then
                     OperationOutcome.OperationDefeat
                 else
                     OperationOutcome.OperationActive
@@ -275,13 +290,7 @@ module OperationHideout =
                 HasRadioPatrolIntel = nextHasPatrolIntel
                 Roster = nextRoster
                 Outcome = nextOutcome
-                Parish =
-                    op.Parish
-                    |> Option.map (fun p ->
-                        { p with
-                            NightMinutes = 0.0f
-                            KilledPatrolIdsTonight = Set.empty
-                            ClearedPoiIdsTonight = Set.empty }) }
+                Parish = nextParish }
             |> resolveOvernightObOrBugOut
 
     let stepHideoutColdRest (op: OperationState) : OperationState =
@@ -309,9 +318,24 @@ module OperationHideout =
                         { s with
                             Readiness = Readiness.applyRelocationMarchFatigue s.Readiness
                             PocketItem = None })
+            let nextParish =
+                op.Parish
+                |> Option.map (fun p ->
+                    { p with
+                        NightMinutes = 0.0f
+                        KilledPatrolIdsTonight = Set.empty
+                        ClearedPoiIdsTonight = Set.empty
+                        SabotageGraph = SabotageGraph.tickOperationalClock p.SabotageGraph })
             let livingCount, natoCount, ruCount = countRosterCalibreTotals nextRoster
+            let clockExpired =
+                match nextParish with
+                | Some p ->
+                    (nextDay > op.MaxDays || SabotageGraph.isClockExpired p.SabotageGraph)
+                    && not (SabotageGraph.isCrownJewelPrepared p.SabotageGraph)
+                | None ->
+                    nextDay > op.MaxDays
             let nextOutcome =
-                if livingCount <= 0 || nextDay > op.MaxDays then
+                if livingCount <= 0 || clockExpired then
                     OperationOutcome.OperationDefeat
                 else
                     OperationOutcome.OperationActive
@@ -329,10 +353,4 @@ module OperationHideout =
                 HasRadioPatrolIntel = false
                 Roster = nextRoster
                 Outcome = nextOutcome
-                Parish =
-                    op.Parish
-                    |> Option.map (fun p ->
-                        { p with
-                            NightMinutes = 0.0f
-                            KilledPatrolIdsTonight = Set.empty
-                            ClearedPoiIdsTonight = Set.empty }) }
+                Parish = nextParish }

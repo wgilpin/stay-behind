@@ -52,7 +52,9 @@ type ParishSectorState =
       IsObDestroyed: bool
       NightMinutes: float32
       KilledPatrolIdsTonight: Set<ActorId>
-      ClearedPoiIdsTonight: Set<string> }
+      ClearedPoiIdsTonight: Set<string>
+      SabotageGraph: SabotageGraphState
+      SectorHardening: Map<string, SectorHardeningState> }
 
 type OperationState =
     { Day: int
@@ -81,7 +83,7 @@ type OperationState =
         | CustomSite siteId -> siteId
 
 module ParishIds =
-    let ParishMaxDays = 14
+    let ParishMaxDays = 7
     let DefaultGarrisonReserve = 28
     let ParishSectorSiteId = "parish_sector"
     let ParishLocalAlertRadiusMeters = 85.0f

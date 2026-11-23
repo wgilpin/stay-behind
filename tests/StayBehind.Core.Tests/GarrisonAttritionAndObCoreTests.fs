@@ -266,8 +266,8 @@ let ``Zero_remaining_parish_troops_awards_OperationVictory_on_extraction_includi
     Assert.Equal(7, opAfterPartial.Parish.Value.GarrisonReserve)
     Assert.Equal(OperationOutcome.OperationActive, opAfterPartial.Outcome)
 
-    // 2. Eliminating all remaining enemies + extracting on Day 14 -> OperationVictory
-    let opLastDay = { baseOp with Day = 14; Parish = Some { baseOp.Parish.Value with GarrisonReserve = 4 } }
+    // 2. Eliminating all remaining enemies + extracting on Day 7 -> OperationVictory
+    let opLastDay = { baseOp with Day = 7; Parish = Some { baseOp.Parish.Value with GarrisonReserve = 4 } }
     let raidLast = Operation.beginRaidWithMap opLastDay mapDef
     let allKilled = raidLast.Patrol |> Map.map (fun _ m -> { m with Hp = 0 })
     let opWonElim =

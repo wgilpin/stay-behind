@@ -309,7 +309,7 @@ let ``TacticalHud_and_HideoutScreenController_format_live_24h_clock_and_dawn_tag
 
         let mkOpSnap (nightMins: float32) (dawnLight: float32) (clockText: string) =
             OperationSnapshotDto(
-                1, 14, 2, WeatherCondition.Clear, "Parish Sector", OperationOutcomeKind.Active, Array.empty,
+                1, 7, 2, WeatherCondition.Clear, "Parish Sector", OperationOutcomeKind.Active, Array.empty,
                 Logistics.defaultStartingSupplyStock, 0, 0, 0, 6, 25, 1.0f, true, true,
                 PatrolGoalKind.Bivouac, 60, 16, 4, false, RaidSiteKind.Farmstead, Array.empty,
                 ParishIds.ParishSectorSiteId, "", 4, Loadout.emptyArmouryStock, true,

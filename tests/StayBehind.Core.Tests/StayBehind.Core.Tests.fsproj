@@ -119,6 +119,7 @@
     <Compile Include="RadioAudioAndCoverSensorTests.fs" />
     <Compile Include="LocalAmbushAndHuddleTests.fs" />
     <Compile Include="ProceduralWallAndHedgerowTests.fs" />
+    <Compile Include="SabotageGraphCoreTests.fs" />
   </ItemGroup>
 
   <ItemGroup>

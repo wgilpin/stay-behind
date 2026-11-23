@@ -124,7 +124,7 @@ let ``CreateNewParishWithSeed_generates_180x240_non_overlapping_POIs_roads_BUA_s
 
     for seed in 1u .. 25u do
         let op = Operation.createNewParishWithSeed seed
-        Assert.Equal(14, op.MaxDays)
+        Assert.Equal(7, op.MaxDays)
         Assert.Equal(OperationOutcome.OperationActive, op.Outcome)
         Assert.True(op.Parish.IsSome, sprintf "Seed %u should initialize ParishSectorState" seed)
 
@@ -258,7 +258,7 @@ let ``Multi_POI_parish_raid_fold_namespaces_containers_persists_both_POIs_and_ke
     let op1 = Operation.resolveRaid op0 raidExtracted
     Assert.Equal(OperationOutcome.OperationActive, op1.Outcome)
     Assert.Equal(1, op1.Day)
-    Assert.Equal(14, op1.MaxDays)
+    Assert.Equal(7, op1.MaxDays)
     Assert.True(op1.Parish.IsSome)
 
     let parish1 = op1.Parish.Value
@@ -280,7 +280,7 @@ let ``Interop_projects_ParishBlueprintDto_and_OperationSnapshotDto_keeping_legac
     let parishOp = Interop.CreateNewParishOperationWithSeed 11u
     let parishSnap = Interop.ToOperationSnapshot parishOp
     Assert.True(parishSnap.IsParishOperation)
-    Assert.Equal(14, parishSnap.MaxDays)
+    Assert.Equal(7, parishSnap.MaxDays)
 
     let mutable bpDto = Unchecked.defaultof<ParishBlueprintDto>
     let hasBp = Interop.TryGetParishBlueprint(parishOp, &bpDto)

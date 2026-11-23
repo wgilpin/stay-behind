@@ -194,7 +194,7 @@ let ``Interop_projects_ParishStatusSnapshotDto_and_RemainingGarrisonReserve_pres
           DiscoveredOccupationCount = 4 }
     let fullOp =
         OperationSnapshotDto(
-            3, 14, 2, WeatherCondition.Fog, "Parish Sector", OperationOutcomeKind.Active, Array.empty,
+            3, 7, 2, WeatherCondition.Fog, "Parish Sector", OperationOutcomeKind.Active, Array.empty,
             Logistics.defaultStartingSupplyStock, 0, 10, 25, 8, 60, 1.0f, true, true,
             PatrolGoalKind.Bivouac, 60, 16, 4, false, RaidSiteKind.Farmstead, Array.empty,
             ParishIds.ParishSectorSiteId, "", 4, Loadout.emptyArmouryStock, true,

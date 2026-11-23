@@ -145,7 +145,7 @@ func _run_checks() -> void:
 	var nav_map: RID = get_root().get_world_3d().get_navigation_map()
 
 	# =========================================================================
-	# AC-2 Step 1: Day 1 HideoutScreen boots in Parish mode (DAY 1 / 14, 28 troops)
+	# AC-2 Step 1: Day 1 HideoutScreen boots in Parish mode (DAY 1 / 7, 28 troops)
 	# =========================================================================
 	if not bool(session.call("StartParishOperationForTest", 23)):
 		_fail("StartParishOperationForTest(23) failed")
@@ -162,8 +162,8 @@ func _run_checks() -> void:
 	var vic_banner1: Control = hideout1.get_node("CenterContainer/HideoutPanel/MarginContainer/MainStack/OperationVictoryBanner") as Control
 	var fail_banner1: Control = hideout1.get_node("CenterContainer/HideoutPanel/MarginContainer/MainStack/OperationFailedBanner") as Control
 
-	if day_lbl1.text != "DAY 1 / 14":
-		_fail("Expected Day 1 header 'DAY 1 / 14', got '" + day_lbl1.text + "'")
+	if day_lbl1.text != "DAY 1 / 7":
+		_fail("Expected Day 1 header 'DAY 1 / 7', got '" + day_lbl1.text + "'")
 		return
 	if not reloc_btn1.disabled:
 		_fail("Expected RelocateHideoutButton disabled in parish mode")
@@ -248,8 +248,8 @@ func _run_checks() -> void:
 	var press_lbl2: Label = hideout2.get_node("CenterContainer/HideoutPanel/MarginContainer/MainStack/ThreatPanel/MarginContainer/ThreatStack/SitePressureLabel") as Label
 	var ord_btn2: Button = hideout2.get_node("CenterContainer/HideoutPanel/MarginContainer/MainStack/RosterPanel/MarginContainer/RosterList/RosterSlot2/OrdnanceButton2") as Button
 
-	if day_lbl2.text != "DAY 1 / 14":
-		_fail("Expected same-night Day 1 header 'DAY 1 / 14', got '" + day_lbl2.text + "'")
+	if day_lbl2.text != "DAY 1 / 7":
+		_fail("Expected same-night Day 1 header 'DAY 1 / 7', got '" + day_lbl2.text + "'")
 		return
 	if not press_lbl2.text.contains("QRF: ~60s"):
 		_fail("Expected Day 2 SitePressureLabel to display 'QRF: ~60s', got '" + press_lbl2.text + "'")
