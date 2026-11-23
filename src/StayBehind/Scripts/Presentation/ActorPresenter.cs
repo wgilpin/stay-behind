@@ -68,64 +68,59 @@ public partial class ActorPresenter : Node3D
         long t0 = StayBehind.CoreBridge.PerfProbeController.BeginMethodSample();
         try
         {
-            ProcessActorVisuals(delta);
+            float dt = (float)delta;
+            if (dt <= 0.0f)
+            {
+                return;
+            }
+
+            for (int i = _activeTracers.Count - 1; i >= 0; i--)
+            {
+                var tracer = _activeTracers[i];
+                tracer.ElapsedSeconds += dt;
+                if (tracer.ElapsedSeconds >= tracer.DurationSeconds)
+                {
+                    tracer.Mesh.QueueFree();
+                    _activeTracers.RemoveAt(i);
+                    continue;
+                }
+
+                float progress = tracer.DurationSeconds > 0.0f
+                    ? Mathf.Clamp(tracer.ElapsedSeconds / tracer.DurationSeconds, 0.0f, 1.0f)
+                    : 1.0f;
+                var segment = ComputeTracerSegment(tracer.From, tracer.To, progress, TracerMaxStreakLength);
+                tracer.Mesh.GlobalPosition = segment.Center;
+            }
+
+            if (_shotFireTimers.Count > 0)
+            {
+                _expiredFireTimerKeys.Clear();
+                foreach (var kvp in _shotFireTimers)
+                {
+                    float remaining = kvp.Value - dt;
+                    if (remaining <= 0.0f)
+                    {
+                        _expiredFireTimerKeys.Add(kvp.Key);
+                    }
+                    else
+                    {
+                        _shotFireTimers[kvp.Key] = remaining;
+                    }
+                }
+
+                for (int i = 0; i < _expiredFireTimerKeys.Count; i++)
+                {
+                    _shotFireTimers.Remove(_expiredFireTimerKeys[i]);
+                }
+            }
+
+            UpdateCampfireVisibility();
+            UpdateExplosionEffects(dt);
         }
         finally
         {
             StayBehind.CoreBridge.PerfProbeController.EndMethodSample("ActorPresenter._Process", t0);
         }
-    }
-
-    private void ProcessActorVisuals(double delta)
-    {
-        float dt = (float)delta;
-        if (dt <= 0.0f)
-        {
-            return;
-        }
-
-        for (int i = _activeTracers.Count - 1; i >= 0; i--)
-        {
-            var tracer = _activeTracers[i];
-            tracer.ElapsedSeconds += dt;
-            if (tracer.ElapsedSeconds >= tracer.DurationSeconds)
-            {
-                tracer.Mesh.QueueFree();
-                _activeTracers.RemoveAt(i);
-                continue;
-            }
-
-            float progress = tracer.DurationSeconds > 0.0f
-                ? Mathf.Clamp(tracer.ElapsedSeconds / tracer.DurationSeconds, 0.0f, 1.0f)
-                : 1.0f;
-            var segment = ComputeTracerSegment(tracer.From, tracer.To, progress, TracerMaxStreakLength);
-            tracer.Mesh.GlobalPosition = segment.Center;
-        }
-
-        if (_shotFireTimers.Count > 0)
-        {
-            _expiredFireTimerKeys.Clear();
-            foreach (var kvp in _shotFireTimers)
-            {
-                float remaining = kvp.Value - dt;
-                if (remaining <= 0.0f)
-                {
-                    _expiredFireTimerKeys.Add(kvp.Key);
-                }
-                else
-                {
-                    _shotFireTimers[kvp.Key] = remaining;
-                }
-            }
-
-            for (int i = 0; i < _expiredFireTimerKeys.Count; i++)
-            {
-                _shotFireTimers.Remove(_expiredFireTimerKeys[i]);
-            }
-        }
-
-        UpdateCampfireVisibility();
-        UpdateExplosionEffects(dt);
     }
 
     public void SetSelectedSoldier(string selectedSoldierId)

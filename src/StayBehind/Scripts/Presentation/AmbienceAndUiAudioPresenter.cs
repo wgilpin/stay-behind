@@ -246,33 +246,16 @@ public partial class AmbienceAndUiAudioPresenter : Node3D
         long t0 = StayBehind.CoreBridge.PerfProbeController.BeginMethodSample();
         try
         {
-            ProcessAmbienceAudio();
-        }
-        finally
-        {
-            StayBehind.CoreBridge.PerfProbeController.EndMethodSample("AmbienceAndUiAudioPresenter._Process", t0);
-        }
-    }
-
-    private void ProcessAmbienceAudio()
-    {
-        if (_simulationHost != null)
-        {
-            SyncDroneFromSnapshot(_simulationHost.CurrentSnapshot);
-        }
-
-        if (_areWorldStreamsPaused)
-        {
-            if (_weatherPlayer != null && !_weatherPlayer.StreamPaused)
+            if (_simulationHost != null) SyncDroneFromSnapshot(_simulationHost.CurrentSnapshot);
+            if (_areWorldStreamsPaused)
             {
-                _weatherPlayer.StreamPaused = true;
+                if (_weatherPlayer != null && !_weatherPlayer.StreamPaused) _weatherPlayer.StreamPaused = true;
+                ApplyPauseStateToSquadMovementPool(true);
+                ApplyPauseStateToDronePlayers(true);
             }
-
-            ApplyPauseStateToSquadMovementPool(true);
-            ApplyPauseStateToDronePlayers(true);
+            EnsureUiSfxPlayersUnpaused();
         }
-
-        EnsureUiSfxPlayersUnpaused();
+        finally { StayBehind.CoreBridge.PerfProbeController.EndMethodSample("AmbienceAndUiAudioPresenter._Process", t0); }
     }
 
     public override void _ExitTree()
