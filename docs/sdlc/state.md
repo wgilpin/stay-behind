@@ -26,7 +26,10 @@ Updated: 2026-11-23
   - [x] epic-02-headworks-gate-victory — merged 2026-11-23
   - [x] epic-03-graph-interop-hud — merged 2026-11-23
 
-- [ ] 02-hardening-and-couplings — pending
+- [ ] 02-hardening-and-couplings — in progress
+  - [ ] epic-01-hardening-incidents-burns — pending
+  - [ ] epic-02-buddy-pairs-floodlights-couplings — pending
+  - [ ] epic-03-world-mutations-headless — pending
 
 - [ ] 03-corkboard-and-lure — pending
 
