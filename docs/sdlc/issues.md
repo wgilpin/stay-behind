@@ -219,3 +219,12 @@ From `epic-01-night-clock-dawn-and-moonlight` review (`pass with follow-ups`). `
 **Lands in:** unplanned
 
 `CommandController.ResolveGroupToggleProneCommands` (`src/StayBehind/Scripts/Input/CommandController.Stance.cs`) silently filters out soldiers with `CarryingBergen` or `OrderKind.PilotDrone`, leaving `HandleToggleProne` with no HUD or audio feedback in `TacticalHud.cs`. Show a brief HUD notice naming why prone is blocked (e.g. drop Bergens with `B` to go prone).
+
+
+## ISS-27 — Split SabotageGraph.fs below the 400-line soft cap
+
+**Raised:** 2026-11-23
+**Status:** open
+**Lands in:** unplanned
+
+From `epic-02-headworks-gate-victory` review (`pass with follow-ups`). `src/StayBehind.Core/SabotageGraph.fs` sits at `407` lines (above the `400`-line soft target in `docs/sdlc/architecture.md`, below the `600`-line hard cap); split runtime modifier projection and outcome folding into a companion module before Phase 02 adds systemic couplings and alert-hardening.
