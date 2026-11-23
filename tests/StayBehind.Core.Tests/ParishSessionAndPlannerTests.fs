@@ -109,32 +109,32 @@ let ``OperationSession_and_SimulationHost_partials_stay_under_600_lines_and_rout
         Assert.Equal(7, legacyResetSnap.MaxDays)
         Assert.False(legacyResetSnap.IsParishOperation)
 
-        // 2. CreateParish() and StartNewParishOperation() configure 14-day Parish Sector
+        // 2. CreateParish() and StartNewParishOperation() configure 7-day Parish Sector
         let parishCoord = createParishMethod.Invoke(null, Array.empty)
         let parishSnap = currentSnapProp.GetValue(parishCoord) :?> OperationSnapshotDto
         Assert.Equal(1, parishSnap.Day)
-        Assert.Equal(14, parishSnap.MaxDays)
+        Assert.Equal(7, parishSnap.MaxDays)
         Assert.True(parishSnap.IsParishOperation)
         Assert.True(isParishProp.GetValue(parishCoord) :?> bool)
         Assert.Equal("res://Scenes/Maps/RaidHost.tscn", resolveTargetSceneMethod.Invoke(parishCoord, Array.empty) :?> string)
 
-        // StartNewOperation() on a parish coordinator resets to a 14-day parish
+        // StartNewOperation() on a parish coordinator resets to a 7-day parish
         let parishReset = startNewMethod.Invoke(parishCoord, Array.empty) :?> OperationSnapshotDto
         Assert.Equal(1, parishReset.Day)
-        Assert.Equal(14, parishReset.MaxDays)
+        Assert.Equal(7, parishReset.MaxDays)
         Assert.True(parishReset.IsParishOperation)
 
-        // Switching a legacy coordinator via StartNewParishOperation() switches it to 14-day parish
+        // Switching a legacy coordinator via StartNewParishOperation() switches it to 7-day parish
         let switchedSnap = startNewParishMethod.Invoke(legacyCoord, Array.empty) :?> OperationSnapshotDto
         Assert.Equal(1, switchedSnap.Day)
-        Assert.Equal(14, switchedSnap.MaxDays)
+        Assert.Equal(7, switchedSnap.MaxDays)
         Assert.True(switchedSnap.IsParishOperation)
         Assert.True(isParishProp.GetValue(legacyCoord) :?> bool)
         let switchedReset = startNewMethod.Invoke(legacyCoord, Array.empty) :?> OperationSnapshotDto
-        Assert.Equal(14, switchedReset.MaxDays)
+        Assert.Equal(7, switchedReset.MaxDays)
         Assert.True(switchedReset.IsParishOperation)
 
-        // Live OperationSession autoload initializes to 14-day parish
+        // Live OperationSession autoload initializes to 7-day parish
         let sessionInitField = sessionType.GetField("_coordinator", BindingFlags.NonPublic ||| BindingFlags.Instance)
         Assert.NotNull(sessionInitField)
         Assert.NotNull(sessionType.GetMethod("StartNewParishOperation", publicInstance))
@@ -142,7 +142,7 @@ let ``OperationSession_and_SimulationHost_partials_stay_under_600_lines_and_rout
         Assert.NotNull(coordType.GetMethod("ConsumeOrBeginParishRaid", publicInstance))
         Assert.Contains("CreateParish()", sessionText)
 
-        // 3. HideoutScreenController.BuildViewModel formats DAY 1 / 14 & parish sector text, disabling site cycler
+        // 3. HideoutScreenController.BuildViewModel formats DAY 1 / 7 & parish sector text, disabling site cycler
         let buildVmMethod = controllerType.GetMethod("BuildViewModel", publicStatic)
         let dayHeaderProp = vmType.GetProperty("DayHeaderText", publicInstance)
         let targetSiteProp = vmType.GetProperty("TargetSiteText", publicInstance)
@@ -159,7 +159,7 @@ let ``OperationSession_and_SimulationHost_partials_stay_under_600_lines_and_rout
         Assert.False(isParishVmProp.GetValue(legacyVm) :?> bool)
 
         let parishVm = buildVmMethod.Invoke(null, [| box parishSnap |])
-        Assert.Equal("DAY 1 / 14", dayHeaderProp.GetValue(parishVm) :?> string)
+        Assert.Equal("DAY 1 / 7", dayHeaderProp.GetValue(parishVm) :?> string)
         let parishTargetText = targetSiteProp.GetValue(parishVm) :?> string
         Assert.Contains("PARISH", parishTargetText, StringComparison.OrdinalIgnoreCase)
         Assert.DoesNotContain("Farmstead", parishTargetText, StringComparison.OrdinalIgnoreCase)

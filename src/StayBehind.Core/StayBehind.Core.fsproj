@@ -11,6 +11,7 @@
     <Compile Include="Loadout.fs" />
     <Compile Include="NightClock.fs" />
     <Compile Include="Domain.fs" />
+    <Compile Include="SabotageGraphTypes.fs" />
     <Compile Include="ParishTypes.fs" />
     <Compile Include="ClaymoreAim.fs" />
     <Compile Include="Readiness.fs" />
@@ -27,6 +28,7 @@
     <Compile Include="SimulationPresets.fs" />
     <Compile Include="ParishCottages.fs" />
     <Compile Include="ParishGenerator.fs" />
+    <Compile Include="SabotageGraph.fs" />
     <Compile Include="ParishGarrison.fs" />
     <Compile Include="SquadFormation.fs" />
     <Compile Include="AmbushOrdnance.fs" />
