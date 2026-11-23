@@ -143,7 +143,8 @@ module internal InteropStepMapping =
             makeEventDto SimEventKind.ClaymoreDetonated (ActorId.value ownerId) (mineId.ToString()) pos pos true mineId 0 AcousticTier.LoudUnsuppressed
         | Pe8Armed _
         | ThermiteStarted _
-        | FixtureDestroyed _ -> InteropFixtureMapping.toSabotageEventDto ev
+        | FixtureDestroyed _
+        | HeadworksGateBlocked _ -> InteropFixtureMapping.toSabotageEventDto ev
         | RadioCallStarted(actorId, pos) ->
             makeEventDto SimEventKind.RadioCallStarted (ActorId.value actorId) "" pos pos true 0 0 AcousticTier.LoudUnsuppressed
 

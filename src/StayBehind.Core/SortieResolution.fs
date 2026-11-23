@@ -108,7 +108,8 @@ module SortieResolution =
         | SoldierArrived _
         | SquadExtracted _
         | SquadRetreatedMapEdge _
-        | SmokeDissipated _ -> false
+        | SmokeDissipated _
+        | HeadworksGateBlocked _ -> false
         | ShotFired _
         | ActorDamaged _
         | ActorDowned _

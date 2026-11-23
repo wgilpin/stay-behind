@@ -44,6 +44,7 @@ module SabotageFixtures =
         && state.Soldiers |> Map.exists (fun _ s -> s.Hp > 0 && s.Loadout.DelayPe8Charges > 0)
 
     let private tryPlant
+        (isHeadworksGateLocked: bool)
         (actorId: ActorId)
         (target: Vec3)
         (soldiers: Map<ActorId, SoldierState>)
@@ -65,19 +66,23 @@ module SabotageFixtures =
                 |> Seq.tryHead
             match candidate with
             | Some fixture when Vec3.distance (Vec3.flattenXZ fixture.Position) (Vec3.flattenXZ soldier.Position) <= Sabotage.PlantRangeMeters + 1e-3f ->
-                let updated =
-                    { soldier with
-                        Loadout = { soldier.Loadout with DelayPe8Charges = soldier.Loadout.DelayPe8Charges - 1 }
-                        ActiveOrder = Hold
-                        ActiveInteraction = None
-                        IsSprinting = false }
-                Map.add actorId updated soldiers,
-                Map.add fixture.Id { fixture with State = DelayArmed Sabotage.Pe8DelaySeconds } fixtures,
-                Pe8Armed(actorId, fixture.Id, fixture.Position) :: revEvents
+                if isHeadworksGateLocked && ParishGarrison.isHeadworksFixtureId fixture.Id then
+                    soldiers, fixtures, HeadworksGateBlocked(actorId, fixture.Id, fixture.Position) :: revEvents
+                else
+                    let updated =
+                        { soldier with
+                            Loadout = { soldier.Loadout with DelayPe8Charges = soldier.Loadout.DelayPe8Charges - 1 }
+                            ActiveOrder = Hold
+                            ActiveInteraction = None
+                            IsSprinting = false }
+                    Map.add actorId updated soldiers,
+                    Map.add fixture.Id { fixture with State = DelayArmed Sabotage.Pe8DelaySeconds } fixtures,
+                    Pe8Armed(actorId, fixture.Id, fixture.Position) :: revEvents
             | _ -> soldiers, fixtures, revEvents
         | _ -> soldiers, fixtures, revEvents
 
     let private tryThermite
+        (isHeadworksGateLocked: bool)
         (actorId: ActorId)
         (target: Vec3)
         (soldiers: Map<ActorId, SoldierState>)
@@ -99,15 +104,18 @@ module SabotageFixtures =
                 |> Seq.tryHead
             match candidate with
             | Some fixture when Vec3.distance (Vec3.flattenXZ fixture.Position) (Vec3.flattenXZ soldier.Position) <= Sabotage.PlantRangeMeters + 1e-3f ->
-                let updated =
-                    { soldier with
-                        Loadout = { soldier.Loadout with ThermiteCharges = soldier.Loadout.ThermiteCharges - 1 }
-                        ActiveOrder = Hold
-                        ActiveInteraction = None
-                        IsSprinting = false }
-                Map.add actorId updated soldiers,
-                Map.add fixture.Id { fixture with State = BurningThermite Sabotage.ThermiteBurnSeconds } fixtures,
-                ThermiteStarted(actorId, fixture.Id, fixture.Position) :: revEvents
+                if isHeadworksGateLocked && ParishGarrison.isHeadworksFixtureId fixture.Id then
+                    soldiers, fixtures, HeadworksGateBlocked(actorId, fixture.Id, fixture.Position) :: revEvents
+                else
+                    let updated =
+                        { soldier with
+                            Loadout = { soldier.Loadout with ThermiteCharges = soldier.Loadout.ThermiteCharges - 1 }
+                            ActiveOrder = Hold
+                            ActiveInteraction = None
+                            IsSprinting = false }
+                    Map.add actorId updated soldiers,
+                    Map.add fixture.Id { fixture with State = BurningThermite Sabotage.ThermiteBurnSeconds } fixtures,
+                    ThermiteStarted(actorId, fixture.Id, fixture.Position) :: revEvents
             | _ -> soldiers, fixtures, revEvents
         | _ -> soldiers, fixtures, revEvents
 
@@ -151,13 +159,15 @@ module SabotageFixtures =
                         let f2, ev2 = tick dt f ev
                         Map.add id f2 acc, ev2)
                     (Map.empty, [])
+            let isHeadworksGateLocked =
+                ParishIds.isParishSiteId state.SiteId && not state.ParishModifiers.IsHeadworksVulnerable
             let soldiers, fixtures, revEvents =
                 commands
                 |> List.fold
                     (fun (s, f, ev) command ->
                         match command with
-                        | UseKitItemAt(actorId, key, target) when Loadout.isPe8KitKey key -> tryPlant actorId target s f ev
-                        | UseKitItemAt(actorId, key, target) when Loadout.isThermiteKitKey key -> tryThermite actorId target s f ev
+                        | UseKitItemAt(actorId, key, target) when Loadout.isPe8KitKey key -> tryPlant isHeadworksGateLocked actorId target s f ev
+                        | UseKitItemAt(actorId, key, target) when Loadout.isThermiteKitKey key -> tryThermite isHeadworksGateLocked actorId target s f ev
                         | _ -> s, f, ev)
                     (state.Soldiers, ticked, revTickEvents)
             { state with

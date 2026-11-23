@@ -247,11 +247,11 @@ let ``Comms_Fuel_and_GarrisonHQ_sabotage_apply_35s_delay_4_man_slow_waves_and_si
     Assert.Equal(0, lowClampFolded.Parish.Value.GarrisonReserve)
 
 [<Fact>]
-let ``Zero_remaining_parish_troops_awards_OperationVictory_on_extraction_including_offmap_HQ_PE8_collapse`` () =
+let ``Zero_remaining_parish_troops_stays_active_with_intact_Headworks_while_vulnerable_Headworks_destruction_wins_parish`` () =
     let baseOp = Operation.createNewParishWithSeed 303u
     let mapDef = buildTenSentryParishMapDef Map.empty
 
-    // 1. GarrisonReserve > 0 after fold -> OperationActive (unless Day > 14)
+    // 1. GarrisonReserve > 0 after fold -> OperationActive
     let opPartial = { baseOp with Parish = Some { baseOp.Parish.Value with GarrisonReserve = 12 } }
     let raidPartial = Operation.beginRaidWithMap opPartial mapDef
     let killed5 =
@@ -266,18 +266,18 @@ let ``Zero_remaining_parish_troops_awards_OperationVictory_on_extraction_includi
     Assert.Equal(7, opAfterPartial.Parish.Value.GarrisonReserve)
     Assert.Equal(OperationOutcome.OperationActive, opAfterPartial.Outcome)
 
-    // 2. Eliminating all remaining enemies + extracting on Day 7 -> OperationVictory
+    // 2. Eliminating all remaining enemies + extracting on Day 7 while Headworks is intact -> stays OperationActive
     let opLastDay = { baseOp with Day = 7; Parish = Some { baseOp.Parish.Value with GarrisonReserve = 4 } }
     let raidLast = Operation.beginRaidWithMap opLastDay mapDef
     let allKilled = raidLast.Patrol |> Map.map (fun _ m -> { m with Hp = 0 })
-    let opWonElim =
+    let opZeroIntact =
         Operation.resolveRaid
             opLastDay
             { raidLast with HasSortieActivity = true; Patrol = allKilled; Outcome = Victory(allLivingSoldierIds raidLast, []) }
-    Assert.Equal(0, opWonElim.Parish.Value.GarrisonReserve)
-    Assert.Equal(OperationOutcome.OperationVictory, opWonElim.Outcome)
+    Assert.Equal(0, opZeroIntact.Parish.Value.GarrisonReserve)
+    Assert.Equal(OperationOutcome.OperationActive, opZeroIntact.Outcome)
 
-    // 3. Off-map DelayArmed PE8 on garrison-hq-dump collapsing <= 10 remnant to 0 -> OperationVictory
+    // 3. Off-map DelayArmed PE8 on vulnerable garrison-hq-dump collapsing <= 10 remnant to 0 -> OperationVictory
     let hqArmedFixture =
         NodeId "russian_garrison_poi:garrison-hq-dump",
         { Id = NodeId "russian_garrison_poi:garrison-hq-dump"
@@ -285,8 +285,19 @@ let ``Zero_remaining_parish_troops_awards_OperationVictory_on_extraction_includi
           Position = Vec3.create 0.0f 0.0f -60.0f
           Label = "HQ Dump"
           State = DelayArmed 25.0f }
-    let opRemnant = { baseOp with Parish = Some { baseOp.Parish.Value with GarrisonReserve = 10 } }
+    let heavyCommsId = baseOp.Parish.Value.SabotageGraph.Nodes.[SabotageNodeId "sys-heavy-comms"].WorldNodeId.Value
+    let heavyFuelId = baseOp.Parish.Value.SabotageGraph.Nodes.[SabotageNodeId "sys-heavy-fuel"].WorldNodeId.Value
+    let vulnerableGraph =
+        SabotageGraph.applyRaidOutcome Set.empty (Set.ofList [ heavyCommsId; heavyFuelId ]) false baseOp.Parish.Value.SabotageGraph
+    let opRemnant =
+        { baseOp with
+            Parish =
+                Some
+                    { baseOp.Parish.Value with
+                        GarrisonReserve = 10
+                        SabotageGraph = vulnerableGraph } }
     let raidRemnant = Operation.beginRaidWithMap opRemnant (buildTenSentryParishMapDef (Map.ofList [ hqArmedFixture ]))
+    Assert.True(raidRemnant.ParishModifiers.IsHeadworksVulnerable)
     let opWonHqCollapse =
         Operation.resolveRaid
             opRemnant

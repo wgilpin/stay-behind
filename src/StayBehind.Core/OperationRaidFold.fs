@@ -343,6 +343,7 @@ module OperationRaidFold =
             IsRelaySabotaged = op.Parish |> Option.map (fun p -> p.IsRelaySabotaged) |> Option.defaultValue false
             IsFuelSabotaged = op.Parish |> Option.map (fun p -> p.IsFuelSabotaged) |> Option.defaultValue false
             IsGarrisonHqSabotaged = op.Parish |> Option.map (fun p -> p.IsGarrisonHqSabotaged) |> Option.defaultValue false
+            ParishModifiers = ParishFold.projectModifiers op
             NightMinutes = op.Parish |> Option.map (fun p -> NightClock.clampNightMinutes p.NightMinutes) |> Option.defaultValue 0.0f
             ParishAlert = Math.Clamp(op.ParishAlert, 0, 100) }
 
@@ -466,7 +467,7 @@ module OperationRaidFold =
                             | None -> false)
                     let parishVictory =
                         match nextParish with
-                        | Some p -> p.GarrisonReserve <= 0 && not allDead && hasLivingExtracted
+                        | Some p -> ParishFold.isParishHeadworksVictory raid p && not allDead && hasLivingExtracted
                         | None -> false
                     let finalFolded =
                         if parishVictory then

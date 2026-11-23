@@ -381,6 +381,7 @@ type SimulationState =
       IsRelaySabotaged: bool
       IsFuelSabotaged: bool
       IsGarrisonHqSabotaged: bool
+      ParishModifiers: ParishRuntimeModifiers
       NightMinutes: float32
       Outcome: MissionOutcome }
 
@@ -454,6 +455,7 @@ type SimEvent =
     | ThermiteStarted of actorId: ActorId * fixtureId: NodeId * position: Vec3
     | FixtureDestroyed of fixtureId: NodeId * position: Vec3 * isBlast: bool
     | RadioCallStarted of actorId: ActorId * position: Vec3
+    | HeadworksGateBlocked of actorId: ActorId * fixtureId: NodeId * position: Vec3
 
 type SoldierSpawnConfig =
     { Id: ActorId

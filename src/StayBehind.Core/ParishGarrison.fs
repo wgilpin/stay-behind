@@ -14,7 +14,7 @@ module ParishGarrison =
         [| "garrison-fuel-depot"; "farm-vehicle" |]
 
     let private HqFixtureIds =
-        [| "garrison-hq-dump" |]
+        [| "garrison-hq-dump"; "headworks-core" |]
 
     let matchesFixtureId (expectedLocalId: string) (nodeId: NodeId) : bool =
         let raw = NodeId.value nodeId
@@ -26,11 +26,17 @@ module ParishGarrison =
     let matchesAnyLocalId (expectedIds: string[]) (nodeId: NodeId) : bool =
         expectedIds |> Array.exists (fun expected -> matchesFixtureId expected nodeId)
 
+    let isHeadworksFixtureId (nodeId: NodeId) : bool =
+        matchesAnyLocalId HqFixtureIds nodeId
+
     let isWreckedState (fstate: TacticalFixtureState) : bool =
         match fstate with
         | DestroyedSilent
         | DestroyedBlast -> true
         | _ -> false
+
+    let hasWreckedHqFixtureState (fixtureStates: Map<NodeId, TacticalFixtureState>) : bool =
+        fixtureStates |> Map.exists (fun id s -> isHeadworksFixtureId id && isWreckedState s)
 
     let isCommsSabotagedState (nodeId: NodeId) (fstate: TacticalFixtureState) : bool =
         if matchesFixtureId Sabotage.RelayMastPe8FixtureId nodeId then

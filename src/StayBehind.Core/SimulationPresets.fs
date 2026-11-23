@@ -459,6 +459,7 @@ module internal SimulationPresets =
           IsRelaySabotaged = false
           IsFuelSabotaged = false
           IsGarrisonHqSabotaged = false
+          ParishModifiers = ParishRuntimeModifiers.empty
           NightMinutes = 0.0f
           Outcome = InProgress }
 

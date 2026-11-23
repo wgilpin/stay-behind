@@ -23,7 +23,7 @@ Updated: 2026-11-23
 
 - [ ] 01-graph-and-gate — in progress
   - [x] epic-01-seeded-dag-clock — merged 2026-11-23
-  - [ ] epic-02-headworks-gate-victory — pending
+  - [x] epic-02-headworks-gate-victory — reviewed 2026-11-23
   - [ ] epic-03-graph-interop-hud — pending
 
 - [ ] 02-hardening-and-couplings — pending
