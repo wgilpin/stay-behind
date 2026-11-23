@@ -33,6 +33,7 @@ type SimEventKind =
     | ThermiteStarted = 27
     | FixtureDestroyed = 28
     | RadioCallStarted = 29
+    | HeadworksGateBlocked = 30
 
 type TacticalFixtureStateKind =
     | Locked = 0

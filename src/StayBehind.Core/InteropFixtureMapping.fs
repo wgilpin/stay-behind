@@ -42,4 +42,14 @@ module internal InteropFixtureMapping =
         | FixtureDestroyed(fixtureId, pos, isBlast) ->
             let tier = if isBlast then AcousticTier.LoudUnsuppressed else AcousticTier.MeleeSilent
             make SimEventKind.FixtureDestroyed "" (NodeId.value fixtureId) pos tier
+        | HeadworksGateBlocked(actorId, fixtureId, pos) ->
+            { Kind = SimEventKind.HeadworksGateBlocked
+              ActorId = ActorId.value actorId
+              TargetId = NodeId.value fixtureId
+              Position = pos
+              TargetPosition = pos
+              Hit = false
+              Damage = 0
+              RemainingHp = 0
+              AcousticTier = AcousticTier.MeleeSilent }
         | _ -> invalidArg "ev" "Not a sabotage event."

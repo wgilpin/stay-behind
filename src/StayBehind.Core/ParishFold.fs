@@ -140,6 +140,43 @@ module ParishFold =
                 Map.add stashId stashNode updatedExisting
             | _ -> updatedExisting
 
+    let projectModifiers (op: OperationState) : ParishRuntimeModifiers =
+        match op.Parish with
+        | Some parish -> SabotageGraph.projectRuntimeModifiers parish.SabotageGraph parish.SectorHardening
+        | None -> ParishRuntimeModifiers.empty
+
+    let isParishHeadworksVictory (raid: SimulationState) (nextParish: ParishSectorState) : bool =
+        raid.ParishModifiers.IsHeadworksVulnerable && SabotageGraph.isCrownJewelPrepared nextParish.SabotageGraph
+
+    let private collectLeverageFromRaid
+        (raid: SimulationState)
+        (parish: ParishSectorState)
+        (hasLivingSurvivors: bool)
+        : Set<SabotageNodeId> =
+        if not hasLivingSurvivors then
+            Set.empty
+        else
+            raid.ParishModifiers.ActiveLeveragePickups
+            |> Map.fold
+                (fun acc worldNodeId sabNodeId ->
+                    match Map.tryFind worldNodeId raid.LootNodes with
+                    | Some raidNode ->
+                        let wasCollected =
+                            List.isEmpty raidNode.Contents
+                            || match Map.tryFind worldNodeId parish.PersistentContainers with
+                               | Some prevNode -> raidNode.Contents <> prevNode.Contents
+                               | None -> false
+                        if wasCollected then Set.add sabNodeId acc else acc
+                    | None -> acc)
+                Set.empty
+
+    let private collectSabotagedFixtures (foldedFixtureStates: Map<NodeId, TacticalFixtureState>) : Set<NodeId> =
+        foldedFixtureStates
+        |> Map.fold
+            (fun acc nodeId fstate ->
+                if ParishGarrison.isWreckedState fstate then Set.add nodeId acc else acc)
+            Set.empty
+
     let foldParishAfterRaid
         (op: OperationState)
         (raid: SimulationState)
@@ -154,6 +191,29 @@ module ParishFold =
         let nextNightMinutes =
             if isUntouchedScrub then parish.NightMinutes
             else NightClock.addTurnaround raid.NightMinutes
+        let hasLivingSurvivors =
+            not isUntouchedScrub
+            && match raid.Outcome with
+               | Victory(extracted, _) -> not (List.isEmpty extracted)
+               | RetreatedMapEdge(survivors, _)
+               | ScatteredByQrf(survivors, _) -> not (List.isEmpty survivors)
+               | _ -> false
+        let isLivingExtraction =
+            not isUntouchedScrub
+            && match raid.Outcome with
+               | Victory(extracted, _) -> not (List.isEmpty extracted)
+               | _ -> false
+        let nextGraph =
+            if isUntouchedScrub || raid.Outcome = InProgress then
+                parish.SabotageGraph
+            else
+                let collectedLeverage = collectLeverageFromRaid raid parish hasLivingSurvivors
+                let sabotagedFixtures = collectSabotagedFixtures nextFixtureStates
+                let headworksDestroyed =
+                    isLivingExtraction
+                    && raid.ParishModifiers.IsHeadworksVulnerable
+                    && ParishGarrison.hasWreckedHqFixtureState nextFixtureStates
+                SabotageGraph.applyRaidOutcome collectedLeverage sabotagedFixtures headworksDestroyed parish.SabotageGraph
         { parish with
             GarrisonReserve = nextReserve
             IsRelaySabotaged = nextRelay
@@ -165,4 +225,5 @@ module ParishFold =
             DiscoveredOccupationIds = Set.union parish.DiscoveredOccupationIds raid.DiscoveredOccupationIds
             NightMinutes = nextNightMinutes
             KilledPatrolIdsTonight = nextKilledIds
-            ClearedPoiIdsTonight = nextClearedPois }
+            ClearedPoiIdsTonight = nextClearedPois
+            SabotageGraph = nextGraph }

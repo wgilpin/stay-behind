@@ -120,6 +120,7 @@
     <Compile Include="LocalAmbushAndHuddleTests.fs" />
     <Compile Include="ProceduralWallAndHedgerowTests.fs" />
     <Compile Include="SabotageGraphCoreTests.fs" />
+    <Compile Include="HeadworksGateAndVictoryTests.fs" />
   </ItemGroup>
 
   <ItemGroup>
