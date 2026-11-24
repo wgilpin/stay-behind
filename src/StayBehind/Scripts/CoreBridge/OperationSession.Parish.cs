@@ -235,4 +235,100 @@ public partial class OperationSession
             ["vhf_lure_consumed"] = graph.VhfLureConsumed,
         };
     }
+
+    public bool StartLegacyOperationForTest()
+    {
+        _coordinator.StartNewLegacyOperation();
+        NotifyChanged();
+        return !IsParishOperation;
+    }
+
+    public bool FoldParishRaidCollectingNodeForTest(string leverageNodeId)
+    {
+        if (!IsParishOperation || !IsOperationActive)
+        {
+            return false;
+        }
+
+        string worldNodeId = "";
+        if (!string.IsNullOrWhiteSpace(leverageNodeId))
+        {
+            var graph = GetSabotageGraphSnapshot();
+            if (graph.Nodes != null)
+            {
+                for (int i = 0; i < graph.Nodes.Length; i++)
+                {
+                    if (string.Equals(graph.Nodes[i].Id, leverageNodeId, System.StringComparison.Ordinal))
+                    {
+                        worldNodeId = graph.Nodes[i].WorldNodeId ?? "";
+                        break;
+                    }
+                }
+            }
+
+            if (string.IsNullOrWhiteSpace(worldNodeId))
+            {
+                return false;
+            }
+        }
+
+        var spawnPos = new Vec3(0.0f, 0.0f, 90.0f);
+        var zeroVec = new Vec3(0.0f, 0.0f, 0.0f);
+        var lootAnchors = string.IsNullOrWhiteSpace(worldNodeId)
+            ? System.Array.Empty<LootAnchorDto>()
+            : new[] { new LootAnchorDto(worldNodeId, spawnPos) };
+        var squadSpawns = new[]
+        {
+            new SoldierSpawnDto("soldier-1", spawnPos),
+            new SoldierSpawnDto("soldier-2", new Vec3(1.5f, 0.0f, 90.0f))
+        };
+        var mapDef = new RaidMapDefinitionDto(
+            ParishIds.ParishSectorSiteId,
+            ParishGenerator.ParishBounds,
+            new BaseEntranceZone(spawnPos, 4.5f, true),
+            squadSpawns,
+            System.Array.Empty<PatrolAiSpawnDto>(),
+            System.Array.Empty<PatrolAiSpawnDto>(),
+            System.Array.Empty<PatrolAiSpawnDto>(),
+            false,
+            zeroVec,
+            System.Array.Empty<Vec3>(),
+            new[] { new Vec3(88.0f, 0.0f, 0.0f) },
+            lootAnchors,
+            false,
+            zeroVec,
+            System.Array.Empty<TacticalFixtureAnchorDto>(),
+            false,
+            zeroVec);
+
+        var raid = Interop.BeginRaidWithMap(CurrentOperation, mapDef);
+        var emptySensors = new SensorSnapshotDto(System.Array.Empty<NavSteerEntryDto>(), System.Array.Empty<SightlineEntryDto>());
+        if (!string.IsNullOrWhiteSpace(worldNodeId))
+        {
+            raid = Interop.Step(raid, 0.25f, new[] { PlayerCommandDto.Interact("soldier-1", worldNodeId) }, emptySensors).State;
+            for (int step = 0; step < 20 && !raid.HasSortieActivity; step++)
+            {
+                raid = Interop.Step(raid, 0.25f, System.Array.Empty<PlayerCommandDto>(), emptySensors).State;
+            }
+        }
+        else
+        {
+            raid = Interop.Step(raid, 0.25f, new[] { PlayerCommandDto.UseKitItemAt("soldier-1", "smoke", new Vec3(1.0f, 0.0f, 90.0f)) }, emptySensors).State;
+            raid = Interop.Step(raid, 0.25f, System.Array.Empty<PlayerCommandDto>(), emptySensors).State;
+        }
+
+        raid = Interop.Step(raid, 0.25f, new[] { PlayerCommandDto.ExtractSquad() }, emptySensors).State;
+        for (int step = 0; step < 8 && Interop.ToSnapshot(raid).Outcome == MissionOutcomeKind.InProgress; step++)
+        {
+            raid = Interop.Step(raid, 0.25f, System.Array.Empty<PlayerCommandDto>(), emptySensors).State;
+        }
+
+        if (Interop.ToSnapshot(raid).Outcome == MissionOutcomeKind.InProgress)
+        {
+            return false;
+        }
+
+        ResolveRaid(raid);
+        return true;
+    }
 }

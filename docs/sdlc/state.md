@@ -34,7 +34,7 @@ Updated: 2026-11-24
 - [ ] 03-corkboard-and-lure — in progress
   - [x] epic-01-vhf-lure-core-interop — merged 2026-11-24
   - [x] epic-02-corkboard-layout-model — merged 2026-11-24
-  - [ ] epic-03-hideout-corkboard-ui — pending
+  - [x] epic-03-hideout-corkboard-ui — reviewed 2026-11-24
 
 - [ ] 04-dormant-prep — pending
 
