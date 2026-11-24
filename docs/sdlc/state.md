@@ -1,7 +1,7 @@
 # SDLC state
 
 Project: Stay-Behind UK (Slice 3: Causal Sabotage Graph, OB Corkboard & Sector Alert-Hardening)
-Updated: 2026-11-23
+Updated: 2026-11-24
 
 ## Stack
 
@@ -31,7 +31,10 @@ Updated: 2026-11-23
   - [x] epic-02-buddy-pairs-floodlights-couplings — merged 2026-11-23
   - [x] epic-03-world-mutations-headless — merged 2026-11-23
 
-- [ ] 03-corkboard-and-lure — pending
+- [ ] 03-corkboard-and-lure — in progress
+  - [ ] epic-01-vhf-lure-core-interop — pending
+  - [ ] epic-02-corkboard-layout-model — pending
+  - [ ] epic-03-hideout-corkboard-ui — pending
 
 - [ ] 04-dormant-prep — pending
 
