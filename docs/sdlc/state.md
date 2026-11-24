@@ -37,7 +37,7 @@ Updated: 2026-11-24
   - [x] epic-03-hideout-corkboard-ui — merged 2026-11-24
 
 - [ ] 04-dormant-prep — in progress
-  - [ ] epic-01-dormant-prep-core-fold — pending
+  - [x] epic-01-dormant-prep-core-fold — reviewed 2026-11-24
   - [ ] epic-02-dormant-prep-bridge-corkboard — pending
   - [ ] epic-03-campaign-e2e-verification — pending
 

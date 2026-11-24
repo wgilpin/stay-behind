@@ -43,7 +43,10 @@ module SabotageFixtures =
         |> Map.exists (fun _ f -> isMast f && f.State = Intact)
         && state.Soldiers |> Map.exists (fun _ s -> s.Hp > 0 && s.Loadout.DelayPe8Charges > 0)
 
-    let private tryPlant
+    let private tryStageOrArm
+        (requiredKind: TacticalFixtureKind)
+        (isThermite: bool)
+        (isDormant: bool)
         (isHeadworksGateLocked: bool)
         (actorId: ActorId)
         (target: Vec3)
@@ -52,14 +55,16 @@ module SabotageFixtures =
         (revEvents: SimEvent list)
         : Map<ActorId, SoldierState> * Map<NodeId, TacticalFixture> * SimEvent list =
         match Map.tryFind actorId soldiers with
-        | Some soldier when soldier.Hp > 0 && soldier.Loadout.DelayPe8Charges > 0 ->
+        | Some soldier when
+            soldier.Hp > 0
+            && (if isThermite then soldier.Loadout.ThermiteCharges > 0 else soldier.Loadout.DelayPe8Charges > 0) ->
             let flatTarget = Vec3.flattenXZ target
             let candidate =
                 fixtures
                 |> Map.toSeq
                 |> Seq.map snd
                 |> Seq.filter (fun f ->
-                    f.Kind = TacticalFixtureKind.ExteriorPe8Target
+                    f.Kind = requiredKind
                     && f.State = Intact
                     && Vec3.distance (Vec3.flattenXZ f.Position) flatTarget <= TargetSnapRadiusMeters)
                 |> Seq.sortBy (fun f -> Vec3.distance (Vec3.flattenXZ f.Position) flatTarget)
@@ -69,54 +74,62 @@ module SabotageFixtures =
                 if isHeadworksGateLocked && ParishGarrison.isHeadworksFixtureId fixture.Id then
                     soldiers, fixtures, HeadworksGateBlocked(actorId, fixture.Id, fixture.Position) :: revEvents
                 else
+                    let nextLoadout =
+                        if isThermite then
+                            { soldier.Loadout with ThermiteCharges = soldier.Loadout.ThermiteCharges - 1 }
+                        else
+                            { soldier.Loadout with DelayPe8Charges = soldier.Loadout.DelayPe8Charges - 1 }
                     let updated =
                         { soldier with
-                            Loadout = { soldier.Loadout with DelayPe8Charges = soldier.Loadout.DelayPe8Charges - 1 }
+                            Loadout = nextLoadout
                             ActiveOrder = Hold
                             ActiveInteraction = None
                             IsSprinting = false }
+                    let nextState =
+                        match isThermite, isDormant with
+                        | false, false -> DelayArmed Sabotage.Pe8DelaySeconds
+                        | false, true -> DormantPe8
+                        | true, false -> BurningThermite Sabotage.ThermiteBurnSeconds
+                        | true, true -> DormantThermite
+                    let ev =
+                        if isDormant then DormantChargeStaged(actorId, fixture.Id, fixture.Position, isThermite)
+                        elif isThermite then ThermiteStarted(actorId, fixture.Id, fixture.Position)
+                        else Pe8Armed(actorId, fixture.Id, fixture.Position)
                     Map.add actorId updated soldiers,
-                    Map.add fixture.Id { fixture with State = DelayArmed Sabotage.Pe8DelaySeconds } fixtures,
-                    Pe8Armed(actorId, fixture.Id, fixture.Position) :: revEvents
+                    Map.add fixture.Id { fixture with State = nextState } fixtures,
+                    ev :: revEvents
             | _ -> soldiers, fixtures, revEvents
         | _ -> soldiers, fixtures, revEvents
 
-    let private tryThermite
+    let private tryDetonateDormant
         (isHeadworksGateLocked: bool)
         (actorId: ActorId)
-        (target: Vec3)
         (soldiers: Map<ActorId, SoldierState>)
         (fixtures: Map<NodeId, TacticalFixture>)
         (revEvents: SimEvent list)
         : Map<ActorId, SoldierState> * Map<NodeId, TacticalFixture> * SimEvent list =
         match Map.tryFind actorId soldiers with
-        | Some soldier when soldier.Hp > 0 && soldier.Loadout.ThermiteCharges > 0 ->
-            let flatTarget = Vec3.flattenXZ target
-            let candidate =
+        | Some soldier when soldier.Hp > 0 ->
+            let nextFixtures, nextEvents =
                 fixtures
-                |> Map.toSeq
-                |> Seq.map snd
-                |> Seq.filter (fun f ->
-                    f.Kind = TacticalFixtureKind.InteriorThermiteTarget
-                    && f.State = Intact
-                    && Vec3.distance (Vec3.flattenXZ f.Position) flatTarget <= TargetSnapRadiusMeters)
-                |> Seq.sortBy (fun f -> Vec3.distance (Vec3.flattenXZ f.Position) flatTarget)
-                |> Seq.tryHead
-            match candidate with
-            | Some fixture when Vec3.distance (Vec3.flattenXZ fixture.Position) (Vec3.flattenXZ soldier.Position) <= Sabotage.PlantRangeMeters + 1e-3f ->
-                if isHeadworksGateLocked && ParishGarrison.isHeadworksFixtureId fixture.Id then
-                    soldiers, fixtures, HeadworksGateBlocked(actorId, fixture.Id, fixture.Position) :: revEvents
-                else
-                    let updated =
-                        { soldier with
-                            Loadout = { soldier.Loadout with ThermiteCharges = soldier.Loadout.ThermiteCharges - 1 }
-                            ActiveOrder = Hold
-                            ActiveInteraction = None
-                            IsSprinting = false }
-                    Map.add actorId updated soldiers,
-                    Map.add fixture.Id { fixture with State = BurningThermite Sabotage.ThermiteBurnSeconds } fixtures,
-                    ThermiteStarted(actorId, fixture.Id, fixture.Position) :: revEvents
-            | _ -> soldiers, fixtures, revEvents
+                |> Map.fold
+                    (fun (accFixtures, accEv) id fixture ->
+                        match fixture.State with
+                        | DormantPe8 ->
+                            if isHeadworksGateLocked && ParishGarrison.isHeadworksFixtureId id then
+                                Map.add id fixture accFixtures, HeadworksGateBlocked(actorId, id, fixture.Position) :: accEv
+                            else
+                                Map.add id { fixture with State = DelayArmed Sabotage.Pe8DelaySeconds } accFixtures,
+                                Pe8Armed(actorId, id, fixture.Position) :: accEv
+                        | DormantThermite ->
+                            if isHeadworksGateLocked && ParishGarrison.isHeadworksFixtureId id then
+                                Map.add id fixture accFixtures, HeadworksGateBlocked(actorId, id, fixture.Position) :: accEv
+                            else
+                                Map.add id { fixture with State = BurningThermite Sabotage.ThermiteBurnSeconds } accFixtures,
+                                ThermiteStarted(actorId, id, fixture.Position) :: accEv
+                        | _ -> Map.add id fixture accFixtures, accEv)
+                    (Map.empty, revEvents)
+            soldiers, nextFixtures, nextEvents
         | _ -> soldiers, fixtures, revEvents
 
     let private tick (dt: float32) (fixture: TacticalFixture) (revEvents: SimEvent list) : TacticalFixture * SimEvent list =
@@ -135,7 +148,7 @@ module SabotageFixtures =
                 { fixture with State = BurningThermite next }, revEvents
         | _ -> fixture, revEvents
 
-    /// Ticks fuses and burns armed before this step, then applies `pe8` and `thermite` plants (new fuses start at full length).
+    /// Ticks fuses and burns armed before this step, then applies `pe8`, `thermite`, `dormant_*`, and `detonate_dormant` commands.
     /// Returns reversed events.
     let step
         (state: SimulationState)
@@ -145,7 +158,13 @@ module SabotageFixtures =
         let hasPlant =
             commands
             |> List.exists (function
-                | UseKitItemAt(_, key, _) -> Loadout.isPe8KitKey key || Loadout.isThermiteKitKey key
+                | UseKitItemAt(_, key, _) ->
+                    Loadout.isPe8KitKey key
+                    || Loadout.isThermiteKitKey key
+                    || Loadout.isDormantPe8KitKey key
+                    || Loadout.isDormantThermiteKitKey key
+                    || Loadout.isDetonateDormantKitKey key
+                | UseKitItem(_, key) -> Loadout.isDetonateDormantKitKey key
                 | _ -> false)
         let hasArmed =
             state.TacticalFixtures |> Map.exists (fun _ f -> match f.State with DelayArmed _ | BurningThermite _ -> true | _ -> false)
@@ -166,8 +185,17 @@ module SabotageFixtures =
                 |> List.fold
                     (fun (s, f, ev) command ->
                         match command with
-                        | UseKitItemAt(actorId, key, target) when Loadout.isPe8KitKey key -> tryPlant isHeadworksGateLocked actorId target s f ev
-                        | UseKitItemAt(actorId, key, target) when Loadout.isThermiteKitKey key -> tryThermite isHeadworksGateLocked actorId target s f ev
+                        | UseKitItemAt(actorId, key, target) when Loadout.isPe8KitKey key ->
+                            tryStageOrArm TacticalFixtureKind.ExteriorPe8Target false false isHeadworksGateLocked actorId target s f ev
+                        | UseKitItemAt(actorId, key, target) when Loadout.isThermiteKitKey key ->
+                            tryStageOrArm TacticalFixtureKind.InteriorThermiteTarget true false isHeadworksGateLocked actorId target s f ev
+                        | UseKitItemAt(actorId, key, target) when Loadout.isDormantPe8KitKey key ->
+                            tryStageOrArm TacticalFixtureKind.ExteriorPe8Target false true isHeadworksGateLocked actorId target s f ev
+                        | UseKitItemAt(actorId, key, target) when Loadout.isDormantThermiteKitKey key ->
+                            tryStageOrArm TacticalFixtureKind.InteriorThermiteTarget true true isHeadworksGateLocked actorId target s f ev
+                        | UseKitItem(actorId, key)
+                        | UseKitItemAt(actorId, key, _) when Loadout.isDetonateDormantKitKey key ->
+                            tryDetonateDormant isHeadworksGateLocked actorId s f ev
                         | _ -> s, f, ev)
                     (state.Soldiers, ticked, revTickEvents)
             { state with

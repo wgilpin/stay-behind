@@ -62,6 +62,8 @@ module ParishFold =
     let private persistedFixtureState (resolveArmed: bool) (fixture: TacticalFixture) : TacticalFixtureState option =
         match fixture.State with
         | TacticalFixtureState.Open -> Some TacticalFixtureState.Open
+        | TacticalFixtureState.DormantPe8 -> Some TacticalFixtureState.DormantPe8
+        | TacticalFixtureState.DormantThermite -> Some TacticalFixtureState.DormantThermite
         | TacticalFixtureState.DestroyedSilent -> Some TacticalFixtureState.DestroyedSilent
         | TacticalFixtureState.DestroyedBlast -> Some TacticalFixtureState.DestroyedBlast
         | TacticalFixtureState.DelayArmed _ when resolveArmed -> Some TacticalFixtureState.DestroyedBlast
@@ -184,59 +186,56 @@ module ParishFold =
         (parish: ParishSectorState)
         : ParishSectorState =
         let isUntouchedScrub = raid.IsSortieScrubbed && SortieResolution.isUntouchedSortie raid
-        let nextFixtureStates = foldFixtureStates raid parish.FixtureStates
-        let nextReserve, nextRelay, nextFuel, nextHq =
-            ParishGarrison.foldGarrisonAfterRaid parish raid nextFixtureStates isUntouchedScrub
-        let nextKilledIds, nextClearedPois =
-            ParishGarrison.foldTonightPatrolAttrition parish raid isUntouchedScrub
-        let nextNightMinutes =
-            if isUntouchedScrub then parish.NightMinutes
-            else NightClock.addTurnaround raid.NightMinutes
-        let hasLivingSurvivors =
-            not isUntouchedScrub
-            && match raid.Outcome with
-               | Victory(extracted, _) -> not (List.isEmpty extracted)
-               | RetreatedMapEdge(survivors, _)
-               | ScatteredByQrf(survivors, _) -> not (List.isEmpty survivors)
-               | _ -> false
-        let isLivingExtraction =
-            not isUntouchedScrub
-            && match raid.Outcome with
-               | Victory(extracted, _) -> not (List.isEmpty extracted)
-               | _ -> false
-        let nextHardening =
-            ParishAlertHardening.foldIncidents op.Day parish raid nextFixtureStates isUntouchedScrub
-        let foldedGraph =
-            if isUntouchedScrub || raid.Outcome = InProgress then
-                parish.SabotageGraph
-            else
-                let collectedLeverage = collectLeverageFromRaid raid parish hasLivingSurvivors
-                let baseSabotagedFixtures = collectSabotagedFixtures nextFixtureStates
-                let sabotagedFixtures =
-                    if nextRelay then Set.add Logistics.CommsRelayNodeId baseSabotagedFixtures
-                    else baseSabotagedFixtures
-                let headworksDestroyed =
-                    isLivingExtraction
-                    && raid.ParishModifiers.IsHeadworksVulnerable
-                    && ParishGarrison.hasWreckedHqFixtureState nextFixtureStates
-                SabotageGraph.applyRaidOutcome collectedLeverage sabotagedFixtures headworksDestroyed parish.SabotageGraph
+        if isUntouchedScrub || raid.Outcome = InProgress then
+            parish
+        else
+            let foldedFixtureStates = foldFixtureStates raid parish.FixtureStates
+            let foldedFieldStashes = foldFieldStashes op raid parish
+            let incidentPois = ParishAlertHardening.incidentPoisForRaid parish raid foldedFixtureStates
+            let nextFixtureStates, nextFieldStashes, nextDormantPrep =
+                ParishDormantPrep.foldDormantPrep op.Day parish raid incidentPois foldedFixtureStates foldedFieldStashes
+            let nextReserve, nextRelay, nextFuel, nextHq =
+                ParishGarrison.foldGarrisonAfterRaid parish raid foldedFixtureStates isUntouchedScrub
+            let nextKilledIds, nextClearedPois =
+                ParishGarrison.foldTonightPatrolAttrition parish raid isUntouchedScrub
+            let nextNightMinutes = NightClock.addTurnaround raid.NightMinutes
+            let hasLivingSurvivors =
+                match raid.Outcome with
+                | Victory(extracted, _) -> not (List.isEmpty extracted)
+                | RetreatedMapEdge(survivors, _)
+                | ScatteredByQrf(survivors, _) -> not (List.isEmpty survivors)
+                | _ -> false
+            let isLivingExtraction =
+                match raid.Outcome with
+                | Victory(extracted, _) -> not (List.isEmpty extracted)
+                | _ -> false
+            let nextHardening =
+                ParishAlertHardening.foldIncidents op.Day parish raid foldedFixtureStates isUntouchedScrub
+            let collectedLeverage = collectLeverageFromRaid raid parish hasLivingSurvivors
+            let baseSabotagedFixtures = collectSabotagedFixtures nextFixtureStates
+            let sabotagedFixtures =
+                if nextRelay then Set.add Logistics.CommsRelayNodeId baseSabotagedFixtures
+                else baseSabotagedFixtures
+            let headworksDestroyed =
+                isLivingExtraction
+                && raid.ParishModifiers.IsHeadworksVulnerable
+                && ParishGarrison.hasWreckedHqFixtureState nextFixtureStates
+            let graphWithDormant = { parish.SabotageGraph with DormantPrepByPoi = nextDormantPrep }
+            let foldedGraph =
+                SabotageGraph.applyRaidOutcome collectedLeverage sabotagedFixtures headworksDestroyed graphWithDormant
                 |> SabotageGraph.consumeVhfLureIfActive raid.ParishModifiers.VhfLureActiveTonight
-        let nextGraph =
-            if isUntouchedScrub || raid.Outcome = InProgress then
-                foldedGraph
-            else
-                ParishAlertHardening.burnCompromisedLeads nextHardening foldedGraph
-        { parish with
-            GarrisonReserve = nextReserve
-            IsRelaySabotaged = nextRelay
-            IsFuelSabotaged = nextFuel
-            IsGarrisonHqSabotaged = nextHq
-            PersistentContainers = foldContainers raid parish
-            FieldStashes = foldFieldStashes op raid parish
-            FixtureStates = nextFixtureStates
-            DiscoveredOccupationIds = Set.union parish.DiscoveredOccupationIds raid.DiscoveredOccupationIds
-            NightMinutes = nextNightMinutes
-            KilledPatrolIdsTonight = nextKilledIds
-            ClearedPoiIdsTonight = nextClearedPois
-            SabotageGraph = nextGraph
-            SectorHardening = nextHardening }
+            let nextGraph = ParishAlertHardening.burnCompromisedLeads nextHardening foldedGraph
+            { parish with
+                GarrisonReserve = nextReserve
+                IsRelaySabotaged = nextRelay
+                IsFuelSabotaged = nextFuel
+                IsGarrisonHqSabotaged = nextHq
+                PersistentContainers = foldContainers raid parish
+                FieldStashes = nextFieldStashes
+                FixtureStates = nextFixtureStates
+                DiscoveredOccupationIds = Set.union parish.DiscoveredOccupationIds raid.DiscoveredOccupationIds
+                NightMinutes = nextNightMinutes
+                KilledPatrolIdsTonight = nextKilledIds
+                ClearedPoiIdsTonight = nextClearedPois
+                SabotageGraph = nextGraph
+                SectorHardening = nextHardening }

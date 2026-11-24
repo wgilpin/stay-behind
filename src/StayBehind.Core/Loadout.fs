@@ -259,6 +259,12 @@ module Loadout =
 
     let isThermiteKitKey (itemKey: string) : bool = matchesKey "thermite" itemKey
 
+    let isDormantPe8KitKey (itemKey: string) : bool = matchesKey "dormant_pe8" itemKey
+
+    let isDormantThermiteKitKey (itemKey: string) : bool = matchesKey "dormant_thermite" itemKey
+
+    let isDetonateDormantKitKey (itemKey: string) : bool = matchesKey "detonate_dormant" itemKey
+
     /// Kit keys routed as `UseKitItemAt` (need a world target).
     let isPositionedKitKey (itemKey: string) : bool =
         isSmokeKitKey itemKey
@@ -266,6 +272,8 @@ module Loadout =
         || isClaymoreCommandKitKey itemKey
         || isPe8KitKey itemKey
         || isThermiteKitKey itemKey
+        || isDormantPe8KitKey itemKey
+        || isDormantThermiteKitKey itemKey
 
     let tryResolveWeaponSlotSwitch (loadout: SoldierLoadout) (itemKey: string) : ActiveWeaponSlot option =
         match tryParseUseKitWeaponSlot itemKey with

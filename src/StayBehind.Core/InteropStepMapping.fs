@@ -144,7 +144,8 @@ module internal InteropStepMapping =
         | Pe8Armed _
         | ThermiteStarted _
         | FixtureDestroyed _
-        | HeadworksGateBlocked _ -> InteropFixtureMapping.toSabotageEventDto ev
+        | HeadworksGateBlocked _
+        | DormantChargeStaged _ -> InteropFixtureMapping.toSabotageEventDto ev
         | RadioCallStarted(actorId, pos) ->
             makeEventDto SimEventKind.RadioCallStarted (ActorId.value actorId) "" pos pos true 0 0 AcousticTier.LoudUnsuppressed
 
