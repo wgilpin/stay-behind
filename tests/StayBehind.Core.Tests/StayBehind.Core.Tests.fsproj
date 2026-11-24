@@ -129,6 +129,7 @@
     <Compile Include="CorkboardLayoutModelTests.fs" />
     <Compile Include="ParishCorkboardUiTests.fs" />
     <Compile Include="ParishDormantPrepTests.fs" />
+    <Compile Include="ParishDormantPrepUiAndBridgeTests.fs" />
   </ItemGroup>
 
   <ItemGroup>

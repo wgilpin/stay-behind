@@ -11,6 +11,9 @@ public partial class ParishSceneAssembler
     public const string HeadworksLouvreNodeName = "HeadworksExhaustLouvre";
     public const string GarrisonDumpStackNodePath = "russian_garrison_poi/GarrisonProps/GarrisonHqDumpStack";
 
+    public static string[] ResolvePersistedOpenBreachIds(CoreBridge.OperationSessionCoordinator coordinator) =>
+        coordinator?.OpenBreachIds ?? Array.Empty<string>();
+
     public void ApplyParishWorldMutations(
         NavigationRegion3D navigationRegion,
         ParishBlueprintDto blueprint,

@@ -29,6 +29,7 @@ public partial class ObCorkboardControl : Control
     public int CardCount => _layout?.Cards?.Length ?? 0;
     public int YarnCount => _layout?.Yarns?.Length ?? 0;
     public string CountdownSummary => _layout?.CountdownSummary ?? string.Empty;
+    public string GetIntelNote() => _inspector?.SummaryText ?? string.Empty;
 
     public override void _Ready()
     {
@@ -259,10 +260,15 @@ public partial class ObCorkboardControl : Control
     private static string FormatCardBadge(CorkboardCardLayout card)
     {
         string hardeningTag = card.HardeningLevel >= 2 ? "LOCK" : card.HardeningLevel == 1 ? "ALRT" : "BASE";
-        if (card.FloodlightsActive && card.BuddyPairsEnabled) return $"{card.PinStatusLabel} | {hardeningTag} FL+BP";
-        if (card.FloodlightsActive) return $"{card.PinStatusLabel} | {hardeningTag} FL";
-        if (card.BuddyPairsEnabled) return $"{card.PinStatusLabel} | {hardeningTag} BP";
-        return $"{card.PinStatusLabel} | {hardeningTag}";
+        string suffix = (card.FloodlightsActive, card.BuddyPairsEnabled) switch
+        {
+            (true, true) => " FL+BP",
+            (true, false) => " FL",
+            (false, true) => " BP",
+            _ => ""
+        };
+        string prep = string.IsNullOrEmpty(card.DormantPrepBadge) ? "" : $" {card.DormantPrepBadge}";
+        return $"{card.PinStatusLabel} | {hardeningTag}{suffix}{prep}";
     }
 
     private static Color ResolveCardFillColor(CorkboardPinState state) => state switch
@@ -292,5 +298,6 @@ public partial class ObCorkboardControl : Control
     private static Color ResolveBadgeColor(CorkboardCardLayout card) =>
         (card.HardeningLevel >= 2 || card.BuddyPairsEnabled) ? new Color(0.96f, 0.54f, 0.38f)
         : (card.HardeningLevel == 1 || card.FloodlightsActive) ? new Color(0.94f, 0.80f, 0.40f)
+        : card.DormantPrepCount > 0 ? new Color(0.54f, 0.88f, 0.78f)
         : new Color(0.74f, 0.80f, 0.72f);
 }
