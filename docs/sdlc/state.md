@@ -38,7 +38,7 @@ Updated: 2026-11-24
 
 - [ ] 04-dormant-prep — in progress
   - [x] epic-01-dormant-prep-core-fold — merged 2026-11-24
-  - [x] epic-02-dormant-prep-bridge-corkboard — reviewed 2026-11-24
+  - [x] epic-02-dormant-prep-bridge-corkboard — merged 2026-11-24
   - [ ] epic-03-campaign-e2e-verification — pending
 
 ## Notes for a fresh session
