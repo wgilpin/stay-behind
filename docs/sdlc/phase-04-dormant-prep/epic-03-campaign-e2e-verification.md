@@ -37,3 +37,70 @@ Automated multi-seed campaign tests exercise the full Slice 3 7-night Corsham sa
 
 - Follow all `AGENTS.md` headless Godot rules: run `Godot_mono.app --headless --path src/StayBehind --script <abs_path>` with `HOME=/tmp/godot_home`, call `StandardOutput.ReadToEndAsync()` and `StandardError.ReadToEndAsync()` before `WaitForExit(timeoutMs)` with `Kill(true)` on timeout, attach scenes in `_initialize()` and defer assertions via `call_deferred`, validate C# helper availability before calling so errors call `quit(1)` cleanly, and wait for `NavigationServer3D.map_get_iteration_id` to strictly increase on sequential scene loads.
 - Batch all headless assertions into the single `verify_phase04_campaign_e2e.gd` script so only one Godot process boots.
+
+---
+
+## Build note — 2026-11-24
+
+**Result:** green
+
+### Tasks done
+
+- Implemented Slice 1 multi-seed 7-night campaign verification in `tests/StayBehind.Core.Tests/ParishCampaignVerificationTests.fs` across seeds `101u`, `202u`, `303u`, `404u`, and `505u`, covering:
+  - Stealth-and-prep `OperationVictory` (Night 1 Headworks gate blocking `pe8` without consuming charges, stealth intel/access collection, clean-night dormant quiet breach / forward Bergen cache / dormant thermite survival across `stepHideoutColdRest`, `detonate_dormant` + systemic `FeederPowerCut` / `FuelLineDisrupted` / `DieselLouvresOpen` couplings, armed VHF QRF lure thinning Headworks sentries `4 -> 2` and adding `+25s` QRF delay, and Bunker Headworks destruction).
+  - Sector alert-hardening `OperationVictory` pivot (`Level 1` floodlights + buddy pairs within `<= 3.0m` XZ, `Level 2` burned stealth lead with `SabotageGraph.isGraphSolvable` staying `true`, and pivot through non-burnable `HeavyVectorNodeId`).
+  - 7-night operational clock expiry `OperationDefeat` across all five seeds.
+- Implemented Slice 2 live headless Godot `SceneTree` end-to-end verification across `OperationSession`, `HideoutScreen.tscn` (OB Corkboard), and `RaidHost.tscn` / `ParishSceneAssembler` (`tests/StayBehind.Core.Tests/Scripts/verify_phase04_campaign_e2e.gd`, `tests/StayBehind.Core.Tests/ParishCampaignEndToEndHeadlessTests.fs`, and `src/StayBehind/Scripts/CoreBridge/OperationSession.ParishTestHelpers.cs` with `EquipArmouryPe8ForTest`).
+- Registered both new test files in `tests/StayBehind.Core.Tests/StayBehind.Core.Tests.fsproj`.
+
+### Tests added
+
+- `tests/StayBehind.Core.Tests/ParishCampaignVerificationTests.fs`:
+  - `Multi_seed_seven_night_campaigns_prove_stealth_victory_hardening_pivot_victory_and_clock_defeat`
+- `tests/StayBehind.Core.Tests/ParishCampaignEndToEndHeadlessTests.fs` (driving `tests/StayBehind.Core.Tests/Scripts/verify_phase04_campaign_e2e.gd`):
+  - `Headless_godot_seven_night_campaign_verifies_gate_dormant_prep_corkboard_sweep_and_victory`
+
+### Suite result
+
+- Command: `/usr/local/share/dotnet/dotnet build StayBehind.sln && /usr/local/share/dotnet/dotnet test tests/StayBehind.Core.Tests --no-build`
+- Summary: `Passed!  - Failed:     0, Passed:   422, Skipped:     0, Total:   422, Duration: 18 s - StayBehind.Core.Tests.dll (net10.0)`
+
+### Deviations from the plan
+
+- Extracted `EquipArmouryPe8ForTest` into a small partial class `src/StayBehind/Scripts/CoreBridge/OperationSession.ParishTestHelpers.cs` (`30L`) instead of adding it to `OperationSession.Parish.cs` (`364L`) so `OperationSession.Parish.cs` remains untouched well under the `400`-line soft cap.
+
+### Follow-ups
+
+- None.
+
+### Tooling / Invariant candidates
+
+- In `FarmsteadPoiChunk.tscn`, `farm-vehicle` (`VehicleThermiteAnchor`) is `InteriorThermiteTarget` (`Kind = 15`), while `roadside_relay_poi:relay-mast-pe8` is `ExteriorPe8Target` (`Kind = 14`); live headless tests must match each anchor's chunk `Kind` when staging `pe8` vs `thermite`.
+- `SimulationHost.StageOperatorForBreachTest` and `StageOperatorForCombatTest` clear `_pendingCommands`; headless verification scripts must stage all soldiers before enqueueing simultaneous `EnqueueInteractCommand` calls.
+
+---
+
+## Review — 2026-11-24
+
+**Verdict:** pass
+
+### Acceptance criteria
+
+| AC | Met | Proved by |
+|---|---|---|
+| AC-1 | yes | `ParishCampaignVerificationTests.Multi_seed_seven_night_campaigns_prove_stealth_victory_hardening_pivot_victory_and_clock_defeat` |
+| AC-2 | yes | `ParishCampaignVerificationTests.Multi_seed_seven_night_campaigns_prove_stealth_victory_hardening_pivot_victory_and_clock_defeat` |
+| AC-3 | yes | `ParishCampaignVerificationTests.Multi_seed_seven_night_campaigns_prove_stealth_victory_hardening_pivot_victory_and_clock_defeat` |
+| AC-4 | yes | `ParishCampaignEndToEndHeadlessTests.Headless_godot_seven_night_campaign_verifies_gate_dormant_prep_corkboard_sweep_and_victory` |
+
+### Drift
+
+None.
+
+### Findings
+
+None.
+
+### Follow-ups
+
+None.

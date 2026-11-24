@@ -130,6 +130,8 @@
     <Compile Include="ParishCorkboardUiTests.fs" />
     <Compile Include="ParishDormantPrepTests.fs" />
     <Compile Include="ParishDormantPrepUiAndBridgeTests.fs" />
+    <Compile Include="ParishCampaignVerificationTests.fs" />
+    <Compile Include="ParishCampaignEndToEndHeadlessTests.fs" />
   </ItemGroup>
 
   <ItemGroup>
