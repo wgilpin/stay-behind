@@ -244,3 +244,12 @@ From `epic-02-buddy-pairs-floodlights-couplings` review (`pass with follow-ups`)
 **Lands in:** unplanned
 
 From `epic-03-world-mutations-headless` review (`pass with follow-ups`). `src/StayBehind/Scripts/World/ParishSceneAssembler.Mutations.cs` (lines 70–73, 191–195) skips missing floodlight POI placements or `GarrisonHqDumpStack` silently instead of calling `GD.PushWarning(...)`, and `docs/sdlc/architecture.md` (lines 19, 42, 82) still describes `ParishSceneAssembler.Mutations` reading `ParishRuntimeModifiers` and registering buddy-pair offsets.
+
+
+## ISS-30 — Sync architecture.md line 73 for VHF lure consumption on ParishFold.fs
+
+**Raised:** 2026-11-24
+**Status:** open
+**Lands in:** unplanned
+
+From `epic-01-vhf-lure-core-interop` review (`pass with follow-ups`). `docs/sdlc/architecture.md` (line 73) still attributes `consume armed VHF lure` to `OperationHideout.fs`, whereas `src/StayBehind.Core/ParishFold.fs` consumes the armed VHF lure on non-scrubbed sortie fold via `SabotageGraph.consumeVhfLureIfActive`.
