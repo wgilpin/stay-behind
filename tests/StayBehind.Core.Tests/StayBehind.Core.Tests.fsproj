@@ -126,6 +126,7 @@
     <Compile Include="SystemicCouplingsAndHardeningTests.fs" />
     <Compile Include="ParishWorldMutationsTests.fs" />
     <Compile Include="VhfLureAndInteropTests.fs" />
+    <Compile Include="CorkboardLayoutModelTests.fs" />
   </ItemGroup>
 
   <ItemGroup>
