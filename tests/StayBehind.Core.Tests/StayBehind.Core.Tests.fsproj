@@ -125,6 +125,7 @@
     <Compile Include="ParishAlertHardeningTests.fs" />
     <Compile Include="SystemicCouplingsAndHardeningTests.fs" />
     <Compile Include="ParishWorldMutationsTests.fs" />
+    <Compile Include="VhfLureAndInteropTests.fs" />
   </ItemGroup>
 
   <ItemGroup>

@@ -5,6 +5,8 @@ open System
 /// Shared parish garrison reserve, sabotage multipliers, and HQ collapse rules.
 module ParishGarrison =
     let CommsSabotageQrfDelaySeconds = 35.0f
+    let VhfLureQrfDelaySeconds = 25.0f
+    let VhfLureHeadworksThinCount = 2
     let FuelSabotageWaveSize = 4
     let DefaultParishWaveSize = 8
     let FuelSabotageMoveScale = 0.7f
@@ -88,7 +90,14 @@ module ParishGarrison =
                 ParishIds.ParishBaseQrfSeconds
             else
                 max 1.0f state.QrfTriggerDurationSeconds
-        baseSeconds + (if isRelaySabotaged state then CommsSabotageQrfDelaySeconds else 0.0f)
+        let relayBonus = if isRelaySabotaged state then CommsSabotageQrfDelaySeconds else 0.0f
+        let lureBonus = if state.ParishModifiers.VhfLureActiveTonight then VhfLureQrfDelaySeconds else 0.0f
+        baseSeconds + relayBonus + lureBonus
+
+    let expectedQrfSecondsForParish (parish: ParishSectorState) : int =
+        let relayBonus = if parish.IsRelaySabotaged then CommsSabotageQrfDelaySeconds else 0.0f
+        let lureBonus = if parish.SabotageGraph.VhfLureArmedForNextSortie then VhfLureQrfDelaySeconds else 0.0f
+        int (MathF.Round(ParishIds.ParishBaseQrfSeconds + relayBonus + lureBonus))
 
     let waveDesiredCount (state: SimulationState) : int =
         if isFuelSabotaged state then FuelSabotageWaveSize else DefaultParishWaveSize
@@ -152,6 +161,31 @@ module ParishGarrison =
                         true
                 | None -> true)
 
+    let private thinHeadworksGarrisonSpawns
+        (vhfLureActive: bool)
+        (spawns: PatrolSpawnConfig list)
+        : PatrolSpawnConfig list =
+        if not vhfLureActive then
+            spawns
+        else
+            let isGarrisonSpawn (s: PatrolSpawnConfig) =
+                ParishIds.tryInstancePrefix (ActorId.value s.Id) = Some ParishIds.RussianGarrisonPoiInstanceId
+            let garrisonCount = spawns |> List.filter isGarrisonSpawn |> List.length
+            if garrisonCount <= 1 then
+                spawns
+            else
+                let keepCount = max 1 (garrisonCount - VhfLureHeadworksThinCount)
+                let mutable kept = 0
+                spawns
+                |> List.filter (fun s ->
+                    if not (isGarrisonSpawn s) then
+                        true
+                    elif kept < keepCount then
+                        kept <- kept + 1
+                        true
+                    else
+                        false)
+
     let deploySentriesForSortie
         (parishOpt: ParishSectorState option)
         (spawns: PatrolSpawnConfig list)
@@ -164,8 +198,9 @@ module ParishGarrison =
             let baseDeployed = eligible |> List.truncate maxActive
             let modifiers =
                 SabotageGraph.projectRuntimeModifiers (Some parish.Blueprint) parish.SabotageGraph parish.SectorHardening
-            let deployed =
+            let expanded =
                 ParishAlertHardening.expandBuddyPairSpawns modifiers.HardenedBuddyPois maxActive baseDeployed
+            let deployed = thinHeadworksGarrisonSpawns modifiers.VhfLureActiveTonight expanded
             deployed, max 0 (available - deployed.Length)
         | None ->
             spawns, Int32.MaxValue

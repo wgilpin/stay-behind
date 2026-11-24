@@ -119,6 +119,45 @@ module SabotageGraphRuntime =
                 String.Equals(localId, sLocal, StringComparison.OrdinalIgnoreCase)
                 && (poiOpt.IsNone || sPoiOpt.IsNone || String.Equals(poiOpt.Value, sPoiOpt.Value, StringComparison.OrdinalIgnoreCase)))
 
+    let private isRadioOrCipherNodePrepared (nodes: Map<SabotageNodeId, SabotageNode>) : bool =
+        let isPrepared idStr =
+            match Map.tryFind (SabotageNodeId idStr) nodes with
+            | Some n -> n.Status = SabotageNodeStatus.Prepared
+            | None -> false
+        isPrepared "intel-cipher-clue"
+        || isPrepared "access-cipher-book"
+        || isPrepared "sys-feeder-power"
+        || isPrepared "sys-heavy-comms"
+
+    let private isRoadsideRelaySabotaged (sabotagedFixtureIds: Set<NodeId>) : bool =
+        sabotagedFixtureIds
+        |> Set.exists (fun nodeId ->
+            let localId =
+                match ParishIds.trySplitNamespacedNodeId nodeId with
+                | Some(_, localPart) -> localPart
+                | None -> NodeId.value nodeId
+            String.Equals(localId, Sabotage.RelayMastPe8FixtureId, StringComparison.OrdinalIgnoreCase)
+            || String.Equals(localId, Sabotage.RelayRackThermiteFixtureId, StringComparison.OrdinalIgnoreCase)
+            || String.Equals(localId, NodeId.value Logistics.CommsRelayNodeId, StringComparison.OrdinalIgnoreCase))
+
+    let setVhfLureArmed (armed: bool) (graph: SabotageGraphState) : SabotageGraphState =
+        if graph.VhfLureAvailable && not graph.VhfLureConsumed then
+            if graph.VhfLureArmedForNextSortie = armed then graph
+            else { graph with VhfLureArmedForNextSortie = armed }
+        elif not graph.VhfLureArmedForNextSortie then
+            graph
+        else
+            { graph with VhfLureArmedForNextSortie = false }
+
+    let consumeVhfLureIfActive (wasActiveTonight: bool) (graph: SabotageGraphState) : SabotageGraphState =
+        if wasActiveTonight || graph.VhfLureArmedForNextSortie then
+            { graph with
+                VhfLureAvailable = false
+                VhfLureArmedForNextSortie = false
+                VhfLureConsumed = true }
+        else
+            graph
+
     let applyRaidOutcome
         (collectedLeverageNodeIds: Set<SabotageNodeId>)
         (sabotagedFixtureIds: Set<NodeId>)
@@ -179,6 +218,13 @@ module SabotageGraphRuntime =
               if dieselLouvresOpen then yield SystemicCouplingKind.DieselLouvresOpen ]
             |> Set.ofList
 
+        let radioCipherUnlocked =
+            isRadioOrCipherNodePrepared finalNodes
+            || isRoadsideRelaySabotaged sabotagedFixtureIds
+        let nextVhfAvailable =
+            not graph.VhfLureConsumed && (graph.VhfLureAvailable || radioCipherUnlocked)
+
         { graph with
             Nodes = finalNodes
-            ActiveCouplings = activeCouplings }
+            ActiveCouplings = activeCouplings
+            VhfLureAvailable = nextVhfAvailable }

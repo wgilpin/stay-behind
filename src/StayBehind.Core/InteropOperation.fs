@@ -37,6 +37,19 @@ module internal InteropOperation =
     let GetSabotageGraphSnapshot (op: OperationState) : SabotageGraphSnapshotDto =
         InteropSabotageGraphMapping.toSabotageGraphSnapshotDto op
 
+    let SetVhfLureArmed (op: OperationState) (armed: bool) : OperationState =
+        if op.Outcome <> OperationOutcome.OperationActive then
+            op
+        else
+            match op.Parish with
+            | None -> op
+            | Some parish ->
+                let nextGraph = SabotageGraph.setVhfLureArmed armed parish.SabotageGraph
+                if nextGraph = parish.SabotageGraph then
+                    op
+                else
+                    { op with Parish = Some { parish with SabotageGraph = nextGraph } }
+
     let BeginRaid (op: OperationState) : SimulationState =
         Operation.beginRaid op
 
