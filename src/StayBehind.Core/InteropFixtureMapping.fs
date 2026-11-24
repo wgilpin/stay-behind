@@ -8,6 +8,8 @@ module internal InteropFixtureMapping =
             | TacticalFixtureState.Locked -> TacticalFixtureStateKind.Locked, true, false, 0.0f
             | TacticalFixtureState.Open -> TacticalFixtureStateKind.Open, false, true, 0.0f
             | TacticalFixtureState.Intact -> TacticalFixtureStateKind.Intact, false, false, 0.0f
+            | TacticalFixtureState.DormantPe8 -> TacticalFixtureStateKind.DormantPe8, false, false, 0.0f
+            | TacticalFixtureState.DormantThermite -> TacticalFixtureStateKind.DormantThermite, false, false, 0.0f
             | TacticalFixtureState.DelayArmed rem -> TacticalFixtureStateKind.DelayArmed, false, false, max 0.0f rem
             | TacticalFixtureState.BurningThermite rem -> TacticalFixtureStateKind.BurningThermite, false, false, max 0.0f rem
             | TacticalFixtureState.DestroyedSilent -> TacticalFixtureStateKind.DestroyedSilent, false, false, 0.0f
@@ -49,6 +51,16 @@ module internal InteropFixtureMapping =
               Position = pos
               TargetPosition = pos
               Hit = false
+              Damage = 0
+              RemainingHp = 0
+              AcousticTier = AcousticTier.MeleeSilent }
+        | DormantChargeStaged(actorId, fixtureId, pos, isThermite) ->
+            { Kind = SimEventKind.DormantChargeStaged
+              ActorId = ActorId.value actorId
+              TargetId = NodeId.value fixtureId
+              Position = pos
+              TargetPosition = pos
+              Hit = isThermite
               Damage = 0
               RemainingHp = 0
               AcousticTier = AcousticTier.MeleeSilent }

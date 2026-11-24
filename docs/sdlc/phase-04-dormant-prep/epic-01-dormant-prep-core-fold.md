@@ -43,3 +43,68 @@ During a parish sortie, a soldier carrying PE8 or Thermite can stage an inert do
 - Keep `PlayerCommandKind = 16` unchanged (`AGENTS.md` / `CONTEXT.md`): route `dormant_pe8` and `dormant_thermite` via `UseKitItemAt` and `detonate_dormant` via `UseKitItem` / `UseKitItemAt`.
 - `Domain.fs` (`542L`) and `OperationRaidFold.fs` (`493L`) are over the `400`-line soft cap; keep edits in `Domain.fs` to the bare union case additions and put all dormant-prep recording, POI-bounds cache ownership, and alert-sweep logic in `ParishDormantPrep.fs`.
 - `TreatWarningsAsErrors` is enabled on `StayBehind.Core`: update every exhaustive match on `TacticalFixtureState` (`InteropFixtureMapping.fs`, `ParishFold.fs`, `ParishGarrison.fs`, `ParishAlertHardening.fs`, `SabotageFixtures.fs`, `OperationRaidResolution.fs`).
+
+---
+
+## Build note — 2026-11-24
+
+**Result:** green
+
+### Tasks done
+
+- Added `DormantPe8 | DormantThermite` to `TacticalFixtureState`, `DormantChargeStaged` to `SimEvent` (`SimEventKind.DormantChargeStaged`), `StartingFixtureStates` to `SimulationState`, and `TacticalFixtureStateKind.DormantPe8` / `DormantThermite` DTO mappings in `InteropEventDtos.fs`, `InteropFixtureMapping.fs`, and `InteropStepMapping.fs`.
+- Updated `Loadout.fs` (`isDormantPe8KitKey`, `isDormantThermiteKitKey`, `isDetonateDormantKitKey`, `isPositionedKitKey`) and `SabotageFixtures.fs` so `dormant_pe8` / `dormant_thermite` stage inert charges silently while respecting the Bunker Headworks gate (`HeadworksGateBlocked`), and `detonate_dormant` triggers staged charges into `DelayArmed` / `BurningThermite` without spending a second charge.
+- Created `src/StayBehind.Core/ParishDormantPrep.fs` (`128L`) and wired it into `StayBehind.Core.fsproj` and `ParishFold.fs` to record quiet breaches, POI-bounded `FieldStashes`, and dormant charges into `SabotageGraph.DormantPrepByPoi` across clean sorties and sweep only alerted POIs (`ParishAlertHardening.incidentPoisForRaid`) while preserving unalerted POIs and outside-POI woodland caches.
+- Updated `SortieResolution.isUntouchedSortie` (comparing against `StartingFixtureStates`), `SimulationPresets.fs`, and `OperationRaidFold.fs` so untouched scrubs on sorties with surviving dormant prep remain valid and leave `DormantPrepByPoi`, `FixtureStates`, and `FieldStashes` unchanged.
+
+### Tests added
+
+- `tests/StayBehind.Core.Tests/ParishDormantPrepTests.fs`:
+  - `Dormant_pe8_and_thermite_stage_silently_respect_headworks_gate_and_detonate_on_later_sortie`
+  - `Clean_sortie_preserves_quiet_breaches_forward_caches_and_dormant_charges_overnight`
+  - `Alerted_poi_sweeps_only_its_own_dormant_prep_while_unalerted_pois_woodland_caches_and_scrubs_survive`
+
+### Suite result
+
+- Command: `/usr/local/share/dotnet/dotnet build StayBehind.sln && /usr/local/share/dotnet/dotnet test tests/StayBehind.Core.Tests --no-build`
+- Summary: `Passed!  - Failed:     0, Passed:   418, Skipped:     0, Total:   418, Duration: 17 s - StayBehind.Core.Tests.dll (net10.0)`
+
+### Deviations from the plan
+
+- Also updated `SortieResolution.fs`, `SimulationPresets.fs`, `OperationRaidFold.fs`, and `InteropStepMapping.fs` (beyond the exact list in `## Files`) to snapshot `StartingFixtureStates` on `SimulationState` so `isUntouchedSortie` stays true when a subsequent sortie starts with hydrated `Open` / `DormantPe8` / `DormantThermite` fixtures, and to route `SimEvent.DormantChargeStaged` to `SimEventDto`.
+
+### Follow-ups
+
+- Expose `DormantPrepByPoi` summaries in `SabotageGraphSnapshotDto` / `CorkboardLayoutModel` and re-lock swept breach obstacles in `ParishSceneAssembler` (Epics 02 and 03).
+
+### Tooling / Invariant candidates
+
+- `SimulationState.StartingFixtureStates`: `SortieResolution.isUntouchedSortie` compares fixtures against `StartingFixtureStates` (populated at map hydration) rather than hardcoded `Locked`/`Intact` so untouched scrubs remain valid on later nights with surviving dormant prep.
+
+---
+
+## Review — 2026-11-24
+
+**Verdict:** pass
+
+### Acceptance criteria
+
+| AC | Met | Proved by |
+|---|---|---|
+| AC-1 | yes | `ParishDormantPrepTests.Dormant_pe8_and_thermite_stage_silently_respect_headworks_gate_and_detonate_on_later_sortie` |
+| AC-2 | yes | `ParishDormantPrepTests.Dormant_pe8_and_thermite_stage_silently_respect_headworks_gate_and_detonate_on_later_sortie` |
+| AC-3 | yes | `ParishDormantPrepTests.Clean_sortie_preserves_quiet_breaches_forward_caches_and_dormant_charges_overnight` |
+| AC-4 | yes | `ParishDormantPrepTests.Alerted_poi_sweeps_only_its_own_dormant_prep_while_unalerted_pois_woodland_caches_and_scrubs_survive` |
+| AC-5 | yes | `ParishDormantPrepTests.Alerted_poi_sweeps_only_its_own_dormant_prep_while_unalerted_pois_woodland_caches_and_scrubs_survive` |
+
+### Drift
+
+None.
+
+### Findings
+
+None.
+
+### Follow-ups
+
+None.

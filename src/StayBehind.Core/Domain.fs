@@ -79,6 +79,8 @@ type TacticalFixtureState =
     | Locked
     | Open
     | Intact
+    | DormantPe8
+    | DormantThermite
     | DelayArmed of remainingSeconds: float32
     | BurningThermite of remainingSeconds: float32
     | DestroyedSilent
@@ -373,6 +375,7 @@ type SimulationState =
       AllocatedAmmo9mm: int
       StartingSoldierHp: Map<ActorId, int>
       StartingDroneBattery: float32
+      StartingFixtureStates: Map<NodeId, TacticalFixtureState>
       HasSortieActivity: bool
       IsSortieScrubbed: bool
       DiscoveredOccupationIds: Set<string>
@@ -456,6 +459,7 @@ type SimEvent =
     | FixtureDestroyed of fixtureId: NodeId * position: Vec3 * isBlast: bool
     | RadioCallStarted of actorId: ActorId * position: Vec3
     | HeadworksGateBlocked of actorId: ActorId * fixtureId: NodeId * position: Vec3
+    | DormantChargeStaged of actorId: ActorId * fixtureId: NodeId * position: Vec3 * isThermite: bool
 
 type SoldierSpawnConfig =
     { Id: ActorId

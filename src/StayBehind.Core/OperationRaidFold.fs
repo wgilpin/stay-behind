@@ -335,6 +335,7 @@ module OperationRaidFold =
             AllocatedAmmo9mm = allocated9mm
             StartingSoldierHp = hydratedSoldiers |> Map.map (fun _ s -> s.Hp)
             StartingDroneBattery = seededDrone |> Option.map (fun d -> d.Battery) |> Option.defaultValue 0.0f
+            StartingFixtureStates = tacticalFixtures |> Map.map (fun _ f -> f.State)
             HasSortieActivity = false
             IsSortieScrubbed = false
             RemainingGarrisonReserve = remainingReserve

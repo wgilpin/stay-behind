@@ -51,11 +51,14 @@ module SortieResolution =
                 && not m.IsQrfMember))
         && (state.LootNodes |> Map.forall (fun _ n -> n.Kind <> LootNodeKind.Corpse))
         && (state.TacticalFixtures
-            |> Map.forall (fun _ f ->
-                match f.Kind, f.State with
-                | (TacticalFixtureKind.WireFenceBreach | TacticalFixtureKind.LockedDoorBreach), TacticalFixtureState.Locked -> true
-                | (TacticalFixtureKind.ExteriorPe8Target | TacticalFixtureKind.InteriorThermiteTarget), TacticalFixtureState.Intact -> true
-                | _ -> false))
+            |> Map.forall (fun id f ->
+                match Map.tryFind id state.StartingFixtureStates with
+                | Some startingState -> f.State = startingState
+                | None ->
+                    match f.Kind, f.State with
+                    | (TacticalFixtureKind.WireFenceBreach | TacticalFixtureKind.LockedDoorBreach), TacticalFixtureState.Locked -> true
+                    | (TacticalFixtureKind.ExteriorPe8Target | TacticalFixtureKind.InteriorThermiteTarget), TacticalFixtureState.Intact -> true
+                    | _ -> false))
         && (match state.Drone with
             | None -> true
             | Some d ->
@@ -134,6 +137,7 @@ module SortieResolution =
         | ClaymoreDetonated _
         | Pe8Armed _
         | ThermiteStarted _
+        | DormantChargeStaged _
         | FixtureDestroyed _
         | RadioCallStarted _ -> true
 

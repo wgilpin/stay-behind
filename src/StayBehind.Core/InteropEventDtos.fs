@@ -34,6 +34,7 @@ type SimEventKind =
     | FixtureDestroyed = 28
     | RadioCallStarted = 29
     | HeadworksGateBlocked = 30
+    | DormantChargeStaged = 31
 
 type TacticalFixtureStateKind =
     | Locked = 0
@@ -43,6 +44,8 @@ type TacticalFixtureStateKind =
     | BurningThermite = 4
     | DestroyedSilent = 5
     | DestroyedBlast = 6
+    | DormantPe8 = 7
+    | DormantThermite = 8
 
 [<Struct>]
 type TacticalFixtureAnchorDto =
