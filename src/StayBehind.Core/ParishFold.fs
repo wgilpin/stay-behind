@@ -211,12 +211,16 @@ module ParishFold =
                 parish.SabotageGraph
             else
                 let collectedLeverage = collectLeverageFromRaid raid parish hasLivingSurvivors
-                let sabotagedFixtures = collectSabotagedFixtures nextFixtureStates
+                let baseSabotagedFixtures = collectSabotagedFixtures nextFixtureStates
+                let sabotagedFixtures =
+                    if nextRelay then Set.add Logistics.CommsRelayNodeId baseSabotagedFixtures
+                    else baseSabotagedFixtures
                 let headworksDestroyed =
                     isLivingExtraction
                     && raid.ParishModifiers.IsHeadworksVulnerable
                     && ParishGarrison.hasWreckedHqFixtureState nextFixtureStates
                 SabotageGraph.applyRaidOutcome collectedLeverage sabotagedFixtures headworksDestroyed parish.SabotageGraph
+                |> SabotageGraph.consumeVhfLureIfActive raid.ParishModifiers.VhfLureActiveTonight
         let nextGraph =
             if isUntouchedScrub || raid.Outcome = InProgress then
                 foldedGraph

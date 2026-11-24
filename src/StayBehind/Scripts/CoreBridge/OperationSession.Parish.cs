@@ -36,12 +36,32 @@ public sealed partial class OperationSessionCoordinator
             return false;
         }
     }
+
+    public SabotageGraphSnapshotDto GetSabotageGraphSnapshot()
+    {
+        return Interop.GetSabotageGraphSnapshot(_operationState);
+    }
+
+    public OperationSnapshotDto SetVhfLureArmed(bool armed)
+    {
+        return SetOperationState(Interop.SetVhfLureArmed(_operationState, armed));
+    }
 }
 
 public partial class OperationSession
 {
     public string[] ActiveFloodlightPois => _coordinator.ActiveFloodlightPois;
     public bool IsDieselLouvresOpen => _coordinator.IsDieselLouvresOpen;
+
+    public SabotageGraphSnapshotDto GetSabotageGraphSnapshot() => _coordinator.GetSabotageGraphSnapshot();
+
+    public OperationSnapshotDto SetVhfLureArmed(bool armed) => NotifySnapshot(_coordinator.SetVhfLureArmed(armed));
+
+    public bool SetVhfLureArmedForTest(bool armed)
+    {
+        SetVhfLureArmed(armed);
+        return _coordinator.GetSabotageGraphSnapshot().VhfLureArmedForNextSortie;
+    }
 
     public Godot.Collections.Array<string> GetActiveFloodlightPoisForTest()
     {
@@ -210,6 +230,9 @@ public partial class OperationSession
             ["open_vector_ids"] = openVectors,
             ["active_floodlight_pois"] = activeFloodlightPois,
             ["is_diesel_louvres_open"] = _coordinator.IsDieselLouvresOpen,
+            ["vhf_lure_available"] = graph.VhfLureAvailable,
+            ["vhf_lure_armed"] = graph.VhfLureArmedForNextSortie,
+            ["vhf_lure_consumed"] = graph.VhfLureConsumed,
         };
     }
 }

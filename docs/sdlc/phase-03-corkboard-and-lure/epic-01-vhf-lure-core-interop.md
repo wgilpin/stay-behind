@@ -45,3 +45,69 @@ Once the squad extracts radio or cipher leverage in a parish campaign, the hideo
 - Keep `OperationRaidFold.fs` (`495L`) and `OperationSession.cs` (`396L`) from growing; place bridge methods in `OperationSession.Parish.cs` (`215L`).
 - Expose `Interop.SetVhfLureArmed` with explicit parameters (`let SetVhfLureArmed (op: OperationState) (armed: bool) = ...`) rather than a point-free alias so C# callers compile cleanly (`AGENTS.md`).
 - Legacy non-parish operations (`Parish = None`) must treat `SetVhfLureArmed` as a safe no-op returning `op` unchanged.
+
+---
+
+## Build note — 2026-11-24
+
+**Result:** green
+
+### Tasks done
+
+- Added `SabotageGraphRuntime.setVhfLureArmed` and `SabotageGraphRuntime.consumeVhfLureIfActive` (re-exported from `SabotageGraph`), unlocked `VhfLureAvailable` in `SabotageGraphRuntime.applyRaidOutcome` on radio/cipher leverage (`intel-cipher-clue`, `access-cipher-book`, `sys-feeder-power`, `sys-heavy-comms`, or roadside relay fixture sabotage), and kept `VhfLureAvailable` locked `false` once `VhfLureConsumed = true`.
+- Added `VhfLureQrfDelaySeconds = 25.0f` and `VhfLureHeadworksThinCount = 2` in `ParishGarrison`, thinned mounted `russian_garrison_poi` spawns by 2 (preserving >= 1 guard) in `deploySentriesForSortie`, added `+25.0f` to `qrfMusterBaseSeconds`, added `expectedQrfSecondsForParish`, and delegated `OperationRaidFold.expectedQrfSeconds` to `ParishGarrison`.
+- Wired `ParishFold.foldParishAfterRaid` to pass relay sabotage (`Logistics.CommsRelayNodeId` when `nextRelay` is true) and consume the armed VHF lure on non-scrubbed outcomes while leaving untouched scrubs unchanged.
+- Exposed `InteropOperation.SetVhfLureArmed` and `Interop.SetVhfLureArmed (op: OperationState) (armed: bool) : OperationState`, plus `GetSabotageGraphSnapshot()`, `SetVhfLureArmed(bool)`, `SetVhfLureArmedForTest(bool)`, and `vhf_lure_available` / `vhf_lure_armed` / `vhf_lure_consumed` keys in `GetSabotageGraphStateForTest()` on `OperationSession.Parish.cs`.
+
+### Tests added
+
+- `tests/StayBehind.Core.Tests/VhfLureAndInteropTests.fs`:
+  - `Radio_cipher_leverage_unlocks_VHF_lure_and_SetVhfLureArmed_enforces_availability_and_consumption`
+  - `Armed_VHF_lure_thins_Headworks_guards_delays_QRF_and_consumes_only_on_non_scrubbed_sortie`
+  - `OperationSessionCoordinator_exposes_SetVhfLureArmed_and_VHF_test_dictionary_keys`
+
+### Suite result
+
+- `/usr/local/share/dotnet/dotnet build StayBehind.sln && /usr/local/share/dotnet/dotnet test tests/StayBehind.Core.Tests --no-build`
+- `Passed!  - Failed:     0, Passed:   410, Skipped:     0, Total:   410, Duration: 18 s - StayBehind.Core.Tests.dll (net10.0)`
+
+### Deviations from the plan
+
+- None.
+
+### Follow-ups
+
+- None (corkboard layout and `HideoutScreen` VHF toggle UI belong to Epics 02 and 03).
+
+### Tooling / Invariant candidates
+
+- None.
+
+---
+
+## Review — 2026-11-24
+
+**Verdict:** pass with follow-ups
+
+### Acceptance criteria
+
+| AC | Met | Proved by |
+|---|---|---|
+| AC-1 | yes | `VhfLureAndInteropTests.Radio_cipher_leverage_unlocks_VHF_lure_and_SetVhfLureArmed_enforces_availability_and_consumption` |
+| AC-2 | yes | `VhfLureAndInteropTests.Radio_cipher_leverage_unlocks_VHF_lure_and_SetVhfLureArmed_enforces_availability_and_consumption` |
+| AC-3 | yes | `VhfLureAndInteropTests.Armed_VHF_lure_thins_Headworks_guards_delays_QRF_and_consumes_only_on_non_scrubbed_sortie` |
+| AC-4 | yes | `VhfLureAndInteropTests.Armed_VHF_lure_thins_Headworks_guards_delays_QRF_and_consumes_only_on_non_scrubbed_sortie`, `VhfLureAndInteropTests.Radio_cipher_leverage_unlocks_VHF_lure_and_SetVhfLureArmed_enforces_availability_and_consumption` |
+| AC-5 | yes | `VhfLureAndInteropTests.Armed_VHF_lure_thins_Headworks_guards_delays_QRF_and_consumes_only_on_non_scrubbed_sortie` |
+| AC-6 | yes | `VhfLureAndInteropTests.OperationSessionCoordinator_exposes_SetVhfLureArmed_and_VHF_test_dictionary_keys` |
+
+### Drift
+
+- `docs/sdlc/architecture.md` line 73 (`OperationHideout.fs # Tick 7-night operational clock, consume armed VHF lure`) — `ParishFold.fs` consumes the armed VHF lure on non-scrubbed sortie fold via `SabotageGraph.consumeVhfLureIfActive` (matching `phase.md` and `epic-01-vhf-lure-core-interop.md`), whereas `OperationHideout.fs` only ticks the operational clock (`doc out of date`).
+
+### Findings
+
+- None beyond the non-blocking `architecture.md` line 73 doc drift above.
+
+### Follow-ups
+
+- Update `docs/sdlc/architecture.md` line 73 to note that `ParishFold.fs` consumes the armed VHF lure on non-scrubbed sortie fold (`OperationHideout.fs` ticks the 7-night operational clock).

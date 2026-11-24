@@ -148,6 +148,9 @@ module Interop =
     let GetSabotageGraphSnapshot (op: OperationState) : SabotageGraphSnapshotDto =
         InteropOperation.GetSabotageGraphSnapshot op
 
+    let SetVhfLureArmed (op: OperationState) (armed: bool) : OperationState =
+        InteropOperation.SetVhfLureArmed op armed
+
     let RecordDiscoveredOccupationIds (state: SimulationState) (ids: IEnumerable<string>) : SimulationState =
         if isNull ids then
             state

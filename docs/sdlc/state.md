@@ -32,7 +32,7 @@ Updated: 2026-11-24
   - [x] epic-03-world-mutations-headless — merged 2026-11-23
 
 - [ ] 03-corkboard-and-lure — in progress
-  - [ ] epic-01-vhf-lure-core-interop — pending
+  - [x] epic-01-vhf-lure-core-interop — reviewed 2026-11-24
   - [ ] epic-02-corkboard-layout-model — pending
   - [ ] epic-03-hideout-corkboard-ui — pending
 

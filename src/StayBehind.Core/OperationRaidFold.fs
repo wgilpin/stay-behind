@@ -96,9 +96,7 @@ module OperationRaidFold =
 
     let expectedQrfSeconds (op: OperationState) : int =
         match op.Parish with
-        | Some parish ->
-            let relayBonus = if parish.IsRelaySabotaged then ParishGarrison.CommsSabotageQrfDelaySeconds else 0.0f
-            int (MathF.Round(ParishIds.ParishBaseQrfSeconds + relayBonus))
+        | Some parish -> ParishGarrison.expectedQrfSecondsForParish parish
         | None ->
             int (MathF.Round((raidProfileForAlert op.TargetSite op.ParishAlert).QrfDurationSeconds))
 

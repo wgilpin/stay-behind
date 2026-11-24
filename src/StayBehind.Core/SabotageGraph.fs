@@ -315,3 +315,9 @@ module SabotageGraph =
         (graph: SabotageGraphState)
         : SabotageGraphState =
         SabotageGraphRuntime.applyRaidOutcome collectedLeverageNodeIds sabotagedFixtureIds headworksDestroyed graph
+
+    let setVhfLureArmed (armed: bool) (graph: SabotageGraphState) : SabotageGraphState =
+        SabotageGraphRuntime.setVhfLureArmed armed graph
+
+    let consumeVhfLureIfActive (wasActiveTonight: bool) (graph: SabotageGraphState) : SabotageGraphState =
+        SabotageGraphRuntime.consumeVhfLureIfActive wasActiveTonight graph
