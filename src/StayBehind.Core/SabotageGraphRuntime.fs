@@ -95,13 +95,20 @@ module SabotageGraphRuntime =
                     Some(worldId, nodeId)
                 | _ -> None)
             |> Map.ofSeq
+        let activeDormantPrepIds =
+            graph.DormantPrepByPoi
+            |> Map.toSeq
+            |> Seq.collect snd
+            |> Seq.map (fun entry -> entry.WorldNodeId)
+            |> Set.ofSeq
         { IsHeadworksVulnerable = not (Set.isEmpty openVectors)
           OpenVectorIds = openVectors
           ActiveFloodlightPois = activeFloodlightPois
           ActiveFloodlightZones = activeFloodlightZones
           HardenedBuddyPois = hardenedBuddyPois
           VhfLureActiveTonight = graph.VhfLureArmedForNextSortie
-          ActiveLeveragePickups = activePickups }
+          ActiveLeveragePickups = activePickups
+          ActiveDormantPrepIds = activeDormantPrepIds }
 
     let private matchesSabotagedFixture (sabotagedFixtureIds: Set<NodeId>) (node: SabotageNode) : bool =
         let splitPoiLocal (id: NodeId) =

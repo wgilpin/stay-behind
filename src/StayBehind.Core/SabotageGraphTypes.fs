@@ -84,7 +84,8 @@ type ParishRuntimeModifiers =
       ActiveFloodlightZones: MapBounds list
       HardenedBuddyPois: Set<string>
       VhfLureActiveTonight: bool
-      ActiveLeveragePickups: Map<NodeId, SabotageNodeId> }
+      ActiveLeveragePickups: Map<NodeId, SabotageNodeId>
+      ActiveDormantPrepIds: Set<NodeId> }
 
 module ParishRuntimeModifiers =
     let empty =
@@ -94,4 +95,5 @@ module ParishRuntimeModifiers =
           ActiveFloodlightZones = []
           HardenedBuddyPois = Set.empty
           VhfLureActiveTonight = false
-          ActiveLeveragePickups = Map.empty }
+          ActiveLeveragePickups = Map.empty
+          ActiveDormantPrepIds = Set.empty }

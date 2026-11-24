@@ -84,7 +84,7 @@ public partial class ParishSceneAssembler : Node
 
         return AssembleBlueprintCore(
             blueprint,
-            coordinator?.OpenBreachIds,
+            ResolvePersistedOpenBreachIds(coordinator),
             coordinator?.DestroyedFixtureIds,
             coordinator?.ActiveFloodlightPois ?? Array.Empty<string>(),
             coordinator != null && coordinator.IsDieselLouvresOpen);

@@ -42,6 +42,15 @@ public sealed partial class OperationSessionCoordinator
         return Interop.GetSabotageGraphSnapshot(_operationState);
     }
 
+    public DormantPrepEntryDto[] DormantPrepEntries
+    {
+        get
+        {
+            var graph = Interop.GetSabotageGraphSnapshot(_operationState);
+            return graph.DormantPrepEntries ?? System.Array.Empty<DormantPrepEntryDto>();
+        }
+    }
+
     public OperationSnapshotDto SetVhfLureArmed(bool armed)
     {
         return SetOperationState(Interop.SetVhfLureArmed(_operationState, armed));
@@ -52,8 +61,29 @@ public partial class OperationSession
 {
     public string[] ActiveFloodlightPois => _coordinator.ActiveFloodlightPois;
     public bool IsDieselLouvresOpen => _coordinator.IsDieselLouvresOpen;
+    public DormantPrepEntryDto[] DormantPrepEntries => _coordinator.DormantPrepEntries;
 
     public SabotageGraphSnapshotDto GetSabotageGraphSnapshot() => _coordinator.GetSabotageGraphSnapshot();
+
+    public Godot.Collections.Array<Godot.Collections.Dictionary> GetDormantPrepEntriesForTest()
+    {
+        var result = new Godot.Collections.Array<Godot.Collections.Dictionary>();
+        var entries = _coordinator.DormantPrepEntries;
+        for (int i = 0; i < entries.Length; i++)
+        {
+            var e = entries[i];
+            result.Add(new Godot.Collections.Dictionary
+            {
+                ["node_id"] = e.NodeId ?? "",
+                ["world_node_id"] = e.WorldNodeId ?? "",
+                ["poi_instance_id"] = e.PoiInstanceId ?? "",
+                ["prepared_night"] = e.PreparedNight,
+                ["prep_kind"] = (int)e.PrepKind
+            });
+        }
+
+        return result;
+    }
 
     public OperationSnapshotDto SetVhfLureArmed(bool armed) => NotifySnapshot(_coordinator.SetVhfLureArmed(armed));
 

@@ -26,6 +26,19 @@ type SystemicCouplingKindDto =
     | DieselLouvresOpen = 1
     | FuelLineDisrupted = 2
 
+type DormantPrepKindDto =
+    | QuietBreach = 0
+    | ForwardCache = 1
+    | StagedCharge = 2
+
+[<Struct>]
+type DormantPrepEntryDto =
+    { NodeId: string
+      WorldNodeId: string
+      PoiInstanceId: string
+      PreparedNight: int
+      PrepKind: DormantPrepKindDto }
+
 [<Struct>]
 type SectorHardeningEntryDto =
     { PoiInstanceId: string
@@ -70,8 +83,44 @@ type SabotageGraphSnapshotDto
         vhfLureConsumed: bool,
         activeCouplings: SystemicCouplingKindDto[],
         activeFloodlightPois: string[],
+        sectorHardening: SectorHardeningEntryDto[],
+        dormantPrepEntries: DormantPrepEntryDto[]
+    ) =
+    new(
+        isParishOperation: bool,
+        seed: uint32,
+        operationalClockTotalNights: int,
+        nightsElapsed: int,
+        isHeadworksVulnerable: bool,
+        isHeadworksDestroyed: bool,
+        nodes: SabotageNodeDto[],
+        edges: SabotageEdgeDto[],
+        openVectorIds: string[],
+        vhfLureAvailable: bool,
+        vhfLureArmedForNextSortie: bool,
+        vhfLureConsumed: bool,
+        activeCouplings: SystemicCouplingKindDto[],
+        activeFloodlightPois: string[],
         sectorHardening: SectorHardeningEntryDto[]
     ) =
+        SabotageGraphSnapshotDto(
+            isParishOperation,
+            seed,
+            operationalClockTotalNights,
+            nightsElapsed,
+            isHeadworksVulnerable,
+            isHeadworksDestroyed,
+            nodes,
+            edges,
+            openVectorIds,
+            vhfLureAvailable,
+            vhfLureArmedForNextSortie,
+            vhfLureConsumed,
+            activeCouplings,
+            activeFloodlightPois,
+            sectorHardening,
+            Array.empty)
+
     new(
         isParishOperation: bool,
         seed: uint32,
@@ -101,10 +150,11 @@ type SabotageGraphSnapshotDto
             vhfLureConsumed,
             Array.empty,
             Array.empty,
+            Array.empty,
             Array.empty)
 
     static member Empty =
-        SabotageGraphSnapshotDto(false, 0u, 0, 0, false, false, Array.empty, Array.empty, Array.empty, false, false, false, Array.empty, Array.empty, Array.empty)
+        SabotageGraphSnapshotDto(false, 0u, 0, 0, false, false, Array.empty, Array.empty, Array.empty, false, false, false, Array.empty, Array.empty, Array.empty, Array.empty)
 
     member _.IsParishOperation = isParishOperation
     member _.Seed = seed
@@ -122,6 +172,7 @@ type SabotageGraphSnapshotDto
     member _.ActiveCouplings = if isNull (box activeCouplings) then Array.empty else activeCouplings
     member _.ActiveFloodlightPois = if isNull (box activeFloodlightPois) then Array.empty else activeFloodlightPois
     member _.SectorHardening = if isNull (box sectorHardening) then Array.empty else sectorHardening
+    member _.DormantPrepEntries = if isNull (box dormantPrepEntries) then Array.empty else dormantPrepEntries
 
 module internal InteropSabotageGraphMapping =
     let private toCouplingKindDto =
@@ -176,6 +227,28 @@ module internal InteropSabotageGraphMapping =
           ToId = SabotageNodeId.value edge.ToId
           GateKind = toGateKindDto edge.GateKind }
 
+    let private resolveDormantPrepKind (parish: ParishSectorState) (entry: DormantPrepEntry) : DormantPrepKindDto =
+        match Map.tryFind entry.WorldNodeId parish.FixtureStates with
+        | Some TacticalFixtureState.Open -> DormantPrepKindDto.QuietBreach
+        | Some TacticalFixtureState.DormantPe8
+        | Some TacticalFixtureState.DormantThermite -> DormantPrepKindDto.StagedCharge
+        | _ when Map.containsKey entry.WorldNodeId parish.FieldStashes -> DormantPrepKindDto.ForwardCache
+        | _ ->
+            let nodeIdStr = SabotageNodeId.value entry.NodeId
+            if nodeIdStr.StartsWith("dormant-breach:", StringComparison.Ordinal) then
+                DormantPrepKindDto.QuietBreach
+            elif nodeIdStr.StartsWith("dormant-stash:", StringComparison.Ordinal) then
+                DormantPrepKindDto.ForwardCache
+            else
+                DormantPrepKindDto.StagedCharge
+
+    let private toDormantPrepEntryDto (parish: ParishSectorState) (entry: DormantPrepEntry) : DormantPrepEntryDto =
+        { NodeId = SabotageNodeId.value entry.NodeId
+          WorldNodeId = NodeId.value entry.WorldNodeId
+          PoiInstanceId = entry.PoiInstanceId
+          PreparedNight = entry.PreparedNight
+          PrepKind = resolveDormantPrepKind parish entry }
+
     let toSabotageGraphSnapshotDto (op: OperationState) : SabotageGraphSnapshotDto =
         match op.Parish with
         | None -> SabotageGraphSnapshotDto.Empty
@@ -213,6 +286,13 @@ module internal InteropSabotageGraphMapping =
                 |> Seq.sortBy fst
                 |> Seq.map (fun (poiId, state) -> toHardeningEntryDto poiId state)
                 |> Seq.toArray
+            let dormantPrepEntries =
+                graph.DormantPrepByPoi
+                |> Map.toSeq
+                |> Seq.collect snd
+                |> Seq.sortBy (fun e -> e.PoiInstanceId, NodeId.value e.WorldNodeId)
+                |> Seq.map (toDormantPrepEntryDto parish)
+                |> Seq.toArray
             SabotageGraphSnapshotDto(
                 true,
                 graph.Seed,
@@ -228,4 +308,5 @@ module internal InteropSabotageGraphMapping =
                 graph.VhfLureConsumed,
                 activeCouplings,
                 activeFloodlightPois,
-                sectorHardening)
+                sectorHardening,
+                dormantPrepEntries)

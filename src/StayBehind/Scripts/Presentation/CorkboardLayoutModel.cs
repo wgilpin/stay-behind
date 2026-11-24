@@ -43,6 +43,9 @@ public sealed class CorkboardCardLayout
     public bool FloodlightsActive { get; init; }
     public bool BuddyPairsEnabled { get; init; }
     public string HardeningSummary { get; init; } = "";
+    public int DormantPrepCount { get; init; }
+    public string DormantPrepBadge { get; init; } = "";
+    public string DormantPrepSummary { get; init; } = "";
     public CorkboardRect Rect { get; init; }
     public CorkboardPoint LeftPin { get; init; }
     public CorkboardPoint RightPin { get; init; }
@@ -58,6 +61,7 @@ public sealed class CorkboardInspectorState
     public string PoiInstanceId { get; init; } = "";
     public string PoiLabel { get; init; } = "";
     public string HardeningSummary { get; init; } = "";
+    public string DormantPrepSummary { get; init; } = "";
     public string SummaryText { get; init; } = "";
     public string[] HighlightedNodeIds { get; init; } = Array.Empty<string>();
 }
@@ -110,6 +114,7 @@ public static class CorkboardLayoutModel
         }
 
         var hardeningByPoi = IndexHardeningByPoi(snapshot.SectorHardening);
+        var dormantPrepByPoi = CorkboardDormantPrepHelper.IndexByPoi(snapshot.DormantPrepEntries);
         var buckets = BucketAndSortVisibleNodes(snapshot.Nodes);
 
         float marginX = Math.Min(12f, safeW * 0.03f);
@@ -138,7 +143,7 @@ public static class CorkboardLayoutModel
             for (int i = 0; i < count; i++)
             {
                 float cardY = startY + (i * (cardH + rowGap));
-                var card = BuildCard(bucket[i], tier, new CorkboardRect(colX, cardY, colW, cardH), hardeningByPoi);
+                var card = BuildCard(bucket[i], tier, new CorkboardRect(colX, cardY, colW, cardH), hardeningByPoi, dormantPrepByPoi);
                 cards.Add(card);
                 if (!string.IsNullOrEmpty(card.NodeId)) cardById[card.NodeId] = card;
             }
@@ -200,6 +205,7 @@ public static class CorkboardLayoutModel
             highlighted.Add(active.NodeId);
         }
 
+        string prepSegment = string.IsNullOrEmpty(active.DormantPrepSummary) ? "" : $" | {active.DormantPrepSummary}";
         return new CorkboardInspectorState
         {
             HasCard = true,
@@ -210,10 +216,14 @@ public static class CorkboardLayoutModel
             PoiInstanceId = active.PoiInstanceId,
             PoiLabel = active.PoiLabel,
             HardeningSummary = active.HardeningSummary,
-            SummaryText = $"{active.Title} [{active.PinStatusLabel}] — {active.PoiLabel} ({active.HardeningSummary}): {active.BriefNote}",
+            DormantPrepSummary = active.DormantPrepSummary,
+            SummaryText = $"{active.Title} [{active.PinStatusLabel}] — {active.PoiLabel} ({active.HardeningSummary}{prepSegment}): {active.BriefNote}",
             HighlightedNodeIds = highlighted.ToArray()
         };
     }
+
+    public static string GetIntelNote(CorkboardLayoutResult layout, string hoveredNodeId, string selectedNodeId) =>
+        BuildInspectorState(layout, hoveredNodeId, selectedNodeId).SummaryText;
 
     public static string FormatPoiLabel(string poiInstanceId)
     {
@@ -281,11 +291,13 @@ public static class CorkboardLayoutModel
         SabotageNodeDto node,
         int tier,
         CorkboardRect rect,
-        Dictionary<string, SectorHardeningEntryDto> hardeningByPoi)
+        Dictionary<string, SectorHardeningEntryDto> hardeningByPoi,
+        Dictionary<string, PoiDormantPrepSummary> dormantPrepByPoi)
     {
         var pinState = MapPinState(node.Status);
         string poiId = node.PoiInstanceId ?? "";
         hardeningByPoi.TryGetValue(poiId, out var hardening);
+        dormantPrepByPoi.TryGetValue(poiId, out var prep);
         return new CorkboardCardLayout
         {
             NodeId = node.Id ?? "",
@@ -302,6 +314,9 @@ public static class CorkboardLayoutModel
             FloodlightsActive = hardening.FloodlightsActive,
             BuddyPairsEnabled = hardening.BuddyPairsEnabled,
             HardeningSummary = FormatHardeningSummary(hardening.HardeningLevel, hardening.FloodlightsActive, hardening.BuddyPairsEnabled),
+            DormantPrepCount = prep.Count,
+            DormantPrepBadge = prep.Badge ?? "",
+            DormantPrepSummary = prep.Summary ?? "",
             Rect = rect,
             LeftPin = new CorkboardPoint(rect.X, rect.CenterY),
             RightPin = new CorkboardPoint(rect.Right, rect.CenterY)
