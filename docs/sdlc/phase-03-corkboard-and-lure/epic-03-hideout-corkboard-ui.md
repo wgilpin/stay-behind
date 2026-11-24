@@ -42,3 +42,68 @@ Between nights in a parish campaign, `HideoutScreen` presents an editor-free OB 
   - Read `StandardOutput.ReadToEndAsync()` and `StandardError.ReadToEndAsync()` before `WaitForExit(timeoutMs)` with `Kill(true)` on timeout.
   - Run headless Godot outside the sandbox (`HOME=/tmp/godot_home`) so .NET C# scripts execute.
 - Avoid eager static Godot native initializers on presenters loaded via `StayBehindAssemblyContext` (`AGENTS.md`).
+
+---
+
+## Build note — 2026-11-24
+
+**Result:** green
+
+### Tasks done
+
+- Implemented `src/StayBehind/Scripts/Presentation/ObCorkboardControl.cs` (`296` lines, zero `BoxMesh`, zero eager static Godot native initializers, zero overloaded public methods) rendering the corkboard backdrop, operational countdown banner, 4 tier column headers, `SolidAnd` and `DashedOr` yarn connectors, card surfaces with distinct brass pin colours (`Rumoured`, `Verified`, `Prepared`, `Burned`), sector hardening badges, POI sector highlight outlines, and pointer hover/click handling via `_GuiInput`.
+- Implemented `src/StayBehind/Scripts/Presentation/HideoutScreenController.Corkboard.cs` (`296` lines) programmatically mounting `CorkboardPanel`, `ObCorkboardControl`, `CorkboardIntelNoteLabel`, and the **Arm VHF QRF Lure** toggle (`ArmVhfLureButton`) inside `HideoutScreen` without editing `HideoutScreen.tscn`, wiring `OperationSession.SetVhfLureArmed(!armed)`, hiding the panel/toggle on legacy non-parish campaigns, and exposing `Variant`-returning `*ForTest` helpers (`GetCorkboardUiSummaryForTest`, `SelectCorkboardCardForTest`, `GetArmVhfLureButtonForTest`).
+- Added minimal `InitializeCorkboardUi()` and `RefreshCorkboardUi(snapshot)` hooks in `src/StayBehind/Scripts/Presentation/HideoutScreenController.cs` (`416` lines).
+- Added `StartLegacyOperationForTest()` and `FoldParishRaidCollectingNodeForTest(string leverageNodeId)` in `src/StayBehind/Scripts/CoreBridge/OperationSession.Parish.cs` (`334` lines) so headless `HideoutScreen` tests can drive real F# `Interop.BeginRaidWithMap` / `Interop.Step` / `ResolveRaid` sortie folds.
+- Added `tests/StayBehind.Core.Tests/ParishCorkboardUiTests.fs` and registered it in `tests/StayBehind.Core.Tests/StayBehind.Core.Tests.fsproj`.
+
+### Tests added
+
+- `tests/StayBehind.Core.Tests/ParishCorkboardUiTests.fs`:
+  - `Hideout_corkboard_and_VHF_toggle_mount_for_parish_campaigns_and_hide_for_legacy_operations`
+  - `Headless_HideoutScreen_mounts_corkboard_selects_card_toggles_VHF_lure_and_refreshes_after_fold`
+
+### Suite result
+
+- `/usr/local/share/dotnet/dotnet build StayBehind.sln && /usr/local/share/dotnet/dotnet test tests/StayBehind.Core.Tests --no-build`
+- `Passed!  - Failed:     0, Passed:   415, Skipped:     0, Total:   415, Duration: 18 s - StayBehind.Core.Tests.dll (net10.0)`
+
+### Deviations from the plan
+
+- Added two `*ForTest` helpers (`StartLegacyOperationForTest`, `FoldParishRaidCollectingNodeForTest`) to `src/StayBehind/Scripts/CoreBridge/OperationSession.Parish.cs` so the headless `HideoutScreen.tscn` `SceneTree` verification can toggle legacy/parish mode and fold real F# sorties without instantiating a 3D `RaidHost.tscn` scene.
+
+### Follow-ups
+
+- None.
+
+### Tooling / Invariant candidates
+
+- None.
+
+---
+
+## Review — 2026-11-24
+
+**Verdict:** pass
+
+### Acceptance criteria
+
+| AC | Met | Proved by |
+|---|---|---|
+| AC-1 | yes | `ParishCorkboardUiTests.Headless_HideoutScreen_mounts_corkboard_selects_card_toggles_VHF_lure_and_refreshes_after_fold` |
+| AC-2 | yes | `ParishCorkboardUiTests.Hideout_corkboard_and_VHF_toggle_mount_for_parish_campaigns_and_hide_for_legacy_operations`, `ParishCorkboardUiTests.Headless_HideoutScreen_mounts_corkboard_selects_card_toggles_VHF_lure_and_refreshes_after_fold` |
+| AC-3 | yes | `ParishCorkboardUiTests.Hideout_corkboard_and_VHF_toggle_mount_for_parish_campaigns_and_hide_for_legacy_operations`, `ParishCorkboardUiTests.Headless_HideoutScreen_mounts_corkboard_selects_card_toggles_VHF_lure_and_refreshes_after_fold` |
+| AC-4 | yes | `ParishCorkboardUiTests.Headless_HideoutScreen_mounts_corkboard_selects_card_toggles_VHF_lure_and_refreshes_after_fold` |
+| AC-5 | yes | `ParishCorkboardUiTests.Hideout_corkboard_and_VHF_toggle_mount_for_parish_campaigns_and_hide_for_legacy_operations` |
+
+### Drift
+
+None.
+
+### Findings
+
+None.
+
+### Follow-ups
+
+None.

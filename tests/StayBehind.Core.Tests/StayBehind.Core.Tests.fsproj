@@ -127,6 +127,7 @@
     <Compile Include="ParishWorldMutationsTests.fs" />
     <Compile Include="VhfLureAndInteropTests.fs" />
     <Compile Include="CorkboardLayoutModelTests.fs" />
+    <Compile Include="ParishCorkboardUiTests.fs" />
   </ItemGroup>
 
   <ItemGroup>

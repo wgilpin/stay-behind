@@ -156,6 +156,7 @@ public partial class HideoutScreenController : Control
     public override void _Ready()
     {
         BindUiNodesAndSignals();
+        InitializeCorkboardUi();
 
         _operationSession = ResolveOperationSession();
         if (_operationSession != null)
@@ -410,5 +411,6 @@ public partial class HideoutScreenController : Control
         ApplyThreatAndIntelLabels(snapshot, vm);
         ApplyDayPlanToggleStates(vm);
         ApplyRosterAndActionBarStates(snapshot, vm);
+        RefreshCorkboardUi(snapshot);
     }
 }
